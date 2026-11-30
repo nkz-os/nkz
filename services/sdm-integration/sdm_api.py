@@ -24,7 +24,7 @@ from common.csrf_guard import install_csrf_guard
 from common.entity_type_guard import EntityTypeGuard
 from route_identifiers import install_identifier_check
 from ngsi_read_guard import valid_identifier
-from parcel_guard import creates_parcel_id, declares_parcel, is_parcel_id
+from parcel_guard import creates_parcel_id, creates_plant_id, declares_parcel, declares_plant, is_parcel_id
 
 # Configure logging to stdout for kubernetes
 logging.basicConfig(
@@ -41,6 +41,10 @@ install_csrf_guard(app, "sdm-integration")
 install_identifier_check(app, ("entity_id", "entity_type"))
 
 
+PLANT_CREATION_REFUSED = {
+    "error": "AgriPlant entities must be created through entity-manager API",
+    "hint": "Use POST /api/entities/plants",
+}
 PARCEL_WRITE_REFUSED = {
     "error": "AgriParcel writes must go through entity-manager API",
     "hint": "Use POST/PATCH/DELETE /api/entities/parcels",
@@ -63,6 +67,12 @@ def refuse_parcel_writes():
     if refused:
         logger.warning("AgriParcel write refused: %s %s", request.method, request.path)
         return jsonify(PARCEL_WRITE_REFUSED), 403
+    # Plants are created only by entity-manager; editing and deleting them stays open.
+    if request.method == "POST" and (
+        declares_plant({"type": args.get("entity_type")}) or declares_plant(body) or creates_plant_id(body)
+    ):
+        logger.warning("AgriPlant creation refused: %s", request.path)
+        return jsonify(PLANT_CREATION_REFUSED), 403
     return None
 ENTITY_TYPE_GUARD = EntityTypeGuard.from_env("sdm-integration")
 _cors_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', 'http://localhost:3000,http://localhost:5173').split(',') if o.strip()]
