@@ -33,7 +33,9 @@ import {
     Zap,
     Loader2,
     AlertCircle,
+    Pencil,
 } from 'lucide-react';
+import { openEntityEditor } from '@/components/EntityEditor/events';
 
 interface CoreContextPanelProps {
     entityData?: any;
@@ -365,6 +367,16 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                     {getEntityIcon()}
                     {t('viewer.context.details')}
                 </h2>
+                <div className="flex items-center gap-1">
+                {selectedEntityId && selectedEntityType && (
+                    <Button variant="ghost"
+                        onClick={() => openEntityEditor(selectedEntityId, selectedEntityType)}
+                        className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"
+                        title={t('viewer.context.edit')}
+                    >
+                        <Pencil className="w-4 h-4" />
+                    </Button>
+                )}
                 <Button variant="ghost"
                     onClick={clearSelection}
                     className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"
@@ -372,6 +384,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                 >
                     <X className="w-4 h-4" />
                 </Button>
+                </div>
             </div>
 
             {/* Content */}

@@ -46,6 +46,7 @@ import {
     Loader2,
 } from 'lucide-react';
 import { ParcelFocusButton } from '@/components/viewer/ParcelFocusButton';
+import { onEntitySaved } from '@/components/EntityEditor/events';
 
 // Opaque surface styles for viewer overlays
 const overlayPanel = {
@@ -269,6 +270,9 @@ const UnifiedViewerInner: React.FC = () => {
     useEffect(() => {
         loadAllEntities();
     }, [loadAllEntities]);
+
+    // An entity saved in the editor: reload so the map and the details panel show it.
+    useEffect(() => onEntitySaved(() => { loadAllEntities(); }), [loadAllEntities]);
 
     // Stable reference for map + context panel: avoids Cesium fly-to on unrelated viewer re-renders.
     const selectedEntityForMap = useMemo(() => {

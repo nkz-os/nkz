@@ -2028,6 +2028,7 @@
       "empty_list": "Vide",
       "polygon_points": "Polygone ({{count}} points)",
       "details": "Détails",
+      "edit": "Modifier",
       "properties": "Propriétés",
       "more_properties": "+{{count}} propriétés supplémentaires",
       "change_history": "Historique des Modifications",

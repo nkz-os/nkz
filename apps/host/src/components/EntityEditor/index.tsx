@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Loader2, Save } from 'lucide-react';
 import { useI18n } from '@/context/I18nContext';
-import api from '@/services/api';
+import api, { invalidateEntityCache } from '@/services/api';
 import { parcelApi } from '@/services/parcelApi';
 import { EntityEditorProvider } from './EntityEditorContext';
 import { BasicAttributes } from './sections/BasicAttributes';
@@ -12,6 +12,7 @@ import { VisualSection } from './sections/VisualSection';
 import { AdditionalAttributes } from './sections/AdditionalAttributes';
 import { useEntityEditor } from './EntityEditorContext';
 import { planEditorSave } from './saveOperations';
+import { announceEntitySaved, openEntityEditor } from './events';
 import type { EditorSaveOperation } from './saveOperations';
 import { logger } from '@/utils/logger';
 import type { EntityEditorProps } from './types';
@@ -81,6 +82,8 @@ const EditorContent: React.FC<{ onClose: () => void; onSuccess?: () => void }> =
           await applyOperation(entityId, operation);
         }
       }
+      invalidateEntityCache(entityType, entityId);
+      announceEntitySaved(entityId, entityType);
       onSuccess?.();
       onClose();
     } catch (err: any) {
@@ -208,32 +211,8 @@ export const EntityEditorModal: React.FC<EntityEditorProps> = ({ entityId, entit
   );
 };
 
-// ── Global event listener for SDK access ──
-const EDITOR_EVENT = 'nkz:open-entity-editor';
-
-export interface EditorEventDetail {
-  entityId: string;
-  entityType: string;
-}
-
-export function initEntityEditorListener(
-  onOpen: (detail: EditorEventDetail) => void
-): () => void {
-  const handler = (e: Event) => {
-    const detail = (e as CustomEvent<EditorEventDetail>).detail;
-    if (detail?.entityId && detail?.entityType) {
-      onOpen(detail);
-    }
-  };
-  window.addEventListener(EDITOR_EVENT, handler);
-  return () => window.removeEventListener(EDITOR_EVENT, handler);
-}
-
-export function openEntityEditor(entityId: string, entityType: string): void {
-  window.dispatchEvent(new CustomEvent<EditorEventDetail>(EDITOR_EVENT, {
-    detail: { entityId, entityType },
-  }));
-}
+export { initEntityEditorListener, onEntitySaved, openEntityEditor } from './events';
+export type { EditorEventDetail } from './events';
 
 // Expose globally for SDK access
 if (typeof window !== 'undefined') {

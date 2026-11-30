@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 let selectedEntityType = 'AgriSensor';
 vi.mock('@/context/ViewerContext', () => ({
@@ -38,5 +38,20 @@ describe('CoreContextPanel official Device attributes', () => {
     const badges = screen.getAllByText('working').filter((el) => el.className.includes('rounded-full'));
     expect(badges).toHaveLength(1);
     expect(screen.getAllByText('error').filter((el) => el.className.includes('rounded-full'))).toHaveLength(0);
+  });
+});
+
+describe('CoreContextPanel edit', () => {
+  it('opens the entity editor on the selected entity', () => {
+    selectedEntityType = 'AgriSensor';
+    const opened = vi.fn();
+    const listener = (e: Event) => opened((e as CustomEvent).detail);
+    window.addEventListener('nkz:open-entity-editor', listener);
+    render(<CoreContextPanel entityData={base} />);
+
+    fireEvent.click(screen.getByTitle('viewer.context.edit'));
+
+    expect(opened).toHaveBeenCalledWith({ entityId: 'urn:ngsi-ld:Device:acme:d1', entityType: 'AgriSensor' });
+    window.removeEventListener('nkz:open-entity-editor', listener);
   });
 });

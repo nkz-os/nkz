@@ -2012,6 +2012,7 @@
       "empty_list": "Vacío",
       "polygon_points": "Polígono ({{count}} puntos)",
       "details": "Detalles",
+      "edit": "Editar",
       "properties": "Propiedades",
       "more_properties": "+{{count}} propiedades más",
       "change_history": "Historial de Cambios",
