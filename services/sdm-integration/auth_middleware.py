@@ -25,6 +25,7 @@ try:
         validate_keycloak_token,
         TokenValidationError,
         extract_tenant_id,
+        verify_hmac_signature,
     )
 
     KEYCLOAK_AUTH_AVAILABLE = True
@@ -38,6 +39,11 @@ def get_request_token():
     if auth_header and auth_header.startswith("Bearer "):
         return auth_header.split(" ")[1]
     return request.cookies.get("nkz_token")
+
+
+def _signature_required() -> bool:
+    """Requests must come signed by the gateway (set REQUIRE_HMAC_SIGNATURE=true)."""
+    return os.getenv("REQUIRE_HMAC_SIGNATURE", "false").strip().lower() == "true"
 
 
 def require_auth(f):
@@ -54,6 +60,10 @@ def require_auth(f):
 
         try:
             payload = validate_keycloak_token(token)
+            if _signature_required() and not verify_hmac_signature(
+                request.headers.get("X-Auth-Signature", ""), token, extract_tenant_id(payload) or ""
+            ):
+                return jsonify({"message": "Invalid or missing signature"}), 401
             g.user = payload.get("preferred_username", "unknown")
             g.tenant = extract_tenant_id(payload) or "master"
             g.user_id = payload.get("sub")
