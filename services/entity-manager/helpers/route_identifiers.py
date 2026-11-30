@@ -16,3 +16,8 @@ def install_identifier_check(app) -> None:
             if name in ROUTE_IDS and not valid_identifier(value):
                 return jsonify({"error": "Invalid identifier"}), 400
         return None
+
+
+def is_stored_entity_id(value: object) -> bool:
+    """An id read back from the broker or a store, safe to place as one path segment."""
+    return isinstance(value, str) and "/" not in value and valid_identifier(value)

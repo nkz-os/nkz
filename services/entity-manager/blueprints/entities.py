@@ -21,6 +21,7 @@ from common.api_errors import internal_error
 from common.ngsi_payload_guard import shorthand_null_attributes
 from db_helper import get_db_connection_with_tenant, return_db_connection, get_db_connection_simple
 from ngsi_read_guard import valid_identifier, valid_name
+from helpers.route_identifiers import is_stored_entity_id
 from helpers.geometry import geometry_area_ha
 
 # Import shared helpers
@@ -644,6 +645,8 @@ def _resolve_urn_to_timeseries_entity_id(tenant_id: str, entity_id: str) -> tupl
         if not parcel_urn:
             return (None, 'no_location')
         parcel_urn = str(parcel_urn).strip()
+        if not is_stored_entity_id(parcel_urn):
+            return (None, 'no_location')
         parcel_resp = requests.get(
             f"{ORION_URL}/ngsi-ld/v1/entities/{parcel_urn}",
             headers=headers,
@@ -1286,7 +1289,7 @@ def delete_parcel(parcel_id: str):
         if isinstance(zones, list):
             for zone in zones:
                 zone_id = zone.get("id")
-                if zone_id:
+                if is_stored_entity_id(zone_id):
                     requests.delete(
                         f"{ORION_URL}/ngsi-ld/v1/entities/{zone_id}",
                         headers=headers, timeout=10,
@@ -1353,7 +1356,7 @@ def _plants_input(tenant: str):
     parcel_id = data.get("parcel_id")
     plants, file_ = data.get("plants"), data.get("file")
     prefix = data.get("code_prefix") or ""
-    if not isinstance(parcel_id, str) or not _PARCEL_ID_RE.match(parcel_id):
+    if not isinstance(parcel_id, str) or not _PARCEL_ID_RE.fullmatch(parcel_id):
         return None, (jsonify({"error": "parcel_id is required and must be a parcel id"}), 400)
     if not valid_prefix(prefix):
         return None, (jsonify({"error": "code_prefix: up to 16 letters, digits, . _ -"}), 400)

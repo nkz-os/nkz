@@ -23,6 +23,7 @@ from common.ngsi_headers import inject_fiware_headers
 from db_helper import get_db_connection_simple, return_db_connection
 
 from helpers import ORION_URL, CONTEXT_URL
+from helpers.route_identifiers import is_stored_entity_id
 
 logger = logging.getLogger(__name__)
 
@@ -506,7 +507,7 @@ def set_sensor_reliability(sensor_id: str):
                 if isinstance(alerts, list):
                     for alert in alerts:
                         alert_id = alert.get('id')
-                        if not alert_id:
+                        if not is_stored_entity_id(alert_id):
                             continue
                         try:
                             resolve_body = {
