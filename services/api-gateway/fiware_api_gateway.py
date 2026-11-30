@@ -5406,6 +5406,9 @@ def proxy_sdm_integration(subpath):
         "Content-Type": request.content_type or "application/json",
         "X-Tenant-ID": tenant,
     }
+    signature = generate_hmac_signature(token, tenant)
+    if signature:
+        headers["X-Auth-Signature"] = signature
 
     try:
         params = dict(request.args)

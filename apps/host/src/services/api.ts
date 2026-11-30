@@ -1220,7 +1220,7 @@ class ApiService {
    * returning MQTT credentials for the physical device.
    */
   async createSDMIoTEntity(entityType: string, body: Record<string, unknown>): Promise<any> {
-    const response = await this.client.post(`/sdm/entities/${entityType}/instances`, body);
+    const response = await this.client.post(`/api/sdm/entities/${entityType}/instances`, body);
     return response.data;
   }
 
