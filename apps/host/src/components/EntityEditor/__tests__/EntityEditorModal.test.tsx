@@ -17,14 +17,14 @@ const { api } = vi.hoisted(() => ({
 
 const { parcelApi } = vi.hoisted(() => ({ parcelApi: { updateParcelAttributes: vi.fn() } }));
 
-vi.mock('@/services/api', () => ({ default: api }));
+vi.mock('@/services/api', () => ({ default: api, invalidateEntityCache: vi.fn() }));
 vi.mock('@/services/parcelApi', () => ({ parcelApi }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock('@/utils/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn(), info: vi.fn(), log: vi.fn() },
 }));
 
-import { EntityEditorModal } from '../index';
+import { EntityEditorModal, onEntitySaved } from '../index';
 
 function openEditor(entity: Record<string, unknown>, onSuccess = vi.fn()) {
   api.getSDMEntityInstance.mockResolvedValue(entity);
@@ -238,3 +238,50 @@ describe('EntityEditorModal machine geometry', () => {
   });
 });
 
+
+describe('EntityEditorModal cleared text', () => {
+  it('removes a text attribute the user emptied, instead of saving an empty value', async () => {
+    const onSuccess = openEditor({
+      id: DEVICE, type: 'Device', name: { type: 'Property', value: 'Probe' },
+      description: { type: 'Property', value: 'North gate' },
+    });
+
+    await waitFor(() => expect(field('editor.field.description').value).toBe('North gate'));
+    fireEvent.change(field('editor.field.description'), { target: { value: '' } });
+    fireEvent.click(screen.getByText('common.save'));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(api.deleteSDMEntityAttribute).toHaveBeenCalledWith(DEVICE, 'description');
+    expect(api.mergeSDMEntity).not.toHaveBeenCalled();
+  });
+
+  it('removes it from a parcel through entity-manager', async () => {
+    const onSuccess = openEditor({
+      id: PARCEL, type: 'AgriParcel', name: { type: 'Property', value: 'North field' },
+      description: { type: 'Property', value: 'Rye' },
+    });
+
+    await waitFor(() => expect(field('editor.field.description').value).toBe('Rye'));
+    fireEvent.change(field('editor.field.description'), { target: { value: '' } });
+    fireEvent.click(screen.getByText('common.save'));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(parcelApi.updateParcelAttributes).toHaveBeenCalledWith(PARCEL, {}, ['description']);
+  });
+});
+
+describe('EntityEditorModal saved notice', () => {
+  it('tells the rest of the app which entity was saved', async () => {
+    const saved = vi.fn();
+    const stop = onEntitySaved(saved);
+    const onSuccess = openEditor({ id: DEVICE, type: 'Device', name: { type: 'Property', value: 'Probe' } });
+
+    await waitFor(() => expect(field('editor.field.name').value).toBe('Probe'));
+    fireEvent.change(field('editor.field.name'), { target: { value: 'Probe 2' } });
+    fireEvent.click(screen.getByText('common.save'));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(saved).toHaveBeenCalledWith({ entityId: DEVICE, entityType: 'Device' });
+    stop();
+  });
+});

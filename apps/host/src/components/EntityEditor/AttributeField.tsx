@@ -21,7 +21,7 @@ export const AttributeField: React.FC<Props> = ({ schema, value, onChange, requi
   const help = schema.helpKey ? <p className="text-xs text-nkz-muted">{t(schema.helpKey)}</p> : null;
 
   const emit = (newValue: string | number | boolean) => {
-    if (newValue === '' && (schema.type === 'number' || schema.type === 'select')) {
+    if (newValue === '' && schema.type !== 'boolean') {
       onChange(undefined);
       return;
     }

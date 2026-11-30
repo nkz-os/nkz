@@ -2028,6 +2028,7 @@
       "empty_list": "Buit",
       "polygon_points": "Polígon ({{count}} punts)",
       "details": "Detalls",
+      "edit": "Edita",
       "properties": "Propietats",
       "more_properties": "+{{count}} més propietats",
       "change_history": "Historial de Canvis",

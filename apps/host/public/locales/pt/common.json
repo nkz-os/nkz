@@ -2028,6 +2028,7 @@
       "empty_list": "Vazio",
       "polygon_points": "Polígono ({{count}} pontos)",
       "details": "Detalhes",
+      "edit": "Editar",
       "properties": "Propriedades",
       "more_properties": "+{{count}} mais propriedades",
       "change_history": "Histórico de Alterações",
