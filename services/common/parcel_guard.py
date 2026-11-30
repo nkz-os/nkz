@@ -1,6 +1,6 @@
-"""Which entity ids and payloads belong to an AgriParcel.
+"""Which entity ids and payloads belong to an AgriParcel or an AgriPlant.
 
-Pure rules for the single-writer guard of the gateway; no Flask import.
+Pure rules for the single-writer guards; no Flask import.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from entity_type_guard import declared_types
 from ngsi_read_guard import percent_decoded
 
 PARCEL_TYPE = "AgriParcel"
+PLANT_TYPE = "AgriPlant"
 MAX_HOPS = 5
 # No real entity comes near these bounds; a payload beyond them is refused.
 MAX_TYPE_CHARS = 2048
@@ -89,8 +90,8 @@ def _next_hop(table: dict, name: str) -> str | None:
     return base + rest if base is not None else None
 
 
-def _names_parcel(declared: str, tables: list[dict]) -> bool:
-    if local_name(declared) == PARCEL_TYPE:
+def _names_type(declared: str, tables: list[dict], type_name: str) -> bool:
+    if local_name(declared) == type_name:
         return True
     # Each table on its own, as the broker resolves them.
     for table in tables:
@@ -99,13 +100,13 @@ def _names_parcel(declared: str, tables: list[dict]) -> bool:
             name = _next_hop(table, name)
             if name is None:
                 break
-            if len(name) > MAX_TYPE_CHARS or local_name(name) == PARCEL_TYPE:
+            if len(name) > MAX_TYPE_CHARS or local_name(name) == type_name:
                 return True
     return False
 
 
-def declares_parcel(body: object) -> bool:
-    """True when a payload's type is, or expands in its own inline @context to, a parcel."""
+def _declares_type(body: object, type_name: str) -> bool:
+    """True when a payload's type is, or expands in its own inline @context to, `type_name`."""
     if not isinstance(body, dict):
         return False
     types = declared_types(body) or []
@@ -116,17 +117,33 @@ def declares_parcel(body: object) -> bool:
         return True
     if any(len(declared) > MAX_TYPE_CHARS or NUL in declared for declared in types):
         return True
-    return any(_names_parcel(declared, tables) for declared in types)
+    return any(_names_type(declared, tables, type_name) for declared in types)
 
 
-def creates_parcel_id(body: object) -> bool:
-    """True when a payload names itself with a parcel id. Body ids are stored literally."""
+def _creates_id_of(body: object, type_name: str) -> bool:
+    """True when a payload names itself with an id of `type_name`. Body ids are stored literally."""
     if not isinstance(body, dict):
         return False
     for key in ("id", "@id"):
         value = body.get(key)
         if isinstance(value, str):
             match = _URN_TYPE.match(value)
-            if match and match.group(1) == PARCEL_TYPE:
+            if match and match.group(1) == type_name:
                 return True
     return False
+
+
+def declares_parcel(body: object) -> bool:
+    return _declares_type(body, PARCEL_TYPE)
+
+
+def creates_parcel_id(body: object) -> bool:
+    return _creates_id_of(body, PARCEL_TYPE)
+
+
+def declares_plant(body: object) -> bool:
+    return _declares_type(body, PLANT_TYPE)
+
+
+def creates_plant_id(body: object) -> bool:
+    return _creates_id_of(body, PLANT_TYPE)

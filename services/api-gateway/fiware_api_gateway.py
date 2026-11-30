@@ -94,7 +94,13 @@ from ngsi_read_guard import (  # noqa: E402
     valid_entity_path,
 )
 from ngsi_write_guard import valid_write  # noqa: E402
-from parcel_guard import creates_parcel_id, declares_parcel, is_parcel_id  # noqa: E402
+from parcel_guard import (  # noqa: E402
+    creates_parcel_id,
+    creates_plant_id,
+    declares_parcel,
+    declares_plant,
+    is_parcel_id,
+)
 
 # Import Keycloak authentication
 try:
@@ -910,6 +916,12 @@ def enforce_module_csp_of_data():
     return None
 
 
+PLANT_CREATION_REFUSED = {
+    "error": "AgriPlant entities must be created through entity-manager API",
+    "hint": "Use POST /api/entities/plants",
+}
+
+
 @app.before_request
 def enforce_agriparcel_single_writer():
     """Parcela SoT: block direct AgriParcel writes to Orion unless from entity-manager.
@@ -944,6 +956,14 @@ def enforce_agriparcel_single_writer():
             "error": "AgriParcel writes must go through entity-manager API",
             "hint": "Use POST/PATCH/DELETE /api/entities/parcels",
         }), 403
+
+    # Plants are created only by entity-manager; editing and deleting them stays open,
+    # because entity-manager has no such operations for plants.
+    if request.method == "POST" and path.rstrip("/").endswith("/ngsi-ld/v1/entities") and (
+        declares_plant(body) or creates_plant_id(body)
+    ):
+        logger.warning("AgriPlant creation blocked: %s from %s", path, request.remote_addr)
+        return jsonify(PLANT_CREATION_REFUSED), 403
 
     # Entity id is an AgriParcel URN: /ngsi-ld/v1/entities/urn:ngsi-ld:AgriParcel:...
     # Only the id segment counts; attribute names such as /attrs/hasAgriParcel
