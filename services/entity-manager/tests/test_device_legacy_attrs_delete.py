@@ -484,3 +484,50 @@ def test_cli_plan_apply_verify(broker, tmp_path, capsys):
     assert out["kept"] == [{"urn": urn("INV1"), "short_name": "status", "reason": "reading"}]
     assert tool.main(["apply", "--plan", str(plan_file), "--confirm", TENANT]) == 1
     assert tool.main(["apply", "--plan", str(plan_file), "--confirm", TENANT, "--rerun"]) == 0
+
+
+# ---- undated readings: any write on a Device fires the measurement bridge --------------
+
+
+def test_plan_stops_on_undated_readings(broker):
+    broker.seed(device("S1", airTemperature=prop(21.5)))  # a reading without observedAt
+
+    with pytest.raises(tool.LegacyDeleteError) as err:
+        tool.plan(TENANT)
+
+    assert err.value.code == "undated_readings"
+    assert err.value.context == {"urn": urn("S1"), "profile": "p", "readings": ["airTemperature"]}
+
+
+def test_apply_stops_on_undated_readings(broker):
+    broker.seed(device("S1"))
+    broker.seed(device("S2"))
+    planned = tool.plan(TENANT)
+    # written since the plan, without a time of its own
+    broker.entities[urn("S2")]["attrs"]["https://saref.etsi.org/core/Temperature"] = prop(22.0)
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped == {"code": "undated_readings", "urn": urn("S2"), "profile": "p",
+                              "readings": ["airTemperature"]}
+    assert report.changes == 5  # S1 only
+    assert not [s for s, _ in deletes(broker) if s.startswith(urn("S2"))]
+    assert len(report.not_attempted) == 5
+
+
+# ---- verify: one key per local name ----------------------------------------------------
+
+
+def test_verify_flags_two_keys_same_local_name(broker, tmp_path, capsys):
+    broker.seed(device("INV1", code="inv", status=prop(3, observedAt="2026-03-01T08:00:00Z")))
+    plan_file = tmp_path / "plan.json"
+    assert tool.main(["plan", "--tenant", TENANT, "--out", str(plan_file)]) == 0
+    assert tool.main(["apply", "--plan", str(plan_file), "--confirm", TENANT]) == 0
+    # an unexpected key with the local name of the kept reading
+    broker.entities[urn("INV1")]["attrs"]["https://example.org/ns/status"] = prop("x")
+    capsys.readouterr()
+
+    assert tool.main(["verify", "--plan", str(plan_file)]) == 1
+
+    out = json.loads(capsys.readouterr().out)
+    assert f"{urn('INV1')} https://example.org/ns/status" in out["unexpected"]

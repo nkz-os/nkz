@@ -22,7 +22,10 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
      `status` on an inverter) or when only the profile named by a stale `profileCode` does
      (`kept_ambiguous`, fail-safe). It stops, and writes nothing, on any key whose local name is
      one of the five but whose IRI is not the expected one (`unexpected_iri`), on a Device whose
-     `refDeviceModel` is missing or unusable (`no_device_model`) or one of whose profiles (the
+     `refDeviceModel` is missing or unusable (`no_device_model`), that carries a reading of its
+     model's profile without a time of its own (`undated_readings`: a DELETE fires the
+     Device -> DeviceMeasurement bridge, which would stamp the current time on it; date or
+     remove the reading first) or one of whose profiles (the
      model's, or the stale `profileCode`'s) is not in `sensor_profiles` (`profile_unknown`). A
      stale `profileCode` itself is deleted. It reads `sensor_profiles`, so it needs the database
      environment as well as the broker's. It never overwrites PLAN.json.
@@ -32,8 +35,8 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
      fixed pause between two of them (`--pause-s`, default 0.5). Each Device is read again WITHOUT
      Link just before its deletes; the run stops, deleting nothing on it, when a planned attribute
      is gone (`not_found_on_first_apply`; already gone with `--rerun`), when its stored attribute
-     differs from PLAN.json (`value_changed`: someone wrote it since the plan) or when the read
-     fails. Then one DELETE per attribute; only a 204 counts as deleted. A 404 stops the run (the
+     differs from PLAN.json (`value_changed`: someone wrote it since the plan), when an undated
+     reading appeared (`undated_readings`) or when a read fails. Then one DELETE per attribute; only a 204 counts as deleted. A 404 stops the run (the
      plan just saw the attribute: something else changed the Device) unless `--rerun`, used only
      to finish an interrupted apply of the same PLAN.json, where a 404 counts as already gone.
      Any other answer, or a request without an answer, stops the run at once. The plan is checked
@@ -42,7 +45,8 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
   5. verify (after apply): an independent read of every Device of PLAN.json WITHOUT Link (it never
      plans again). It passes only when what is left of the five is exactly the attributes
      PLAN.json kept on purpose (C4), which its output lists under `kept`. After a `--rerun` it is
-     the only check that the deletes reached the stored attributes.
+     the only check that the deletes reached the stored attributes: verify is mandatory after
+     every --rerun.
 
 Release notes: Expand and Contract, contract step. The tool cannot undo a deletion; PLAN.json
 holds every deleted attribute as it was stored, so it can be written back by hand: keep the file,
@@ -256,6 +260,24 @@ def _readings(tenant: str, urn: str, stored: Mapping, profiles: dict) -> tuple[s
     return readings, _profile_readings(tenant, urn, codes.legacy, profiles) - readings
 
 
+def _undated(tenant: str, urn: str, profile_code: str, profiles: dict,
+             entity: Mapping) -> Optional[dict]:
+    """The stop when the Device carries a reading of its profile without a time of its own.
+
+    Any write on a Device, a DELETE included, fires the Device -> DeviceMeasurement bridge, which
+    would stamp the current time on such a reading (same rule as `device_official_backfill`).
+    `entity` is read WITH Link: the bridge matches the names the platform context gives.
+    """
+    try:
+        undated = device_models.undated_readings(profiles[profile_code], entity)
+    except (KeyError, TypeError, AttributeError) as exc:
+        return {"code": "profile_malformed", "urn": urn, "profile": profile_code,
+                "cause": type(exc).__name__}
+    if undated:
+        return {"code": "undated_readings", "urn": urn, "profile": profile_code, "readings": undated}
+    return None
+
+
 def scan(tenant: str) -> Scan:
     """Reads only. What `plan` deletes, the readings it keeps and the gateways it leaves out."""
     planned, kept, excluded = [], [], []
@@ -282,6 +304,9 @@ def scan(tenant: str) -> Scan:
         if any(len(found) > 1 for found in by_short.values()):
             raise LegacyDeleteError("repeated_attribute", urn=urn, keys=keys)
         readings, stale_readings = _readings(tenant, urn, stored, profiles)
+        stop = _undated(tenant, urn, profile_codes(tenant, stored).model, profiles, entity)
+        if stop:
+            raise LegacyDeleteError(stop.pop("code"), **stop)
         for short in sorted(by_short):
             name = canonical_attribute(short)
             if name in readings:
@@ -343,8 +368,11 @@ def _delete(tenant: str, entry: PlannedDelete) -> requests.Response:
     return requests.delete(url, headers=device_models._headers(tenant, link), timeout=_TIMEOUT)
 
 
-def _recheck(tenant: str, urn: str, entries: list, rerun: bool) -> tuple[list, list, Optional[dict]]:
-    """Read the Device WITHOUT Link just before its deletes: (to delete, already gone, stop)."""
+def _recheck(tenant: str, urn: str, entries: list, rerun: bool,
+             profiles: dict) -> tuple[list, list, Optional[dict]]:
+    """Read the Device just before its deletes: (to delete, already gone, stop).
+
+    WITHOUT Link for the stored attributes, WITH Link for its readings (undated ones stop it)."""
     try:
         stored = device_models.read_entity(tenant, urn, link=False)
     except Exception as exc:
@@ -354,6 +382,22 @@ def _recheck(tenant: str, urn: str, entries: list, rerun: bool) -> tuple[list, l
     for key in _legacy_keys(stored):
         if key not in _EXPECTED_KEYS:
             return [], [], {"code": "unexpected_iri", "urn": urn, "key": key}
+    code = profile_codes(tenant, stored).model
+    if code is None:
+        return [], [], {"code": "no_device_model", "urn": urn}
+    try:
+        if code not in profiles:
+            profiles[code] = dataloggers.read_profile(tenant, code)
+        entity = device_models.read_entity(tenant, urn)
+    except Exception as exc:
+        return [], [], {"code": "read_failed", "urn": urn, "error": device_models.why(exc)}
+    if profiles[code] is None:
+        return [], [], {"code": "profile_unknown", "urn": urn, "profile": code}
+    if entity is None:
+        return [], [], {"code": "device_gone", "urn": urn}
+    stop = _undated(tenant, urn, code, profiles, entity)
+    if stop:
+        return [], [], stop
     to_delete, gone = [], []
     for entry in entries:
         keys = [key for key in stored if _EXPECTED_KEYS.get(key) == entry.short_name]
@@ -382,6 +426,7 @@ def apply(tenant: str, planned: list, *, confirm: str, rerun: bool = False,
     sleep = sleep or _sleep
     report = Report(tenant, rerun)
     devices: dict = {}
+    profiles: dict = {}
     for entry in planned:
         devices.setdefault(entry.urn, []).append(entry)
     logger.info("apply started: tenant=%s devices=%d entries=%d rerun=%s pause_s=%s",
@@ -390,7 +435,7 @@ def apply(tenant: str, planned: list, *, confirm: str, rerun: bool = False,
     for position, (urn, entries) in enumerate(devices.items()):
         if position:
             sleep(pause_s)
-        to_delete, gone, stop = _recheck(tenant, urn, entries, rerun)
+        to_delete, gone, stop = _recheck(tenant, urn, entries, rerun, profiles)
         if stop:
             report.stopped = stop
             report.not_attempted = order[order.index(entries[0]):]
@@ -490,11 +535,13 @@ def _cmd_verify(args) -> int:
     urns = sorted({p.urn for p in planned} | {k.urn for k in kept})
     left = verify(tenant, urns)
     expected = {(k.urn, k.short_name.lower()) for k in kept}
-    found = {}
+    found: dict = {}
     for line in left:
         urn, key = line.split(" ", 1)
-        found[(urn, local_name(key).lower())] = line
-    unexpected = sorted(line for pair, line in found.items() if pair not in expected)
+        found.setdefault((urn, local_name(key).lower()), []).append(line)
+    # A kept reading accounts for one key only: a second one with its local name is unexpected.
+    unexpected = sorted(line for pair, lines in found.items()
+                        if pair not in expected or len(lines) > 1 for line in lines)
     missing = sorted(f"{urn} {short}" for urn, short in expected - set(found))
     print(json.dumps({"tenant": tenant, "mode": "verify", "devices": len(urns),
                       "kept": [k._asdict() for k in kept],
