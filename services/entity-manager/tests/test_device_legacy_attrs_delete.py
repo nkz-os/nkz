@@ -185,11 +185,18 @@ def test_plan_refuses_an_unknown_profile(broker):
     assert err.value.code == "profile_unknown"
 
 
-def test_plan_refuses_codes_that_disagree(broker):
-    broker.seed(device("S1", profileCode=prop("inv")))
-    with pytest.raises(tool.LegacyDeleteError) as err:
-        tool.plan(TENANT)
-    assert err.value.code == "profile_codes_disagree"
+def test_stale_profile_code_follows_the_model(broker):
+    # A re-profiled Device keeps the old `profileCode` until this deletion: the model wins.
+    broker.seed(device("INV1", code="inv", profileCode=prop("p"),
+                       status=prop(3, observedAt="2026-03-01T08:00:00Z")))
+    broker.seed(device("S1", code="p", profileCode=prop("inv")))
+
+    scan = tool.scan(TENANT)
+
+    planned = {(p.urn, p.short_name) for p in scan.planned}
+    assert scan.kept == [tool.KeptReading(urn("INV1"), "status")]
+    assert (urn("INV1"), "profileCode") in planned
+    assert (urn("S1"), "status") in planned
 
 
 def test_plan_skips_devices_without_legacy_attrs(broker):

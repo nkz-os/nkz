@@ -19,8 +19,10 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
      reading, e.g. `status` on an inverter) and the gateway Devices it left out. It stops, and
      writes nothing, on any key whose local name is one of the five but whose IRI is not the
      expected one (`unexpected_iri`), on a Device whose `refDeviceModel` is missing or unusable
-     (`no_device_model`), whose `profileCode` names another profile (`profile_codes_disagree`) or
-     whose profile is not in `sensor_profiles` (`profile_unknown`). It never overwrites PLAN.json.
+     (`no_device_model`) or whose profile is not in `sensor_profiles` (`profile_unknown`). Only the
+     model's profile decides what is a reading: a `profileCode` that names another profile is
+     stale and deleted. It reads `sensor_profiles`, so it needs the database environment as well
+     as the broker's. It never overwrites PLAN.json.
   2. review: show the counts of PLAN.json and get the explicit go for the tenant.
   3. apply: `--confirm` must repeat the tenant of PLAN.json. One DELETE per attribute; only a 204
      counts as deleted. A 404 stops the run (the plan just saw the attribute: something else
@@ -28,11 +30,12 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
      PLAN.json, where a 404 counts as already gone. Any other answer, or a request without an
      answer, stops the run at once. The plan is checked before the first request: every entry
      must be a non-gateway Device of the tenant and one of the five at its expected IRI.
-  4. verify: an independent read of every Device of PLAN.json WITHOUT Link (it never plans again).
-     It passes only when what is left of the five is exactly the readings PLAN.json kept.
+  4. verify (after apply): an independent read of every Device of PLAN.json WITHOUT Link (it never
+     plans again). It passes only when what is left of the five is exactly the readings PLAN.json
+     kept. After a `--rerun` it is the only check that the deletes reached the stored attributes.
 
-Release notes: Expand and Contract, contract step. Deletion cannot be undone by this tool; the
-values are in PLAN.json (attribute names only) and in the broker backup taken before the apply.
+Release notes: Expand and Contract, contract step. Deletion cannot be undone: PLAN.json records
+attribute names only, never values, and the tool cannot restore anything.
 Exclusions: `ManufacturingMachine` (its `installedAt`/`status` are its official attributes) is
 never listed; the network `Device` of a gateway (`urn:ngsi-ld:Device:<tenant>:gw-<12 hex>`,
 `gateways.is_gateway_urn`) is left out. Once a tenant is done, `device_official_backfill` has
@@ -203,9 +206,12 @@ def _readings(tenant: str, urn: str, stored: Mapping, profiles: dict) -> set[str
     codes = profile_codes(tenant, stored)
     if codes.model is None:
         raise LegacyDeleteError("no_device_model", urn=urn, reason=codes.model_error or "absent")
+    # ASSUMPTION: a `profileCode` that names another profile is stale (the model wins, see
+    # `common.device_model`): a re-profiled Device keeps it until this deletion. Only the model's
+    # profile says what is a reading, so a `status` left by the old profile's reading is deleted.
     if codes.legacy is not None and codes.legacy != codes.model:
-        raise LegacyDeleteError("profile_codes_disagree", urn=urn,
-                                refDeviceModel=codes.model, profileCode=codes.legacy)
+        logger.info("stale profileCode: tenant=%s urn=%s refDeviceModel=%s profileCode=%s",
+                    tenant, urn, codes.model, codes.legacy)
     if codes.model not in profiles:
         profiles[codes.model] = dataloggers.read_profile(tenant, codes.model)
     profile = profiles[codes.model]
