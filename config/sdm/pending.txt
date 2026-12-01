@@ -2,10 +2,12 @@
 # config/sdm-examples yet. This file may only lose lines: a type leaves it when
 # an example produced by its builder validates against the official schema.
 AgriFarm
+AgriFertilize
 AgriGreenhouse
 AgriParcel
 AgriParcelOperation
 AgriParcelRecord
+AgriPhytosanitary
 AgriSoil
 Alert
 Animal

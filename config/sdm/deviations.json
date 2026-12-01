@@ -207,10 +207,12 @@
         "AgriApp",
         "AgriCrop",
         "AgriFarm",
+        "AgriFertilize",
         "AgriGreenhouse",
         "AgriParcel",
         "AgriParcelOperation",
         "AgriParcelRecord",
+        "AgriPhytosanitary",
         "AgriProductType",
         "AgriSoil",
         "Alert",
@@ -365,6 +367,14 @@
       ],
       "officialFor": [
         "WeatherObserved"
+      ]
+    },
+    {
+      "term": "speed",
+      "platform": "https://saref.etsi.org/core/Speed",
+      "official": "https://smartdatamodels.org/dataModel.Agrifood/speed",
+      "types": [
+        "AgriPhytosanitary"
       ]
     },
     {
