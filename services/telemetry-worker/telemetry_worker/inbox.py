@@ -20,6 +20,7 @@ import asyncpg
 from prometheus_client import Counter
 
 from telemetry_worker.notification_handler import _date_observed, _extract_observed_at
+from telemetry_worker.scenes import is_scene_type
 
 logger = logging.getLogger(__name__)
 
@@ -90,9 +91,13 @@ def observed_at_for(
 ) -> datetime:
     """Ordering instant of an entity. Pure; never fails.
 
-    DeviceMeasurement: `dateObserved`. Otherwise (and as fallback): an attribute
-    `observedAt` if one parses, else the notification time, else receive time.
+    DeviceMeasurement: `dateObserved`. A satellite scene: the notification time, else
+    receive time, never an attribute instant (see scenes.py). Otherwise (and as
+    fallback): an attribute `observedAt` if one parses, else the notification time,
+    else receive time.
     """
+    if is_scene_type(entity.get("type")):
+        return notified_at if notified_at is not None else received_at
     if entity.get("type") == "DeviceMeasurement":
         found = _date_observed(entity)
         if found is not None:
