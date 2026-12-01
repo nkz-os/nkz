@@ -16,8 +16,9 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
 
   1. prepare: `plan` reads only. It lists the tenant's Devices (pages of 200 by `limit`/`offset`,
      no `q`), reads each one WITHOUT Link and writes PLAN.json: every stored legacy attribute with
-     its stored IRI and its stored attribute as read (`stored`: PLAN.json is the backup for a
-     manual restore), the readings it keeps and the gateway Devices it left out. C4: an attribute
+     its stored IRI, its stored attribute as read (`stored`: PLAN.json is the backup for a
+     manual restore) and the profile code of the Device's `refDeviceModel` (`model`), the readings
+     it keeps and the gateway Devices it left out. C4: an attribute
      is kept when the profile of `refDeviceModel` declares it as a reading (`reading`, e.g.
      `status` on an inverter) or when only the profile named by a stale `profileCode` does
      (`kept_ambiguous`, fail-safe). It stops, and writes nothing, on any key whose local name is
@@ -26,7 +27,11 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
      model's profile without a time of its own (`undated_readings`: a DELETE fires the
      Device -> DeviceMeasurement bridge, which would stamp the current time on it; date or
      remove the reading first) or one of whose profiles (the
-     model's, or the stale `profileCode`'s) is not in `sensor_profiles` (`profile_unknown`). A
+     model's, or the stale `profileCode`'s) is not in `sensor_profiles` (`profile_unknown`). It
+     also stops when an attribute to delete has no usable official counterpart
+     (`no_official_counterpart`: `installedAt` without a non-blank `dateInstalled`, a `status`
+     that is not a kept reading without a non-blank `deviceState`; write it first) and when the
+     stored `externalId` is not the last segment of the URN (`external_id_mismatch`). A
      stale `profileCode` itself is deleted. It reads `sensor_profiles`, so it needs the database
      environment as well as the broker's. It never overwrites PLAN.json.
   2. review: show the counts of PLAN.json and get the explicit go for the tenant.
@@ -35,14 +40,20 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
      fixed pause between two of them (`--pause-s`, default 0.5). Each Device is read again WITHOUT
      Link just before its deletes; the run stops, deleting nothing on it, when a planned attribute
      is gone (`not_found_on_first_apply`; already gone with `--rerun`), when its stored attribute
-     differs from PLAN.json (`value_changed`: someone wrote it since the plan), when an undated
-     reading appeared (`undated_readings`) or when a read fails. Then one DELETE per attribute;
+     differs from PLAN.json (`value_changed`: someone wrote it since the plan), when its
+     `refDeviceModel` names another profile than PLAN.json's `model` (`model_changed`: re-profiled
+     since the plan), when a planned attribute is now a reading of the model's profile or of the
+     stale `profileCode`'s (`became_reading`, C4), when an attribute to delete lost its official
+     counterpart (`no_official_counterpart`), when one of the five shows under two keys
+     (`repeated_attribute`), when an undated reading appeared (`undated_readings`) or when a read
+     fails. Make a new plan after any of these. Then one DELETE per attribute;
      only a 204 counts as deleted. A 404 stops the run (the plan just saw the attribute: something
      else changed the Device) unless `--rerun`, used only to finish an interrupted apply of the
      same PLAN.json, where a 404 counts as already gone.
      Any other answer, or a request without an answer, stops the run at once. The plan is checked
      before the first request: every entry must be a non-gateway Device of the tenant, one of the
-     five at its expected IRI, with its stored attribute.
+     five at its expected IRI, with its stored attribute and its model (one per Device); a
+     PLAN.json without `model` (made by an earlier version of this tool) is refused.
   5. verify (after apply): an independent read of every Device of PLAN.json WITHOUT Link (it never
      plans again). It passes only when what is left of the five is exactly the attributes
      PLAN.json kept on purpose (C4), which its output lists under `kept`. After a `--rerun` it is
@@ -125,6 +136,9 @@ _DELETE_FORM = {
     "sensorType": ("sensorType", True),
 }
 _DEVICE_TYPES = ("Device", DEVICE_IRI + "Device")
+# The official attribute that must be on the Device before its legacy one is deleted, read WITHOUT
+# Link: only the official IRI counts (under any other IRI the platform readers do not see it).
+_OFFICIAL_COUNTERPART = {"installedAt": "dateInstalled", "status": "deviceState"}
 _TIMEOUT = 10
 # Seconds between two Devices: every write on a Device may notify its subscribers.
 PAUSE_S = 0.5
@@ -162,6 +176,7 @@ class PlannedDelete(NamedTuple):
     attr_iri: str
     short_name: str
     stored: Optional[dict] = None  # the attribute as read without Link: the backup to restore it
+    model: Optional[str] = None  # the profile code of the Device's `refDeviceModel` at plan time
 
     def ref(self) -> dict:
         return {"urn": self.urn, "attr_iri": self.attr_iri, "short_name": self.short_name}
@@ -279,6 +294,34 @@ def _undated(tenant: str, urn: str, profile_code: str, profiles: dict,
     return None
 
 
+def _usable_text(attr: object) -> bool:
+    """A Property whose value is non-blank text (a DateTime literal unwrapped).
+
+    ASSUMPTION: the same rule as the readers of the installation date (`notification_handler`)
+    and as `device_official_backfill`'s copy: anything else is no official counterpart.
+    """
+    if not isinstance(attr, Mapping) or attr.get("type") != "Property":
+        return False
+    value = attr.get("value")
+    if isinstance(value, Mapping) and value.get("@type") == "DateTime":
+        value = value.get("@value")
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _missing_counterpart(urn: str, stored: Mapping, short_names: Iterable[str]) -> Optional[dict]:
+    """The stop when a legacy attribute to delete has no usable official counterpart on the Device.
+
+    Deleting `installedAt` without `dateInstalled`, or `status` without `deviceState`, would lose the
+    only value the Device has (a kept `status` reading is not deleted, so it is not checked).
+    """
+    for short in sorted(short_names):
+        official = _OFFICIAL_COUNTERPART.get(short)
+        if official and not _usable_text(stored.get(DEVICE_IRI + official)):
+            return {"code": "no_official_counterpart", "urn": urn, "short_name": short,
+                    "official": official}
+    return None
+
+
 def scan(tenant: str) -> Scan:
     """Reads only. What `plan` deletes, the readings it keeps and the gateways it leaves out."""
     planned, kept, excluded = [], [], []
@@ -304,10 +347,19 @@ def scan(tenant: str) -> Scan:
             by_short.setdefault(_EXPECTED_KEYS[key], []).append(key)
         if any(len(found) > 1 for found in by_short.values()):
             raise LegacyDeleteError("repeated_attribute", urn=urn, keys=keys)
+        if "externalId" in by_short:
+            # The URN segment replaces it: a different stored value is not a copy of it.
+            attr = stored[by_short["externalId"][0]]
+            value = attr.get("value") if isinstance(attr, Mapping) else attr
+            if value != external_id_of(tenant, urn):
+                raise LegacyDeleteError("external_id_mismatch", urn=urn, stored=value,
+                                        expected=external_id_of(tenant, urn))
         readings, stale_readings = _readings(tenant, urn, stored, profiles)
-        stop = _undated(tenant, urn, profile_codes(tenant, stored).model, profiles, entity)
+        model = profile_codes(tenant, stored).model
+        stop = _undated(tenant, urn, model, profiles, entity)
         if stop:
             raise LegacyDeleteError(stop.pop("code"), **stop)
+        device_planned = []
         for short in sorted(by_short):
             name = canonical_attribute(short)
             if name in readings:
@@ -315,8 +367,12 @@ def scan(tenant: str) -> Scan:
             elif name in stale_readings:
                 kept.append(KeptReading(urn, short, "kept_ambiguous"))
             else:
-                planned.append(PlannedDelete(urn, STORED_IRI[short], short,
-                                             stored[by_short[short][0]]))
+                device_planned.append(PlannedDelete(urn, STORED_IRI[short], short,
+                                                    stored[by_short[short][0]], model))
+        stop = _missing_counterpart(urn, stored, [p.short_name for p in device_planned])
+        if stop:
+            raise LegacyDeleteError(stop.pop("code"), **stop)
+        planned.extend(device_planned)
     logger.info("plan made: tenant=%s planned=%d kept=%d excluded=%d",
                 tenant, len(planned), len(kept), len(excluded))
     return Scan(planned, kept, excluded)
@@ -347,6 +403,7 @@ def verify(tenant: str, urns: Iterable[str]) -> list[str]:
 
 def _check_plan(tenant: str, planned: list) -> None:
     seen = set()
+    models: dict = {}
     for entry in planned:
         if not isinstance(entry, PlannedDelete):
             raise InvalidPlan("not_a_planned_delete", entry=repr(entry))
@@ -361,6 +418,10 @@ def _check_plan(tenant: str, planned: list) -> None:
         if (entry.urn, entry.short_name) in seen:
             raise InvalidPlan("repeated_entry", urn=entry.urn, short_name=entry.short_name)
         seen.add((entry.urn, entry.short_name))
+        if not isinstance(entry.model, str) or not entry.model:
+            raise InvalidPlan("missing_model", urn=entry.urn, short_name=entry.short_name)
+        if models.setdefault(entry.urn, entry.model) != entry.model:
+            raise InvalidPlan("inconsistent_model", urn=entry.urn)
 
 
 def _delete(tenant: str, entry: PlannedDelete) -> requests.Response:
@@ -373,7 +434,10 @@ def _recheck(tenant: str, urn: str, entries: list, rerun: bool,
              profiles: dict) -> tuple[list, list, Optional[dict]]:
     """Read the Device just before its deletes: (to delete, already gone, stop).
 
-    WITHOUT Link for the stored attributes, WITH Link for its readings (undated ones stop it)."""
+    WITHOUT Link for the stored attributes, WITH Link for its readings (undated ones stop it).
+    The plan's checks are repeated against what the Device and its profiles are now: the model is
+    the planned one, no planned attribute became a reading (C4, model's or stale `profileCode`'s
+    profile), every attribute to delete still has its official counterpart."""
     try:
         stored = device_models.read_entity(tenant, urn, link=False)
     except Exception as exc:
@@ -386,22 +450,31 @@ def _recheck(tenant: str, urn: str, entries: list, rerun: bool,
     code = profile_codes(tenant, stored).model
     if code is None:
         return [], [], {"code": "no_device_model", "urn": urn}
+    if code != entries[0].model:
+        # Re-profiled since the plan: what it keeps (C4) was decided for another profile.
+        return [], [], {"code": "model_changed", "urn": urn, "planned": entries[0].model,
+                        "current": code}
     try:
-        if code not in profiles:
-            profiles[code] = dataloggers.read_profile(tenant, code)
+        readings, stale_readings = _readings(tenant, urn, stored, profiles)
         entity = device_models.read_entity(tenant, urn)
+    except LegacyDeleteError as exc:
+        return [], [], {"code": exc.code, **exc.context}
     except Exception as exc:
         return [], [], {"code": "read_failed", "urn": urn, "error": device_models.why(exc)}
-    if profiles[code] is None:
-        return [], [], {"code": "profile_unknown", "urn": urn, "profile": code}
     if entity is None:
         return [], [], {"code": "device_gone", "urn": urn}
+    for entry in entries:
+        if canonical_attribute(entry.short_name) in readings | stale_readings:
+            # C4: a profile edit, or a stale `profileCode` written since, declares it now.
+            return [], [], {"code": "became_reading", **entry.ref()}
     stop = _undated(tenant, urn, code, profiles, entity)
     if stop:
         return [], [], stop
     to_delete, gone = [], []
     for entry in entries:
         keys = [key for key in stored if _EXPECTED_KEYS.get(key) == entry.short_name]
+        if len(keys) > 1:
+            return [], [], {"code": "repeated_attribute", **entry.ref(), "keys": sorted(keys)}
         if not keys:
             if not rerun:
                 return [], [], {"code": "not_found_on_first_apply", **entry.ref()}
@@ -411,6 +484,9 @@ def _recheck(tenant: str, urn: str, entries: list, rerun: bool,
             return [], [], {"code": "value_changed", **entry.ref()}
         else:
             to_delete.append(entry)
+    stop = _missing_counterpart(urn, stored, [entry.short_name for entry in to_delete])
+    if stop:
+        return [], [], stop
     return to_delete, gone, None
 
 
@@ -498,7 +574,7 @@ def _read_plan(path: str) -> tuple[str, list[PlannedDelete], list[KeptReading]]:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
         tenant = data["tenant"]
-        planned = [PlannedDelete(e["urn"], e["attr_iri"], e["short_name"], e["stored"])
+        planned = [PlannedDelete(e["urn"], e["attr_iri"], e["short_name"], e["stored"], e["model"])
                    for e in data["planned"]]
         kept = [KeptReading(e["urn"], e["short_name"], e["reason"]) for e in data["kept_readings"]]
     except (OSError, ValueError, KeyError, TypeError) as exc:

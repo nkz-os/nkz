@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import requests
 
-from tests.fake_broker import DEFAULT, FakeBroker, prop, rel, without
+from tests.fake_broker import DEFAULT, DEVICE_IRI, FakeBroker, prop, rel, without
 from tests.telemetry_fakes import FakeState, fake_db
 
 import dataloggers  # noqa: E402
@@ -288,6 +288,8 @@ def test_apply_requires_confirm(broker):
     pytest.param(lambda p: p._replace(attr_iri=DEFAULT + "sensorType"), id="unexpected-iri"),
     pytest.param(lambda p: p._replace(short_name="deviceState"), id="not-legacy"),
     pytest.param(lambda p: p._replace(stored=None), id="no-stored-value"),
+    pytest.param(lambda p: p._replace(model=None), id="no-model"),
+    pytest.param(lambda p: p._replace(model="inv"), id="inconsistent-model"),
 ])
 def test_apply_refuses_a_plan_it_did_not_make(broker, bad):
     broker.seed(device("S1"))
@@ -531,3 +533,150 @@ def test_verify_flags_two_keys_same_local_name(broker, tmp_path, capsys):
 
     out = json.loads(capsys.readouterr().out)
     assert f"{urn('INV1')} https://example.org/ns/status" in out["unexpected"]
+
+
+# ---- the plan's checks again at apply: model, C4, repeated keys -------------------------
+
+
+def _reprofile(broker, device_urn, code, *, model=True, legacy=True):
+    """What a profile change writes: the model, and/or `profileCode` + `sensorType`."""
+    attrs = broker.entities[device_urn]["attrs"]
+    if model:
+        attrs[DEVICE_IRI + "refDeviceModel"] = rel(f"urn:ngsi-ld:DeviceModel:{TENANT}:{code}")
+    if legacy:
+        attrs[STORED["profileCode"]] = prop(code)
+        attrs[STORED["sensorType"]] = prop(code)
+
+
+def test_plan_records_the_model_of_each_device(broker, tmp_path):
+    broker.seed(device("S1"))
+    broker.seed(device("INV1", code="inv", status=prop(3, observedAt="2026-03-01T08:00:00Z")))
+
+    assert {(p.urn, p.model) for p in tool.plan(TENANT)} == {(urn("S1"), "p"), (urn("INV1"), "inv")}
+    plan_file = tmp_path / "plan.json"
+    assert tool.main(["plan", "--tenant", TENANT, "--out", str(plan_file)]) == 0
+    assert {e["model"] for e in json.loads(plan_file.read_text())["planned"]} == {"p", "inv"}
+
+
+def test_apply_refuses_a_plan_without_models(broker):
+    """A plan file of the version before the model was recorded cannot be applied."""
+    broker.seed(device("S1"))
+    planned = [p._replace(model=None) for p in tool.plan(TENANT)]
+    before = len(broker.log)
+
+    with pytest.raises(tool.InvalidPlan) as err:
+        tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert err.value.code == "missing_model"
+    assert len(broker.log) == before
+
+
+def test_apply_stops_when_the_device_was_reprofiled_since_the_plan(broker):
+    broker.seed(device("S1"))
+    broker.seed(device("S2"))
+    planned = tool.plan(TENANT)
+    _reprofile(broker, urn("S2"), "inv")  # `status` is a reading of `inv`; its value is unchanged
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped == {"code": "model_changed", "urn": urn("S2"), "planned": "p",
+                              "current": "inv"}
+    assert report.changes == 5  # S1 only
+    assert not [s for s, _ in deletes(broker) if s.startswith(urn("S2"))]
+    assert STORED["status"] in stored_legacy(broker, urn("S2"))
+    assert len(report.not_attempted) == 5
+
+
+def test_apply_stops_when_a_stale_profile_code_now_names_a_profile_with_the_reading(broker):
+    """A writer of `profileCode` only (an older image) moved it: `status` may be a reading now."""
+    broker.seed(device("S1"))
+    planned = tool.plan(TENANT)
+    _reprofile(broker, urn("S1"), "inv", model=False)
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped == {"code": "became_reading", "urn": urn("S1"),
+                              "attr_iri": STORED["status"], "short_name": "status"}
+    assert deletes(broker) == []
+    assert stored_legacy(broker, urn("S1")) == sorted(STORED.values())
+
+
+def test_apply_stops_when_the_profile_of_the_model_now_declares_the_reading(broker, state):
+    broker.seed(device("S1"))
+    planned = tool.plan(TENANT)
+    state.profiles["p"] = profile({"measurements": [
+        *AIR["measurements"], {"type": "st", "incomingKey": "s", "sdmAttribute": "status"}]})
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped["code"] == "became_reading"
+    assert report.stopped["short_name"] == "status"
+    assert deletes(broker) == []
+
+
+def test_apply_stops_on_a_repeated_key(broker, monkeypatch):
+    broker.seed(device("S1"))
+    planned = tool.plan(TENANT)
+    read = device_models.read_entity
+
+    def twice(tenant, device_urn, link=True):
+        out = read(tenant, device_urn, link=link)
+        if not link and out is not None:
+            out[STORED["profileCode"]] = out["profileCode"]  # bare and full IRI side by side
+        return out
+
+    monkeypatch.setattr(device_models, "read_entity", twice)
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped["code"] == "repeated_attribute"
+    assert report.stopped["short_name"] == "profileCode"
+    assert deletes(broker) == []
+
+
+# ---- the official counterpart must exist before the legacy attribute goes -----------------
+
+
+@pytest.mark.parametrize("missing", [
+    pytest.param({"dateInstalled": None}, id="no-dateInstalled"),
+    pytest.param({"dateInstalled": prop(" ")}, id="blank-dateInstalled"),
+    pytest.param({"deviceState": None}, id="no-deviceState"),
+    pytest.param({"deviceState": prop(None)}, id="null-deviceState"),
+])
+def test_plan_stops_without_an_official_counterpart(broker, missing):
+    broker.seed(device("S1", **missing))
+    official = next(iter(missing))
+    with pytest.raises(tool.LegacyDeleteError) as err:
+        tool.plan(TENANT)
+    assert err.value.code == "no_official_counterpart"
+    assert err.value.context == {"urn": urn("S1"), "official": official,
+                                 "short_name": {"dateInstalled": "installedAt",
+                                                "deviceState": "status"}[official]}
+
+
+def test_a_kept_status_reading_needs_no_device_state(broker):
+    broker.seed(device("INV1", code="inv", deviceState=None,
+                       status=prop(3, observedAt="2026-03-01T08:00:00Z")))
+    scan = tool.scan(TENANT)
+    assert scan.kept == [tool.KeptReading(urn("INV1"), "status")]
+    assert "status" not in {p.short_name for p in scan.planned}
+
+
+def test_plan_stops_when_the_stored_external_id_is_not_the_urn_segment(broker):
+    broker.seed(device("S1", externalId=prop("S9")))
+    with pytest.raises(tool.LegacyDeleteError) as err:
+        tool.plan(TENANT)
+    assert err.value.code == "external_id_mismatch"
+    assert err.value.context == {"urn": urn("S1"), "stored": "S9", "expected": "S1"}
+
+
+def test_apply_stops_when_the_official_counterpart_is_gone_since_the_plan(broker):
+    broker.seed(device("S1"))
+    planned = tool.plan(TENANT)
+    broker.entities[urn("S1")]["attrs"].pop(DEVICE_IRI + "deviceState")
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped == {"code": "no_official_counterpart", "urn": urn("S1"),
+                              "short_name": "status", "official": "deviceState"}
+    assert deletes(broker) == []
+    assert stored_legacy(broker, urn("S1")) == sorted(STORED.values())
