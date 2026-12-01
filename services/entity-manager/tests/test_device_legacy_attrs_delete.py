@@ -91,7 +91,13 @@ def broker(monkeypatch, state):
     monkeypatch.setattr(device_models, "inject_fiware_headers",
                         _real("ngsi_headers").inject_fiware_headers)
     monkeypatch.setattr(tool, "validate_tenant_id", _real("tenant_utils").validate_tenant_id)
+    monkeypatch.setattr(tool, "_sleep", Sleeps())
     return FakeBroker(TENANT).install(monkeypatch)
+
+
+class Sleeps(list):
+    def __call__(self, seconds):
+        self.append(seconds)
 
 
 def deletes(broker):
@@ -189,14 +195,43 @@ def test_stale_profile_code_follows_the_model(broker):
     # A re-profiled Device keeps the old `profileCode` until this deletion: the model wins.
     broker.seed(device("INV1", code="inv", profileCode=prop("p"),
                        status=prop(3, observedAt="2026-03-01T08:00:00Z")))
-    broker.seed(device("S1", code="p", profileCode=prop("inv")))
 
     scan = tool.scan(TENANT)
 
     planned = {(p.urn, p.short_name) for p in scan.planned}
-    assert scan.kept == [tool.KeptReading(urn("INV1"), "status")]
+    assert scan.kept == [tool.KeptReading(urn("INV1"), "status", "reading")]
     assert (urn("INV1"), "profileCode") in planned
-    assert (urn("S1"), "status") in planned
+
+
+def test_reading_of_stale_profile_is_kept(broker):
+    # Model `p` declares no `status`; the stale `profileCode` names `inv`, which does: fail-safe.
+    broker.seed(device("S1", code="p", profileCode=prop("inv")))
+
+    scan = tool.scan(TENANT)
+
+    assert scan.kept == [tool.KeptReading(urn("S1"), "status", "kept_ambiguous")]
+    assert {p.short_name for p in scan.planned} == set(STORED) - {"status"}
+
+
+def test_stale_profile_unknown_stops(broker):
+    broker.seed(device("S1", code="p", profileCode=prop("gone")))
+    with pytest.raises(tool.LegacyDeleteError) as err:
+        tool.plan(TENANT)
+    assert err.value.code == "profile_unknown"
+
+
+def test_plan_records_stored_values(broker, tmp_path):
+    broker.seed(device("S1"))
+
+    planned = {p.short_name: p.stored for p in tool.plan(TENANT)}
+
+    assert planned["installedAt"] == prop("2026-01-01T00:00:00Z")
+    assert planned["sensorType"] == prop("p")
+    assert planned["externalId"] == prop("S1")
+    plan_file = tmp_path / "plan.json"
+    assert tool.main(["plan", "--tenant", TENANT, "--out", str(plan_file)]) == 0
+    written = {e["short_name"]: e["stored"] for e in json.loads(plan_file.read_text())["planned"]}
+    assert written == planned
 
 
 def test_plan_skips_devices_without_legacy_attrs(broker):
@@ -252,6 +287,7 @@ def test_apply_requires_confirm(broker):
     pytest.param(lambda p: p._replace(urn=urn("S1", type_="ManufacturingMachine")), id="machine"),
     pytest.param(lambda p: p._replace(attr_iri=DEFAULT + "sensorType"), id="unexpected-iri"),
     pytest.param(lambda p: p._replace(short_name="deviceState"), id="not-legacy"),
+    pytest.param(lambda p: p._replace(stored=None), id="no-stored-value"),
 ])
 def test_apply_refuses_a_plan_it_did_not_make(broker, bad):
     broker.seed(device("S1"))
@@ -288,7 +324,9 @@ def test_first_apply_404_stops(broker):
     broker.seed(device("S1"))
     broker.seed(device("S2"))
     planned = tool.plan(TENANT)
-    broker.entities[urn("S1")]["attrs"].pop(STORED["installedAt"])  # gone since the plan saw it
+    # present on the read just before, gone at the DELETE
+    broker.hooks.append(lambda method, subject, link: (404, {"title": "Attribute Not Found"})
+                        if method == "DELETE" and subject == f"{urn('S1')}/attrs/installedAt" else None)
 
     report = tool.apply(TENANT, planned, confirm=TENANT)
 
@@ -298,6 +336,50 @@ def test_first_apply_404_stops(broker):
     assert not [s for s, _ in deletes(broker) if s.startswith(urn("S2"))]
     assert report.not_attempted
     assert report.exit_code == 1
+
+
+def test_apply_stops_if_attribute_gone_before_delete(broker):
+    broker.seed(device("S1"))
+    planned = tool.plan(TENANT)
+    broker.entities[urn("S1")]["attrs"].pop(STORED["installedAt"])  # gone since the plan saw it
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped["code"] == "not_found_on_first_apply"
+    assert report.stopped["attr_iri"] == STORED["installedAt"]
+    assert deletes(broker) == []
+    assert len(report.not_attempted) == len(planned)
+
+
+def test_apply_stops_if_value_changed(broker):
+    broker.seed(device("S1"))
+    broker.seed(device("S2"))
+    planned = tool.plan(TENANT)
+    broker.entities[urn("S2")]["attrs"][STORED["status"]] = prop("inactive")  # written meanwhile
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped["code"] == "value_changed"
+    assert report.stopped["urn"] == urn("S2")
+    assert report.stopped["attr_iri"] == STORED["status"]
+    assert report.changes == 5  # S1 only
+    assert not [s for s, _ in deletes(broker) if s.startswith(urn("S2"))]
+    assert stored_legacy(broker, urn("S2")) == sorted(STORED.values())
+    assert ("GET", urn("S2"), False) in broker.log
+
+
+def test_apply_pauses_between_devices(broker):
+    for n in range(3):
+        broker.seed(device(f"S{n}"))
+    planned = tool.plan(TENANT)
+
+    tool.apply(TENANT, planned, confirm=TENANT)
+    assert tool._sleep == [tool.PAUSE_S, tool.PAUSE_S]
+    assert tool.PAUSE_S == 0.5
+
+    tool._sleep.clear()
+    tool.apply(TENANT, planned, confirm=TENANT, rerun=True, pause_s=2.0)
+    assert tool._sleep == [2.0, 2.0]
 
 
 def test_apply_is_idempotent(broker):
@@ -387,16 +469,18 @@ def test_cli_plan_apply_verify(broker, tmp_path, capsys):
     written = json.loads(plan_file.read_text())
     assert written["tenant"] == TENANT
     assert len(written["planned"]) == 9
-    assert written["kept_readings"] == [{"urn": urn("INV1"), "short_name": "status"}]
+    assert written["kept_readings"] == [{"urn": urn("INV1"), "short_name": "status", "reason": "reading"}]
     assert tool.main(["plan", "--tenant", TENANT, "--out", str(plan_file)]) == 1  # never overwrites
 
     assert tool.main(["verify", "--plan", str(plan_file)]) == 1  # not deleted yet
     assert tool.main(["apply", "--plan", str(plan_file), "--confirm", "otherfarm"]) == 2
     assert stored_legacy(broker, urn("S1")) == sorted(STORED.values())
-    assert tool.main(["apply", "--plan", str(plan_file), "--confirm", TENANT]) == 0
+    assert tool.main(["apply", "--plan", str(plan_file), "--confirm", TENANT, "--pause-s", "1.5"]) == 0
+    assert tool._sleep == [1.5]
     capsys.readouterr()
     assert tool.main(["verify", "--plan", str(plan_file)]) == 0  # only the kept reading is left
     out = json.loads(capsys.readouterr().out)
     assert out["unexpected"] == [] and out["missing_kept"] == []
+    assert out["kept"] == [{"urn": urn("INV1"), "short_name": "status", "reason": "reading"}]
     assert tool.main(["apply", "--plan", str(plan_file), "--confirm", TENANT]) == 1
     assert tool.main(["apply", "--plan", str(plan_file), "--confirm", TENANT, "--rerun"]) == 0
