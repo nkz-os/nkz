@@ -628,14 +628,14 @@ def _cleanup_broken_subscriptions(tenant_id: str):
         logger.warning(f"Error cleaning broken subscriptions for {tenant_id}: {e}")
 
 
-def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE,
-                                 allowed_deletes: frozenset = frozenset()):
+def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> list:
     """Reconcile this tenant's subscriptions against their deterministic ids.
 
-    The satellite switch deletes only ids in ``allowed_deletes`` (granted by
-    ensure_subscriptions_for_all_tenants) that this tenant's fresh listing still
-    calls for.
+    Returns the ids the satellite switch owes for this tenant (switch_deletes on the
+    listing taken before any create), without deleting them: the caller decides,
+    one tenant per pass. A failed reconcile owes nothing.
     """
+    due: list = []
     headers = _make_headers(tenant_id)
     headers["Content-Type"] = "application/json"  # needed for POST below
     existing_subs = None
@@ -708,21 +708,11 @@ def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE,
                 )
                 _delete_subscription(headers, leftover.get("id"))
 
-        # After the declared ones; exact ids only (another subscription may share the
-        # description, and the id prefix is shared with every other one).
-        for sub_id in switch_deletes(tenant_id, state, by_id):
-            if sub_id not in allowed_deletes:
-                continue
-            logger.info(
-                "Removing subscription %s for %s (satellite history switch, state %s)",
-                sub_id, tenant_id, state,
-            )
-            if not _delete_subscription(headers, sub_id):
-                logger.error(
-                    "satellite history: delete of %s for %s failed; retried next pass",
-                    sub_id, tenant_id,
-                )
+        # On the listing taken before the creates above, so a create and the delete
+        # it allows never share a pass.
+        due = switch_deletes(tenant_id, state, by_id)
     except Exception as e:
+        due = []
         SUBSCRIPTION_CREATION_FAILED.labels(
             tenant_id=tenant_id, reason="exception"
         ).inc()
@@ -733,6 +723,7 @@ def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE,
             _retire_replaced_subscriptions(headers, tenant_id, existing_subs, by_id)
         except Exception as e:
             logger.error(f"Error retiring replaced subscriptions for {tenant_id}: {e}")
+    return due
 
 
 def _is_active(sub) -> bool:
@@ -851,31 +842,30 @@ def _satellite_lists(tenants: list) -> tuple:
     return history & known, retired & known
 
 
-def _granted_switch_deletes(tenants: list, history: frozenset, retired: frozenset) -> dict:
-    """{tenant: ids} the satellite switch may delete in this pass: one tenant at most.
+def _run_switch_deletes(owed: dict) -> None:
+    """Delete what the satellite switch owes, only when exactly one tenant owes any.
 
-    Counts only the deletes the pass would really make. When more than one tenant is
-    due (a list emptied or loaded by mistake), none is granted and it is logged.
-    A tenant whose listing fails is skipped here; its own reconcile will log it.
+    More than one (a list emptied or loaded by mistake) deletes nothing and is logged.
+    Exact ids; a failed delete is logged and owed again at the next pass.
     """
-    due = {}
-    for tenant_id in tenants:
-        try:
-            subs = _fetch_all_subscriptions(_make_headers(tenant_id)) or []
-        except Exception as e:
-            logger.warning("satellite history: listing failed for %s: %s", tenant_id, e)
-            continue
-        by_id = {s.get("id"): s for s in subs if s.get("id")}
-        ids = switch_deletes(tenant_id, satellite_state(tenant_id, history, retired), by_id)
-        if ids:
-            due[tenant_id] = frozenset(ids)
-    if len(due) > 1:
+    owed = {t: ids for t, ids in owed.items() if ids}
+    if len(owed) > 1:
         logger.error(
             "satellite history: %d tenants due for a subscription delete (%s), none done",
-            len(due), ", ".join(sorted(due)),
+            len(owed), ", ".join(sorted(owed)),
         )
-        return {}
-    return due
+        return
+    for tenant_id, ids in owed.items():
+        headers = _make_headers(tenant_id)
+        for sub_id in ids:
+            logger.info(
+                "Removing subscription %s for %s (satellite history switch)", sub_id, tenant_id,
+            )
+            if not _delete_subscription(headers, sub_id):
+                logger.error(
+                    "satellite history: delete of %s for %s failed; retried next pass",
+                    sub_id, tenant_id,
+                )
 
 
 @retry(stop=stop_after_attempt(5), wait=wait_fixed(5))
@@ -886,14 +876,13 @@ def ensure_subscriptions_for_all_tenants():
     logger.info(f"Ensuring subscriptions for {len(tenants)} tenants: {tenants}")
 
     history, retired = _satellite_lists(tenants)
-    granted = _granted_switch_deletes(tenants, history, retired)
+    owed = {}
     for tenant_id in tenants:
         _cleanup_broken_subscriptions(tenant_id)
-        _ensure_tenant_subscriptions(
-            tenant_id,
-            state=satellite_state(tenant_id, history, retired),
-            allowed_deletes=granted.get(tenant_id, frozenset()),
+        owed[tenant_id] = _ensure_tenant_subscriptions(
+            tenant_id, state=satellite_state(tenant_id, history, retired),
         )
+    _run_switch_deletes(owed)
 
 
 # Backwards compat alias for app.py import

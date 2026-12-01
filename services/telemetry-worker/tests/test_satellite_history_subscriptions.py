@@ -67,6 +67,7 @@ class Broker:
     def __init__(self, tenants):
         self.subs = {t: {**_foreign(t), **subs} for t, subs in tenants.items()}
         self.writes = []
+        self.listings = {}  # tenant -> listings started (offset 0) in the last pass
         self.delete_status = 204
 
     @staticmethod
@@ -74,8 +75,11 @@ class Broker:
         return headers.get("NGSILD-Tenant") or headers.get("Fiware-Service")
 
     def get(self, url, headers=None, params=None, **kwargs):
-        rows = list(self.subs[self._tenant(headers)].values())
+        tenant = self._tenant(headers)
+        rows = list(self.subs[tenant].values())
         offset, limit = params["offset"], params["limit"]
+        if offset == 0:
+            self.listings[tenant] = self.listings.get(tenant, 0) + 1
         return _resp(200, rows[offset:offset + limit])
 
     def post(self, url, json=None, headers=None, **kwargs):
@@ -111,6 +115,7 @@ def run(monkeypatch):
         monkeypatch.setenv(sm.VEGETATION_INDEX_RETIRED_TENANTS_ENV, retired)
         monkeypatch.setattr(sm, "_get_active_tenants", lambda: list(active or broker.subs))
         broker.writes.clear()
+        broker.listings.clear()
         with patch.object(sm.requests, "get", side_effect=broker.get), \
              patch.object(sm.requests, "post", side_effect=broker.post), \
              patch.object(sm.requests, "patch", side_effect=broker.patch), \
@@ -324,3 +329,30 @@ def test_a_foreign_subscription_with_the_vegetation_index_description_is_kept(ru
     broker = Broker({A: _with(_today(), _scene(), (foreign, sm.VEGETATION_INDEX_DESCRIPTION))})
     run(broker, history=A, retired=A)
     assert foreign in broker.subs[A]
+
+
+# ---- one listing per tenant and pass for the reconcile ------------------------------
+
+# Two listings per tenant and pass, as before this switch: the legacy port-8080 cleanup
+# and the reconcile; the switch adds none.
+LISTINGS_PER_TENANT = 2
+
+
+@pytest.mark.parametrize("h, r", [("", ""), (A, ""), (A, A), ("", A)])
+def test_the_switch_adds_no_listing(run, h, r):
+    broker = Broker({A: _with(_today(), _scene()), B: _today()})
+    run(broker, history=h, retired=r)
+    assert broker.listings == {A: LISTINGS_PER_TENANT, B: LISTINGS_PER_TENANT}
+
+
+def test_the_listing_count_does_see_an_extra_listing(run, monkeypatch):
+    broker = Broker({A: _today()})
+    real = sm._cleanup_broken_subscriptions
+
+    def cleanup_twice(tenant_id):  # control: one more listing per tenant
+        real(tenant_id)
+        sm._fetch_all_subscriptions(sm._make_headers(tenant_id))
+
+    monkeypatch.setattr(sm, "_cleanup_broken_subscriptions", cleanup_twice)
+    run(broker)
+    assert broker.listings == {A: LISTINGS_PER_TENANT + 1}
