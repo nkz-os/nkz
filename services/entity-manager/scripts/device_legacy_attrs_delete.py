@@ -36,9 +36,10 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
      Link just before its deletes; the run stops, deleting nothing on it, when a planned attribute
      is gone (`not_found_on_first_apply`; already gone with `--rerun`), when its stored attribute
      differs from PLAN.json (`value_changed`: someone wrote it since the plan), when an undated
-     reading appeared (`undated_readings`) or when a read fails. Then one DELETE per attribute; only a 204 counts as deleted. A 404 stops the run (the
-     plan just saw the attribute: something else changed the Device) unless `--rerun`, used only
-     to finish an interrupted apply of the same PLAN.json, where a 404 counts as already gone.
+     reading appeared (`undated_readings`) or when a read fails. Then one DELETE per attribute;
+     only a 204 counts as deleted. A 404 stops the run (the plan just saw the attribute: something
+     else changed the Device) unless `--rerun`, used only to finish an interrupted apply of the
+     same PLAN.json, where a 404 counts as already gone.
      Any other answer, or a request without an answer, stops the run at once. The plan is checked
      before the first request: every entry must be a non-gateway Device of the tenant, one of the
      five at its expected IRI, with its stored attribute.
