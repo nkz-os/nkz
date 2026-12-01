@@ -247,6 +247,8 @@ def test_a_device_moved_by_a_writer_of_profile_code_only_stays_on_its_model(flag
     assert reads[-1] == ("profile", ("old", "acmefarm"))
     assert [(m["id"].rsplit(":", 1)[-1], m["numValue"]["value"]) for m in before + after] == [
         ("airTemperature", 21.5), ("airTemperature", 21.5)]
+    assert after == build_measurements(device, profiles["old"])
+    assert [m["deviceType"] for m in after] == [_prop("old")]  # the profile it is measured by
 
 
 def test_one_device_is_logged_once_by_the_bridge_and_the_transformer(caplog, monkeypatch):
