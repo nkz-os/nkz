@@ -25,14 +25,15 @@ def _resp(status):
 
 
 def _declared():
-    """A healthy, current subscription for every entry the manager declares."""
+    """A healthy, current subscription for every entry the manager declares for a tenant
+    without satellite history (the default)."""
     return [
         {
             "id": sm._subscription_id(sub_def),
             "description": sub_def["description"],
             "notification": {"endpoint": {"uri": sub_def["notification"]["endpoint"]["uri"]}},
         }
-        for sub_def in sm.SUBSCRIPTIONS
+        for sub_def in sm.subscriptions_for_tenant("any-tenant")[0]
     ]
 
 

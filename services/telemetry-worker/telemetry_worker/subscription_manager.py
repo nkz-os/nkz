@@ -45,6 +45,20 @@ DEFAULT_TENANT = os.getenv("DEFAULT_TENANT", "platform")
 # term yet; the entry is then replaced or extended here, with no logic touched.
 GEOMETRY_ENTITY_TYPES = ("AgriParcel", "AgriParcelZone", "AgriPlant", "AgriGreenhouse")
 
+# Satellite scene history is switched on per tenant: a listed tenant gets the scene
+# subscription and loses the VegetationIndex one (the type is no longer written); any
+# other tenant keeps today's pair. Deploying with the list empty changes no tenant, and
+# removing a tenant from it restores today's state. Both are matched by exact id.
+SCENE_HISTORY_DESCRIPTION = "Telemetry Worker - EOSatelliteImagery history"
+VEGETATION_INDEX_DESCRIPTION = "Telemetry Worker - VegetationIndex analysis results"
+SATELLITE_HISTORY_TENANTS_ENV = "TELEMETRY_SATELLITE_HISTORY_TENANTS"
+
+
+def satellite_history_tenants() -> frozenset:
+    """Tenants listed in TELEMETRY_SATELLITE_HISTORY_TENANTS (comma-separated, empty = none)."""
+    raw = os.getenv(SATELLITE_HISTORY_TENANTS_ENV, "")
+    return frozenset(t.strip() for t in raw.split(",") if t.strip())
+
 # NGSI-LD subscriptions — no watchedAttributes = trigger on ANY attribute change.
 # The six "... history" subscriptions carry no "throttling": Orion applies it per
 # subscription, covering every entity of the type in the tenant, so any window drops
@@ -121,7 +135,7 @@ SUBSCRIPTIONS = [
         "isActive": True,
     },
     {
-        "description": "Telemetry Worker - VegetationIndex analysis results",
+        "description": VEGETATION_INDEX_DESCRIPTION,
         "type": "Subscription",
         "entities": [{"type": "VegetationIndex"}],
         "notification": {
@@ -235,6 +249,22 @@ SUBSCRIPTIONS = [
         "isActive": True,
     },
     {
+        # Satellite scene history (scenes.py). No "throttling": it covers every scene of
+        # the tenant, so any window would drop scenes. Only in the tenants listed in
+        # TELEMETRY_SATELLITE_HISTORY_TENANTS (see subscriptions_for_tenant).
+        "description": SCENE_HISTORY_DESCRIPTION,
+        "type": "Subscription",
+        "entities": [{"type": "EOSatelliteImagery"}],
+        "notification": {
+            "endpoint": {
+                "uri": NOTIFICATION_URL,
+                "accept": "application/json",
+            },
+            "format": "normalized",
+        },
+        "isActive": True,
+    },
+    {
         # No "throttling": Orion applies it per subscription and this one covers every
         # zone of every parcel in the tenant, so any window would drop zones' daily values.
         "description": "Telemetry Worker - Zone downscaled weather (AgriParcelZone)",
@@ -338,6 +368,18 @@ def _slugify(text: str) -> str:
 def _subscription_id(sub_def: dict) -> str:
     suffix = sub_def.get("description", "").split(" - ", 1)[-1]
     return f"urn:ngsi-ld:Subscription:{_SUB_ID_PREFIX}:{_slugify(suffix)}"
+
+
+def subscriptions_for_tenant(tenant_id: str) -> tuple:
+    """(declared, unwanted) subscription definitions of one tenant.
+
+    Unwanted ones are deleted by their exact id when present, never by description.
+    """
+    on = tenant_id in satellite_history_tenants()
+    off_description = VEGETATION_INDEX_DESCRIPTION if on else SCENE_HISTORY_DESCRIPTION
+    declared = [s for s in SUBSCRIPTIONS if s["description"] != off_description]
+    unwanted = [s for s in SUBSCRIPTIONS if s["description"] == off_description]
+    return declared, unwanted
 
 
 RECEIVER_HOST = receiver_host_from_url(NOTIFICATION_URL)
@@ -564,7 +606,8 @@ def _ensure_tenant_subscriptions(tenant_id: str):
                 )
                 _delete_subscription(headers, retired.get("id"))
 
-        for sub in SUBSCRIPTIONS:
+        declared, unwanted = subscriptions_for_tenant(tenant_id)
+        for sub in declared:
             sub_id = _subscription_id(sub)
             canonical = by_id.get(sub_id)
             # The id is the identity; the description is only a label. Keying on
@@ -596,6 +639,18 @@ def _ensure_tenant_subscriptions(tenant_id: str):
                     leftover.get("id"), tenant_id, sub_id,
                 )
                 _delete_subscription(headers, leftover.get("id"))
+
+        # After the declared ones, so a tenant switched on has its scene subscription
+        # before it loses the VegetationIndex one. Exact id only: the description of
+        # another subscription may match and the id prefix is shared with every other.
+        for sub in unwanted:
+            sub_id = _subscription_id(sub)
+            if sub_id in by_id:
+                logger.info(
+                    "Removing subscription %s for %s (satellite history switch)",
+                    sub_id, tenant_id,
+                )
+                _delete_subscription(headers, sub_id)
     except Exception as e:
         SUBSCRIPTION_CREATION_FAILED.labels(
             tenant_id=tenant_id, reason="exception"

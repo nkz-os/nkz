@@ -73,7 +73,9 @@ def _live(sub_def, **over):
 
 
 def _declared(skip=()):
-    return [_live(d) for d in sm.SUBSCRIPTIONS if d["description"] not in skip]
+    """Every subscription declared for a tenant without satellite history (the default)."""
+    return [_live(d) for d in sm.subscriptions_for_tenant("any-tenant")[0]
+            if d["description"] not in skip]
 
 
 def _old(description=SOME_OLD, sub_id=None):

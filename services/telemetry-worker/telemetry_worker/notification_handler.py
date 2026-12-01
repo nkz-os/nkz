@@ -5,6 +5,7 @@ Receives NGSI-LD entity updates and persists to TimescaleDB
 after applying Processing Profiles (throttle, filter, delta).
 """
 
+import hmac
 import json
 import logging
 import os
@@ -39,6 +40,7 @@ from .device_measurement import (  # noqa: F401  (re-exported: the shape rule li
     prop_value as _prop_value,
 )
 from .log_throttle import ThrottledWarnings
+from .scenes import TOMBSTONE_KEY, dedup_material, is_scene_type, is_tombstone, sensing_date, target_of
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +138,7 @@ class _PreparedEvent:
     device_id: str
     measurements: Dict[str, Any]  # calibrated, before filtering: the delta-filter state
     filtered: Dict[str, Any]  # what is stored: the dedup key
+    track_delta: bool = True  # False for scenes: no profile, no delta-filter state
 
 
 async def process_notification_task(
@@ -291,7 +294,7 @@ async def _after_write(prepared: List[_PreparedEvent]) -> None:
                 observed_at=event.observed_at,
                 measurements=item.filtered,
             )
-        if _profile_service is not None:
+        if _profile_service is not None and item.track_delta:
             _profile_service.update_last_values(item.device_id, item.measurements)
 
 
@@ -352,6 +355,9 @@ async def _prepare_entity(
     if not entity_id or not entity_type:
         logger.warning("Entity missing id or type, skipping")
         return None
+
+    if is_scene_type(entity_type):
+        return await _prepare_scene(entity, entity_id, entity_type, tenant_id, fallback_observed_at)
 
     if entity_type == "DeviceMeasurement":
         # Inverted shape vs every other entity type (see module docstring on the helper):
@@ -543,6 +549,57 @@ async def _prepare_entity(
     )
     return _PreparedEvent(
         event=event, device_id=device_id, measurements=measurements, filtered=filtered
+    )
+
+
+async def _prepare_scene(
+    entity: Dict[str, Any],
+    entity_id: str,
+    entity_type: str,
+    tenant_id: Optional[str],
+    fallback_observed_at: Optional[datetime],
+) -> Optional[_PreparedEvent]:
+    """Event of a satellite scene or its tombstone (see scenes.py). Writes no state.
+
+    No profile, calibration, health check or broker read. The instant is the arrival
+    (the inbox row's), never an attribute `observedAt`.
+    """
+    tombstone = is_tombstone(entity)
+    if not tombstone and sensing_date(entity) is None:
+        _skip_warnings.warning(
+            (tenant_id, entity_id, "scene_without_sensing_date"),
+            f"scene_without_sensing_date: scene not stored: tenant_id={tenant_id} "
+            f"entity_id={entity_id}",
+        )
+        return None
+    observed_at = (
+        fallback_observed_at if fallback_observed_at is not None else datetime.now(timezone.utc)
+    )
+    material = dedup_material(entity)
+    if tombstone:
+        material = {"tombstone": material}
+    if _dedup is not None and await _dedup.seen(
+        tenant_id=tenant_id, entity_id=entity_id, observed_at=observed_at, measurements=material,
+    ):
+        logger.debug(
+            f"Duplicate scene skipped for entity={entity_id} observed_at={observed_at.isoformat()}"
+        )
+        return None
+    payload: Dict[str, Any] = {"raw": entity}
+    if tombstone:
+        payload["tombstone"] = True
+    event = TelemetryEvent(
+        tenant_id=tenant_id,
+        observed_at=observed_at,
+        device_id=target_of(entity_id),
+        entity_id=entity_id,
+        entity_type=entity_type,
+        payload=payload,
+        quality_flag="valid",
+    )
+    return _PreparedEvent(
+        event=event, device_id=event.device_id, measurements={}, filtered=material,
+        track_delta=False,
     )
 
 
@@ -918,6 +975,54 @@ async def receive_notification(
             exc_info=True,
         )
         raise HTTPException(status_code=503, detail="notification inbox unavailable")
+    return None
+
+
+@router.post("/internal/scene-tombstones", status_code=204)
+async def receive_scene_tombstones(request: Request):
+    """Tombstones of retired satellite scenes, sent by the module that retires them.
+
+    Not an Orion notification: authenticated by `X-Internal-Service-Secret` (constant-time
+    comparison), never by a notification token. Body: `{"tenant_id": str, "entities":
+    [{"id", "type", "retiredAt"}]}`, every entity a scene type with a `retiredAt` string.
+    Stored in the same inbox as the notifications, so each one is processed after the
+    rows of its entity already queued.
+    """
+    secret = os.getenv("INTERNAL_SERVICE_SECRET", "")
+    if not secret:
+        logger.critical("scene tombstones refused: INTERNAL_SERVICE_SECRET is not set")
+        raise HTTPException(status_code=503, detail="internal authentication unavailable")
+    presented = request.headers.get("X-Internal-Service-Secret", "")
+    if not hmac.compare_digest(presented.encode(), secret.encode()):
+        raise HTTPException(status_code=401, detail="invalid internal credentials")
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="malformed body")
+    tenant_id = body.get("tenant_id") if isinstance(body, dict) else None
+    entities = body.get("entities") if isinstance(body, dict) else None
+    if not isinstance(tenant_id, str) or not tenant_id or not isinstance(entities, list) or not entities:
+        raise HTTPException(status_code=400, detail="tenant_id and entities are required")
+    for entity in entities:
+        if not (
+            isinstance(entity, dict)
+            and isinstance(entity.get("id"), str) and entity["id"]
+            and is_scene_type(entity.get("type"))
+            and isinstance(entity.get(TOMBSTONE_KEY), str) and entity[TOMBSTONE_KEY]
+        ):
+            raise HTTPException(status_code=400, detail="every entity needs id, a scene type and retiredAt")
+    if _inbox is None:
+        logger.error(f"Scene tombstones not stored, inbox not wired: tenant_id={tenant_id}")
+        raise HTTPException(status_code=503, detail="notification inbox unavailable")
+    try:
+        await _inbox.enqueue(tenant_id, entities, datetime.now(timezone.utc))
+    except Exception as e:
+        logger.error(
+            f"Scene tombstones not stored: tenant_id={tenant_id} entities={len(entities)}: {e}",
+            exc_info=True,
+        )
+        raise HTTPException(status_code=503, detail="notification inbox unavailable")
+    logger.info(f"Scene tombstones queued: tenant_id={tenant_id} entities={len(entities)}")
     return None
 
 
