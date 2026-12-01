@@ -212,13 +212,32 @@ MODEL_URN = "urn:ngsi-ld:DeviceModel:acmefarm:soil_probe"
 class TestDeviceProfileCode:
     @pytest.mark.parametrize("model_key", ["refDeviceModel", MODEL_IRI])
     @pytest.mark.parametrize("code_key", ["profileCode", PROFILE_CODE_IRI])
-    def test_profile_code_wins_when_the_two_codes_differ(self, model_key, code_key):
-        """Only a writer that knows nothing but `profileCode` makes them differ: it is the fresher."""
+    def test_model_wins_when_both_differ(self, model_key, code_key):
+        """A difference is a stale `profileCode`: the official attribute is the truth."""
         entity = {
-            model_key: {"type": "Relationship", "object": MODEL_URN},
-            code_key: {"type": "Property", "value": "fresher_code"},
+            model_key: {"type": "Relationship", "object": "urn:ngsi-ld:DeviceModel:acmefarm:air_temperature"},
+            code_key: {"type": "Property", "value": "soil_moisture"},
         }
-        assert device_profile_code(TENANT, entity) == ("fresher_code", "legacy")
+        assert device_profile_code(TENANT, entity) == ("air_temperature", "model")
+
+    @pytest.mark.parametrize("bad", [
+        "urn:ngsi-ld:DeviceModel:acmefarm",
+        "urn:ngsi-ld:DeviceModel:acmefarm:a:b",
+        "urn:ngsi-ld:DeviceModel:acmefarm:bad code",
+        "urn:ngsi-ld:DeviceModel:othertenant:air_temperature",
+        5,
+    ])
+    def test_malformed_model_falls_back_to_profile_code(self, bad):
+        entity = {
+            "refDeviceModel": {"type": "Relationship", "object": bad},
+            "profileCode": {"type": "Property", "value": "soil_moisture"},
+        }
+        assert device_profile_code(TENANT, entity) == ("soil_moisture", "legacy")
+
+    def test_old_rule_with_only_model_resolves(self):
+        """A Device without `profileCode` (what the next writer makes) resolves from the model alone."""
+        entity = {"refDeviceModel": {"type": "Relationship", "object": MODEL_URN}}
+        assert device_profile_code(TENANT, entity) == ("soil_probe", "model")
 
     def test_two_equal_codes_come_from_the_model(self):
         entity = {

@@ -37,7 +37,7 @@ def _ref(code):
 ON_P = {
     "model-only": {"refDeviceModel": _ref("p")},
     "legacy-only": {"profileCode": _prop("p")},
-    "both-profile-code-wins": {"refDeviceModel": _ref("other"), "profileCode": _prop("p")},
+    "both-model-wins": {"refDeviceModel": _ref("p"), "profileCode": _prop("other")},
 }
 each_device = pytest.mark.parametrize("attrs", ON_P.values(), ids=ON_P.keys())
 
@@ -191,7 +191,7 @@ def test_the_restore_reads_the_state_again(fail):
             return out
 
         with patch.object(dataloggers, "push_iota_attributes", push):
-            r = _change(w, _entity(ON_P["both-profile-code-wins"]))
+            r = _change(w, _entity(ON_P["both-model-wins"]))
         assert calls == ["p2", "p"]
         assert [a for _, a in st.iota_attrs] == [_attributes(("em", None), "p2", NEW),
                                                  _attributes(("iota", "legacy"), "p", OLD)]

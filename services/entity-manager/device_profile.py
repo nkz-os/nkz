@@ -2,7 +2,8 @@
 
 `common.device_model.entity_profile` is the lookup; this module applies it to entities read
 from Orion and logs, once each, the Devices that still name their profile only with `profileCode`,
-the ones whose two codes disagree and the ones whose `refDeviceModel` is not usable.
+the ones whose `profileCode` is stale (it differs from the model, which wins) and the ones whose
+`refDeviceModel` is not usable.
 """
 import logging
 import threading
@@ -37,7 +38,7 @@ def entity_profile_code(tenant: str, entity: Optional[Mapping]) -> Optional[str]
     if None not in (codes.model, codes.legacy) and codes.model != codes.legacy:
         if first_time('mismatch', tenant, entity_id):
             logger.warning("device_profile_code_mismatch: tenant=%s entity_id=%s "
-                           "refDeviceModel=%s profileCode=%s",
+                           "refDeviceModel=%s profileCode=%s (stale)",
                            tenant, entity_id, codes.model, codes.legacy)
     elif source == 'legacy' and first_time('fallback', tenant, entity_id):
         logger.info("device_profile_code_fallback: tenant=%s entity_id=%s profile=%s",

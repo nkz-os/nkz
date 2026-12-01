@@ -663,20 +663,21 @@ def test_an_edit_gives_a_device_registered_before_the_missing_attributes():
         "controlledProperty": _prop(["soilMoisture"])})]
 
 
-def test_an_edit_corrects_a_relationship_to_another_model():
-    """`profileCode` says where the Device is: the relationship is the stale one."""
+def test_an_edit_of_another_profile_leaves_a_device_whose_model_names_a_different_one_alone():
+    """The model says where the Device is: a stale `profileCode` naming the edited profile does not count."""
     st = _state(p2=SOIL)
     with _editing(st, _on_p2(refDeviceModel=_rel(MODEL))) as w:
-        assert _refresh(_put_profile())["refreshed"] == [URN]
-    assert w.orion.attr_posts == [(URN, {"refDeviceModel": _rel(MODEL2)})]
-
-
-def test_an_edit_of_the_profile_a_stale_relationship_names_leaves_the_device_alone():
-    st = _state(p2=SOIL)
-    with _editing(st, _device("p", MODEL2)) as w:
-        r = _put_profile(AIR)
+        r = _put_profile()
     assert _refresh(r)["refreshed"] == [] == r.get_json()["reprovisioned"]
     assert w.orion.attr_posts == []
+
+
+def test_an_edit_of_the_profile_the_model_names_reaches_a_device_with_a_stale_profile_code():
+    st = _state(p2=SOIL)
+    with _editing(st, _device("p", MODEL2, ["humidity", "temperature"])) as w:
+        r = _put_profile(SOIL)
+    assert _refresh(r)["refreshed"] == [URN]
+    assert w.orion.attr_posts == [(URN, {"controlledProperty": _prop(["soilMoisture"])})]
 
 
 def test_an_edit_corrects_a_relationship_to_a_model_of_another_tenant():
