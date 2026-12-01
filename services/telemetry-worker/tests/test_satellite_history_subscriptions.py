@@ -69,6 +69,7 @@ class Broker:
         self.writes = []
         self.listings = {}  # tenant -> listings started (offset 0) in the last pass
         self.delete_status = 204
+        self.failing_listings = set()  # tenants whose listing answers 503
 
     @staticmethod
     def _tenant(headers):
@@ -80,6 +81,10 @@ class Broker:
         offset, limit = params["offset"], params["limit"]
         if offset == 0:
             self.listings[tenant] = self.listings.get(tenant, 0) + 1
+        if tenant in self.failing_listings:
+            r = _resp(503)
+            r.raise_for_status.side_effect = sm.requests.HTTPError("503")
+            return r
         return _resp(200, rows[offset:offset + limit])
 
     def post(self, url, json=None, headers=None, **kwargs):
@@ -238,6 +243,23 @@ def test_the_cap_counts_deletes_not_listed_tenants(run):
     converged = {k: v for k, v in _with(_today(), _scene()).items() if k != VI_ID}
     broker = Broker({A: converged, B: _with(_today(), _scene())})
     assert run(broker, history=f"{A},{B}", retired=f"{A},{B}") == [("DELETE", B, VI_ID)]
+
+
+def test_a_failed_listing_blocks_every_switch_delete_in_that_pass(run, caplog):
+    # List 1 emptied by mistake; A's listing fails, so only B seems due.
+    broker = Broker({A: _with(_today(), _scene()), B: _with(_today(), _scene())})
+    broker.failing_listings.add(A)
+    with caplog.at_level(logging.ERROR):
+        assert run(broker) == []
+    assert "listing failed for 1 tenants" in caplog.text
+    assert SCENE_ID in broker.ids(A) and SCENE_ID in broker.ids(B)
+    broker.failing_listings.clear()
+    assert run(broker) == []  # next pass sees both: still capped
+
+
+def test_without_a_failed_listing_the_one_due_tenant_gets_its_delete(run):
+    broker = Broker({A: _today(), B: _with(_today(), _scene())})  # control
+    assert run(broker) == [("DELETE", B, SCENE_ID)]
 
 
 def test_mixed_deletes_over_two_tenants_are_capped_too(run):

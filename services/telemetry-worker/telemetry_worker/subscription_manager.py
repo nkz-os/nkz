@@ -628,14 +628,14 @@ def _cleanup_broken_subscriptions(tenant_id: str):
         logger.warning(f"Error cleaning broken subscriptions for {tenant_id}: {e}")
 
 
-def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> list:
+def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> list | None:
     """Reconcile this tenant's subscriptions against their deterministic ids.
 
     Returns the ids the satellite switch owes for this tenant (switch_deletes on the
     listing taken before any create), without deleting them: the caller decides,
-    one tenant per pass. A failed reconcile owes nothing.
+    one tenant per pass. None when the reconcile failed: what it owes is unknown.
     """
-    due: list = []
+    due: list | None = None
     headers = _make_headers(tenant_id)
     headers["Content-Type"] = "application/json"  # needed for POST below
     existing_subs = None
@@ -712,7 +712,7 @@ def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> lis
         # it allows never share a pass.
         due = switch_deletes(tenant_id, state, by_id)
     except Exception as e:
-        due = []
+        due = None
         SUBSCRIPTION_CREATION_FAILED.labels(
             tenant_id=tenant_id, reason="exception"
         ).inc()
@@ -846,8 +846,16 @@ def _run_switch_deletes(owed: dict) -> None:
     """Delete what the satellite switch owes, only when exactly one tenant owes any.
 
     More than one (a list emptied or loaded by mistake) deletes nothing and is logged.
+    A tenant whose reconcile failed (None) may owe one too, so then nothing is deleted.
     Exact ids; a failed delete is logged and owed again at the next pass.
     """
+    failed = sorted(t for t, ids in owed.items() if ids is None)
+    if failed:
+        logger.error(
+            "satellite history: listing failed for %d tenants (%s), switch deletes skipped",
+            len(failed), ", ".join(failed),
+        )
+        return
     owed = {t: ids for t, ids in owed.items() if ids}
     if len(owed) > 1:
         logger.error(
