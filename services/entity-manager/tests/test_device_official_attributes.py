@@ -32,6 +32,7 @@ AIR = {"measurements": [
     {"type": "t", "incomingKey": "r1", "sdmAttribute": "airTemperature", "unit": "°C"},
     {"type": "hum", "sdmAttribute": "relativeHumidity", "unit": "%"}]}
 SOIL = {"measurements": [{"type": "x", "sdmAttribute": "soilMoisture", "unit": "%"}]}
+LEGACY_NAMES = {"externalId", "sensorType", "profileCode", "installedAt", "status"}
 UNMAPPED = {"measurements": [{"type": "d", "sdmAttribute": "stemDiameter", "unit": "mm"}]}
 
 
@@ -86,7 +87,7 @@ def _deployment_log(st):
 
 # ---- registration ------------------------------------------------------------
 
-def test_register_device_writes_the_official_attributes_and_keeps_the_old_ones():
+def test_register_device_writes_the_official_attributes_only():
     st = _state()
     with wired(st) as w:
         r = _register()
@@ -95,10 +96,9 @@ def test_register_device_writes_the_official_attributes_and_keeps_the_old_ones()
     assert ent["refDeviceModel"] == _rel(MODEL)
     assert ent["deviceCategory"] == _prop(["sensor"])
     assert ent["controlledProperty"] == _prop(["humidity", "temperature"])
-    assert ent["dateInstalled"] == _prop("2026-03-01T08:00:00Z") == ent["installedAt"]
-    assert ent["deviceState"] == _prop("active") == ent["status"]
-    assert ent["profileCode"] == ent["sensorType"] == _prop("p")
-    assert ent["externalId"] == _prop("S1")
+    assert ent["dateInstalled"] == _prop("2026-03-01T08:00:00Z")
+    assert ent["deviceState"] == _prop("active")
+    assert not LEGACY_NAMES & set(ent)
 
 
 def test_register_writes_the_device_model_of_this_tenant_before_the_device():
@@ -286,7 +286,7 @@ def test_a_device_registered_before_the_official_attributes_changes_profile():
     assert r.status_code == 200, r.get_json()
     assert w.sent == [["soilMoisture"]]  # updated once: not rolled back
     assert w.orion.attr_posts == [(URN, {
-        "profileCode": _prop("p2"), "sensorType": _prop("p2"), "refDeviceModel": _rel(MODEL2),
+        "refDeviceModel": _rel(MODEL2),
         "deviceCategory": _prop(["sensor"]), "controlledProperty": _prop(["soilMoisture"])})]
     assert [e for e in st.log if e[0] in ("iota", "orion")] == [
         ("orion", "upsert", MODEL2), ("iota", "update", "S1"), ("orion", "attrs", URN)]
@@ -354,7 +354,8 @@ def test_change_profile_does_not_undo_when_only_the_stale_attribute_stays(fail):
         # Its own step: the client must know that the profile did change.
         assert r.status_code == 502 and r.get_json()["step"] == "orion_profile_leftover", r.get_json()
         assert w.sent == [["stemDiameter"]]
-        assert w.orion.entities[URN]["profileCode"] == _prop("p2")
+        assert w.orion.entities[URN]["refDeviceModel"] == _rel(MODEL2)
+        assert "profileCode" not in w.orion.entities[URN] or w.orion.entities[URN]["profileCode"] == _prop("p")
         assert "controlledProperty" in w.orion.entities[URN]
 
         # Repeating the call finishes the job.
@@ -952,6 +953,25 @@ def test_a_profile_without_measurements_has_no_readings(mapping):
     assert device_models.undated_readings({"mapping": mapping}, {"airTemperature": _prop(1)}) == []
 
 
+def test_device_body_has_no_legacy_names():
+    st = _state()
+    with wired(st) as w:
+        assert _register().status_code == 201
+    ent = w.orion.entities[URN]
+    assert not LEGACY_NAMES & set(ent)
+    assert ent["dateInstalled"] == _prop("2026-03-01T08:00:00Z")
+    assert ent["deviceState"] == _prop("active")
+    assert ent["refDeviceModel"] == _rel(MODEL)
+
+
+def test_profile_change_device_sends_no_profile_code():
+    st = _state(p2=SOIL)
+    with _changing(st, _device()) as w:
+        assert _change_profile(URN).status_code == 200
+    assert len(w.orion.attr_posts) == 1
+    assert not LEGACY_NAMES & set(w.orion.attr_posts[0][1])
+
+
 # ---- conformance example -----------------------------------------------------
 # `config/sdm-examples/Device.json` is the body the registration endpoint sends; refresh it
 # after a deliberate change with SDM_EXAMPLES_WRITE=1.
@@ -1009,4 +1029,4 @@ def test_device_example_has_no_other_attribute_outside_the_platform_context():
     assert {"refDeviceModel", "dateInstalled", "deviceCategory"} <= attributes
     # `location` and `status` are terms of the NGSI-LD core context, which the platform context ends with.
     core_terms = {"location", "status"}
-    assert attributes - terms - core_terms == {"externalId", "profileCode", "installedAt"}
+    assert attributes - terms - core_terms == set()

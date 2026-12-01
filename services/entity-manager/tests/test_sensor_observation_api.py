@@ -139,7 +139,7 @@ def test_register_with_observation_fields_writes_device_attrs_and_first_deployme
     assert ent["channelOverrides"] == {"type": "Property", "value": OVERRIDES}
     assert ent["mobility"] == {"type": "Property", "value": "mobile"}
     assert ent["deploymentId"] == {"type": "Property", "value": "dep-new"}
-    assert ent["installedAt"]["value"] == "2026-03-01T08:00:00Z"
+    assert ent["dateInstalled"]["value"] == "2026-03-01T08:00:00Z"
     call = e.dep.opened[0]
     assert call.valid_from == T0 and call.urn == URN
     assert call.spec.location == (-2.0, 42.0)
@@ -151,7 +151,7 @@ def test_register_default_valid_from_is_the_installed_at_instant():
     with env(registered=False) as e:
         r = _register(client())
     assert r.status_code == 201
-    installed = e.orion.entities[URN]["installedAt"]["value"]
+    installed = e.orion.entities[URN]["dateInstalled"]["value"]
     assert installed.endswith("Z")
     assert datetime.fromisoformat(installed.replace("Z", "+00:00")) == e.dep.opened[0].valid_from
 

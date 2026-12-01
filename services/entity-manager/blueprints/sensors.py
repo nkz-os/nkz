@@ -604,21 +604,25 @@ def register_sensor():
         'name': {'type': 'Property', 'value': name},
         'location': {'type': 'GeoProperty',
                      'value': {'type': 'Point', 'coordinates': [lon, lat]}},
-        'externalId': {'type': 'Property', 'value': external_id},
-        'sensorType': {'type': 'Property', 'value': profile_code},
-        'profileCode': {'type': 'Property', 'value': profile_code},
-        'installedAt': {'type': 'Property', 'value': _zulu(valid_from)},
-        'status': {'type': 'Property', 'value': 'active'},
-        # controlledAsset is the SDM device->asset relationship; first entry is the owner.
-        'controlledAsset': {'type': 'Relationship', 'object': parcels},
     }
-    # Device only: these belong to the official Device. On a ManufacturingMachine `installedAt` and
-    # `status` are the OFFICIAL attributes and none of these exists, so its body stays as it is:
-    # do not unify the two.
+    if not is_device:
+        # A ManufacturingMachine keeps the body it always had, member for member and in order:
+        # there `installedAt` and `status` are the OFFICIAL attributes. Do not unify the two.
+        orion_entity.update({
+            'externalId': {'type': 'Property', 'value': external_id},
+            'sensorType': {'type': 'Property', 'value': profile_code},
+            'profileCode': {'type': 'Property', 'value': profile_code},
+            'installedAt': {'type': 'Property', 'value': _zulu(valid_from)},
+            'status': {'type': 'Property', 'value': 'active'},
+        })
+    # controlledAsset is the SDM device->asset relationship; first entry is the owner.
+    orion_entity['controlledAsset'] = {'type': 'Relationship', 'object': parcels}
     if is_device:
+        # The official Device only: no `externalId`, `sensorType`, `profileCode`, `installedAt`
+        # or `status` (its id carries the external id, its model the profile).
         orion_entity.update(official_attrs)
-        orion_entity['dateInstalled'] = dict(orion_entity['installedAt'])
-        orion_entity['deviceState'] = dict(orion_entity['status'])
+        orion_entity['dateInstalled'] = {'type': 'Property', 'value': _zulu(valid_from)}
+        orion_entity['deviceState'] = {'type': 'Property', 'value': 'active'}
     if device_category:
         orion_entity['category'] = {'type': 'Property', 'value': device_category}
     if metadata:

@@ -12,7 +12,6 @@ AgriSoil
 Alert
 Animal
 Building
-Device
 EOProduct
 EOSatelliteImagery
 ManufacturingMachine

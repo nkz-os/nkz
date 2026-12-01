@@ -1242,8 +1242,6 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
         logger.error("IoT Agent update failed: device=%s error=%s", external_id, type(exc).__name__)
         raise ApiError(502, 'IoT Agent device update failed', 'iota_device')
     failure = None
-    profile_codes = {'profileCode': {'type': 'Property', 'value': code},
-                     'sensorType': {'type': 'Property', 'value': code}}
     # Device only: `refDeviceModel`, `deviceCategory` and `controlledProperty` are attributes of the
     # official Device, not of ManufacturingMachine (whose own equivalent is another model), and
     # `installedAt` and `status` are OFFICIAL on ManufacturingMachine. A machine keeps exactly the
@@ -1251,8 +1249,10 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
     try:
         if is_device:
             guard()
-            device_models.write_profile_attrs(tenant, urn, profile, extra=profile_codes)
+            device_models.write_profile_attrs(tenant, urn, profile)
         else:
+            profile_codes = {'profileCode': {'type': 'Property', 'value': code},
+                             'sensorType': {'type': 'Property', 'value': code}}
             guard()
             resp = requests.patch(
                 f"{ORION_URL}/ngsi-ld/v1/entities/{urn}/attrs", json=profile_codes,

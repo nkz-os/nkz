@@ -50,7 +50,7 @@ def test_register_provisions_iota_link_acl_and_subscription():
     assert len(st.devices) == 1
     ent = w.orion.entities[f"urn:ngsi-ld:Device:{TENANT}:S1"]
     assert ent["controlledAsset"] == {"type": "Relationship", "object": [PARCEL]}
-    assert ent["profileCode"]["value"] == "p"
+    assert "profileCode" not in ent and ent["refDeviceModel"]["object"].endswith(":p")
 
 
 def test_register_rolls_back_entity_when_iota_fails():

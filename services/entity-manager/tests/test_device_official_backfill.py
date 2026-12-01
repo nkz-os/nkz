@@ -231,9 +231,16 @@ def test_a_backfilled_device_equals_a_newly_registered_one(monkeypatch, broker):
     broker.tenant = REGISTRATION_TENANT
     broker.seed(registered)
     new = broker.view(registered["id"])
-    broker.seed({k: v for k, v in registered.items() if k not in OFFICIAL})
+    # What the endpoint no longer sends, as a Device registered before it had it.
+    old_names = {"externalId": prop("S1"), "sensorType": prop("p"), "profileCode": prop("p"),
+                 "installedAt": registered["dateInstalled"], "status": registered["deviceState"]}
+    broker.seed({**{k: v for k, v in registered.items() if k not in OFFICIAL}, **old_names})
     _, code = run(tenant=REGISTRATION_TENANT)
-    assert code == 0 and broker.view(registered["id"]) == new
+    assert code == 0
+    # The backfill adds the official attributes and leaves the old ones alone.
+    view = broker.view(registered["id"])
+    assert {k: v for k, v in view.items() if k not in old_names} == new
+    assert {k: view[k] for k in old_names} == old_names
     expected = FakeBroker(REGISTRATION_TENANT)
     expected.seed(registered_model)
     assert broker.view(registered_model["id"]) == expected.view(registered_model["id"])

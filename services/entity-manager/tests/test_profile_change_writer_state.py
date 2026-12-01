@@ -108,8 +108,7 @@ def test_the_model_then_the_agent_then_one_device_write_then_the_delete(attrs, s
         ("iota", "update", "S1"),
         ("orion", "attrs", URN), ("orion", "delete_attr", URN, "controlledProperty")]
     assert w.orion.attr_posts == [(URN, {
-        "profileCode": _prop("p2"), "sensorType": _prop("p2"), "refDeviceModel": _ref("p2"),
-        "deviceCategory": _prop(["sensor"])})]
+        "refDeviceModel": _ref("p2"), "deviceCategory": _prop(["sensor"])})]
 
 
 @each_restoring_failure
