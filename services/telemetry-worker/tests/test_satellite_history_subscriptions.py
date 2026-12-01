@@ -19,7 +19,8 @@ TENANT = "tenant-a"
 
 
 def _def(description):
-    return next(d for d in sm.SUBSCRIPTIONS if d["description"] == description)
+    return next(d for d in sm.SUBSCRIPTIONS + [sm.SCENE_HISTORY_SUBSCRIPTION]
+                if d["description"] == description)
 
 
 SCENE_ID = sm._subscription_id(_def(sm.SCENE_HISTORY_DESCRIPTION))
@@ -68,8 +69,7 @@ def _live(description, sub_id=None):
 
 def _today():
     """Every subscription a tenant has today (the VegetationIndex one included)."""
-    return [_live(d["description"]) for d in sm.SUBSCRIPTIONS
-            if d["description"] != sm.SCENE_HISTORY_DESCRIPTION]
+    return [_live(d["description"]) for d in sm.SUBSCRIPTIONS]
 
 
 def _reconcile(monkeypatch, broker, listed):
@@ -143,3 +143,9 @@ def test_the_scene_subscription_has_no_throttling_and_normalized_format():
     assert d["notification"]["format"] == "normalized"
     assert d["notification"]["endpoint"]["uri"] == sm.NOTIFICATION_URL
     assert "notificationTrigger" not in d
+
+
+def test_subscriptions_is_what_an_unlisted_tenant_has(monkeypatch):
+    monkeypatch.delenv(sm.SATELLITE_HISTORY_TENANTS_ENV, raising=False)
+    assert sm.subscriptions_for_tenant(TENANT) == (list(sm.SUBSCRIPTIONS), [sm.SCENE_HISTORY_SUBSCRIPTION])
+    assert sm.SCENE_HISTORY_SUBSCRIPTION not in sm.SUBSCRIPTIONS

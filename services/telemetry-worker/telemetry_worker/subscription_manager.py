@@ -249,22 +249,6 @@ SUBSCRIPTIONS = [
         "isActive": True,
     },
     {
-        # Satellite scene history (scenes.py). No "throttling": it covers every scene of
-        # the tenant, so any window would drop scenes. Only in the tenants listed in
-        # TELEMETRY_SATELLITE_HISTORY_TENANTS (see subscriptions_for_tenant).
-        "description": SCENE_HISTORY_DESCRIPTION,
-        "type": "Subscription",
-        "entities": [{"type": "EOSatelliteImagery"}],
-        "notification": {
-            "endpoint": {
-                "uri": NOTIFICATION_URL,
-                "accept": "application/json",
-            },
-            "format": "normalized",
-        },
-        "isActive": True,
-    },
-    {
         # No "throttling": Orion applies it per subscription and this one covers every
         # zone of every parcel in the tenant, so any window would drop zones' daily values.
         "description": "Telemetry Worker - Zone downscaled weather (AgriParcelZone)",
@@ -309,6 +293,24 @@ SUBSCRIPTIONS = [
         "isActive": True,
     },
 ]
+
+# Satellite scene history (scenes.py), declared only for the tenants listed in
+# TELEMETRY_SATELLITE_HISTORY_TENANTS, where it replaces the VegetationIndex one (see
+# subscriptions_for_tenant). SUBSCRIPTIONS stays what every other tenant has. No
+# "throttling": it covers every scene of the tenant, so any window would drop scenes.
+SCENE_HISTORY_SUBSCRIPTION = {
+    "description": SCENE_HISTORY_DESCRIPTION,
+    "type": "Subscription",
+    "entities": [{"type": "EOSatelliteImagery"}],
+    "notification": {
+        "endpoint": {
+            "uri": NOTIFICATION_URL,
+            "accept": "application/json",
+        },
+        "format": "normalized",
+    },
+    "isActive": True,
+}
 
 # Subscriptions this worker used to declare. Dropping an entry above only stops it
 # being reconciled; the one already registered stays in the broker, per tenant,
@@ -375,11 +377,11 @@ def subscriptions_for_tenant(tenant_id: str) -> tuple:
 
     Unwanted ones are deleted by their exact id when present, never by description.
     """
-    on = tenant_id in satellite_history_tenants()
-    off_description = VEGETATION_INDEX_DESCRIPTION if on else SCENE_HISTORY_DESCRIPTION
-    declared = [s for s in SUBSCRIPTIONS if s["description"] != off_description]
-    unwanted = [s for s in SUBSCRIPTIONS if s["description"] == off_description]
-    return declared, unwanted
+    if tenant_id not in satellite_history_tenants():
+        return list(SUBSCRIPTIONS), [SCENE_HISTORY_SUBSCRIPTION]
+    declared = [s for s in SUBSCRIPTIONS if s["description"] != VEGETATION_INDEX_DESCRIPTION]
+    unwanted = [s for s in SUBSCRIPTIONS if s["description"] == VEGETATION_INDEX_DESCRIPTION]
+    return declared + [SCENE_HISTORY_SUBSCRIPTION], unwanted
 
 
 RECEIVER_HOST = receiver_host_from_url(NOTIFICATION_URL)
