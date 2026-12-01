@@ -209,6 +209,16 @@ class TestDeviceProfileAttrs:
 MODEL_URN = "urn:ngsi-ld:DeviceModel:acmefarm:soil_probe"
 
 
+def base_rule_profile_code(tenant, entity):
+    """The rule of the previous image (base 40f5b0b): `profileCode` wins when both are usable and differ."""
+    codes = profile_codes(tenant, entity)
+    if codes.model is not None and codes.legacy in (None, codes.model):
+        return codes.model, "model"
+    if codes.legacy is not None:
+        return codes.legacy, "legacy"
+    return None, "none"
+
+
 class TestDeviceProfileCode:
     @pytest.mark.parametrize("model_key", ["refDeviceModel", MODEL_IRI])
     @pytest.mark.parametrize("code_key", ["profileCode", PROFILE_CODE_IRI])
@@ -234,9 +244,19 @@ class TestDeviceProfileCode:
         }
         assert device_profile_code(TENANT, entity) == ("soil_moisture", "legacy")
 
-    def test_old_rule_with_only_model_resolves(self):
-        """A Device without `profileCode` (what the next writer makes) resolves from the model alone."""
+    def test_a_device_without_profile_code_resolves_from_the_model_under_both_rules(self):
+        """What this writer makes reads the same on the previous image (rollback, mixed pods)."""
         entity = {"refDeviceModel": {"type": "Relationship", "object": MODEL_URN}}
+        assert device_profile_code(TENANT, entity) == ("soil_probe", "model")
+        assert base_rule_profile_code(TENANT, entity) == ("soil_probe", "model")
+
+    def test_the_base_rule_lets_a_differing_profile_code_win(self):
+        """The previous image: why a profile change must keep a stored `profileCode` in step."""
+        entity = {
+            "refDeviceModel": {"type": "Relationship", "object": MODEL_URN},
+            "profileCode": {"type": "Property", "value": "other"},
+        }
+        assert base_rule_profile_code(TENANT, entity) == ("other", "legacy")
         assert device_profile_code(TENANT, entity) == ("soil_probe", "model")
 
     def test_two_equal_codes_come_from_the_model(self):

@@ -107,8 +107,12 @@ def test_the_model_then_the_agent_then_one_device_write_then_the_delete(attrs, s
         ("orion", "upsert", MODEL2), ("orion", "delete_attr", MODEL2, "controlledProperty"),
         ("iota", "update", "S1"),
         ("orion", "attrs", URN), ("orion", "delete_attr", URN, "controlledProperty")]
+    # A Device that still carries `profileCode` gets it (and `sensorType`) in step: the previous
+    # image reads it first.
+    in_step = ({"profileCode": _prop("p2"), "sensorType": _prop("p2")}
+               if "profileCode" in attrs else {})
     assert w.orion.attr_posts == [(URN, {
-        "refDeviceModel": _ref("p2"), "deviceCategory": _prop(["sensor"])})]
+        **in_step, "refDeviceModel": _ref("p2"), "deviceCategory": _prop(["sensor"])})]
 
 
 @each_restoring_failure

@@ -18,6 +18,7 @@ import deployments  # noqa: E402
 import device_models  # noqa: E402
 import blueprints.sensors as sensors  # noqa: E402
 from blueprints.measurements import build_measurements  # noqa: E402
+from common.device_model import profile_codes  # noqa: E402
 
 DL = "11111111-1111-1111-1111-111111111111"
 URN = f"urn:ngsi-ld:Device:{TENANT}:S1"
@@ -285,8 +286,9 @@ def test_a_device_registered_before_the_official_attributes_changes_profile():
         r = _change_profile(URN)
     assert r.status_code == 200, r.get_json()
     assert w.sent == [["soilMoisture"]]  # updated once: not rolled back
+    # It still carries `profileCode`: kept in step, as the previous image reads it first.
     assert w.orion.attr_posts == [(URN, {
-        "refDeviceModel": _rel(MODEL2),
+        "profileCode": _prop("p2"), "sensorType": _prop("p2"), "refDeviceModel": _rel(MODEL2),
         "deviceCategory": _prop(["sensor"]), "controlledProperty": _prop(["soilMoisture"])})]
     assert [e for e in st.log if e[0] in ("iota", "orion")] == [
         ("orion", "upsert", MODEL2), ("iota", "update", "S1"), ("orion", "attrs", URN)]
@@ -355,7 +357,7 @@ def test_change_profile_does_not_undo_when_only_the_stale_attribute_stays(fail):
         assert r.status_code == 502 and r.get_json()["step"] == "orion_profile_leftover", r.get_json()
         assert w.sent == [["stemDiameter"]]
         assert w.orion.entities[URN]["refDeviceModel"] == _rel(MODEL2)
-        assert "profileCode" not in w.orion.entities[URN] or w.orion.entities[URN]["profileCode"] == _prop("p")
+        assert w.orion.entities[URN]["profileCode"] == _prop("p2")  # it had one: kept in step
         assert "controlledProperty" in w.orion.entities[URN]
 
         # Repeating the call finishes the job.
@@ -964,12 +966,43 @@ def test_device_body_has_no_legacy_names():
     assert ent["refDeviceModel"] == _rel(MODEL)
 
 
+def _part_b_device():
+    """As registered once the legacy names stopped being written (or after their deletion)."""
+    return {k: v for k, v in _device().items() if k not in LEGACY_NAMES}
+
+
 def test_profile_change_device_sends_no_profile_code():
+    """Only a Device that still carries `profileCode` gets it (and `sensorType`) back, in step."""
+    st = _state(p2=SOIL)
+    with _changing(st, _part_b_device()) as w:
+        assert _change_profile(URN).status_code == 200
+    assert len(w.orion.attr_posts) == 1
+    assert not LEGACY_NAMES & set(w.orion.attr_posts[0][1])
+    assert not LEGACY_NAMES & set(w.orion.entities[URN])
+
     st = _state(p2=SOIL)
     with _changing(st, _device()) as w:
         assert _change_profile(URN).status_code == 200
     assert len(w.orion.attr_posts) == 1
-    assert not LEGACY_NAMES & set(w.orion.attr_posts[0][1])
+    assert LEGACY_NAMES & set(w.orion.attr_posts[0][1]) == {"profileCode", "sensorType"}
+    assert w.orion.attr_posts[0][1]["profileCode"] == w.orion.attr_posts[0][1]["sensorType"] == _prop("p2")
+
+
+def _base_rule(entity):
+    """The rule of the previous image (base 40f5b0b): `profileCode` wins when both are usable and differ."""
+    codes = profile_codes(TENANT, entity)
+    if codes.model is not None and codes.legacy in (None, codes.model):
+        return codes.model
+    return codes.legacy
+
+
+@pytest.mark.parametrize("before", [_device, _legacy_device], ids=["with-model", "legacy-only"])
+def test_a_rollback_image_reads_the_new_profile_after_a_profile_change(before):
+    """Rollback / mixed pods: the previous image must not see the old profile on a re-profiled Device."""
+    st = _state(p2=SOIL)
+    with _changing(st, before()) as w:
+        assert _change_profile(URN).status_code == 200
+    assert _base_rule(w.orion.entities[URN]) == "p2"
 
 
 # ---- conformance example -----------------------------------------------------
