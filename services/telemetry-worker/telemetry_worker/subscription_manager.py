@@ -45,19 +45,41 @@ DEFAULT_TENANT = os.getenv("DEFAULT_TENANT", "platform")
 # term yet; the entry is then replaced or extended here, with no logic touched.
 GEOMETRY_ENTITY_TYPES = ("AgriParcel", "AgriParcelZone", "AgriPlant", "AgriGreenhouse")
 
-# Satellite scene history is switched on per tenant: a listed tenant gets the scene
-# subscription and loses the VegetationIndex one (the type is no longer written); any
-# other tenant keeps today's pair. Deploying with the list empty changes no tenant, and
-# removing a tenant from it restores today's state. Both are matched by exact id.
+# Satellite scene history is switched on per tenant with two lists, one step each:
+# list 1 adds the scene subscription, list 2 then drops the VegetationIndex one (the
+# type is no longer written). Both empty = today's state for every tenant. Only the
+# two deletes this switch makes are capped (one tenant per pass) and matched by exact
+# id; switching back is the same two steps reversed (see satellite_state).
 SCENE_HISTORY_DESCRIPTION = "Telemetry Worker - EOSatelliteImagery history"
 VEGETATION_INDEX_DESCRIPTION = "Telemetry Worker - VegetationIndex analysis results"
 SATELLITE_HISTORY_TENANTS_ENV = "TELEMETRY_SATELLITE_HISTORY_TENANTS"
+VEGETATION_INDEX_RETIRED_TENANTS_ENV = "TELEMETRY_VEGETATION_INDEX_RETIRED_TENANTS"
+
+STATE_NONE = "none"                  # today: VegetationIndex, no scene subscription
+STATE_HISTORY = "history"            # list 1: both subscriptions
+STATE_RETIRED = "history+retired"    # lists 1 and 2: scene subscription only
+STATE_INVALID = "retired-only"       # list 2 alone: nothing deleted, logged as an error
+
+
+def _listed(env_name: str) -> frozenset:
+    raw = os.getenv(env_name, "")
+    return frozenset(t.strip() for t in raw.split(",") if t.strip())
 
 
 def satellite_history_tenants() -> frozenset:
     """Tenants listed in TELEMETRY_SATELLITE_HISTORY_TENANTS (comma-separated, empty = none)."""
-    raw = os.getenv(SATELLITE_HISTORY_TENANTS_ENV, "")
-    return frozenset(t.strip() for t in raw.split(",") if t.strip())
+    return _listed(SATELLITE_HISTORY_TENANTS_ENV)
+
+
+def vegetation_index_retired_tenants() -> frozenset:
+    """Tenants listed in TELEMETRY_VEGETATION_INDEX_RETIRED_TENANTS (comma-separated, empty = none)."""
+    return _listed(VEGETATION_INDEX_RETIRED_TENANTS_ENV)
+
+
+def satellite_state(tenant_id: str, history: frozenset, retired: frozenset) -> str:
+    if tenant_id in retired:
+        return STATE_RETIRED if tenant_id in history else STATE_INVALID
+    return STATE_HISTORY if tenant_id in history else STATE_NONE
 
 # NGSI-LD subscriptions — no watchedAttributes = trigger on ANY attribute change.
 # The six "... history" subscriptions carry no "throttling": Orion applies it per
@@ -295,8 +317,8 @@ SUBSCRIPTIONS = [
 ]
 
 # Satellite scene history (scenes.py), declared only for the tenants listed in
-# TELEMETRY_SATELLITE_HISTORY_TENANTS, where it replaces the VegetationIndex one (see
-# subscriptions_for_tenant). SUBSCRIPTIONS stays what every other tenant has. No
+# TELEMETRY_SATELLITE_HISTORY_TENANTS (see subscriptions_for_tenant). SUBSCRIPTIONS
+# stays what every other tenant has. No
 # "throttling": it covers every scene of the tenant, so any window would drop scenes.
 SCENE_HISTORY_SUBSCRIPTION = {
     "description": SCENE_HISTORY_DESCRIPTION,
@@ -339,6 +361,13 @@ REPLACED_DESCRIPTIONS = {
         "Telemetry Worker - WeatherAlert history",
 }
 
+# The satellite switch alone removes the VegetationIndex one (one tenant per pass);
+# letting the retire/replace paths match it would delete it on every tenant at once.
+if VEGETATION_INDEX_DESCRIPTION in RETIRED_DESCRIPTIONS or \
+        VEGETATION_INDEX_DESCRIPTION in REPLACED_DESCRIPTIONS or \
+        VEGETATION_INDEX_DESCRIPTION in REPLACED_DESCRIPTIONS.values():
+    raise RuntimeError("the VegetationIndex subscription must not be retired or replaced")
+
 # Orion caches subscriptions for about a minute per replica: the old one is deleted
 # only this long after this process first saw (or created) its replacement.
 RETIRE_MIN_AGE_S = 180
@@ -372,16 +401,43 @@ def _subscription_id(sub_def: dict) -> str:
     return f"urn:ngsi-ld:Subscription:{_SUB_ID_PREFIX}:{_slugify(suffix)}"
 
 
-def subscriptions_for_tenant(tenant_id: str) -> tuple:
-    """(declared, unwanted) subscription definitions of one tenant.
+def subscriptions_for_tenant(state: str) -> list:
+    """Subscription definitions a tenant in this satellite state keeps declared.
 
-    Unwanted ones are deleted by their exact id when present, never by description.
+    The scene subscription is neither declared nor deleted in STATE_INVALID, and the
+    VegetationIndex one is not declared in STATE_RETIRED; deletes are switch_deletes'.
     """
-    if tenant_id not in satellite_history_tenants():
-        return list(SUBSCRIPTIONS), [SCENE_HISTORY_SUBSCRIPTION]
-    declared = [s for s in SUBSCRIPTIONS if s["description"] != VEGETATION_INDEX_DESCRIPTION]
-    unwanted = [s for s in SUBSCRIPTIONS if s["description"] == VEGETATION_INDEX_DESCRIPTION]
-    return declared + [SCENE_HISTORY_SUBSCRIPTION], unwanted
+    if state == STATE_HISTORY:
+        return list(SUBSCRIPTIONS) + [SCENE_HISTORY_SUBSCRIPTION]
+    if state == STATE_RETIRED:
+        kept = [s for s in SUBSCRIPTIONS if s["description"] != VEGETATION_INDEX_DESCRIPTION]
+        return kept + [SCENE_HISTORY_SUBSCRIPTION]
+    return list(SUBSCRIPTIONS)
+
+
+def _switch_ids() -> tuple:
+    vi = next(s for s in SUBSCRIPTIONS if s["description"] == VEGETATION_INDEX_DESCRIPTION)
+    return _subscription_id(SCENE_HISTORY_SUBSCRIPTION), _subscription_id(vi)
+
+
+def switch_deletes(tenant_id: str, state: str, by_id: dict) -> list:
+    """Ids the satellite switch would delete for this tenant now, given its listing.
+
+    STATE_NONE: the scene subscription, when present (switching back, second step).
+    STATE_RETIRED: the VegetationIndex one, when present and only if the scene one was
+    already active in this listing, so a create and this delete never share a pass.
+    """
+    scene_id, vi_id = _switch_ids()
+    if state == STATE_NONE:
+        return [scene_id] if scene_id in by_id else []
+    if state == STATE_RETIRED and vi_id in by_id:
+        if _is_active(by_id.get(scene_id)):
+            return [vi_id]
+        logger.warning(
+            "satellite history: vegetation index kept for %s, scene subscription not active",
+            tenant_id,
+        )
+    return []
 
 
 RECEIVER_HOST = receiver_host_from_url(NOTIFICATION_URL)
@@ -572,8 +628,14 @@ def _cleanup_broken_subscriptions(tenant_id: str):
         logger.warning(f"Error cleaning broken subscriptions for {tenant_id}: {e}")
 
 
-def _ensure_tenant_subscriptions(tenant_id: str):
-    """Reconcile this tenant's subscriptions against their deterministic ids."""
+def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE,
+                                 allowed_deletes: frozenset = frozenset()):
+    """Reconcile this tenant's subscriptions against their deterministic ids.
+
+    The satellite switch deletes only ids in ``allowed_deletes`` (granted by
+    ensure_subscriptions_for_all_tenants) that this tenant's fresh listing still
+    calls for.
+    """
     headers = _make_headers(tenant_id)
     headers["Content-Type"] = "application/json"  # needed for POST below
     existing_subs = None
@@ -608,8 +670,12 @@ def _ensure_tenant_subscriptions(tenant_id: str):
                 )
                 _delete_subscription(headers, retired.get("id"))
 
-        declared, unwanted = subscriptions_for_tenant(tenant_id)
-        for sub in declared:
+        if state == STATE_INVALID:
+            logger.error(
+                "satellite history: %s is in %s but not in %s; nothing deleted",
+                tenant_id, VEGETATION_INDEX_RETIRED_TENANTS_ENV, SATELLITE_HISTORY_TENANTS_ENV,
+            )
+        for sub in subscriptions_for_tenant(state):
             sub_id = _subscription_id(sub)
             canonical = by_id.get(sub_id)
             # The id is the identity; the description is only a label. Keying on
@@ -642,17 +708,20 @@ def _ensure_tenant_subscriptions(tenant_id: str):
                 )
                 _delete_subscription(headers, leftover.get("id"))
 
-        # After the declared ones, so a tenant switched on has its scene subscription
-        # before it loses the VegetationIndex one. Exact id only: the description of
-        # another subscription may match and the id prefix is shared with every other.
-        for sub in unwanted:
-            sub_id = _subscription_id(sub)
-            if sub_id in by_id:
-                logger.info(
-                    "Removing subscription %s for %s (satellite history switch)",
+        # After the declared ones; exact ids only (another subscription may share the
+        # description, and the id prefix is shared with every other one).
+        for sub_id in switch_deletes(tenant_id, state, by_id):
+            if sub_id not in allowed_deletes:
+                continue
+            logger.info(
+                "Removing subscription %s for %s (satellite history switch, state %s)",
+                sub_id, tenant_id, state,
+            )
+            if not _delete_subscription(headers, sub_id):
+                logger.error(
+                    "satellite history: delete of %s for %s failed; retried next pass",
                     sub_id, tenant_id,
                 )
-                _delete_subscription(headers, sub_id)
     except Exception as e:
         SUBSCRIPTION_CREATION_FAILED.labels(
             tenant_id=tenant_id, reason="exception"
@@ -769,6 +838,46 @@ def managed_tenants() -> list:
     return tenants
 
 
+def _satellite_lists(tenants: list) -> tuple:
+    """Both lists restricted to the managed tenants; any other name is ignored with a warning."""
+    known = set(tenants)
+    history, retired = satellite_history_tenants(), vegetation_index_retired_tenants()
+    for env_name, listed in ((SATELLITE_HISTORY_TENANTS_ENV, history),
+                             (VEGETATION_INDEX_RETIRED_TENANTS_ENV, retired)):
+        for name in sorted(listed - known):
+            logger.warning(
+                "satellite history: unknown or inactive tenant %r in %s, ignored", name, env_name,
+            )
+    return history & known, retired & known
+
+
+def _granted_switch_deletes(tenants: list, history: frozenset, retired: frozenset) -> dict:
+    """{tenant: ids} the satellite switch may delete in this pass: one tenant at most.
+
+    Counts only the deletes the pass would really make. When more than one tenant is
+    due (a list emptied or loaded by mistake), none is granted and it is logged.
+    A tenant whose listing fails is skipped here; its own reconcile will log it.
+    """
+    due = {}
+    for tenant_id in tenants:
+        try:
+            subs = _fetch_all_subscriptions(_make_headers(tenant_id)) or []
+        except Exception as e:
+            logger.warning("satellite history: listing failed for %s: %s", tenant_id, e)
+            continue
+        by_id = {s.get("id"): s for s in subs if s.get("id")}
+        ids = switch_deletes(tenant_id, satellite_state(tenant_id, history, retired), by_id)
+        if ids:
+            due[tenant_id] = frozenset(ids)
+    if len(due) > 1:
+        logger.error(
+            "satellite history: %d tenants due for a subscription delete (%s), none done",
+            len(due), ", ".join(sorted(due)),
+        )
+        return {}
+    return due
+
+
 @retry(stop=stop_after_attempt(5), wait=wait_fixed(5))
 def ensure_subscriptions_for_all_tenants():
     """Create NGSI-LD subscriptions for all active tenants."""
@@ -776,9 +885,15 @@ def ensure_subscriptions_for_all_tenants():
 
     logger.info(f"Ensuring subscriptions for {len(tenants)} tenants: {tenants}")
 
+    history, retired = _satellite_lists(tenants)
+    granted = _granted_switch_deletes(tenants, history, retired)
     for tenant_id in tenants:
         _cleanup_broken_subscriptions(tenant_id)
-        _ensure_tenant_subscriptions(tenant_id)
+        _ensure_tenant_subscriptions(
+            tenant_id,
+            state=satellite_state(tenant_id, history, retired),
+            allowed_deletes=granted.get(tenant_id, frozenset()),
+        )
 
 
 # Backwards compat alias for app.py import
