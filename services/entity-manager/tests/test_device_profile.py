@@ -49,8 +49,8 @@ def _mismatches(caplog):
     ({"refDeviceModel": _ref("model_code")}, "model_code", 0),
     ({"profileCode": _prop("legacy_code")}, "legacy_code", 1),
     ({"refDeviceModel": _ref("same"), "profileCode": _prop("same")}, "same", 0),
-    ({"refDeviceModel": _ref("model_code"), "profileCode": _prop("legacy_code")}, "legacy_code", 0),
-    ({DEVICE_IRI + "refDeviceModel": _ref("model_code"), "profileCode": _prop("x")}, "x", 0),
+    ({"refDeviceModel": _ref("model_code"), "profileCode": _prop("legacy_code")}, "model_code", 0),
+    ({DEVICE_IRI + "refDeviceModel": _ref("model_code"), "profileCode": _prop("x")}, "model_code", 0),
     ({"refDeviceModel": _ref("model_code"), "profileCode": _prop("")}, "model_code", 0),
     ({"refDeviceModel": _ref("model_code", "othertenant"), "profileCode": _prop("legacy_code")},
      "legacy_code", 1),
@@ -197,18 +197,21 @@ def test_the_log_of_an_ignored_model_uses_the_same_bounded_memory(monkeypatch, c
 # ---- the mismatch log --------------------------------------------------------
 
 def _disagreeing(urn=URN):
-    return _device(urn, refDeviceModel=_ref("stale"), profileCode=_prop("fresh"))
+    """The model names "model_code" and wins; `profileCode` names "outdated_code" and is stale."""
+    return _device(urn, refDeviceModel=_ref("model_code"), profileCode=_prop("outdated_code"))
 
 
-def test_two_codes_that_differ_are_one_warning_per_tenant_and_entity_and_profile_code_wins(caplog):
+def test_model_wins_when_both_differ_and_the_stale_profile_code_is_one_warning_per_entity(caplog):
     other = f"urn:ngsi-ld:Device:{TENANT}:S2"
     with caplog.at_level(logging.INFO):
         for urn in (URN, URN, other, URN, other):
-            assert device_profile.entity_profile_code(TENANT, _disagreeing(urn)) == "fresh"
+            assert device_profile.entity_profile_code(TENANT, _disagreeing(urn)) == "model_code"
     records = _mismatches(caplog)
     assert [r.levelno for r in records] == [logging.WARNING] * 2
-    assert [r.args for r in records] == [(TENANT, URN, "stale", "fresh"), (TENANT, other, "stale", "fresh")]
-    for part in (f"tenant={TENANT}", f"entity_id={URN}", "refDeviceModel=stale", "profileCode=fresh"):
+    assert [r.args for r in records] == [(TENANT, URN, "model_code", "outdated_code"),
+                                         (TENANT, other, "model_code", "outdated_code")]
+    for part in (f"tenant={TENANT}", f"entity_id={URN}", "refDeviceModel=model_code",
+                 "profileCode=outdated_code (stale)"):
         assert part in records[0].getMessage()
     assert _fallbacks(caplog) == []
 

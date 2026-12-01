@@ -209,16 +209,55 @@ class TestDeviceProfileAttrs:
 MODEL_URN = "urn:ngsi-ld:DeviceModel:acmefarm:soil_probe"
 
 
+def base_rule_profile_code(tenant, entity):
+    """The rule of the previous production image: `profileCode` wins when both are usable and differ."""
+    codes = profile_codes(tenant, entity)
+    if codes.model is not None and codes.legacy in (None, codes.model):
+        return codes.model, "model"
+    if codes.legacy is not None:
+        return codes.legacy, "legacy"
+    return None, "none"
+
+
 class TestDeviceProfileCode:
     @pytest.mark.parametrize("model_key", ["refDeviceModel", MODEL_IRI])
     @pytest.mark.parametrize("code_key", ["profileCode", PROFILE_CODE_IRI])
-    def test_profile_code_wins_when_the_two_codes_differ(self, model_key, code_key):
-        """Only a writer that knows nothing but `profileCode` makes them differ: it is the fresher."""
+    def test_model_wins_when_both_differ(self, model_key, code_key):
+        """A difference is a stale `profileCode`: the official attribute is the truth."""
         entity = {
-            model_key: {"type": "Relationship", "object": MODEL_URN},
-            code_key: {"type": "Property", "value": "fresher_code"},
+            model_key: {"type": "Relationship", "object": "urn:ngsi-ld:DeviceModel:acmefarm:air_temperature"},
+            code_key: {"type": "Property", "value": "soil_moisture"},
         }
-        assert device_profile_code(TENANT, entity) == ("fresher_code", "legacy")
+        assert device_profile_code(TENANT, entity) == ("air_temperature", "model")
+
+    @pytest.mark.parametrize("bad", [
+        "urn:ngsi-ld:DeviceModel:acmefarm",
+        "urn:ngsi-ld:DeviceModel:acmefarm:a:b",
+        "urn:ngsi-ld:DeviceModel:acmefarm:bad code",
+        "urn:ngsi-ld:DeviceModel:othertenant:air_temperature",
+        5,
+    ])
+    def test_malformed_model_falls_back_to_profile_code(self, bad):
+        entity = {
+            "refDeviceModel": {"type": "Relationship", "object": bad},
+            "profileCode": {"type": "Property", "value": "soil_moisture"},
+        }
+        assert device_profile_code(TENANT, entity) == ("soil_moisture", "legacy")
+
+    def test_a_device_without_profile_code_resolves_from_the_model_under_both_rules(self):
+        """What this writer makes reads the same on the previous image (rollback, mixed pods)."""
+        entity = {"refDeviceModel": {"type": "Relationship", "object": MODEL_URN}}
+        assert device_profile_code(TENANT, entity) == ("soil_probe", "model")
+        assert base_rule_profile_code(TENANT, entity) == ("soil_probe", "model")
+
+    def test_the_base_rule_lets_a_differing_profile_code_win(self):
+        """The previous image: why a profile change must keep a stored `profileCode` in step."""
+        entity = {
+            "refDeviceModel": {"type": "Relationship", "object": MODEL_URN},
+            "profileCode": {"type": "Property", "value": "other"},
+        }
+        assert base_rule_profile_code(TENANT, entity) == ("other", "legacy")
+        assert device_profile_code(TENANT, entity) == ("soil_probe", "model")
 
     def test_two_equal_codes_come_from_the_model(self):
         entity = {

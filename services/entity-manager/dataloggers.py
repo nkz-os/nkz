@@ -22,6 +22,7 @@ from psycopg2.extras import RealDictCursor
 
 from common import iot_agent, mqtt_dynsec, mqtt_endpoint
 from common.context_aliases import canonical_attribute
+from common.device_model import profile_codes as stored_profile_codes
 from common.device_measurement_shape import SHAPES, measurement_channels
 from common.iota_dm_mappings import device_attributes
 from common.ngsi_headers import inject_fiware_headers
@@ -1115,7 +1116,10 @@ def change_device_profile(tenant: str, urn: str, code: str) -> None:
     IoT Agent PUT is preceded by a check that the lock is alive; a lost lock before the first PUT
     changes nothing but possibly the DeviceModel (idempotent, kept), a lost lock later is a failed write that is restored (see `restore`).
 
-    For a Device the official attributes go with `profileCode`, after its DeviceModel. The one
+    For a Device the official attributes go after its DeviceModel; `profileCode` and `sensorType`
+    go with them only when the Device still carries a `profileCode` (registered before they stopped
+    being written, not yet cleaned): the previous image reads `profileCode` first, so it is kept in
+    step for a rollback or a mixed rollout. The one
     failure that is not undone is a leftover attribute that could not be deleted: IoT Agent and
     entity are both on the new profile by then, and repeating the call finishes the job.
     """
@@ -1242,17 +1246,23 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
         logger.error("IoT Agent update failed: device=%s error=%s", external_id, type(exc).__name__)
         raise ApiError(502, 'IoT Agent device update failed', 'iota_device')
     failure = None
-    profile_codes = {'profileCode': {'type': 'Property', 'value': code},
-                     'sensorType': {'type': 'Property', 'value': code}}
     # Device only: `refDeviceModel`, `deviceCategory` and `controlledProperty` are attributes of the
     # official Device, not of ManufacturingMachine (whose own equivalent is another model), and
     # `installedAt` and `status` are OFFICIAL on ManufacturingMachine. A machine keeps exactly the
     # request it always had: do not unify the two branches.
     try:
         if is_device:
+            # ASSUMPTION: "still carries" means a usable `profileCode` (`.legacy`): an unusable one
+            # is ignored by every reader, the previous image included, so it cannot win.
+            extra = None
+            if stored_profile_codes(tenant, entity).legacy is not None:
+                extra = {'profileCode': {'type': 'Property', 'value': code},
+                         'sensorType': {'type': 'Property', 'value': code}}
             guard()
-            device_models.write_profile_attrs(tenant, urn, profile, extra=profile_codes)
+            device_models.write_profile_attrs(tenant, urn, profile, extra=extra)
         else:
+            profile_codes = {'profileCode': {'type': 'Property', 'value': code},
+                             'sensorType': {'type': 'Property', 'value': code}}
             guard()
             resp = requests.patch(
                 f"{ORION_URL}/ngsi-ld/v1/entities/{urn}/attrs", json=profile_codes,

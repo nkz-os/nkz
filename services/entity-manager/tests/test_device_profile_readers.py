@@ -1,6 +1,6 @@
 """Every reader of a device's profile: `refDeviceModel` alone, `profileCode` alone, and both.
 
-When both differ, `profileCode` wins. Machines only carry `profileCode`.
+When both differ, the model wins and `profileCode` is stale. Machines only carry `profileCode`.
 """
 import json
 import logging
@@ -40,7 +40,7 @@ ON_SOIL = {
     "model-only": _entity(refDeviceModel=_ref("soil")),
     "legacy-only": _entity(profileCode=_prop("soil")),
     "both-equal": _entity(refDeviceModel=_ref("soil"), profileCode=_prop("soil")),
-    "both-profile-code-wins": _entity(refDeviceModel=_ref("air"), profileCode=_prop("soil")),
+    "both-model-wins": _entity(refDeviceModel=_ref("soil"), profileCode=_prop("air")),
     "foreign-model": _entity(refDeviceModel=_ref("air", "othertenant"), profileCode=_prop("soil")),
     "machine": _entity(MACHINE, profileCode=_prop("soil")),
     "machine-ignores-a-model": _entity(MACHINE, refDeviceModel=_ref("air"), profileCode=_prop("soil")),
@@ -173,7 +173,7 @@ def test_a_profile_edit_reaches_the_devices_on_it(entity):
 
 
 LEFT_FOR = {
-    "profile-code-moved": {"refDeviceModel": _ref("soil"), "profileCode": _prop("wind")},
+    "model-moved": {"refDeviceModel": _ref("wind"), "profileCode": _prop("soil")},
     "model-only-moved": {"refDeviceModel": _ref("wind")},
     "legacy-moved": {"profileCode": _prop("wind")},
 }
@@ -205,26 +205,19 @@ def test_a_device_that_left_is_not_written(attrs, caplog):
 
 # ---- a writer that only knows `profileCode` (an older image) moved the Device -----
 
-def test_a_device_moved_by_its_profile_code_alone_follows_it_everywhere():
+def test_a_device_moved_by_its_profile_code_alone_stays_on_its_model_everywhere():
     entity = _entity(refDeviceModel=_ref("air"), profileCode=_prop("air"), sensorType=_prop("air"))
     st = _state(entity)
-    st.fail["orion_attrs"] = 500
     with wired(st) as w:
         w.orion.entities[URN] = entity
         before, = dataloggers.get_datalogger_config(TENANT, DL)["devices"]
-        # What that writer sends.
+        # What that writer sends: the model keeps the Device where it was.
         entity.update(profileCode=_prop("soil"), sensorType=_prop("soil"))
         after, = dataloggers.get_datalogger_config(TENANT, DL)["devices"]
-        assert dataloggers.links_on_profile(TENANT, "air") == []
-        with pytest.raises(dataloggers.ApiError) as err:
-            dataloggers.change_device_profile(TENANT, URN, "wind")
-        assert st.iota_attrs == [
-            ("S1", dataloggers._attributes_for_state(("em", None), TENANT, URN, "S1", code, mapping["measurements"]))
-            for code, mapping in (("wind", WIND), ("soil", SOIL))]
-    assert [m["sdmAttribute"] for m in before["measurements"]] == ["airTemperature", "relativeHumidity"]
-    assert [m["sdmAttribute"] for m in after["measurements"]] == ["soilMoisture"]
-    assert after["windowSeconds"] == 600 and "windowSeconds" not in before
-    assert err.value.step == "orion_profile"
+        assert dataloggers.links_on_profile(TENANT, "soil") == []
+        assert dataloggers.links_on_profile(TENANT, "air") != []
+    assert after == before
+    assert [m["sdmAttribute"] for m in after["measurements"]] == ["airTemperature", "relativeHumidity"]
 
 
 # ---- the fallback log goes through every reader --------------------------------

@@ -222,13 +222,19 @@ describe('DeviceDeployments', () => {
     expect(readDeviceProfileCode({})).toBeNull();
   });
 
-  it('readDeviceProfileCode reads profileCode first (short or full-IRI key)', () => {
+  it('readDeviceProfileCode reads profileCode when there is no model (short or full-IRI key)', () => {
     const urn = 'urn:ngsi-ld:DeviceProfile:other';
     expect(readDeviceProfileCode({ profileCode: { type: 'Property', value: 'prof-1' } })).toBe('prof-1');
     expect(readDeviceProfileCode({ profileCode: 'prof-1' })).toBe('prof-1');
     expect(
-      readDeviceProfileCode({ 'https://nkz-os.org/ns/profileCode': { type: 'Property', value: 'prof-1' }, hasDeviceProfile: urn }),
+      readDeviceProfileCode({ 'https://uri.etsi.org/ngsi-ld/default-context/profileCode': { type: 'Property', value: 'prof-1' }, hasDeviceProfile: urn }),
     ).toBe('prof-1');
+  });
+  it('readDeviceProfileCode: the stored default-context IRI is read, the old wrong one is not', () => {
+    const stored = 'https://uri.etsi.org/ngsi-ld/default-context/profileCode';
+    expect(readDeviceProfileCode({ [stored]: { type: 'Property', value: 'prof-1' } })).toBe('prof-1');
+    expect(readDeviceProfileCode({ [stored]: 'prof-1' })).toBe('prof-1');
+    expect(readDeviceProfileCode({ 'https://nkz-os.org/ns/profileCode': { type: 'Property', value: 'prof-1' } })).toBeNull();
   });
   describe('refDeviceModel', () => {
     const model = 'urn:ngsi-ld:DeviceModel:acme:m-1.v2';
@@ -240,15 +246,21 @@ describe('DeviceDeployments', () => {
       expect(readDeviceProfileCode({ refDeviceModel: model })).toBe('m-1.v2');
     });
 
-    it('profileCode wins when the two codes differ', () => {
+    it('the model wins when the two codes differ', () => {
       const ref = { type: 'Relationship', object: model };
+      const stored = 'https://uri.etsi.org/ngsi-ld/default-context/profileCode';
       for (const profileCode of ['p', { type: 'Property', value: 'p' }]) {
-        expect(readDeviceProfileCode({ id: deviceId, refDeviceModel: ref, profileCode, hasDeviceProfile: old })).toBe('p');
+        expect(readDeviceProfileCode({ id: deviceId, refDeviceModel: ref, profileCode, hasDeviceProfile: old })).toBe('m-1.v2');
+        expect(readDeviceProfileCode({ refDeviceModel: ref, [stored]: profileCode })).toBe('m-1.v2');
         expect(
           readDeviceProfileCode({ 'https://smartdatamodels.org/dataModel.Device/refDeviceModel': ref, profileCode }),
-        ).toBe('p');
+        ).toBe('m-1.v2');
       }
       expect(readDeviceProfileCode({ id: deviceId, refDeviceModel: ref, profileCode: 'm-1.v2' })).toBe('m-1.v2');
+    });
+
+    it('a device with only the model resolves from it', () => {
+      expect(readDeviceProfileCode({ id: deviceId, refDeviceModel: { type: 'Relationship', object: model } })).toBe('m-1.v2');
     });
 
     it('reads the model when profileCode is not usable', () => {
@@ -264,7 +276,7 @@ describe('DeviceDeployments', () => {
       ).toBe('m-1.v2');
     });
 
-    it('ignores a malformed or foreign-tenant model and falls through', () => {
+    it('a malformed or foreign-tenant model falls back to profileCode, then the old relationship', () => {
       const bad = [
         'urn:ngsi-ld:DeviceModel:acme',
         'urn:ngsi-ld:DeviceModel:acme:a:b',

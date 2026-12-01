@@ -3,8 +3,8 @@
 A registered `Device` names its profile with `refDeviceModel`, a Relationship to the
 `DeviceModel` whose id carries the tenant and the profile code:
 `urn:ngsi-ld:DeviceModel:{tenant}:{code}`. Devices registered before that shape name the
-profile with the non-standard `profileCode`; `device_profile_code` reads both and says which one
-wins when they differ.
+profile with the non-standard `profileCode`; `device_profile_code` reads both: the model wins, and
+`profileCode` is only read when the model is absent, malformed or of another tenant.
 
 Everything here is pure: dicts in, dicts out. Entities carry no `@context`; the caller adds it.
 """
@@ -101,13 +101,12 @@ def device_profile_code(
 
     `refDeviceModel`, else `profileCode`; a malformed or foreign model is ignored (`profile_codes`
     gives the reason).
-    When both are usable and differ, `profileCode` wins: no writer of this version makes them differ,
-    only one that knows nothing but `profileCode` does (an image older than `refDeviceModel`, during a
-    rollout or after a rollback, or an API client), so its value is the fresher one. The release that
-    stops writing `profileCode` turns this round: from then on a difference is a stale `profileCode`.
+    When both are usable and differ, the model wins and `profileCode` is stale: a writer that knows
+    nothing but `profileCode` (an image older than `refDeviceModel`, or an API client) can leave them
+    apart, and the official attribute is the one that is kept up to date.
     """
     codes = profile_codes(tenant, entity)
-    if codes.model is not None and codes.legacy in (None, codes.model):
+    if codes.model is not None:
         return codes.model, "model"
     if codes.legacy is not None:
         return codes.legacy, "legacy"

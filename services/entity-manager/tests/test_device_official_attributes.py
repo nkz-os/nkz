@@ -18,6 +18,7 @@ import deployments  # noqa: E402
 import device_models  # noqa: E402
 import blueprints.sensors as sensors  # noqa: E402
 from blueprints.measurements import build_measurements  # noqa: E402
+from common.device_model import profile_codes  # noqa: E402
 
 DL = "11111111-1111-1111-1111-111111111111"
 URN = f"urn:ngsi-ld:Device:{TENANT}:S1"
@@ -32,6 +33,7 @@ AIR = {"measurements": [
     {"type": "t", "incomingKey": "r1", "sdmAttribute": "airTemperature", "unit": "°C"},
     {"type": "hum", "sdmAttribute": "relativeHumidity", "unit": "%"}]}
 SOIL = {"measurements": [{"type": "x", "sdmAttribute": "soilMoisture", "unit": "%"}]}
+LEGACY_NAMES = {"externalId", "sensorType", "profileCode", "installedAt", "status"}
 UNMAPPED = {"measurements": [{"type": "d", "sdmAttribute": "stemDiameter", "unit": "mm"}]}
 
 
@@ -86,7 +88,7 @@ def _deployment_log(st):
 
 # ---- registration ------------------------------------------------------------
 
-def test_register_device_writes_the_official_attributes_and_keeps_the_old_ones():
+def test_register_device_writes_the_official_attributes_only():
     st = _state()
     with wired(st) as w:
         r = _register()
@@ -95,10 +97,9 @@ def test_register_device_writes_the_official_attributes_and_keeps_the_old_ones()
     assert ent["refDeviceModel"] == _rel(MODEL)
     assert ent["deviceCategory"] == _prop(["sensor"])
     assert ent["controlledProperty"] == _prop(["humidity", "temperature"])
-    assert ent["dateInstalled"] == _prop("2026-03-01T08:00:00Z") == ent["installedAt"]
-    assert ent["deviceState"] == _prop("active") == ent["status"]
-    assert ent["profileCode"] == ent["sensorType"] == _prop("p")
-    assert ent["externalId"] == _prop("S1")
+    assert ent["dateInstalled"] == _prop("2026-03-01T08:00:00Z")
+    assert ent["deviceState"] == _prop("active")
+    assert not LEGACY_NAMES & set(ent)
 
 
 def test_register_writes_the_device_model_of_this_tenant_before_the_device():
@@ -285,6 +286,7 @@ def test_a_device_registered_before_the_official_attributes_changes_profile():
         r = _change_profile(URN)
     assert r.status_code == 200, r.get_json()
     assert w.sent == [["soilMoisture"]]  # updated once: not rolled back
+    # It still carries `profileCode`: kept in step, as the previous image reads it first.
     assert w.orion.attr_posts == [(URN, {
         "profileCode": _prop("p2"), "sensorType": _prop("p2"), "refDeviceModel": _rel(MODEL2),
         "deviceCategory": _prop(["sensor"]), "controlledProperty": _prop(["soilMoisture"])})]
@@ -354,7 +356,8 @@ def test_change_profile_does_not_undo_when_only_the_stale_attribute_stays(fail):
         # Its own step: the client must know that the profile did change.
         assert r.status_code == 502 and r.get_json()["step"] == "orion_profile_leftover", r.get_json()
         assert w.sent == [["stemDiameter"]]
-        assert w.orion.entities[URN]["profileCode"] == _prop("p2")
+        assert w.orion.entities[URN]["refDeviceModel"] == _rel(MODEL2)
+        assert w.orion.entities[URN]["profileCode"] == _prop("p2")  # it had one: kept in step
         assert "controlledProperty" in w.orion.entities[URN]
 
         # Repeating the call finishes the job.
@@ -663,20 +666,21 @@ def test_an_edit_gives_a_device_registered_before_the_missing_attributes():
         "controlledProperty": _prop(["soilMoisture"])})]
 
 
-def test_an_edit_corrects_a_relationship_to_another_model():
-    """`profileCode` says where the Device is: the relationship is the stale one."""
+def test_an_edit_of_another_profile_leaves_a_device_whose_model_names_a_different_one_alone():
+    """The model says where the Device is: a stale `profileCode` naming the edited profile does not count."""
     st = _state(p2=SOIL)
     with _editing(st, _on_p2(refDeviceModel=_rel(MODEL))) as w:
-        assert _refresh(_put_profile())["refreshed"] == [URN]
-    assert w.orion.attr_posts == [(URN, {"refDeviceModel": _rel(MODEL2)})]
-
-
-def test_an_edit_of_the_profile_a_stale_relationship_names_leaves_the_device_alone():
-    st = _state(p2=SOIL)
-    with _editing(st, _device("p", MODEL2)) as w:
-        r = _put_profile(AIR)
+        r = _put_profile()
     assert _refresh(r)["refreshed"] == [] == r.get_json()["reprovisioned"]
     assert w.orion.attr_posts == []
+
+
+def test_an_edit_of_the_profile_the_model_names_reaches_a_device_with_a_stale_profile_code():
+    st = _state(p2=SOIL)
+    with _editing(st, _device("p", MODEL2, ["humidity", "temperature"])) as w:
+        r = _put_profile(SOIL)
+    assert _refresh(r)["refreshed"] == [URN]
+    assert w.orion.attr_posts == [(URN, {"controlledProperty": _prop(["soilMoisture"])})]
 
 
 def test_an_edit_corrects_a_relationship_to_a_model_of_another_tenant():
@@ -951,6 +955,56 @@ def test_a_profile_without_measurements_has_no_readings(mapping):
     assert device_models.undated_readings({"mapping": mapping}, {"airTemperature": _prop(1)}) == []
 
 
+def test_device_body_has_no_legacy_names():
+    st = _state()
+    with wired(st) as w:
+        assert _register().status_code == 201
+    ent = w.orion.entities[URN]
+    assert not LEGACY_NAMES & set(ent)
+    assert ent["dateInstalled"] == _prop("2026-03-01T08:00:00Z")
+    assert ent["deviceState"] == _prop("active")
+    assert ent["refDeviceModel"] == _rel(MODEL)
+
+
+def _part_b_device():
+    """As registered once the legacy names stopped being written (or after their deletion)."""
+    return {k: v for k, v in _device().items() if k not in LEGACY_NAMES}
+
+
+def test_profile_change_device_sends_no_profile_code():
+    """Only a Device that still carries `profileCode` gets it (and `sensorType`) back, in step."""
+    st = _state(p2=SOIL)
+    with _changing(st, _part_b_device()) as w:
+        assert _change_profile(URN).status_code == 200
+    assert len(w.orion.attr_posts) == 1
+    assert not LEGACY_NAMES & set(w.orion.attr_posts[0][1])
+    assert not LEGACY_NAMES & set(w.orion.entities[URN])
+
+    st = _state(p2=SOIL)
+    with _changing(st, _device()) as w:
+        assert _change_profile(URN).status_code == 200
+    assert len(w.orion.attr_posts) == 1
+    assert LEGACY_NAMES & set(w.orion.attr_posts[0][1]) == {"profileCode", "sensorType"}
+    assert w.orion.attr_posts[0][1]["profileCode"] == w.orion.attr_posts[0][1]["sensorType"] == _prop("p2")
+
+
+def _base_rule(entity):
+    """The rule of the previous production image: `profileCode` wins when both are usable and differ."""
+    codes = profile_codes(TENANT, entity)
+    if codes.model is not None and codes.legacy in (None, codes.model):
+        return codes.model
+    return codes.legacy
+
+
+@pytest.mark.parametrize("before", [_device, _legacy_device], ids=["with-model", "legacy-only"])
+def test_a_rollback_image_reads_the_new_profile_after_a_profile_change(before):
+    """Rollback / mixed pods: the previous image must not see the old profile on a re-profiled Device."""
+    st = _state(p2=SOIL)
+    with _changing(st, before()) as w:
+        assert _change_profile(URN).status_code == 200
+    assert _base_rule(w.orion.entities[URN]) == "p2"
+
+
 # ---- conformance example -----------------------------------------------------
 # `config/sdm-examples/Device.json` is the body the registration endpoint sends; refresh it
 # after a deliberate change with SDM_EXAMPLES_WRITE=1.
@@ -1008,4 +1062,4 @@ def test_device_example_has_no_other_attribute_outside_the_platform_context():
     assert {"refDeviceModel", "dateInstalled", "deviceCategory"} <= attributes
     # `location` and `status` are terms of the NGSI-LD core context, which the platform context ends with.
     core_terms = {"location", "status"}
-    assert attributes - terms - core_terms == {"externalId", "profileCode", "installedAt"}
+    assert attributes - terms - core_terms == set()

@@ -23,7 +23,7 @@ ON_P = {
     "model-only": {"refDeviceModel": _ref("p")},
     "legacy-only": {"profileCode": _prop("p")},
     "both-equal": {"refDeviceModel": _ref("p"), "profileCode": _prop("p")},
-    "both-profile-code-wins": {"refDeviceModel": _ref("other"), "profileCode": _prop("p")},
+    "both-model-wins": {"refDeviceModel": _ref("p"), "profileCode": _prop("other")},
     "foreign-model": {"refDeviceModel": _ref("other", "othertenant"), "profileCode": _prop("p")},
     "malformed-model": {"refDeviceModel": _ref("other", ""), "profileCode": _prop("p")},
 }

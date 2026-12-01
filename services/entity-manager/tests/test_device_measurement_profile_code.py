@@ -55,7 +55,7 @@ CODES = {
     "type-iri-model-only": ({**_entity(refDeviceModel=_ref("soil")),
                              "type": "https://smartdatamodels.org/dataModel.Device/Device"}, "soil"),
     "legacy-only": (_entity(profileCode=_prop("bench")), "bench"),
-    "both-profile-code-wins": (_entity(refDeviceModel=_ref("soil"), profileCode=_prop("bench")), "bench"),
+    "both-model-wins": (_entity(refDeviceModel=_ref("bench"), profileCode=_prop("soil")), "bench"),
     "both-equal": (_entity(refDeviceModel=_ref("bench"), profileCode=_prop("bench")), "bench"),
     "foreign-model": (_entity(refDeviceModel=_ref("soil", "othertenant"), profileCode=_prop("bench")),
                       "bench"),
@@ -103,10 +103,10 @@ def test_build_measurements_changes_neither_argument_and_opens_nothing(monkeypat
 
     monkeypatch.setattr(socket, "socket", _refuse)
     monkeypatch.setattr("builtins.open", _refuse)
-    entity, profile = copy.deepcopy(CODES["both-profile-code-wins"][0]), copy.deepcopy(PROFILE_ROW)
+    entity, profile = copy.deepcopy(CODES["both-model-wins"][0]), copy.deepcopy(PROFILE_ROW)
     first = build_measurements(entity, profile)
     assert build_measurements(entity, profile) == first
-    assert entity == CODES["both-profile-code-wins"][0] and profile == PROFILE_ROW
+    assert entity == CODES["both-model-wins"][0] and profile == PROFILE_ROW
 
 
 # The output of `build_measurements` when the code was read from `profileCode`: channel, value
@@ -215,7 +215,7 @@ def test_the_bridge_writes_what_it_always_wrote(entity, flag, monkeypatch):
     assert json.dumps(batch) == _recorded(entity["id"], flag == "true")
 
 
-@pytest.mark.parametrize("name", ["model-only", "legacy-only", "both-profile-code-wins"])
+@pytest.mark.parametrize("name", ["model-only", "legacy-only", "both-model-wins"])
 def test_a_device_written_by_the_iot_agent_is_still_skipped(name, caplog):
     entity, _ = CODES[name]
     assert _notify(entity, writer="iota") == (True, [("writer", ("acmefarm", DEVICE))], [])
@@ -236,18 +236,19 @@ def _row(attribute, unit):
 
 
 @each_shape
-def test_a_device_moved_by_a_writer_of_profile_code_only_is_measured_by_its_new_profile(flag, monkeypatch):
-    """An image that does not know `refDeviceModel` moves a Device: the relationship stays behind."""
+def test_a_device_moved_by_a_writer_of_profile_code_only_stays_on_its_model(flag, monkeypatch):
+    """An image that does not know `refDeviceModel` moves a Device: the model wins, `profileCode` is stale."""
     monkeypatch.setenv(SDM_SHAPE_FLAG, flag)
     profiles = {"old": _row("airTemperature", "°C"), "new": _row("soilMoisture", "%")}
     device = _entity(refDeviceModel=_ref("old"), profileCode=_prop("old"), sensorType=_prop("old"))
     _, _, (before,) = _notify(device, profiles=profiles)
     device.update(profileCode=_prop("new"), sensorType=_prop("new"))
     _, reads, (after,) = _notify(device, profiles=profiles)
-    assert reads[-1] == ("profile", ("new", "acmefarm"))
-    assert [(m["id"].rsplit(":", 1)[-1], m["numValue"]["value"], m["deviceType"]) for m in before + after] == [
-        ("airTemperature", 21.5, _prop("old")), ("soilMoisture", 31, _prop("new"))]
-    assert after == build_measurements(device, profiles["new"])
+    assert reads[-1] == ("profile", ("old", "acmefarm"))
+    assert [(m["id"].rsplit(":", 1)[-1], m["numValue"]["value"]) for m in before + after] == [
+        ("airTemperature", 21.5), ("airTemperature", 21.5)]
+    assert after == build_measurements(device, profiles["old"])
+    assert [m["deviceType"] for m in after] == [_prop("old")]  # the profile it is measured by
 
 
 def test_one_device_is_logged_once_by_the_bridge_and_the_transformer(caplog, monkeypatch):
