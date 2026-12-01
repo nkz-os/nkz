@@ -197,7 +197,7 @@ def test_the_log_of_an_ignored_model_uses_the_same_bounded_memory(monkeypatch, c
 # ---- the mismatch log --------------------------------------------------------
 
 def _disagreeing(urn=URN):
-    """The model names "model_code" and wins; `profileCode` names "outdated_code", the stale attribute."""
+    """The model names "model_code" and wins; `profileCode` names "outdated_code" and is stale."""
     return _device(urn, refDeviceModel=_ref("model_code"), profileCode=_prop("outdated_code"))
 
 
@@ -208,8 +208,10 @@ def test_model_wins_when_both_differ_and_the_stale_profile_code_is_one_warning_p
             assert device_profile.entity_profile_code(TENANT, _disagreeing(urn)) == "model_code"
     records = _mismatches(caplog)
     assert [r.levelno for r in records] == [logging.WARNING] * 2
-    assert [r.args for r in records] == [(TENANT, URN, "model_code", "outdated_code"), (TENANT, other, "model_code", "outdated_code")]
-    for part in (f"tenant={TENANT}", f"entity_id={URN}", "refDeviceModel=model_code", "profileCode=outdated_code (stale)"):
+    assert [r.args for r in records] == [(TENANT, URN, "model_code", "outdated_code"),
+                                         (TENANT, other, "model_code", "outdated_code")]
+    for part in (f"tenant={TENANT}", f"entity_id={URN}", "refDeviceModel=model_code",
+                 "profileCode=outdated_code (stale)"):
         assert part in records[0].getMessage()
     assert _fallbacks(caplog) == []
 

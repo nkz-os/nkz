@@ -989,7 +989,7 @@ def test_profile_change_device_sends_no_profile_code():
 
 
 def _base_rule(entity):
-    """The rule of the previous image (base 40f5b0b): `profileCode` wins when both are usable and differ."""
+    """The rule of the previous production image: `profileCode` wins when both are usable and differ."""
     codes = profile_codes(TENANT, entity)
     if codes.model is not None and codes.legacy in (None, codes.model):
         return codes.model

@@ -587,6 +587,41 @@ def test_apply_stops_when_the_device_was_reprofiled_since_the_plan(broker):
     assert len(report.not_attempted) == 5
 
 
+def test_apply_stops_when_only_the_model_was_reprofiled_since_the_plan(broker):
+    """The writer of this branch on a Device without `profileCode`: only the model moves."""
+    # `status` dated: once it is a reading of `inv`, only the model check can stop its delete.
+    broker.seed(device("S1", profileCode=None, sensorType=None,
+                       status=prop("active", observedAt="2026-03-01T08:00:00Z")))
+    planned = tool.plan(TENANT)
+    assert "status" in {p.short_name for p in planned}
+    _reprofile(broker, urn("S1"), "inv", legacy=False)
+
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.stopped["code"] == "model_changed"
+    assert deletes(broker) == []
+    assert STORED["status"] in stored_legacy(broker, urn("S1"))
+
+
+def test_apply_reads_the_profiles_again_for_every_device(broker, state, monkeypatch):
+    """A profile edited during the run, after an earlier Device, still stops a later one (C4)."""
+    broker.seed(device("S1"))
+    broker.seed(device("S2"))
+    planned = tool.plan(TENANT)
+
+    def edit(seconds):
+        state.profiles["p"] = profile({"measurements": [
+            *AIR["measurements"], {"type": "st", "incomingKey": "s", "sdmAttribute": "status"}]})
+
+    monkeypatch.setattr(tool, "_sleep", edit)
+    report = tool.apply(TENANT, planned, confirm=TENANT)
+
+    assert report.changes == 5  # S1, before the edit
+    assert report.stopped == {"code": "became_reading", "urn": urn("S2"),
+                              "attr_iri": STORED["status"], "short_name": "status"}
+    assert STORED["status"] in stored_legacy(broker, urn("S2"))
+
+
 def test_apply_stops_when_a_stale_profile_code_now_names_a_profile_with_the_reading(broker):
     """A writer of `profileCode` only (an older image) moved it: `status` may be a reading now."""
     broker.seed(device("S1"))
@@ -640,7 +675,6 @@ def test_apply_stops_on_a_repeated_key(broker, monkeypatch):
     pytest.param({"dateInstalled": None}, id="no-dateInstalled"),
     pytest.param({"dateInstalled": prop(" ")}, id="blank-dateInstalled"),
     pytest.param({"deviceState": None}, id="no-deviceState"),
-    pytest.param({"deviceState": prop(None)}, id="null-deviceState"),
 ])
 def test_plan_stops_without_an_official_counterpart(broker, missing):
     broker.seed(device("S1", **missing))
@@ -651,6 +685,12 @@ def test_plan_stops_without_an_official_counterpart(broker, missing):
     assert err.value.context == {"urn": urn("S1"), "official": official,
                                  "short_name": {"dateInstalled": "installedAt",
                                                 "deviceState": "status"}[official]}
+
+
+def test_an_empty_device_state_is_a_counterpart(broker):
+    """Readers take the state from a present `deviceState`, whatever its value, never from `status`."""
+    broker.seed(device("S1", deviceState=prop("")))
+    assert "status" in {p.short_name for p in tool.plan(TENANT)}
 
 
 def test_a_kept_status_reading_needs_no_device_state(broker):

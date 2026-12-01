@@ -210,7 +210,7 @@ MODEL_URN = "urn:ngsi-ld:DeviceModel:acmefarm:soil_probe"
 
 
 def base_rule_profile_code(tenant, entity):
-    """The rule of the previous image (base 40f5b0b): `profileCode` wins when both are usable and differ."""
+    """The rule of the previous production image: `profileCode` wins when both are usable and differ."""
     codes = profile_codes(tenant, entity)
     if codes.model is not None and codes.legacy in (None, codes.model):
         return codes.model, "model"

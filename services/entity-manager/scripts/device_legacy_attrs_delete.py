@@ -16,44 +16,43 @@ inside the serving pod; ORION_URL and CONTEXT_URL must be set):
 
   1. prepare: `plan` reads only. It lists the tenant's Devices (pages of 200 by `limit`/`offset`,
      no `q`), reads each one WITHOUT Link and writes PLAN.json: every stored legacy attribute with
-     its stored IRI, its stored attribute as read (`stored`: PLAN.json is the backup for a
-     manual restore) and the profile code of the Device's `refDeviceModel` (`model`), the readings
-     it keeps and the gateway Devices it left out. C4: an attribute
-     is kept when the profile of `refDeviceModel` declares it as a reading (`reading`, e.g.
-     `status` on an inverter) or when only the profile named by a stale `profileCode` does
-     (`kept_ambiguous`, fail-safe). It stops, and writes nothing, on any key whose local name is
-     one of the five but whose IRI is not the expected one (`unexpected_iri`), on a Device whose
-     `refDeviceModel` is missing or unusable (`no_device_model`), that carries a reading of its
-     model's profile without a time of its own (`undated_readings`: a DELETE fires the
-     Device -> DeviceMeasurement bridge, which would stamp the current time on it; date or
-     remove the reading first) or one of whose profiles (the
-     model's, or the stale `profileCode`'s) is not in `sensor_profiles` (`profile_unknown`). It
-     also stops when an attribute to delete has no usable official counterpart
-     (`no_official_counterpart`: `installedAt` without a non-blank `dateInstalled`, a `status`
-     that is not a kept reading without a non-blank `deviceState`; write it first) and when the
-     stored `externalId` is not the last segment of the URN (`external_id_mismatch`). A
-     stale `profileCode` itself is deleted. It reads `sensor_profiles`, so it needs the database
-     environment as well as the broker's. It never overwrites PLAN.json.
+     its stored IRI, its stored attribute as read (`stored`: PLAN.json is the backup for a manual
+     restore) and the profile code of the Device's `refDeviceModel` (`model`), the readings it
+     keeps and the gateway Devices it left out. C4: an attribute is kept when the profile of
+     `refDeviceModel` declares it as a reading (`reading`, e.g. `status` on an inverter) or when
+     only the profile named by a stale `profileCode` does (`kept_ambiguous`, fail-safe). It stops,
+     and writes nothing, on any key whose local name is one of the five but whose IRI is not the
+     expected one (`unexpected_iri`), on a Device whose `refDeviceModel` is missing or unusable
+     (`no_device_model`), that carries a reading of its model's profile without a time of its own
+     (`undated_readings`: a DELETE fires the Device -> DeviceMeasurement bridge, which would stamp
+     the current time on it; date or remove the reading first), one of whose profiles (the
+     model's, or the stale `profileCode`'s) is not in `sensor_profiles` (`profile_unknown`), that
+     would lose a value without its official counterpart (`no_official_counterpart`:
+     `installedAt` without a non-blank `dateInstalled`, a `status` that is not a kept reading
+     without `deviceState`; write it first) or whose stored `externalId` is not the last segment
+     of the URN (`external_id_mismatch`). A stale `profileCode` itself is deleted. It reads
+     `sensor_profiles`, so it needs the database environment as well as the broker's. It never
+     overwrites PLAN.json.
   2. review: show the counts of PLAN.json and get the explicit go for the tenant.
   3. rehearsal: the local rehearsal must show a 204 for sensorType before any production apply.
   4. apply: `--confirm` must repeat the tenant of PLAN.json. Devices are done one at a time, with a
      fixed pause between two of them (`--pause-s`, default 0.5). Each Device is read again WITHOUT
-     Link just before its deletes; the run stops, deleting nothing on it, when a planned attribute
-     is gone (`not_found_on_first_apply`; already gone with `--rerun`), when its stored attribute
-     differs from PLAN.json (`value_changed`: someone wrote it since the plan), when its
-     `refDeviceModel` names another profile than PLAN.json's `model` (`model_changed`: re-profiled
-     since the plan), when a planned attribute is now a reading of the model's profile or of the
-     stale `profileCode`'s (`became_reading`, C4), when an attribute to delete lost its official
-     counterpart (`no_official_counterpart`), when one of the five shows under two keys
-     (`repeated_attribute`), when an undated reading appeared (`undated_readings`) or when a read
-     fails. Make a new plan after any of these. Then one DELETE per attribute;
-     only a 204 counts as deleted. A 404 stops the run (the plan just saw the attribute: something
-     else changed the Device) unless `--rerun`, used only to finish an interrupted apply of the
-     same PLAN.json, where a 404 counts as already gone.
-     Any other answer, or a request without an answer, stops the run at once. The plan is checked
-     before the first request: every entry must be a non-gateway Device of the tenant, one of the
-     five at its expected IRI, with its stored attribute and its model (one per Device); a
-     PLAN.json without `model` (made by an earlier version of this tool) is refused.
+     Link just before its deletes, and its profiles are read again; the run stops, deleting
+     nothing on it, when a planned attribute is gone (`not_found_on_first_apply`; already gone
+     with `--rerun`), when its stored attribute differs from PLAN.json (`value_changed`: someone
+     wrote it since the plan), when its `refDeviceModel` names another profile than PLAN.json's
+     `model` (`model_changed`: re-profiled since the plan), when a planned attribute is now a
+     reading of the model's profile or of the stale `profileCode`'s (`became_reading`, C4), when an
+     attribute to delete lost its official counterpart (`no_official_counterpart`), when one of
+     the five shows under two keys (`repeated_attribute`), when an undated reading appeared
+     (`undated_readings`) or when a read fails. Make a new plan after any of these. Then one DELETE
+     per attribute; only a 204 counts as deleted. A 404 stops the run (the plan just saw the
+     attribute: something else changed the Device) unless `--rerun`, used only to finish an
+     interrupted apply of the same PLAN.json, where a 404 counts as already gone. Any other answer,
+     or a request without an answer, stops the run at once. The plan is checked before the first
+     request: every entry must be a non-gateway Device of the tenant, one of the five at its
+     expected IRI, with its stored attribute and its model (one per Device); a PLAN.json without
+     `model` (made by an earlier version of this tool) is refused.
   5. verify (after apply): an independent read of every Device of PLAN.json WITHOUT Link (it never
      plans again). It passes only when what is left of the five is exactly the attributes
      PLAN.json kept on purpose (C4), which its output lists under `kept`. After a `--rerun` it is
@@ -311,12 +310,17 @@ def _usable_text(attr: object) -> bool:
 def _missing_counterpart(urn: str, stored: Mapping, short_names: Iterable[str]) -> Optional[dict]:
     """The stop when a legacy attribute to delete has no usable official counterpart on the Device.
 
-    Deleting `installedAt` without `dateInstalled`, or `status` without `deviceState`, would lose the
-    only value the Device has (a kept `status` reading is not deleted, so it is not checked).
+    Deleting `installedAt` without a usable `dateInstalled`, or `status` without `deviceState`, would
+    lose the only value the Device has (a kept `status` reading is not deleted, so it is not checked).
     """
     for short in sorted(short_names):
         official = _OFFICIAL_COUNTERPART.get(short)
-        if official and not _usable_text(stored.get(DEVICE_IRI + official)):
+        if official is None:
+            continue
+        attr = stored.get(DEVICE_IRI + official)
+        # `deviceState` counts when present, whatever its value: every reader takes the state from
+        # it then, never from `status` (`notification_handler`); a date must be usable text.
+        if attr is None if official == "deviceState" else not _usable_text(attr):
             return {"code": "no_official_counterpart", "urn": urn, "short_name": short,
                     "official": official}
     return None
@@ -503,7 +507,6 @@ def apply(tenant: str, planned: list, *, confirm: str, rerun: bool = False,
     sleep = sleep or _sleep
     report = Report(tenant, rerun)
     devices: dict = {}
-    profiles: dict = {}
     for entry in planned:
         devices.setdefault(entry.urn, []).append(entry)
     logger.info("apply started: tenant=%s devices=%d entries=%d rerun=%s pause_s=%s",
@@ -512,7 +515,8 @@ def apply(tenant: str, planned: list, *, confirm: str, rerun: bool = False,
     for position, (urn, entries) in enumerate(devices.items()):
         if position:
             sleep(pause_s)
-        to_delete, gone, stop = _recheck(tenant, urn, entries, rerun, profiles)
+        # Profiles are read again for every Device: one edited during the run counts (C4).
+        to_delete, gone, stop = _recheck(tenant, urn, entries, rerun, {})
         if stop:
             report.stopped = stop
             report.not_attempted = order[order.index(entries[0]):]
