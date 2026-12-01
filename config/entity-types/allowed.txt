@@ -3,10 +3,12 @@
 AgriApp
 AgriCrop
 AgriFarm
+AgriFertilize
 AgriGreenhouse
 AgriParcel
 AgriParcelOperation
 AgriParcelRecord
+AgriPhytosanitary
 AgriProductType
 AgriSoil
 Alert

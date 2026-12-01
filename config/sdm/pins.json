@@ -103,6 +103,13 @@
         "sha256": "eb020f4b7fbb2016750296b8b9cadc2e09f1dc6e1c6f2b0e4d90a23b40c37afe"
       }
     },
+    "AgriFertilize": {
+      "subject": "Agrifood",
+      "schema": {
+        "path": "AgriFertilize/schema.json",
+        "sha256": "843abe7a39affe59db4560cf29ef3ca85a0471c4234ac559b529e13fb6d397a9"
+      }
+    },
     "AgriGreenhouse": {
       "subject": "Agrifood",
       "schema": {
@@ -129,6 +136,13 @@
       "schema": {
         "path": "AgriParcelRecord/schema.json",
         "sha256": "0d3dd773fd2b30ed2702448f83fea5229cf9bac3a9911bfa692a2f468e62bc5f"
+      }
+    },
+    "AgriPhytosanitary": {
+      "subject": "Agrifood",
+      "schema": {
+        "path": "AgriPhytosanitary/schema.json",
+        "sha256": "72d7176118f4d80f81b76daf47b455fcd8ef35cbefe311c90fa0df34e0f969d0"
       }
     },
     "AgriProductType": {
