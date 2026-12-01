@@ -242,12 +242,46 @@ def _tombstone():
     return {"id": SCENE["id"], "type": "EOSatelliteImagery", "retiredAt": "2026-11-30T09:00:00Z"}
 
 
+def _queued_tombstone():
+    """A tombstone as the internal route queues it (origin mark set)."""
+    return {**_tombstone(), scenes.TOMBSTONE_ORIGIN_KEY: True}
+
+
 def test_a_tombstone_is_stored_with_its_marker_despite_no_sensing_date():
     sink = Sink()
     _wire(sink)
-    asyncio.run(nh.process_entities([_tombstone()], TENANT, fallback_observed_at=NOW))
+    asyncio.run(nh.process_entities([_queued_tombstone()], TENANT, fallback_observed_at=NOW))
     (event,) = sink.inserted
     assert event.payload == {"raw": _tombstone(), "tombstone": True}
+
+
+def test_a_notified_scene_with_retired_at_is_a_plain_scene(caplog):
+    entity = _scene(retiredAt={"type": "Property", "value": "2026-11-30T09:00:00Z"})
+    sink = Sink()
+    _wire(sink)
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(nh.process_entities([entity], TENANT, fallback_observed_at=NOW))
+    (event,) = sink.inserted
+    assert event.payload == {"raw": entity}
+    assert "scene_retired_at_not_a_tombstone" in caplog.text
+
+
+def test_control_without_the_origin_mark_a_bare_tombstone_is_not_stored():
+    sink = Sink()
+    _wire(sink)
+    asyncio.run(nh.process_entities([_tombstone()], TENANT, fallback_observed_at=NOW))
+    assert sink.inserted == []  # no sensingDate, and not a tombstone without the mark
+
+
+def test_notify_strips_the_origin_mark(monkeypatch):
+    monkeypatch.delenv("NOTIFY_REQUIRE_INTERNAL_SECRET", raising=False)
+    monkeypatch.setattr(nh, "_inbox", FakeInbox())
+    app = FastAPI()
+    app.include_router(nh.router)
+    r = TestClient(app).post(
+        "/notify", json={"data": [_queued_tombstone()]}, headers={"NGSILD-Tenant": TENANT})
+    assert r.status_code == 204
+    assert nh._inbox.calls[0][1] == [_tombstone()]
 
 
 class FakeInbox:
@@ -276,7 +310,34 @@ def test_tombstones_enter_the_inbox_through_the_internal_route(internal_client):
     )
     assert r.status_code == 204 and r.content == b""
     tenant, entities, notified_at = nh._inbox.calls[0]
-    assert tenant == TENANT and entities == [_tombstone()] and notified_at is not None
+    assert tenant == TENANT and entities == [_queued_tombstone()] and notified_at is not None
+
+
+def test_the_internal_route_refuses_an_id_of_another_tenant(internal_client):
+    foreign = {**_tombstone(), "id": SCENE["id"].replace(":tenant-a:", ":tenant-b:", 1)}
+    r = internal_client.post(
+        "/internal/scene-tombstones",
+        json={"tenant_id": TENANT, "entities": [_tombstone(), foreign]},
+        headers={"X-Internal-Service-Secret": "s3cret-for-tests"},
+    )
+    assert r.status_code == 400
+    assert nh._inbox.calls == []
+
+
+def test_the_internal_route_caps_the_entities_per_call(internal_client):
+    over = [_tombstone()] * (scenes.MAX_TOMBSTONES_PER_CALL + 1)
+    r = internal_client.post(
+        "/internal/scene-tombstones", json={"tenant_id": TENANT, "entities": over},
+        headers={"X-Internal-Service-Secret": "s3cret-for-tests"},
+    )
+    assert r.status_code == 413
+    assert nh._inbox.calls == []
+    at_cap = [_tombstone()] * scenes.MAX_TOMBSTONES_PER_CALL  # control: the cap itself passes
+    r = internal_client.post(
+        "/internal/scene-tombstones", json={"tenant_id": TENANT, "entities": at_cap},
+        headers={"X-Internal-Service-Secret": "s3cret-for-tests"},
+    )
+    assert r.status_code == 204
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-Internal-Service-Secret": "wrong"}])

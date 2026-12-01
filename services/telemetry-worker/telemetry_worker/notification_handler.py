@@ -40,7 +40,18 @@ from .device_measurement import (  # noqa: F401  (re-exported: the shape rule li
     prop_value as _prop_value,
 )
 from .log_throttle import ThrottledWarnings
-from .scenes import TOMBSTONE_KEY, dedup_material, is_scene_type, is_tombstone, sensing_date, target_of
+from .scenes import (
+    MAX_TOMBSTONES_PER_CALL,
+    TOMBSTONE_KEY,
+    TOMBSTONE_ORIGIN_KEY,
+    dedup_material,
+    is_scene_type,
+    is_tombstone,
+    sensing_date,
+    target_of,
+    tenant_of,
+    without_origin_mark,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -565,6 +576,13 @@ async def _prepare_scene(
     (the inbox row's), never an attribute `observedAt`.
     """
     tombstone = is_tombstone(entity)
+    entity = without_origin_mark(entity)
+    if not tombstone and TOMBSTONE_KEY in entity:
+        _skip_warnings.warning(
+            (tenant_id, entity_id, "scene_retired_at_not_a_tombstone"),
+            f"scene_retired_at_not_a_tombstone: notified scene carries {TOMBSTONE_KEY}, "
+            f"stored as a scene: tenant_id={tenant_id} entity_id={entity_id}",
+        )
     if not tombstone and sensing_date(entity) is None:
         _skip_warnings.warning(
             (tenant_id, entity_id, "scene_without_sensing_date"),
@@ -967,6 +985,11 @@ async def receive_notification(
         )
         raise HTTPException(status_code=503, detail="notification inbox unavailable")
 
+    # Only the internal tombstone route may mark a tombstone's origin.
+    entities = [
+        {k: v for k, v in e.items() if k != TOMBSTONE_ORIGIN_KEY} if isinstance(e, dict) else e
+        for e in entities
+    ]
     try:
         await _inbox.enqueue(tenant_id, entities, _parse_notified_at(body.get("notifiedAt")))
     except Exception as e:
@@ -1003,6 +1026,9 @@ async def receive_scene_tombstones(request: Request):
     entities = body.get("entities") if isinstance(body, dict) else None
     if not isinstance(tenant_id, str) or not tenant_id or not isinstance(entities, list) or not entities:
         raise HTTPException(status_code=400, detail="tenant_id and entities are required")
+    if len(entities) > MAX_TOMBSTONES_PER_CALL:
+        raise HTTPException(
+            status_code=413, detail=f"at most {MAX_TOMBSTONES_PER_CALL} entities per call")
     for entity in entities:
         if not (
             isinstance(entity, dict)
@@ -1011,6 +1037,9 @@ async def receive_scene_tombstones(request: Request):
             and isinstance(entity.get(TOMBSTONE_KEY), str) and entity[TOMBSTONE_KEY]
         ):
             raise HTTPException(status_code=400, detail="every entity needs id, a scene type and retiredAt")
+        if tenant_of(entity["id"]) != tenant_id:
+            raise HTTPException(status_code=400, detail="entity id does not belong to tenant_id")
+    entities = [{**entity, TOMBSTONE_ORIGIN_KEY: True} for entity in entities]
     if _inbox is None:
         logger.error(f"Scene tombstones not stored, inbox not wired: tenant_id={tenant_id}")
         raise HTTPException(status_code=503, detail="notification inbox unavailable")
