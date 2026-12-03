@@ -107,3 +107,40 @@ class TestEndpointDecoratorBinding:
             f"Route /tenants is not bound to list_tenants. "
             f"Bound to: {endpoint_names}"
         )
+
+
+class TestListTenantsSuspension:
+    """The admin panel offers «Restore» only for a tenant whose row carries deleted_at."""
+
+    def _list(self, webhook_module, rows):
+        from unittest.mock import MagicMock, patch
+
+        svc = webhook_module.webhook_service
+        conn = MagicMock()
+        cursor = conn.cursor.return_value
+        cursor.fetchall.return_value = rows
+        with patch.object(svc, "get_db_connection", return_value=conn), \
+             patch.object(svc, "_apply_admin_context"), \
+             patch.object(svc, "get_latest_activation_for_tenant", return_value=None), \
+             patch.object(webhook_module, "POSTGRES_URL", "postgresql://test"), \
+             webhook_module.app.test_request_context("/", method="GET"):
+            resp, status = webhook_module.list_tenants.__wrapped__()
+        sql = " ".join(cursor.execute.call_args.args[0].split())
+        return resp.get_json(), status, sql
+
+    def test_suspended_and_active_tenants_report_deleted_at(self, webhook_module):
+        suspended_at = datetime(2026, 1, 2, 3, 4, 5)
+        rows = [
+            {"tenant_id": "acme", "tenant_name": "Acme", "plan_type": "basic",
+             "status": "active", "created_at": None, "updated_at": None,
+             "expires_at": None, "deleted_at": suspended_at},
+            {"tenant_id": "tenant-a", "tenant_name": "Tenant A", "plan_type": "basic",
+             "status": "active", "created_at": None, "updated_at": None,
+             "expires_at": None, "deleted_at": None},
+        ]
+        body, status, sql = self._list(webhook_module, rows)
+        assert status == 200
+        assert "t.deleted_at" in sql
+        by_id = {t["tenant_id"]: t for t in body["tenants"]}
+        assert by_id["acme"]["deleted_at"] == suspended_at.isoformat()
+        assert by_id["tenant-a"]["deleted_at"] is None
