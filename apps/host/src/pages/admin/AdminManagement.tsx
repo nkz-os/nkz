@@ -46,6 +46,24 @@ interface Tenant {
   deleted_by?: string | null;
 }
 
+/** One row of GET /api/admin/tenants; deleted_at set means suspended (offers Restore). */
+export function tenantFromApi(t: Record<string, unknown>): Tenant {
+  return {
+    tenant_id: String(t.tenant_id ?? t.id ?? ''),
+    tenant_name: String(t.tenant_name ?? t.name ?? t.tenant_id ?? t.id ?? ''),
+    plan_type: String(t.plan_type ?? t.plan ?? 'basic'),
+    plan_level: typeof t.plan_level === 'number' ? t.plan_level : 0,
+    status: String(t.status ?? 'active'),
+    created_at:
+      typeof t.created_at === 'string'
+        ? t.created_at
+        : t.created_at
+          ? String(t.created_at)
+          : '',
+    deleted_at: typeof t.deleted_at === 'string' && t.deleted_at ? t.deleted_at : null,
+  };
+}
+
 interface User {
   /** Keycloak user id (required for admin delete) */
   id: string;
@@ -181,19 +199,7 @@ export const AdminManagement: React.FC = () => {
       const data = response.data;
       const raw = Array.isArray(data) ? data : (data.tenants || []);
       setTenants(
-        raw.map((t: Record<string, unknown>) => ({
-          tenant_id: String(t.tenant_id ?? t.id ?? ''),
-          tenant_name: String(t.tenant_name ?? t.name ?? t.tenant_id ?? t.id ?? ''),
-          plan_type: String(t.plan_type ?? t.plan ?? 'basic'),
-          plan_level: typeof t.plan_level === 'number' ? t.plan_level : 0,
-          status: String(t.status ?? 'active'),
-          created_at:
-            typeof t.created_at === 'string'
-              ? t.created_at
-              : t.created_at
-                ? String(t.created_at)
-                : '',
-        }))
+        raw.map(tenantFromApi)
       );
     } catch (error) {
       logger.error('Error loading tenants:', error);

@@ -3500,7 +3500,8 @@ def list_tenants():
                     t.status,
                     t.created_at,
                     t.updated_at,
-                    t.expires_at
+                    t.expires_at,
+                    t.deleted_at
                 FROM tenants t
                 ORDER BY t.created_at DESC NULLS LAST, t.tenant_id ASC
             """)
@@ -3541,6 +3542,9 @@ def list_tenants():
                         else None,  # noqa: E501
                         "expires_at": plan_window["expires_at"],
                         "days_remaining": plan_window["days_remaining"],
+                        "deleted_at": row.get("deleted_at").isoformat()
+                        if row.get("deleted_at")
+                        else None,  # noqa: E501
                         "max_users": activation.get("max_users") if activation else None,
                         "max_robots": activation.get("max_robots") if activation else None,
                         "max_sensors": activation.get("max_sensors") if activation else None,
