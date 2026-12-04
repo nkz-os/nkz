@@ -93,7 +93,7 @@ from ngsi_read_guard import (  # noqa: E402
     types_params,
     valid_entity_path,
 )
-from ngsi_write_guard import valid_write  # noqa: E402
+from ngsi_write_guard import attribute_problem, valid_write  # noqa: E402
 from parcel_guard import (  # noqa: E402
     creates_parcel_id,
     creates_plant_id,
@@ -1376,6 +1376,23 @@ def _reject_unaccepted_entity_type(body, tenant):
     }), 422
 
 
+def _names_one_attribute(entity_path):
+    """True when the path after `entities/` goes on past `attrs/`: the body is one attribute.
+
+    The name may be an IRI, with slashes of its own.
+    """
+    segments = [segment for segment in entity_path.split("/") if segment]
+    return "attrs" in segments[1:-1]
+
+
+def _reject_attribute_shape(body, single):
+    """400 when an attribute of a write has a shape that is not forwarded."""
+    name = attribute_problem(body, single)
+    if name is None:
+        return None
+    return jsonify({"error": "Invalid entity body", "attribute": name[:128]}), 400
+
+
 def _reject_shorthand_null(body, tenant, target):
     """400 when a mutation body uses the bare null token as an attribute value.
 
@@ -1452,6 +1469,9 @@ def entity_by_id(entity_id):
     if request.method in ("PUT", "PATCH"):
         if not valid_write(request.get_json(silent=True)):
             return jsonify({"error": "Invalid entity body"}), 400
+        rejected = _reject_attribute_shape(request.get_json(silent=True), _names_one_attribute(entity_id))
+        if rejected:
+            return rejected
         rejected = _reject_shorthand_null(request.get_json(silent=True), tenant, entity_id)
         if rejected:
             return rejected
@@ -1514,6 +1534,10 @@ def entities():
     )
     if request.method == "POST" and not valid_write(json_body):
         return jsonify({"error": "Invalid entity body"}), 400
+    if request.method == "POST":
+        rejected = _reject_attribute_shape(json_body, False)
+        if rejected:
+            return rejected
     rejected = _reject_shorthand_null(json_body, tenant, "entities")
     if rejected:
         return rejected
