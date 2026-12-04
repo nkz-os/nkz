@@ -24,6 +24,7 @@ from common.csrf_guard import install_csrf_guard
 from common.entity_type_guard import EntityTypeGuard
 from route_identifiers import install_identifier_check
 from ngsi_read_guard import valid_identifier
+from ngsi_write_guard import attribute_problem
 from parcel_guard import creates_parcel_id, creates_plant_id, declares_parcel, declares_plant, is_parcel_id
 
 # Configure logging to stdout for kubernetes
@@ -804,6 +805,14 @@ def _reject_unaccepted_entity_type(entity_type):
     }), 422
 
 
+def _reject_attribute_shape(attributes):
+    """400 when one of the attributes about to be forwarded has a shape that is not."""
+    name = attribute_problem(attributes)
+    if name is None:
+        return None
+    return jsonify({'error': 'Invalid entity body', 'attribute': name[:128]}), 400
+
+
 @app.route('/sdm/entities/<entity_type>/instances', methods=['POST'])
 @require_auth
 def create_entity_instance(entity_type):
@@ -813,7 +822,9 @@ def create_entity_instance(entity_type):
         data = request.get_json()
         if not data:
             return jsonify({'error': 'No data provided'}), 400
-        
+        if not isinstance(data, dict):
+            return jsonify({'error': 'Invalid entity body'}), 400
+
         rejection = _reject_unaccepted_entity_type(entity_type)
         if rejection:
             return rejection
@@ -873,7 +884,10 @@ def create_entity_instance(entity_type):
                     'type': 'Property',
                     'value': value
                 }
-        
+        rejection = _reject_attribute_shape(entity_data)
+        if rejection:
+            return rejection
+
         if entity_type in IOT_ENTITY_TYPES:
             # Canonical profile link: hasDeviceProfile with a full URN, whatever came in
             entity_data.pop('refDeviceProfile', None)
@@ -1025,7 +1039,12 @@ def update_sdm_entity_instance(entity_type, entity_id):
         data = request.get_json()
         if not data:
             return jsonify({'error': 'No data provided'}), 400
-        
+        if not isinstance(data, dict):
+            return jsonify({'error': 'Invalid entity body'}), 400
+        rejection = _reject_attribute_shape(data)
+        if rejection:
+            return rejection
+
         orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}/attrs"
         # Attribute fragment: no @context in the body -> application/json + Link.
         headers = inject_fiware_headers({}, g.tenant, body=data)
