@@ -7,7 +7,10 @@ commit and sha256; this module downloads them into a cache, refuses any file
 whose checksum differs, and validates entities against them:
 
   type-not-official-iri      the platform context maps the type to another IRI
-  schema                     the entity, in keyValues form, breaks the official schema
+  attribute-not-official-iri  the entity carries an attribute of its official schema that the
+                             context maps to another IRI, and that pair (attribute, type) is not
+                             in the recorded deviations. Always a failure, even for a pending type
+  schema                    the entity, in keyValues form, breaks the official schema
   attribute-outside-context  an attribute is not a term of the platform or core context,
                              so the broker stores it under the default vocabulary
   subattribute-outside-context  the same, for a property of a property
@@ -32,12 +35,18 @@ examples of its own entities (a module). Every example must conform, or its type
 be listed in `pending.txt` next to the examples; nothing is required about types
 the repository has no example of.
 
-`deviations` subcommand: every official attribute or type that the platform
-context maps to another IRI than the official one must be recorded, one by one,
-in `config/sdm/deviations.json`; nothing else may be recorded there.
+`deviations` subcommand: `config/sdm/deviations.json` records the deviations an
+entity may really carry: an official attribute or type that the platform context
+maps to another IRI than the official one, for a type that some writer or
+subscription uses. Every recorded entry must still be a deviation, with the IRIs
+the context and the pins give today; a deviation that is not recorded is only
+reported, because no entity may carry it (`attribute-not-official-iri`).
+`--write` refreshes the IRIs of the recorded entries and never adds one.
 
 `ratchet` subcommand: against a base git ref, the pending list and the recorded
-deviations may only shrink.
+deviations may only shrink. A commit in the range whose message carries
+`[sdm-baseline-ack]` allows the deviations to grow; a type newly allowed may
+join the pending list.
 
 `upstream` subcommand: every pinned file is compared with the one its repository
 serves today at its default branch. A difference is not an error of this
@@ -88,6 +97,8 @@ ATTRIBUTE_MEMBER = {
     "VocabProperty": "vocab", "JsonProperty": "json", "ListProperty": "valueList", "ListRelationship": "objectList",
 }
 ATTRIBUTE_TYPES = frozenset(ATTRIBUTE_MEMBER)
+# Findings the pending list never excuses: the deviations file is the only way to accept them.
+ALWAYS_FAILS = frozenset({"attribute-not-official-iri"})
 # RFC 3339, as the official schemas mean by `date-time` and `date`.
 _DATE_TIME = re.compile(
     r"^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))$"
@@ -396,7 +407,8 @@ def _wrap_single_values(validator: Any, values: dict) -> list[str]:
 class Validator:
     """Checks entities against the pinned official files and the platform context."""
 
-    def __init__(self, pins: dict, files: dict[str, Any], platform_context: Any):
+    def __init__(self, pins: dict, files: dict[str, Any], platform_context: Any, recorded: dict | None = None):
+        """`recorded` is the deviations file; without it no deviation is accepted."""
         from referencing import Registry, Resource
         from referencing.exceptions import NoSuchResource
         from referencing.jsonschema import DRAFT7
@@ -406,6 +418,10 @@ class Validator:
         self.core = context_terms(files["core"])
         self._schemas = {name: files[f"schema:{name}"] for name in pins["types"]}
         self._subject_terms = {subject: context_terms(files[f"context:{subject}"]) for subject in pins["subjects"]}
+        accepted = {(type_name, name) for kind, name, type_name, _ in deviation_keys(recorded or {})
+                    if kind == "attribute"}
+        self._unrecorded = {pair: iris for pair, iris in attribute_iris(pins, files, platform_context, pins["types"]).items()
+                            if iris[0] != iris[1] and pair not in accepted}
 
         def refuse(uri: str):
             raise NoSuchResource(ref=uri)
@@ -461,6 +477,11 @@ class Validator:
             mapped = self.platform.get(name)
             if mapped is not None and official is not None and mapped != official:
                 add("type-not-official-iri", "type", f"mapped to {mapped}, official is {official}")
+            for attr_name in entity:
+                if (name, attr_name) in self._unrecorded:
+                    stored, official_attr = self._unrecorded[(name, attr_name)]
+                    add("attribute-not-official-iri", attr_name,
+                        f"mapped to {stored}, official is {official_attr}; not in the recorded deviations")
             validator = Draft7Validator(self._schemas[name], registry=self._registry, format_checker=self._formats)
             values = key_values(entity)
             if single_for_array:
@@ -508,6 +529,27 @@ def schema_properties(schema: dict, shared: dict[str, Any]) -> set[str]:
     return names - {"id", "type"}
 
 
+def attribute_iris(pins: dict, files: dict[str, Any], platform_context: Any,
+                   types: Iterable[str]) -> dict[tuple[str, str], tuple[str, str]]:
+    """(type, term) -> (IRI the broker stores, official IRI), for the official types given.
+
+    Every term of the type's official schema that both its subject context and
+    the platform or core context define. A core term means the core IRI.
+    """
+    platform = context_terms(platform_context)
+    core = context_terms(files["core"])
+    shared = {ref: files[ref] for ref in pins["shared"]}
+    found: dict[tuple[str, str], tuple[str, str]] = {}
+    for name in sorted(set(types) & set(pins["types"])):
+        subject_terms = context_terms(files[f"context:{pins['types'][name]['subject']}"])
+        for term in sorted(schema_properties(files[f"schema:{name}"], shared)):
+            official = subject_terms.get(term)
+            mapped = core.get(term, platform.get(term))
+            if official is not None and mapped is not None:
+                found[(name, term)] = (mapped, official)
+    return found
+
+
 def compute_deviations(pins: dict, files: dict[str, Any], platform_context: Any, allowed: Iterable[str]) -> dict:
     """Where the platform context departs from the official IRIs, for the allowed official types.
 
@@ -527,8 +569,6 @@ def compute_deviations(pins: dict, files: dict[str, Any], platform_context: Any,
     deviation cannot be avoided, only moved.
     """
     platform = context_terms(platform_context)
-    core = context_terms(files["core"])
-    shared = {ref: files[ref] for ref in pins["shared"]}
     types: dict[str, dict[str, str]] = {}
     by_pair: dict[tuple[str, str, str], list[str]] = {}
     conforming: dict[tuple[str, str], list[str]] = {}
@@ -538,15 +578,11 @@ def compute_deviations(pins: dict, files: dict[str, Any], platform_context: Any,
         mapped_type = platform.get(name)
         if official_type and mapped_type and mapped_type != official_type:
             types[name] = {"platform": mapped_type, "official": official_type}
-        for term in sorted(schema_properties(files[f"schema:{name}"], shared)):
-            official = subject_terms.get(term)
-            mapped = core.get(term, platform.get(term))
-            if official is None or mapped is None:
-                continue
-            if mapped == official:
-                conforming.setdefault((term, mapped), []).append(name)
-                continue
-            by_pair.setdefault((term, mapped, official), []).append(name)
+    for (name, term), (mapped, official) in sorted(attribute_iris(pins, files, platform_context, allowed).items()):
+        if mapped == official:
+            conforming.setdefault((term, mapped), []).append(name)
+            continue
+        by_pair.setdefault((term, mapped, official), []).append(name)
     attributes = []
     for (term, mapped, official), names in sorted(by_pair.items()):
         entry = {"term": term, "platform": mapped, "official": official, "types": names}
@@ -564,17 +600,39 @@ def deviation_keys(deviations: dict) -> set[tuple[str, str, str, str]]:
     return keys
 
 
-def check_deviations(computed: dict, recorded: dict) -> list[str]:
-    """Problems between what the context does and what the deviations file records."""
+def restrict_deviations(computed: dict, recorded: dict) -> dict:
+    """The computed deviations, reduced to the (kind, name, type) the file records."""
+    kept = {(kind, name, type_name) for kind, name, type_name, _ in deviation_keys(recorded)}
+    types = {name: entry for name, entry in computed["types"].items() if ("type", name, name) in kept}
+    attributes = []
+    for entry in computed["attributes"]:
+        names = [type_name for type_name in entry["types"] if ("attribute", entry["term"], type_name) in kept]
+        if names:
+            attributes.append({**entry, "types": names})
+    return {"types": types, "attributes": attributes}
+
+
+def check_deviations(computed: dict, recorded: dict) -> tuple[list[str], list[str]]:
+    """(errors, notes) between what the context does and what the deviations file records.
+
+    Every recorded entry must be a deviation today, written as the context and
+    the pins give it. A deviation that is not recorded is a note: no entity may
+    carry it, which `attribute-not-official-iri` enforces.
+    """
     errors: list[str] = []
-    now, written = deviation_keys(computed), deviation_keys(recorded)
-    for kind, name, type_name, official in sorted(now - written):
-        errors.append(f"{type_name}: {kind} {name} is not mapped to its official IRI {official} and is not recorded")
-    for kind, name, type_name, official in sorted(written - now):
+    now = {key[:3] for key in deviation_keys(computed)}
+    written = {key[:3] for key in deviation_keys(recorded)}
+    for kind, name, type_name in sorted(written - now):
         errors.append(f"{type_name}: {kind} {name} is recorded as a deviation but no longer is one; remove it")
-    if not errors and computed != recorded:
-        errors.append("the deviations file does not match the computed one; regenerate it with `deviations --write`")
-    return errors
+    if not errors and restrict_deviations(computed, recorded) != recorded:
+        errors.append("the deviations file does not match the context and the pins; refresh it with `deviations --write`")
+    latent = sorted(now - written)
+    notes = []
+    if latent:
+        notes.append(f"{len(latent)} deviation(s) not recorded, which no entity may carry: "
+                     + ", ".join(f"{type_name} {'(type)' if kind == 'type' else name}"
+                               for kind, name, type_name in latent))
+    return errors, notes
 
 
 def _at_ref(base: str, path: Path) -> str | None:
@@ -595,14 +653,24 @@ def _names(text: str) -> set[str]:
     return {line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")}
 
 
+ACK = "[sdm-baseline-ack]"
+
+
+def _acknowledged(base: str) -> bool:
+    """Whether a commit after the base ref carries the acknowledgement in its message."""
+    messages = subprocess.run(["git", "log", "--format=%B", f"{base}..HEAD"],
+                              capture_output=True, text=True, check=True).stdout
+    return ACK in messages
+
+
 def check_ratchet(base: str, pending: Path, deviations: Path, allowed: Path | None = None) -> list[str]:
     """Names and deviations that exist now and did not exist at the base ref.
 
-    A type that joins the allowed list after the base ref brings the deviations of
-    the terms it shares with the rest; those are accepted, and visible in the diff.
-    So is a deviation whose platform IRI is the official one for another allowed
-    type (`officialFor`): the name is defined twice upstream and one side must lose.
-    An already allowed type may not gain any other.
+    A type that joins the allowed list after the base ref may join the pending
+    list. A recorded deviation may be added only when a commit after the base
+    ref carries `[sdm-baseline-ack]` in its message: an entity is about to carry
+    an attribute with another IRI than the official one, and that is decided in
+    the open.
     """
     errors: list[str] = []
     newly_allowed: set[str] = set()
@@ -617,15 +685,12 @@ def check_ratchet(base: str, pending: Path, deviations: Path, allowed: Path | No
     old_deviations = _at_ref(base, deviations)
     if old_deviations is not None:
         before_keys = deviation_keys(json.loads(old_deviations))
-        recorded = json.loads(deviations.read_text(encoding="utf-8"))
-        current = deviation_keys(recorded)
-        forced = {("attribute", entry["term"], type_name, entry["official"])
-                  for entry in recorded.get("attributes", []) if entry.get("officialFor")
-                  for type_name in entry["types"]}
-        for kind, name, type_name, official in sorted(current - before_keys):
-            if type_name in newly_allowed or (kind, name, type_name, official) in forced:
-                continue
-            errors.append(f"{type_name}: {kind} {name} added to the recorded deviations, which may only shrink")
+        current = deviation_keys(json.loads(deviations.read_text(encoding="utf-8")))
+        added = sorted(current - before_keys)
+        if added and not _acknowledged(base):
+            for kind, name, type_name, _ in added:
+                errors.append(f"{type_name}: {kind} {name} added to the recorded deviations, which may only shrink "
+                              f"unless a commit carries {ACK}")
     return errors
 
 
@@ -683,6 +748,8 @@ def check_examples(
     for name, checked in sorted(by_type.items()):
         failing = [(file_name, findings) for file_name, findings in checked if findings]
         if name in pending:
+            errors.extend(f"{file_name}: {finding.line()}" for file_name, findings in checked
+                          for finding in findings if finding.kind in ALWAYS_FAILS)
             if not failing:
                 errors.append(f"{name}: every example validates; remove it from the pending list")
             else:
@@ -869,7 +936,8 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--context", type=Path, default=Path("config/ngsi-ld-context.json"))
         command.add_argument("--allowed", type=Path, default=Path("config/entity-types/allowed.txt"))
         command.add_argument("--pending", type=Path, default=Path("config/sdm/pending.txt"))
-        command.add_argument("--deviations", type=Path, default=Path("config/sdm/deviations.json"))
+        command.add_argument("--deviations", type=Path, default=None,
+                             help="the recorded deviations (default: sdm/deviations.json next to the context)")
         command.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "sdm-conformance")
 
     examples = commands.add_parser("examples", help="validate the example entities of a directory")
@@ -900,6 +968,8 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return 2 if exc.code else 0
+    if args.deviations is None:
+        args.deviations = args.context.parent / "sdm" / "deviations.json"
     try:
         if args.command == "ratchet":
             resolved = subprocess.run(
@@ -924,17 +994,20 @@ def main(argv: list[str] | None = None) -> int:
         platform_context = json.loads(args.context.read_text(encoding="utf-8"))
         if args.command == "deviations":
             computed = compute_deviations(pins, files, platform_context, read_names(args.allowed))
+            recorded = json.loads(args.deviations.read_text(encoding="utf-8"))
             if args.write:
-                args.deviations.write_text(json.dumps(computed, indent=2) + "\n", encoding="utf-8")
+                refreshed = restrict_deviations(computed, recorded)
+                args.deviations.write_text(json.dumps(refreshed, indent=2) + "\n", encoding="utf-8")
                 print(f"wrote {args.deviations}")
                 return 0
-            recorded = json.loads(args.deviations.read_text(encoding="utf-8"))
             core_errors = check_core_context(platform_context, context_terms(files["core"]),
                                              pins["core_context"]["url"])
-            return _report(core_errors + check_deviations(computed, recorded), [],
-                           f"OK: {len(deviation_keys(recorded))} recorded deviations, none missing.")
+            errors, notes = check_deviations(computed, recorded)
+            return _report(core_errors + errors, notes,
+                           f"OK: {len(deviation_keys(recorded))} recorded deviations, all of them current.")
 
-        validator = Validator(pins, files, platform_context)
+        recorded = json.loads(args.deviations.read_text(encoding="utf-8"))
+        validator = Validator(pins, files, platform_context, recorded)
         if args.command == "broker":
             return _broker_command(args, validator)
         examples_found = read_examples(args.directory)

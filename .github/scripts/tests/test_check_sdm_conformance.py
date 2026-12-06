@@ -278,12 +278,10 @@ def test_type_must_be_one_short_name(validator, bad_type):
 def test_a_reference_outside_the_pinned_set_is_never_resolved(tmp_path, monkeypatch):
     import urllib.request
 
-    from referencing.exceptions import Unresolvable
-
     schema = json.loads(json.dumps(SCHEMA))
     schema["allOf"].append({"$ref": "https://example.org/unpinned.json#/definitions/X"})
     pins, served = make_pins(schema=schema)
-    validator = checker.Validator(pins, checker.fetch(pins, tmp_path, downloader(served)), PLATFORM_CONTEXT)
+    files = checker.fetch(pins, tmp_path, downloader(served))
     reached = []
 
     def no_network(*args, **kwargs):
@@ -292,8 +290,9 @@ def test_a_reference_outside_the_pinned_set_is_never_resolved(tmp_path, monkeypa
 
     monkeypatch.setattr(urllib.request, "urlopen", no_network)
     monkeypatch.setattr(checker, "_download", no_network)
-    with pytest.raises(Unresolvable):
-        validator.check_entity(thing())
+    # the schema's attributes are read when the validator is built: the reference fails there
+    with pytest.raises(checker.PinError, match="outside the pinned set"):
+        checker.Validator(pins, files, PLATFORM_CONTEXT)
     assert reached == []
 
 
@@ -397,6 +396,8 @@ def cli_files(tmp_path, entities, pending="", pins_served=None):
     (tmp_path / "context.json").write_text(json.dumps(PLATFORM_CONTEXT))
     (tmp_path / "allowed.txt").write_text("DemoThing\n")
     (tmp_path / "pending.txt").write_text(pending)
+    (tmp_path / "sdm").mkdir()
+    (tmp_path / "sdm" / "deviations.json").write_text(json.dumps(EMPTY))
     return ["examples", str(examples), "--pins", str(tmp_path / "pins.json"), "--context", str(tmp_path / "context.json"),
             "--allowed", str(tmp_path / "allowed.txt"), "--pending", str(tmp_path / "pending.txt"),
             "--cache", str(cache)]
@@ -618,27 +619,54 @@ RECORDED = {
 }
 
 
+EMPTY = {"types": {}, "attributes": []}
+
+
 def test_recorded_deviations_matching_the_computed_ones_are_clean():
-    assert checker.check_deviations(RECORDED, json.loads(json.dumps(RECORDED))) == []
+    assert checker.check_deviations(RECORDED, json.loads(json.dumps(RECORDED))) == ([], [])
 
 
-def test_a_deviation_that_is_not_recorded_is_an_error():
-    recorded = {"types": {}, "attributes": []}
-    errors = checker.check_deviations(RECORDED, recorded)
-    assert len(errors) == 2 and all("is not recorded" in error for error in errors)
+def test_a_deviation_that_is_not_recorded_is_only_a_note():
+    errors, notes = checker.check_deviations(RECORDED, EMPTY)
+    assert errors == []
+    assert notes == ["2 deviation(s) not recorded, which no entity may carry: DemoThing status, DemoThing (type)"]
+
+
+def test_the_file_may_record_a_part_of_the_deviations():
+    computed = json.loads(json.dumps(RECORDED))
+    computed["attributes"][0]["types"].append("OtherThing")
+    computed["attributes"].append({"term": "level", "platform": "p", "official": OFFICIAL + "level",
+                                   "types": ["DemoThing"]})
+    errors, notes = checker.check_deviations(computed, RECORDED)
+    assert errors == []
+    assert notes == ["2 deviation(s) not recorded, which no entity may carry: DemoThing level, OtherThing status"]
 
 
 def test_a_recorded_deviation_that_no_longer_exists_must_be_removed():
-    errors = checker.check_deviations({"types": {}, "attributes": []}, RECORDED)
+    errors, _ = checker.check_deviations(EMPTY, RECORDED)
     assert len(errors) == 2 and all("remove it" in error for error in errors)
 
 
-def test_same_deviations_written_differently_must_be_regenerated():
+def test_same_deviations_written_differently_must_be_refreshed():
     other = json.loads(json.dumps(RECORDED))
     other["attributes"][0]["platform"] = "q"
-    assert checker.check_deviations(RECORDED, other) == [
-        "the deviations file does not match the computed one; regenerate it with `deviations --write`"
+    assert checker.check_deviations(RECORDED, other)[0] == [
+        "the deviations file does not match the context and the pins; refresh it with `deviations --write`"
     ]
+
+
+def test_restrict_keeps_only_the_recorded_pairs_with_the_computed_iris():
+    computed = json.loads(json.dumps(RECORDED))
+    computed["attributes"][0]["types"].append("OtherThing")
+    computed["attributes"][0]["officialFor"] = ["Elsewhere"]
+    recorded = json.loads(json.dumps(RECORDED))
+    recorded["attributes"][0]["platform"] = "stale"
+    assert checker.restrict_deviations(computed, recorded) == {
+        "types": RECORDED["types"],
+        "attributes": [{"term": "status", "platform": "p", "official": OFFICIAL + "status", "types": ["DemoThing"],
+                        "officialFor": ["Elsewhere"]}],
+    }
+    assert checker.restrict_deviations(computed, EMPTY) == EMPTY
 
 
 # ── ratchet ──────────────────────────────────────────────────────────────────
@@ -687,33 +715,49 @@ def test_ratchet_refuses_a_new_deviation(repo):
     assert len(errors) == 2 and all("may only shrink" in error for error in errors)
 
 
-def test_a_newly_allowed_type_may_bring_its_deviations_and_be_pending(repo):
+GROWTH = "added to the recorded deviations, which may only shrink unless a commit carries [sdm-baseline-ack]"
+
+
+def commit_on_a_branch(repo, message):
+    git(repo, "checkout", "-q", "-b", "change")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", message)
+
+
+def test_a_newly_allowed_type_may_be_pending_but_its_deviations_need_the_acknowledgement(repo):
     (repo / "allowed.txt").write_text("Alert\nDevice\nDemoThing\nNewThing\n")
+    (repo / "pending.txt").write_text("Alert\nDevice\nNewThing\n")
+    args = ("main", Path("pending.txt"), Path("deviations.json"), Path("allowed.txt"))
+    assert checker.check_ratchet(*args) == []
     grown = json.loads(json.dumps(RECORDED))
     grown["attributes"][0]["types"].append("NewThing")
     grown["types"]["NewThing"] = {"platform": "p", "official": OFFICIAL + "NewThing"}
     (repo / "deviations.json").write_text(json.dumps(grown))
-    (repo / "pending.txt").write_text("Alert\nDevice\nNewThing\n")
-    assert checker.check_ratchet("main", Path("pending.txt"), Path("deviations.json"), Path("allowed.txt")) == []
-    # the same growth for a type that was already allowed is refused
-    grown["attributes"][0]["types"].append("Alert")
-    (repo / "deviations.json").write_text(json.dumps(grown))
-    errors = checker.check_ratchet("main", Path("pending.txt"), Path("deviations.json"), Path("allowed.txt"))
-    assert errors == ["Alert: attribute status added to the recorded deviations, which may only shrink"]
-    # and without the allowed list nothing is forgiven
-    assert len(checker.check_ratchet("main", Path("pending.txt"), Path("deviations.json"))) == 4
+    assert checker.check_ratchet(*args) == [f"NewThing: attribute status {GROWTH}", f"NewThing: type NewThing {GROWTH}"]
 
 
-def test_ratchet_accepts_a_deviation_that_is_official_for_another_type(repo):
+def test_a_deviation_that_is_official_for_another_type_also_needs_the_acknowledgement(repo):
     grown = json.loads(json.dumps(RECORDED))
     grown["attributes"].append({"term": "brand", "platform": OFFICIAL + "brand", "official": "https://other/brand",
                                 "types": ["Alert"], "officialFor": ["DemoThing"]})
     (repo / "deviations.json").write_text(json.dumps(grown))
-    assert ratchet(repo) == []
-    # the same entry without a type it is official for is an ordinary new deviation
-    del grown["attributes"][1]["officialFor"]
+    assert ratchet(repo) == [f"Alert: attribute brand {GROWTH}"]
+
+
+def test_the_acknowledgement_in_a_commit_after_the_base_allows_growth(repo):
+    grown = json.loads(json.dumps(RECORDED))
+    grown["attributes"].append({"term": "brand", "platform": "p", "official": "https://other/brand", "types": ["Alert"]})
     (repo / "deviations.json").write_text(json.dumps(grown))
-    assert ratchet(repo) == ["Alert: attribute brand added to the recorded deviations, which may only shrink"]
+    commit_on_a_branch(repo, "Record a deviation\n\n[sdm-baseline-ack]")
+    assert ratchet(repo) == []
+
+
+def test_a_commit_without_the_acknowledgement_does_not_allow_growth(repo):
+    grown = json.loads(json.dumps(RECORDED))
+    grown["attributes"].append({"term": "brand", "platform": "p", "official": "https://other/brand", "types": ["Alert"]})
+    (repo / "deviations.json").write_text(json.dumps(grown))
+    commit_on_a_branch(repo, "Record a deviation")
+    assert ratchet(repo) == [f"Alert: attribute brand {GROWTH}"]
 
 
 def test_ratchet_reads_the_base_list_whatever_its_line_endings(repo):
@@ -751,6 +795,7 @@ def test_cli_deviations(tmp_path, capsys):
     argv = cli_files(tmp_path, [thing()])
     (tmp_path / "context.json").write_text(json.dumps({"@context": [PLATFORM_CONTEXT["@context"], CORE_URL]}))
     argv = ["deviations"] + argv[2:] + ["--deviations", str(tmp_path / "deviations.json")]
+    (tmp_path / "deviations.json").write_text(json.dumps(EMPTY))
     assert checker.main(argv + ["--write"]) == 0
     assert (tmp_path / "deviations.json").read_text() == '{\n  "types": {},\n  "attributes": []\n}\n'
     assert checker.main(argv) == 0
@@ -759,6 +804,28 @@ def test_cli_deviations(tmp_path, capsys):
     assert "remove it" in capsys.readouterr().out
     (tmp_path / "deviations.json").unlink()
     assert checker.main(argv) == 3
+    assert checker.main(argv + ["--write"]) == 3
+
+
+def test_cli_deviations_write_refreshes_the_recorded_pairs_and_adds_none(tmp_path, capsys):
+    argv = cli_files(tmp_path, [thing()])
+    context = {"nkz": "https://nkz-os.org/ns/", "DemoThing": OFFICIAL + "DemoThing", "status": "nkz:status"}
+    (tmp_path / "context.json").write_text(json.dumps({"@context": [context, CORE_URL]}))
+    argv = ["deviations"] + argv[2:] + ["--deviations", str(tmp_path / "deviations.json")]
+    (tmp_path / "deviations.json").write_text(json.dumps(EMPTY))
+    assert checker.main(argv + ["--write"]) == 0
+    assert json.loads((tmp_path / "deviations.json").read_text()) == EMPTY
+    assert checker.main(argv) == 0
+    assert "1 deviation(s) not recorded, which no entity may carry: DemoThing status" in capsys.readouterr().out
+    stale = {"types": {}, "attributes": [{"term": "status", "platform": "old", "official": "old",
+                                          "types": ["DemoThing"]}]}
+    (tmp_path / "deviations.json").write_text(json.dumps(stale))
+    assert checker.main(argv) == 1
+    assert checker.main(argv + ["--write"]) == 0
+    assert json.loads((tmp_path / "deviations.json").read_text())["attributes"] == [
+        {"term": "status", "platform": "https://nkz-os.org/ns/status", "official": OFFICIAL + "status",
+         "types": ["DemoThing"]}]
+    assert checker.main(argv) == 0
 
 
 # ── upstream watch ───────────────────────────────────────────────────────────
@@ -1158,6 +1225,8 @@ def test_cli_deviations_also_checks_the_core_context(tmp_path, capsys):
     argv = ["deviations"] + argv[2:] + ["--deviations", str(tmp_path / "deviations.json")]
     terms = PLATFORM_CONTEXT["@context"]
 
+    (tmp_path / "deviations.json").write_text(json.dumps(EMPTY))
+
     def run(entries):
         (tmp_path / "context.json").write_text(json.dumps({"@context": entries}))
         assert checker.main(argv + ["--write"]) == 0
@@ -1169,3 +1238,74 @@ def test_cli_deviations_also_checks_the_core_context(tmp_path, capsys):
     assert "last entry" in capsys.readouterr().out
     assert run([{**terms, "location": "https://example.org/other/location"}, CORE_URL]) == 1
     assert "defines `location`" in capsys.readouterr().out
+
+
+# ── an attribute with another IRI than the official one ─────────────────────
+
+CLASHING_CONTEXT = {"@context": {"nkz": "https://nkz-os.org/ns/", "DemoThing": OFFICIAL + "DemoThing",
+                                 "status": "nkz:status"}}
+STATUS_RECORDED = {"types": {}, "attributes": [{"term": "status", "platform": "https://nkz-os.org/ns/status",
+                                                "official": OFFICIAL + "status", "types": ["DemoThing"]}]}
+
+
+def clash_validator(tmp_path, recorded):
+    pins, served = make_pins()
+    return checker.Validator(pins, checker.fetch(pins, tmp_path, downloader(served)), CLASHING_CONTEXT, recorded)
+
+
+def test_an_attribute_mapped_elsewhere_and_not_recorded_is_a_finding(tmp_path):
+    findings = clash_validator(tmp_path, EMPTY).check_entity(thing())
+    assert [(f.kind, f.where) for f in findings if f.kind == "attribute-not-official-iri"] == [
+        ("attribute-not-official-iri", "status")]
+    assert checker.signature(findings[0]) == "DemoThing | attribute-not-official-iri | status"
+
+
+def test_a_recorded_deviation_is_no_finding(tmp_path):
+    findings = clash_validator(tmp_path, STATUS_RECORDED).check_entity(thing())
+    assert "attribute-not-official-iri" not in kinds(findings)
+
+
+def test_a_deviation_the_entity_does_not_carry_is_no_finding(tmp_path):
+    findings = clash_validator(tmp_path, EMPTY).check_entity(thing(status=None))
+    assert "attribute-not-official-iri" not in kinds(findings)
+
+
+def test_without_a_deviations_file_no_deviation_is_accepted(tmp_path):
+    pins, served = make_pins()
+    validator = checker.Validator(pins, checker.fetch(pins, tmp_path, downloader(served)), CLASHING_CONTEXT)
+    assert "attribute-not-official-iri" in kinds(validator.check_entity(thing()))
+
+
+def test_the_pending_list_does_not_excuse_an_unrecorded_deviation(tmp_path):
+    examples = [("thing.json", thing())]
+    errors, _ = checker.check_examples(clash_validator(tmp_path / "a", EMPTY), examples, ["DemoThing"], ["DemoThing"])
+    assert errors == ["thing.json: DemoThing urn:ngsi-ld:DemoThing:a: attribute-not-official-iri at status: mapped to "
+                      "https://nkz-os.org/ns/status, official is " + OFFICIAL + "status; not in the recorded deviations"]
+    # recorded, the pending type is judged as before: its examples validate, so it must leave the list
+    errors, _ = checker.check_examples(clash_validator(tmp_path / "b", STATUS_RECORDED), examples, ["DemoThing"],
+                                       ["DemoThing"])
+    assert errors == ["DemoThing: every example validates; remove it from the pending list"]
+
+
+def test_cli_validate_reads_the_deviations_next_to_the_context(tmp_path, capsys):
+    argv = cli_files(tmp_path, [thing()])
+    argv[0] = "validate"
+    (tmp_path / "context.json").write_text(json.dumps(CLASHING_CONTEXT))
+    assert checker.main(argv) == 1
+    assert "attribute-not-official-iri at status" in capsys.readouterr().out
+    (tmp_path / "sdm" / "deviations.json").write_text(json.dumps(STATUS_RECORDED))
+    assert checker.main(argv) == 0
+
+
+def test_cli_without_the_deviations_file_is_an_internal_error(tmp_path, capsys):
+    argv = cli_files(tmp_path, [thing()])
+    (tmp_path / "sdm" / "deviations.json").unlink()
+    assert checker.main(argv) == 3
+    assert "deviations.json" in capsys.readouterr().err
+
+
+def test_the_entity_manager_image_carries_every_file_the_broker_mode_reads():
+    dockerfile = (REPO_ROOT / "services" / "entity-manager" / "Dockerfile").read_text(encoding="utf-8")
+    for path in (".github/scripts/check_sdm_conformance.py", "config/sdm/pins.json", "config/ngsi-ld-context.json",
+                 "config/sdm/deviations.json"):
+        assert f"COPY {path} /app/sdm-conformance/{path}" in dockerfile
