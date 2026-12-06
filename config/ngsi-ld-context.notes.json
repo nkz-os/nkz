@@ -162,6 +162,7 @@
     "wueTrend": "CropHealthAssessment: trend of the water use efficiency (improving, stable or declining); not modelled in SDM",
     "wueWaterAppliedMm": "CropHealthAssessment: irrigation water applied used in the water use efficiency, in mm; not modelled in SDM",
     "yieldGapConfidence": "CropHealthAssessment: confidence class of the yield estimate",
-    "yieldUtilizationPct": "CropHealthAssessment: share of the maximum yield reached, in percent"
+    "yieldUtilizationPct": "CropHealthAssessment: share of the maximum yield reached, in percent",
+    "sigpacRetrievedAt": "When the SIGPAC enclosures of a parcel were last looked up (DateTime), also when none overlap; SDM AgriParcel has no date of an LPIS lookup"
   }
 }

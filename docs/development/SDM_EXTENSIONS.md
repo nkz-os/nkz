@@ -245,6 +245,7 @@ fails on it.
 | `SatelliteImageObservation` | entidad | extension-declarada | Platform extension — no SAREF4AGRI equivalent |
 | `SigpacEnclosure` | entidad | sin-revisar | Not yet reviewed |
 | `sigpacEnclosures` | atributo | extension-declarada | SIGPAC enclosures a parcel overlaps, looked up from its geometry (national SIGPAC service); SDM AgriParcel has no LPIS reference list |
+| `sigpacRetrievedAt` | atributo | extension-declarada | When the SIGPAC enclosures of a parcel were last looked up (DateTime), also when none overlap; SDM AgriParcel has no date of an LPIS lookup |
 | `silt` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `sodium` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `SoilDerivedRaster` | entidad | propuesta-sdm | SDM-004 |

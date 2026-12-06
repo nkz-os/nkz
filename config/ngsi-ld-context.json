@@ -737,6 +737,7 @@
       "regepa": "https://nkz-os.org/ns/regepa",
       "sigpacEnclosures": "https://nkz-os.org/ns/sigpacEnclosures",
       "sigpacReference": "https://nkz-os.org/ns/sigpacReference",
+      "sigpacRetrievedAt": "https://nkz-os.org/ns/sigpacRetrievedAt",
       "sistemaRiego": "https://nkz-os.org/ns/sistemaRiego",
       "tenantId": "https://nkz-os.org/ns/tenantId",
       "texturaSuelo": "https://nkz-os.org/ns/texturaSuelo",
