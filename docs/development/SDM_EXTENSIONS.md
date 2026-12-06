@@ -29,19 +29,14 @@ fails on it.
 | `AgriCropObservation` | entidad | extension-declarada | Platform extension of SDM AgriCrop (which lacks observation/image capture semantics) |
 | `AgriCropSeason` | entidad | sin-revisar | Not yet reviewed |
 | `AgriDevice` | entidad | extension-declarada | Platform extension — no SDM equivalent |
-| `AgriEcoRegime` | entidad | sin-revisar | Not yet reviewed |
 | `AgriEnergyTracker` | entidad | extension-declarada | Platform extension — no SDM equivalent |
 | `AgriEquipment` | entidad | extension-declarada | Platform extension — no SDM type exists for generic agricultural equipment |
-| `AgriFertilizationPlan` | entidad | sin-revisar | Not yet reviewed |
-| `AgriHarvest` | entidad | sin-revisar | Not yet reviewed |
-| `AgriIrrigation` | entidad | sin-revisar | Not yet reviewed |
 | `AgriOperation` | entidad | extension-declarada | Platform extension — no SAREF4AGRI equivalent |
 | `AgriParcelZone` | entidad | sin-revisar | Not yet reviewed |
 | `AgriPlant` | entidad | propuesta-sdm | SDM-006 (smart-data-models/incubated#283) |
 | `AgriPlantSample` | entidad | propuesta-sdm | SDM-007 (smart-data-models/incubated#283) |
 | `AgriRobot` | entidad | extension-declarada | Alias for AgriculturalRobot — both resolve to nkz:AgriculturalRobot |
 | `AgriSensor` | entidad | extension-declarada | Platform extension — SAREF4AGRI has no AgriSensor class (only specific sensor types like Pluviometer, Thermome |
-| `AgriSoilCharacterization` | entidad | sin-revisar | Not yet reviewed |
 | `AgriSoilExtended` | entidad | propuesta-sdm | SDM-001 |
 | `AgriculturalImplement` | entidad | extension-declarada | Platform extension — no SDM type exists for agricultural implements |
 | `AgriculturalMachine` | entidad | extension-declarada | Platform extension — no SDM equivalent |
@@ -273,26 +268,15 @@ fails on it.
 | `WaterStorage` | entidad | sin-revisar | Not yet reviewed |
 | `affectedVariables` | atributo | extension-declarada | Platform extension — variables the Alert affects; SDM Alert has no such field |
 | `alertType` | atributo | extension-declarada | Platform extension — alert sub-type (frost, water_stress, …) not modelled in SDM Alert |
-| `altitude` | atributo | sin-revisar | Not yet reviewed |
-| `aplicador` | atributo | sin-revisar | Not yet reviewed |
 | `area` | atributo | sin-revisar | Not yet reviewed |
-| `assetFormat` | atributo | sin-revisar | Not yet reviewed |
-| `assetHash` | atributo | sin-revisar | Not yet reviewed |
-| `assetUrl` | atributo | sin-revisar | Not yet reviewed |
 | `awc` | atributo | sin-revisar | Not yet reviewed |
 | `belongsTo` | atributo | sin-revisar | Not yet reviewed |
-| `boundingBox` | entidad | sin-revisar | Not yet reviewed |
 | `calibrationConfig` | atributo | sin-revisar | Not yet reviewed |
-| `calidadCosecha` | atributo | sin-revisar | Not yet reviewed |
 | `campaignYear` | atributo | sin-revisar | Not yet reviewed |
 | `category` | atributo | extension-declarada | SDM ManufacturingMachine does not declare this property; used to discriminate tractor / implement / robot / harvester. Harvester (self-propelled combine) added because the official catalogue offers no canonical type for harvesting machinery, and operation-level telemetry (yield, fuelConsumption, areaWorked, grainLosses, workQuality) appears in no published SDM schema. Already consumed by gis-routing. |
 | `cifEntidadHabilitada` | atributo | sin-revisar | Not yet reviewed |
 | `commandType` | atributo | sin-revisar | Not yet reviewed |
-| `compressionType` | atributo | sin-revisar | Not yet reviewed |
 | `confidence` | atributo | extension-declarada | Platform extension — model confidence on the emitted Alert |
-| `connectivityStatus` | atributo | sin-revisar | Not yet reviewed |
-| `contenidoN` | atributo | sin-revisar | Not yet reviewed |
-| `contenidoP` | atributo | sin-revisar | Not yet reviewed |
 | `cropType` | atributo | sin-revisar | Not yet reviewed |
 | `currentMoisture` | atributo | sin-revisar | Not yet reviewed |
 | `currentTask` | atributo | sin-revisar | Not yet reviewed |
@@ -304,23 +288,11 @@ fails on it.
 | `deficitMm` | atributo | sin-revisar | Not yet reviewed |
 | `deltaT` | atributo | sin-revisar | Not yet reviewed |
 | `derivedFrom` | atributo | sin-revisar | Not yet reviewed |
-| `destinoCosecha` | atributo | sin-revisar | Not yet reviewed |
-| `dosisAbono` | atributo | sin-revisar | Not yet reviewed |
-| `dosisAplicada` | atributo | sin-revisar | Not yet reviewed |
-| `dosisFertilizante` | atributo | sin-revisar | Not yet reviewed |
-| `ecoregimenTipo` | atributo | sin-revisar | Not yet reviewed |
 | `eligibleArea` | atributo | sin-revisar | Not yet reviewed |
 | `engineHours` | atributo | sin-revisar | Not yet reviewed |
 | `engineSpeed` | atributo | sin-revisar | Not yet reviewed |
-| `equipoAplicacion` | atributo | sin-revisar | Not yet reviewed |
 | `et0` | atributo | extension-declarada | FAO-56 reference evapotranspiration; absent from SDM dataModel.Weather |
-| `evaluatedBy` | atributo | sin-revisar | Not yet reviewed |
 | `evaluationData` | atributo | sin-revisar | Not yet reviewed |
-| `evaluationVersion` | atributo | sin-revisar | Not yet reviewed |
-| `eviMax` | atributo | sin-revisar | Not yet reviewed |
-| `eviMean` | atributo | sin-revisar | Not yet reviewed |
-| `eviMin` | atributo | sin-revisar | Not yet reviewed |
-| `eviStdDev` | atributo | sin-revisar | Not yet reviewed |
 | `executedAt` | atributo | sin-revisar | Not yet reviewed |
 | `fertilizerComposition` | atributo | extension-declarada | Free-text N-P-K grade of the applied fertilizer as written in the field notebook; no SDM equivalent on AgriParcelOperation |
 | `fertilizerRate` | atributo | extension-declarada | Applied product rate per hectare on a fertilization operation; SDM AgriParcelOperation only has a total quantity |
@@ -329,26 +301,18 @@ fails on it.
 | `forecast7d` | atributo | sin-revisar | Not yet reviewed |
 | `fuelLevel` | atributo | sin-revisar | Not yet reviewed |
 | `gddAccumulated` | atributo | sin-revisar | Not yet reviewed |
-| `gndviMax` | atributo | sin-revisar | Not yet reviewed |
-| `gndviMean` | atributo | sin-revisar | Not yet reviewed |
-| `gndviMin` | atributo | sin-revisar | Not yet reviewed |
-| `gndviStdDev` | atributo | sin-revisar | Not yet reviewed |
 | `harvestDate` | atributo | sin-revisar | Not yet reviewed |
 | `harvestedWeight` | atributo | extension-declarada | Fresh weight harvested by a harvesting operation; SDM AgriParcelOperation only has a generic total quantity |
 | `hasAgriCropDeclaration` | entidad | sin-revisar | Not yet reviewed |
 | `hasAgriFarm` | entidad | sin-revisar | Not yet reviewed |
 | `hasArticleSource` | atributo | sin-revisar | Not yet reviewed |
 | `hasDeviceProfile` | atributo | sin-revisar | Not yet reviewed |
-| `hasSigpacEnclosure` | entidad | sin-revisar | Not yet reviewed |
 | `hasSoilSample` | atributo | sin-revisar | Not yet reviewed |
 | `hasSoilSurvey` | atributo | sin-revisar | Not yet reviewed |
 | `hasTrialSite` | atributo | sin-revisar | Not yet reviewed |
 | `hasVegetationIndex` | atributo | sin-revisar | Not yet reviewed |
-| `heading` | atributo | sin-revisar | Not yet reviewed |
 | `healthConfig` | atributo | sin-revisar | Not yet reviewed |
-| `horaAplicacion` | atributo | sin-revisar | Not yet reviewed |
 | `horizons` | atributo | sin-revisar | Not yet reviewed |
-| `humidityCurrent` | atributo | sin-revisar | Not yet reviewed |
 | `hydrologicGroup` | atributo | sin-revisar | Not yet reviewed |
 | `icon` | entidad | sin-revisar | Not yet reviewed |
 | `inputMethod` | atributo | sin-revisar | Not yet reviewed |
@@ -359,47 +323,25 @@ fails on it.
 | `lastHeartbeat` | atributo | sin-revisar | Not yet reviewed |
 | `leafWetness` | atributo | sin-revisar | Not yet reviewed |
 | `locatedAt` | atributo | sin-revisar | Not yet reviewed |
-| `materiaOrganica` | atributo | sin-revisar | Not yet reviewed |
-| `maxBounds` | atributo | sin-revisar | Not yet reviewed |
-| `minBounds` | atributo | sin-revisar | Not yet reviewed |
-| `modelMatrix` | entidad | sin-revisar | Not yet reviewed |
 | `modelRotation` | atributo | sin-revisar | Not yet reviewed |
 | `modelScale` | atributo | sin-revisar | Not yet reviewed |
 | `moisture` | atributo | sin-revisar | Not yet reviewed |
 | `mqttTopic` | atributo | sin-revisar | Not yet reviewed |
 | `municipalityCode` | atributo | extension-declarada | INE municipality code; SDM `address.addressLocality` carries a name, not a code |
-| `ndreMax` | atributo | sin-revisar | Not yet reviewed |
-| `ndreMean` | atributo | sin-revisar | Not yet reviewed |
-| `ndreMin` | atributo | sin-revisar | Not yet reviewed |
-| `ndreStdDev` | atributo | sin-revisar | Not yet reviewed |
-| `ndviMax` | atributo | sin-revisar | Not yet reviewed |
-| `ndviMean` | atributo | sin-revisar | Not yet reviewed |
-| `ndviMin` | atributo | sin-revisar | Not yet reviewed |
-| `ndviStdDev` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiMax` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiMean` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiMin` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiStdDev` | atributo | sin-revisar | Not yet reviewed |
 | `nitrogenContent` | atributo | extension-declarada | N content of the applied product, % of product; SDM AgriParcelOperation has none and AgriFertilize nests it in an opaque subtype array |
 | `nitrogenForm` | atributo | extension-declarada | Form of the applied N (ureic, ammoniacal, nitric, organic, mixed), which fertilization rules depend on; not modelled in SDM |
 | `observes` | atributo | sin-revisar | Not yet reviewed |
 | `operationType` | atributo | sin-revisar | Not yet reviewed |
 | `organicFertilizer` | atributo | extension-declarada | Whether the applied fertilizer is organic; not modelled in SDM AgriParcelOperation |
 | `parcelVersionId` | atributo | sin-revisar | Not yet reviewed |
-| `parentId` | atributo | sin-revisar | Not yet reviewed |
 | `payload` | atributo | sin-revisar | Not yet reviewed |
 | `phosphorusPentoxideContent` | atributo | extension-declarada | P2O5 content of the applied product, % of product; same gap as nitrogenContent |
-| `phSuelo` | atributo | sin-revisar | Not yet reviewed |
 | `ph` | atributo | sin-revisar | Not yet reviewed |
-| `pitch` | atributo | sin-revisar | Not yet reviewed |
 | `pixelCount` | atributo | sin-revisar | Not yet reviewed |
-| `plagaObjeto` | atributo | sin-revisar | Not yet reviewed |
 | `plantingDate` | atributo | sin-revisar | Not yet reviewed |
 | `pointCount` | atributo | sin-revisar | Not yet reviewed |
 | `potassiumOxideContent` | atributo | extension-declarada | K2O content of the applied product, % of product; same gap as nitrogenContent |
 | `probabilityScore` | atributo | sin-revisar | Not yet reviewed |
-| `produccionCosecha` | atributo | sin-revisar | Not yet reviewed |
-| `productoROPORef` | atributo | sin-revisar | Not yet reviewed |
 | `rasterUrl` | atributo | sin-revisar | Not yet reviewed |
 | `ref3DModel` | atributo | sin-revisar | Not yet reviewed |
 | `refArticleSource` | atributo | sin-revisar | Not yet reviewed |
@@ -420,20 +362,12 @@ fails on it.
 | `regepa` | atributo | sin-revisar | Not yet reviewed |
 | `reliabilityStatus` | atributo | sin-revisar | Not yet reviewed |
 | `response` | atributo | sin-revisar | Not yet reviewed |
-| `riskCode` | atributo | sin-revisar | Not yet reviewed |
-| `roll` | atributo | sin-revisar | Not yet reviewed |
 | `rowCount` | atributo | sin-revisar | Not yet reviewed |
 | `samplingDate` | atributo | sin-revisar | Not yet reviewed |
-| `saviMax` | atributo | sin-revisar | Not yet reviewed |
-| `saviMean` | atributo | sin-revisar | Not yet reviewed |
-| `saviMin` | atributo | sin-revisar | Not yet reviewed |
-| `saviStdDev` | atributo | sin-revisar | Not yet reviewed |
 | `seedingRate` | atributo | sin-revisar | Not yet reviewed |
-| `sensorsinsolation` | atributo | sin-revisar | Not yet reviewed |
 | `sentAt` | atributo | sin-revisar | Not yet reviewed |
 | `severity` | atributo | sin-revisar | Not yet reviewed |
 | `sigpacReference` | atributo | sin-revisar | Not yet reviewed |
-| `sistemaRiego` | atributo | sin-revisar | Not yet reviewed |
 | `soilMoistureSub` | atributo | sin-revisar | Not yet reviewed |
 | `soilMoistureTop` | atributo | sin-revisar | Not yet reviewed |
 | `soilMoisture` | atributo | sin-revisar | Not yet reviewed |
@@ -445,24 +379,17 @@ fails on it.
 | `surveyType` | atributo | sin-revisar | Not yet reviewed |
 | `tankLevel` | atributo | sin-revisar | Not yet reviewed |
 | `targetDeviceId` | atributo | sin-revisar | Not yet reviewed |
-| `targetEntityId` | atributo | sin-revisar | Not yet reviewed |
-| `targetEntityType` | atributo | sin-revisar | Not yet reviewed |
 | `tempCurrent` | atributo | sin-revisar | Not yet reviewed |
 | `tenantId` | atributo | sin-revisar | Not yet reviewed |
 | `terrainAspect` | atributo | sin-revisar | Not yet reviewed |
 | `terrainSlope` | atributo | sin-revisar | Not yet reviewed |
-| `texturaSuelo` | atributo | sin-revisar | Not yet reviewed |
 | `timeZone` | atributo | extension-declarada | IANA time zone of the parcel, resolved from its location; SDM AgriParcel has no time-zone attribute, and consumers need the parcel's local day |
-| `tipoAbono` | atributo | sin-revisar | Not yet reviewed |
-| `tipoFertilizante` | atributo | sin-revisar | Not yet reviewed |
 | `treeCount` | atributo | sin-revisar | Not yet reviewed |
 | `uncertainty` | atributo | sin-revisar | Not yet reviewed |
 | `usesEquipment` | atributo | sin-revisar | Not yet reviewed |
 | `usesImplement` | atributo | sin-revisar | Not yet reviewed |
 | `usesTractor` | atributo | sin-revisar | Not yet reviewed |
 | `variety` | atributo | sin-revisar | Not yet reviewed |
-| `visualRepresentation` | entidad | sin-revisar | Not yet reviewed |
-| `volumenRiego` | atributo | sin-revisar | Not yet reviewed |
 | `waterBalance` | atributo | extension-declarada | Soil water balance derived per parcel; no SDM equivalent |
 | `wiltingPoint` | atributo | sin-revisar | Not yet reviewed |
 | `windGusts` | atributo | sin-revisar | Not yet reviewed |
