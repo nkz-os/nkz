@@ -572,10 +572,7 @@
       "ref3DModel": "nkz:ref3DModel",
       "modelScale": "nkz:modelScale",
       "modelRotation": "nkz:modelRotation",
-      "icon": {
-        "@id": "https://nkz-os.org/ns/icon",
-        "@type": "@id"
-      },
+      "icon": "https://nkz-os.org/ns/icon",
       "terrainAspect": "nkz:terrainAspect",
       "terrainSlope": "nkz:terrainSlope",
       "timeZone": "https://nkz-os.org/ns/timeZone",
@@ -626,14 +623,8 @@
       },
       "dateObserved": "https://smartdatamodels.org/dateObserved",
       "dateLastReported": "https://smartdatamodels.org/dataModel.Battery/dateLastReported",
-      "hasAgriCropDeclaration": {
-        "@id": "https://nkz-os.org/ns/hasAgriCropDeclaration",
-        "@type": "@id"
-      },
-      "hasAgriFarm": {
-        "@id": "https://nkz-os.org/ns/hasAgriFarm",
-        "@type": "@id"
-      },
+      "hasAgriCropDeclaration": "https://nkz-os.org/ns/hasAgriCropDeclaration",
+      "hasAgriFarm": "https://nkz-os.org/ns/hasAgriFarm",
       "campaignYear": "https://nkz-os.org/ns/campaignYear",
       "cifEntidadHabilitada": "https://nkz-os.org/ns/cifEntidadHabilitada",
       "declaredArea": "https://nkz-os.org/ns/declaredArea",
