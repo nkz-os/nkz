@@ -321,7 +321,6 @@ fails on it.
 | `laboratoryReference` | atributo | sin-revisar | Not yet reviewed |
 | `lastComputed` | atributo | sin-revisar | Not yet reviewed |
 | `lastHeartbeat` | atributo | sin-revisar | Not yet reviewed |
-| `leafWetness` | atributo | sin-revisar | Not yet reviewed |
 | `locatedAt` | atributo | sin-revisar | Not yet reviewed |
 | `modelRotation` | atributo | sin-revisar | Not yet reviewed |
 | `modelScale` | atributo | sin-revisar | Not yet reviewed |

@@ -141,7 +141,7 @@
       "ldate": "https://smartdatamodels.org/dataModel.Agrifood/ldate",
       "leafRelativeHumidity": "https://smartdatamodels.org/dataModel.Agrifood/leafRelativeHumidity",
       "leafTemperature": "https://smartdatamodels.org/dataModel.Agrifood/leafTemperature",
-      "leafWetness": "https://nkz-os.org/ns/leafWetness",
+      "leafWetness": "https://smartdatamodels.org/dataModel.Agrifood/leafWetness",
       "legalId": "https://smartdatamodels.org/dataModel.Agrifood/legalId",
       "rechargeEnergySource": "https://smartdatamodels.org/dataModel.Battery/rechargeEnergySource",
       "locatedAt": "https://nkz-os.org/ns/locatedAt",
