@@ -68,3 +68,23 @@ describe('canonical SDM alternatives', () => {
     expect(ENTITY_TYPE_METADATA[ty]).toBeDefined();
   });
 });
+
+describe('energy category (official GreenEnergy types)', () => {
+  it('offers PhotovoltaicDevice and StorageBatteryDevice only', () => {
+    expect(ENTITY_CATEGORIES.energy).toEqual(['PhotovoltaicDevice', 'StorageBatteryDevice']);
+    expect(isCreatableType('PhotovoltaicDevice')).toBe(true);
+  });
+
+  it.each(['AgriEnergyTracker', 'PhotovoltaicInstallation', 'AgriSolarPark', 'SolarTracker', 'GreenEnergyGenerator'])(
+    'does not offer %s for creation',
+    ty => {
+      expect(isCreatableType(ty)).toBe(false);
+      expect(searchEntityTypes('', null, t => t)).not.toContain(ty);
+      expect(searchEntityTypes('solar', null, t => t)).not.toContain(ty);
+    },
+  );
+
+  it('keeps metadata of the old own energy types so existing entities render', () => {
+    expect(Object.keys(ENTITY_TYPE_METADATA)).toEqual(expect.arrayContaining(['PhotovoltaicInstallation', 'AgriEnergyTracker']));
+  });
+});

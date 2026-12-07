@@ -21,30 +21,36 @@ function form(additionalAttributes: Record<string, unknown> = {}): GeoAssetFormD
   } as unknown as GeoAssetFormData;
 }
 
-const arrayState = {
-  mode: 'array',
-  stampedInstances: [{ lng: 1, lat: 2 }],
-  arraySettings: { bearing: 90, tilt: 30, nominalPower: 500 },
-} as unknown as PlacementState;
+const arrayState = { mode: 'single', stampedInstances: [] } as unknown as PlacementState;
 
-describe('submitGeoAsset AgriEnergyTracker array', () => {
+describe('submitGeoAsset PhotovoltaicDevice', () => {
   beforeEach(() => {
     createSDMEntity.mockReset();
     createSDMEntity.mockResolvedValue({});
   });
+  const parcel = { id: 'urn:ngsi-ld:AgriParcel:p1', type: 'AgriParcel', name: 'p1', geometry: null };
 
-  it('does not invent a panel size', async () => {
-    await submitGeoAsset('AgriEnergyTracker', form(), arrayState);
-    const body = createSDMEntity.mock.calls[0][1];
+  it('stamps dateLastReported and invents neither panel size nor power', async () => {
+    await submitGeoAsset('PhotovoltaicDevice', form(), arrayState);
+    const [type, body] = createSDMEntity.mock.calls[0];
+    expect(type).toBe('PhotovoltaicDevice');
+    expect(body.type).toBe('PhotovoltaicDevice');
+    expect(body.dateLastReported.value['@type']).toBe('DateTime');
+    expect(Number.isNaN(Date.parse(body.dateLastReported.value['@value']))).toBe(false);
     expect(body.panelDimension).toBeUndefined();
-    expect(body.tilt).toEqual({ type: 'Property', value: 30 });
-    expect(body.NominalPower).toEqual({ type: 'Property', value: 500 });
+    expect(body.NominalPower).toBeUndefined();
+    expect(body.tilt).toBeUndefined();
+    expect(body.azimuth).toBeUndefined();
+    expect(body.location.type).toBe('GeoProperty');
   });
 
-  it('keeps a panel size given by the user', async () => {
-    const dim = { width: 1.1, length: 1.7, thickness: 0.03 };
-    await submitGeoAsset('AgriEnergyTracker', form({ panelDimension: dim }), arrayState);
-    expect(createSDMEntity.mock.calls[0][1].panelDimension).toEqual({ type: 'Property', value: dim });
+  it('keeps a NominalPower given by the user and links the parcel with hasAgriParcel', async () => {
+    const f = { ...form({ NominalPower: '600' }), parentEntity: parcel, isSubdivision: false };
+    await submitGeoAsset('PhotovoltaicDevice', f as GeoAssetFormData, arrayState);
+    const body = createSDMEntity.mock.calls[0][1];
+    expect(body.NominalPower).toEqual({ type: 'Property', value: 600 });
+    expect(body.hasAgriParcel).toEqual({ type: 'Relationship', object: parcel.id });
+    expect(body.refAgriParcel).toBeUndefined();
   });
 });
 
@@ -87,12 +93,5 @@ describe('submitGeoAsset canonical SDM types', () => {
     expect(body.locatedAt).toEqual({ type: 'Relationship', object: 'urn:ngsi-ld:AgriParcel:p1' });
     expect(body.refAgriParcel).toBeUndefined();
     expect(body.legalId).toEqual({ type: 'Property', value: 'ES0123' });
-  });
-
-  it('keeps refAgriParcel for the energy types', async () => {
-    const f = { ...form(), parentEntity: { id: 'urn:ngsi-ld:AgriParcel:p1', type: 'AgriParcel', name: 'p1', geometry: null },
-      isSubdivision: false };
-    await submitGeoAsset('PhotovoltaicInstallation', f as GeoAssetFormData, single);
-    expect(createSDMEntity.mock.calls[0][1].refAgriParcel).toBeDefined();
   });
 });

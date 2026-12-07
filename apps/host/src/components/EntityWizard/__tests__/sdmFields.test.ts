@@ -37,6 +37,24 @@ describe('sdmAttributes', () => {
   });
 });
 
+describe('PhotovoltaicDevice', () => {
+  const now = new Date('2026-12-07T10:00:00Z');
+  const stamp = { type: 'Property', value: { '@type': 'DateTime', '@value': '2026-12-07T10:00:00.000Z' } };
+
+  it('always carries dateLastReported and no panel size or power by default', () => {
+    const a = sdmAttributes('PhotovoltaicDevice', {}, now);
+    expect(a).toEqual({ dateLastReported: stamp });
+    expect(a.panelDimension).toBeUndefined();
+    expect(a.NominalPower).toBeUndefined();
+  });
+
+  it('writes NominalPower as a number only when the user gave it', () => {
+    expect(sdmAttributes('PhotovoltaicDevice', { NominalPower: '450' }, now).NominalPower).toEqual({ type: 'Property', value: 450 });
+    expect(sdmAttributes('PhotovoltaicDevice', { NominalPower: '' }, now).NominalPower).toBeUndefined();
+    expect(sdmAttributes('PhotovoltaicDevice', { NominalPower: 'abc' }, now).NominalPower).toBeUndefined();
+  });
+});
+
 it('turns SDM values with spaces into i18n keys', () => {
   expect(optionKey('species', 'dairy cattle')).toBe('wizard.sdm.options.species.dairy_cattle');
 });

@@ -10,7 +10,7 @@
 
 export interface SdmField {
   key: string;
-  kind: 'text' | 'select' | 'date';
+  kind: 'text' | 'select' | 'date' | 'number';
   required?: boolean;
   /** Allowed values (SDM enum). */
   options?: readonly string[];
@@ -38,6 +38,10 @@ export const SDM_FIELDS: Record<string, readonly SdmField[]> = {
     { key: 'breed', kind: 'text' },
     { key: 'birthdate', kind: 'date' },
   ],
+  // Official GreenEnergy PV device. Panel size is never defaulted and is not asked here.
+  PhotovoltaicDevice: [
+    { key: 'NominalPower', kind: 'number' },
+  ],
   StorageBatteryDevice: [
     { key: 'batteryType', kind: 'select', required: true,
       options: ['alkaline', 'gel', 'lead', 'lead-AGM', 'Li-Ion', 'Li-Po', 'Li-Po4', 'LMP', 'Li-Air', 'Na-NiCl2(Zebra)', 'Ni-Cd', 'Ni-MH'] },
@@ -47,10 +51,16 @@ export const SDM_FIELDS: Record<string, readonly SdmField[]> = {
 };
 
 /** Types whose SDM schema requires `location`. */
-export const LOCATION_REQUIRED = new Set(['StorageBatteryDevice', 'Tank']);
+export const LOCATION_REQUIRED = new Set(['StorageBatteryDevice', 'Tank', 'PhotovoltaicDevice']);
+
+/** Types whose schema requires `dateLastReported`: the wizard stamps it at creation. */
+export const DATE_LAST_REPORTED_TYPES = new Set(['StorageBatteryDevice', 'PhotovoltaicDevice']);
 
 /** Types whose parcel link is the SDM relationship `locatedAt` (not the legacy refAgriParcel). */
 export const LOCATED_AT_TYPES = new Set(['Animal']);
+
+/** Types whose parcel link is the official relationship `hasAgriParcel`. */
+export const HAS_AGRI_PARCEL_TYPES = new Set(['PhotovoltaicDevice']);
 
 /** i18n key for an option label: spaces in SDM values become underscores. */
 export function optionKey(field: string, value: string): string {
@@ -86,6 +96,11 @@ export function sdmAttributes(
       attrs.category = { type: 'Property', value: [v] };
       continue;
     }
+    if (fields?.find(f => f.key === k)?.kind === 'number') {
+      const n = Number(v);
+      if (Number.isFinite(n)) attrs[k] = { type: 'Property', value: n };
+      continue;
+    }
     attrs[k] = { type: 'Property', value: typeof v === 'string' ? v.trim() : v };
   }
 
@@ -94,7 +109,7 @@ export function sdmAttributes(
     for (const k of ADDRESS_KEYS) if (filled(k)) address[k] = String(values[k]).trim();
     if (Object.keys(address).length) attrs.address = { type: 'Property', value: address };
   }
-  if (type === 'StorageBatteryDevice' && fields) {
+  if (DATE_LAST_REPORTED_TYPES.has(type)) {
     attrs.dateLastReported = { type: 'Property', value: { '@type': 'DateTime', '@value': now.toISOString() } };
   }
   return attrs;

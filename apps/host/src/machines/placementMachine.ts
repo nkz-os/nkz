@@ -50,9 +50,6 @@ export interface PlacementState {
         minScale: number;
         maxScale: number;
         randomRotation: boolean; // per-instance random heading
-        // AgriEnergyTracker-specific
-        tilt: number;            // panel tilt in degrees (0-90)
-        nominalPower: number;    // watts per panel/tracker
     };
 
     // Line/Poly Mode (future)
@@ -87,8 +84,6 @@ export const INITIAL_STATE: PlacementState = {
         minScale: 0.9,
         maxScale: 1.1,
         randomRotation: false,
-        tilt: 30,
-        nominalPower: 500,
     },
     pathPoints: []
 };

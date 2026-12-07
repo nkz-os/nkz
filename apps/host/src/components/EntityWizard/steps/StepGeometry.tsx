@@ -151,7 +151,6 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
             onInstancesChange={handleArrayInstancesChange}
             placementState={placementState}
             dispatchPlacement={dispatchPlacement}
-            entityType={entityType ?? undefined}
           />
         </>
       )}
