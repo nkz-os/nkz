@@ -139,7 +139,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
     return assets.filter(a => a.type === 'AgriParcel');
   }, [assets]);
 
-  const solarParks = useMemo(() => assets.filter(a => a.type === 'AgriSolarPark'), [assets]);
+  const solarParks = useMemo(() => assets.filter(a => a.type === 'GreenEnergyGenerator' || a.type === 'AgriSolarPark'), [assets]);
 
   // Close context menu on click outside
   useEffect(() => {

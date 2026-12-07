@@ -19,6 +19,7 @@ import { CesiumStampRenderer } from '@/components/CesiumStampRenderer';
 import { useTerrainProvider } from '@/hooks/cesium/useTerrainProvider';
 import { useRegionResolver } from '@/hooks/useRegionResolver';
 import { imageryProviderForRegion } from '@/utils/terrain';
+import { readAxisAzimuth, solarTrackerModelRotation } from '@/utils/solarOrientation';
 import type { RegionId } from '@/utils/regions';
 import { use3DTiles } from '@/hooks/cesium/use3DTiles';
 import { useEntitySelection } from '@/hooks/cesium/useEntitySelection';
@@ -55,7 +56,7 @@ interface CesiumMapProps {
   crops?: AgriCrop[];
   buildings?: AgriBuilding[];
   trees?: any[]; // OliveTree, AgriTree, FruitTree, Vine - generic SDM entities with 3D models
-  energyTrackers?: any[]; // AgriEnergyTracker - solar trackers with MultiPoint geometry
+  energyTrackers?: any[]; // SolarTracker (Point) and old AgriEnergyTracker (MultiPoint)
   devices?: Device[];
   enable3DTerrain?: boolean; // Enable 3D terrain
   terrainProvider?: 'idena' | 'ign' | 'auto' | string; // Terrain provider: 'idena' (Navarra), 'ign' (España), 'auto' (detect by location), or custom URL
@@ -1765,7 +1766,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
     viewer.scene.requestRender();
   }, [isViewerReady, trees, enable3DTerrain]);
 
-  // Energy trackers (AgriEnergyTracker) effect — MultiPoint -> individual models
+  // Energy trackers effect — SolarTracker (one Point per entity) and old AgriEnergyTracker (MultiPoint) -> individual models
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || !isViewerReady) return;
@@ -1784,9 +1785,14 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
         const trackerName = typeof tracker.name === 'string' ? tracker.name : tracker.name?.value || 'Solar Tracker';
         const modelUrl = getEntityModelUrl(tracker);
         const modelScale = tracker.modelScale?.value ?? tracker.modelScale ?? 1;
-        const tilt = tracker.tilt?.value ?? 0;
-        const azimuth = tracker.azimuth?.value ?? 0;
-        const modelRotation = tracker.modelRotation?.value || [azimuth, -tilt, 0];
+        // SolarTracker (official) stores no angle: horizontal, heading from axisAzimuth.
+        // The old AgriEnergyTracker keeps its stored tilt/azimuth/modelRotation.
+        const isSolarTracker = tracker.type === 'SolarTracker';
+        const tilt = isSolarTracker ? 0 : (tracker.tilt?.value ?? 0);
+        const azimuth = isSolarTracker ? (readAxisAzimuth(tracker) ?? 0) : (tracker.azimuth?.value ?? 0);
+        const modelRotation = isSolarTracker
+          ? solarTrackerModelRotation(tracker)
+          : (tracker.modelRotation?.value || [azimuth, -tilt, 0]);
 
         // Extract all coordinates — supports both Point and MultiPoint
         const location = tracker.location?.value || tracker.location;
@@ -1839,7 +1845,9 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
                 heightReference: hr,
                 show: idx === 0,
               },
-              description: ['Type: AgriEnergyTracker', 'Tilt: ' + tilt + '°', 'Azimuth: ' + azimuth + '°', 'Instance: ' + (idx + 1) + '/' + coordsList.length].join('\n'),
+              description: isSolarTracker
+                ? ['Type: SolarTracker', 'Axis azimuth: ' + azimuth + '°', 'Instance: ' + (idx + 1) + '/' + coordsList.length].join('\n')
+                : ['Type: ' + (tracker.type || 'AgriEnergyTracker'), 'Tilt: ' + tilt + '°', 'Azimuth: ' + azimuth + '°', 'Instance: ' + (idx + 1) + '/' + coordsList.length].join('\n'),
             });
             entityRefs.current.tracker.set(`${tracker.id}-${idx}`, entity);
           } else {
