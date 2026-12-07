@@ -431,6 +431,17 @@ def test_sampling_relationships_are_plain_iris(ctx, term):
     assert not (isinstance(ctx[term], dict) and ctx[term].get("@type") == "@id")
 
 
+def test_no_attribute_term_is_id_typed(ctx):
+    """No attribute term (Property or Relationship) may be "@type": "@id" (the controlledAsset
+    bug): Orion-LD then refuses {"type": "Relationship", "object": ...} with 400. Entity type
+    terms start with a capital letter and are not attributes."""
+    offenders = sorted(
+        name for name, term in ctx.items()
+        if name[:1].islower() and isinstance(term, dict) and term.get("@type") == "@id"
+    )
+    assert offenders == [], offenders
+
+
 @pytest.mark.parametrize("term", UNDECLARED_UNTIL_ZONE_MIGRATION)
 def test_legacy_zone_terms_stay_undeclared(ctx, term):
     assert term not in ctx

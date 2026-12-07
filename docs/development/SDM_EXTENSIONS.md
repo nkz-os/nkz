@@ -25,23 +25,18 @@ fails on it.
 | `activeLime` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `actualPlantingDate` | atributo | extension-declarada | Crop-cycle start recorded by a completed field operation; SDM AgriCrop has no instance-level actual date |
 | `actualTerminationDate` | atributo | extension-declarada | Crop-cycle end recorded by a completed harvest or termination operation; no SDM equivalent |
-| `AgriCropDeclaration` | entidad | sin-revisar | Not yet reviewed |
+| `AgriCropDeclaration` | entidad | extension-declarada | Annual per-parcel crop declaration for agricultural subsidy and crop-register reporting; SDM AgriCrop models the crop, not a per-campaign declaration |
 | `AgriCropObservation` | entidad | extension-declarada | Platform extension of SDM AgriCrop (which lacks observation/image capture semantics) |
 | `AgriCropSeason` | entidad | sin-revisar | Not yet reviewed |
 | `AgriDevice` | entidad | extension-declarada | Platform extension — no SDM equivalent |
-| `AgriEcoRegime` | entidad | sin-revisar | Not yet reviewed |
 | `AgriEnergyTracker` | entidad | extension-declarada | Platform extension — no SDM equivalent |
 | `AgriEquipment` | entidad | extension-declarada | Platform extension — no SDM type exists for generic agricultural equipment |
-| `AgriFertilizationPlan` | entidad | sin-revisar | Not yet reviewed |
-| `AgriHarvest` | entidad | sin-revisar | Not yet reviewed |
-| `AgriIrrigation` | entidad | sin-revisar | Not yet reviewed |
 | `AgriOperation` | entidad | extension-declarada | Platform extension — no SAREF4AGRI equivalent |
-| `AgriParcelZone` | entidad | sin-revisar | Not yet reviewed |
+| `AgriParcelZone` | entidad | extension-declarada | Homogeneous terrain or management subunit within a parcel; SDM AgriParcel models the whole parcel, not subunits |
 | `AgriPlant` | entidad | propuesta-sdm | SDM-006 (smart-data-models/incubated#283) |
 | `AgriPlantSample` | entidad | propuesta-sdm | SDM-007 (smart-data-models/incubated#283) |
 | `AgriRobot` | entidad | extension-declarada | Alias for AgriculturalRobot — both resolve to nkz:AgriculturalRobot |
 | `AgriSensor` | entidad | extension-declarada | Platform extension — SAREF4AGRI has no AgriSensor class (only specific sensor types like Pluviometer, Thermome |
-| `AgriSoilCharacterization` | entidad | sin-revisar | Not yet reviewed |
 | `AgriSoilExtended` | entidad | propuesta-sdm | SDM-001 |
 | `AgriculturalImplement` | entidad | extension-declarada | Platform extension — no SDM type exists for agricultural implements |
 | `AgriculturalMachine` | entidad | extension-declarada | Platform extension — no SDM equivalent |
@@ -53,14 +48,14 @@ fails on it.
 | `airTemperatureStdDev` | atributo | extension-declarada | Window statistic of airTemperature (DaTaK) |
 | `ammoniumN` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `analysisMethod` | atributo | propuesta-sdm | Attribute of AgriPlantSample, AgriSoilSample (smart-data-models/incubated#283) |
-| `BaselineScenario` | entidad | sin-revisar | Not yet reviewed |
+| `BaselineScenario` | entidad | extension-declarada | Baseline scenario for carbon accounting; no SDM equivalent, SDM SimulationScenario is a hydraulic scenario, not a carbon baseline |
 | `boron` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `bulkDensity` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `calcium` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `canopyDiameter` | atributo | propuesta-sdm | Attribute of AgriPlant (smart-data-models/incubated#283) |
-| `CarbonAssessment` | entidad | sin-revisar | Not yet reviewed |
+| `CarbonAssessment` | entidad | extension-declarada | Annual carbon balance of a parcel; no SDM equivalent |
 | `carbonates` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
-| `CarbonCalculationRun` | entidad | sin-revisar | Not yet reviewed |
+| `CarbonCalculationRun` | entidad | extension-declarada | Record of one carbon engine run with a snapshot of its inputs; no SDM equivalent |
 | `CarbonStock` | entidad | extension-declarada | Platform extension — no SDM equivalent |
 | `cec` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `channelOverrides` | atributo | extension-declarada | Per-channel feature or context that differs from the device default; SDM Device has no per-channel model |
@@ -69,26 +64,26 @@ fails on it.
 | `coarseFragments` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `CompostRecipe` | entidad | sin-revisar | Not yet reviewed |
 | `copper` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
-| `CropAdvisory` | entidad | sin-revisar | Not yet reviewed |
+| `CropAdvisory` | entidad | extension-declarada | Agronomic management advice issued by a rule engine per rule and phenological stage; SDM AgriCrop and Alert do not model management advice |
 | `CropHealthAssessment` | entidad | extension-declarada | Platform extension — no SDM equivalent |
-| `CropHealthZoneAssessment` | entidad | sin-revisar | Not yet reviewed |
+| `CropHealthZoneAssessment` | entidad | extension-declarada | Zone-level variant of CropHealthAssessment; no SDM equivalent |
 | `cropLifecycle` | atributo | extension-declarada | Annual or perennial, decides the degree-day accumulation window; not modelled in SDM |
 | `cropManagement` | atributo | extension-declarada | Organic or conventional production of one crop cycle, on its sowing operation; not modelled in SDM |
 | `cropRole` | atributo | extension-declarada | Role of a crop cycle in a rotation (main, cover, catch crop); not modelled in SDM |
 | `cropSeason` | atributo | extension-declarada | Crop-plan season label grouping planned cycles; not modelled in SDM |
 | `cropSegmentSeq` | atributo | extension-declarada | Order of a planned cycle within its crop-plan season; not modelled in SDM |
-| `DataProcessingJob` | entidad | sin-revisar | Not yet reviewed |
+| `DataProcessingJob` | entidad | extension-declarada | Record of a data processing job run on platform data; no SDM equivalent |
 | `dateAnalysed` | atributo | propuesta-sdm | Attribute of AgriPlantSample, AgriSoilSample (smart-data-models/incubated#283) |
 | `datePlanted` | atributo | propuesta-sdm | Attribute of AgriPlant (smart-data-models/incubated#283) |
 | `dateSampled` | atributo | propuesta-sdm | Attribute of AgriPlantSample, AgriSoilSample (smart-data-models/incubated#283) |
 | `dateZoned` | atributo | propuesta-sdm | Attribute of AgriManagementZone (smart-data-models/incubated#283) |
 | `deploymentId` | atributo | extension-declarada | Id of the device's current deployment, linking it to its versioned installation history; not modelled in SDM |
 | `DeviceCommand` | entidad | extension-declarada | Platform extension — MQTT device command tracking |
-| `DeviceProfile` | entidad | sin-revisar | Not yet reviewed |
+| `DeviceProfile` | entidad | extension-declarada | IoT ingestion mapping profile applied to devices; SDM DeviceModel describes manufacturer and hardware model, not ingestion mapping |
 | `DigitalAsset` | entidad | extension-declarada | Platform extension — no SDM equivalent |
 | `DiseaseRiskAssessment` | entidad | extension-declarada | Platform extension — no SDM equivalent |
 | `electricalConductivity` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
-| `ElevationSource` | entidad | sin-revisar | Not yet reviewed |
+| `ElevationSource` | entidad | extension-declarada | Registry entry for a custom elevation (DEM) data source; no SDM equivalent |
 | `EnergyMeter` | entidad | extension-declarada | Platform extension — no SDM equivalent |
 | `EnergyStorageSystem` | entidad | extension-declarada | Platform extension — no SAREF4AGRI equivalent |
 | `expectedTerminationDate` | atributo | extension-declarada | Planned end of a crop cycle in a crop plan; SDM has harvesting intervals only for crop types |
@@ -235,7 +230,7 @@ fails on it.
 | `precipitationMin` | atributo | extension-declarada | Window statistic of precipitation (DaTaK) |
 | `precipitationStdDev` | atributo | extension-declarada | Window statistic of precipitation (DaTaK) |
 
-| `ProjectScenario` | entidad | sin-revisar | Not yet reviewed |
+| `ProjectScenario` | entidad | extension-declarada | Project scenario with carbon-related practices; no SDM equivalent, SDM SimulationScenario is hydraulic |
 | `relativeHumidityMax` | atributo | extension-declarada | Window statistic of relativeHumidity (DaTaK) |
 | `relativeHumidityMin` | atributo | extension-declarada | Window statistic of relativeHumidity (DaTaK) |
 | `relativeHumidityStdDev` | atributo | extension-declarada | Window statistic of relativeHumidity (DaTaK) |
@@ -243,8 +238,9 @@ fails on it.
 | `sampleCode` | atributo | propuesta-sdm | Attribute of AgriPlantSample, AgriSoilSample (smart-data-models/incubated#283) |
 | `sand` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `SatelliteImageObservation` | entidad | extension-declarada | Platform extension — no SAREF4AGRI equivalent |
-| `SigpacEnclosure` | entidad | sin-revisar | Not yet reviewed |
+| `SigpacEnclosure` | entidad | extension-declarada | Spanish SIGPAC land enclosure used for agricultural subsidy reporting; country-specific cadastral concept with no SDM equivalent |
 | `sigpacEnclosures` | atributo | extension-declarada | SIGPAC enclosures a parcel overlaps, looked up from its geometry (national SIGPAC service); SDM AgriParcel has no LPIS reference list |
+| `sigpacRetrievedAt` | atributo | extension-declarada | When the SIGPAC enclosures of a parcel were last looked up (DateTime), also when none overlap; SDM AgriParcel has no date of an LPIS lookup |
 | `silt` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `sodium` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `SoilDerivedRaster` | entidad | propuesta-sdm | SDM-004 |
@@ -272,135 +268,81 @@ fails on it.
 | `WaterStorage` | entidad | sin-revisar | Not yet reviewed |
 | `affectedVariables` | atributo | extension-declarada | Platform extension — variables the Alert affects; SDM Alert has no such field |
 | `alertType` | atributo | extension-declarada | Platform extension — alert sub-type (frost, water_stress, …) not modelled in SDM Alert |
-| `altitude` | atributo | sin-revisar | Not yet reviewed |
-| `aplicador` | atributo | sin-revisar | Not yet reviewed |
 | `area` | atributo | sin-revisar | Not yet reviewed |
-| `assetFormat` | atributo | sin-revisar | Not yet reviewed |
-| `assetHash` | atributo | sin-revisar | Not yet reviewed |
-| `assetUrl` | atributo | sin-revisar | Not yet reviewed |
-| `awc` | atributo | sin-revisar | Not yet reviewed |
+| `awc` | atributo | extension-declarada | Available water capacity of soil on AgriSoil and SoilDerivedRaster; no SDM equivalent |
 | `belongsTo` | atributo | sin-revisar | Not yet reviewed |
-| `boundingBox` | entidad | sin-revisar | Not yet reviewed |
-| `calibrationConfig` | atributo | sin-revisar | Not yet reviewed |
-| `calidadCosecha` | atributo | sin-revisar | Not yet reviewed |
-| `campaignYear` | atributo | sin-revisar | Not yet reviewed |
+| `calibrationConfig` | atributo | extension-declarada | Structured per-channel calibration configuration of a sensor on Device, AgriSensor and AgriDevice; SDM Device has dateLastCalibration and a generic configuration, not per-channel calibration |
+| `campaignYear` | atributo | extension-declarada | Subsidy campaign year of an AgriCropDeclaration; no SDM equivalent |
 | `category` | atributo | extension-declarada | SDM ManufacturingMachine does not declare this property; used to discriminate tractor / implement / robot / harvester. Harvester (self-propelled combine) added because the official catalogue offers no canonical type for harvesting machinery, and operation-level telemetry (yield, fuelConsumption, areaWorked, grainLosses, workQuality) appears in no published SDM schema. Already consumed by gis-routing. |
-| `cifEntidadHabilitada` | atributo | sin-revisar | Not yet reviewed |
-| `commandType` | atributo | sin-revisar | Not yet reviewed |
-| `compressionType` | atributo | sin-revisar | Not yet reviewed |
+| `cifEntidadHabilitada` | atributo | extension-declarada | Spanish tax identifier of the authorised entity on AgriFarm, for regulatory reporting; SDM legalId on Animal is for livestock, not farms |
+| `commandType` | atributo | extension-declarada | Type of a command sent to a device, on DeviceCommand; no SDM equivalent |
 | `confidence` | atributo | extension-declarada | Platform extension — model confidence on the emitted Alert |
-| `connectivityStatus` | atributo | sin-revisar | Not yet reviewed |
-| `contenidoN` | atributo | sin-revisar | Not yet reviewed |
-| `contenidoP` | atributo | sin-revisar | Not yet reviewed |
-| `cropType` | atributo | sin-revisar | Not yet reviewed |
+| `cropType` | atributo | extension-declarada | Text label of the crop on AgriParcel and AgriParcelOperation; SDM models the crop in AgriCrop via hasAgriCrop and agroVocConcept, with no cropType attribute |
 | `currentMoisture` | atributo | sin-revisar | Not yet reviewed |
 | `currentTask` | atributo | sin-revisar | Not yet reviewed |
 | `dataFidelity` | atributo | extension-declarada | Platform extension — provenance tier (iot / parcel_weather / regional_proxy) of the data feeding the assessment |
-| `dataSource` | atributo | sin-revisar | Not yet reviewed |
+| `dataSource` | atributo | extension-declarada | Logical origin of a record (for example manual, sensor, laboratory analysis) on soil, operation and compost entities; SDM source is a URL of the original data, not a logical origin |
 | `dataSources` | atributo | extension-declarada | Provenance list; SDM has no multi-source provenance attribute (singular `dataSource` predates it) |
-| `declaredArea` | atributo | sin-revisar | Not yet reviewed |
-| `declaredCrop` | atributo | sin-revisar | Not yet reviewed |
+| `declaredArea` | atributo | extension-declarada | Declared area in hectares on AgriCropDeclaration; SDM AgriParcel area is the physical parcel surface in square metres, not a declared area |
+| `declaredCrop` | atributo | extension-declarada | Crop declared in an AgriCropDeclaration; no SDM equivalent |
 | `deficitMm` | atributo | sin-revisar | Not yet reviewed |
-| `deltaT` | atributo | sin-revisar | Not yet reviewed |
-| `derivedFrom` | atributo | sin-revisar | Not yet reviewed |
-| `destinoCosecha` | atributo | sin-revisar | Not yet reviewed |
-| `dosisAbono` | atributo | sin-revisar | Not yet reviewed |
-| `dosisAplicada` | atributo | sin-revisar | Not yet reviewed |
-| `dosisFertilizante` | atributo | sin-revisar | Not yet reviewed |
-| `ecoregimenTipo` | atributo | sin-revisar | Not yet reviewed |
-| `eligibleArea` | atributo | sin-revisar | Not yet reviewed |
-| `engineHours` | atributo | sin-revisar | Not yet reviewed |
-| `engineSpeed` | atributo | sin-revisar | Not yet reviewed |
-| `equipoAplicacion` | atributo | sin-revisar | Not yet reviewed |
+| `deltaT` | atributo | extension-declarada | Psychrometric wet-bulb depression (degrees Celsius) on WeatherObserved, used for spray-window assessment; absent from SDM Weather. Candidate for an SDM proposal |
+| `derivedFrom` | atributo | extension-declarada | Relationship from an AgriParcelOperation to the operation it derives from; SDM AgriParcelOperation has workOrder and workRecord to external URLs, not a link between operations |
+| `eligibleArea` | atributo | extension-declarada | Eligible area in hectares of a SigpacEnclosure for subsidy purposes; SDM AgriParcel area is the total physical area, not an eligible surface |
+| `engineHours` | atributo | extension-declarada | Engine operating hours from machinery telemetry on AgriParcelOperation, AgriculturalRobot, AgriculturalTractor, Device and ManufacturingMachine; SDM ManufacturingMachine has no engineHours. Candidate for an SDM proposal |
+| `engineSpeed` | atributo | extension-declarada | Instantaneous engine speed telemetry on AgriculturalTractor, Device and ManufacturingMachine; SDM rotationalSpeed is the nominal maximum speed from the datasheet, not live telemetry |
 | `et0` | atributo | extension-declarada | FAO-56 reference evapotranspiration; absent from SDM dataModel.Weather |
-| `evaluatedBy` | atributo | sin-revisar | Not yet reviewed |
-| `evaluationData` | atributo | sin-revisar | Not yet reviewed |
-| `evaluationVersion` | atributo | sin-revisar | Not yet reviewed |
-| `eviMax` | atributo | sin-revisar | Not yet reviewed |
-| `eviMean` | atributo | sin-revisar | Not yet reviewed |
-| `eviMin` | atributo | sin-revisar | Not yet reviewed |
-| `eviStdDev` | atributo | sin-revisar | Not yet reviewed |
-| `executedAt` | atributo | sin-revisar | Not yet reviewed |
+| `evaluationData` | atributo | extension-declarada | Structured evaluation metadata of a risk assessment on Alert (factors, spell, disease, recommended action); SDM Alert.data is the raw retrieved payload |
+| `executedAt` | atributo | extension-declarada | Execution timestamp of a DeviceCommand; SDM startedAt and endedAt of AgriParcelOperation concern field operations, not device commands |
 | `fertilizerComposition` | atributo | extension-declarada | Free-text N-P-K grade of the applied fertilizer as written in the field notebook; no SDM equivalent on AgriParcelOperation |
 | `fertilizerRate` | atributo | extension-declarada | Applied product rate per hectare on a fertilization operation; SDM AgriParcelOperation only has a total quantity |
 | `fertilizerType` | atributo | extension-declarada | Product or type name on a fertilization operation; SDM links a product entity instead (hasAgriProductType) |
-| `fieldCapacity` | atributo | sin-revisar | Not yet reviewed |
+| `fieldCapacity` | atributo | extension-declarada | Soil field capacity on AgriSoilExtended and AgriSoil, consumed by agronomic models; absent from SDM AgriSoil. Candidate for an SDM proposal |
 | `forecast7d` | atributo | sin-revisar | Not yet reviewed |
-| `fuelLevel` | atributo | sin-revisar | Not yet reviewed |
-| `gddAccumulated` | atributo | sin-revisar | Not yet reviewed |
-| `gndviMax` | atributo | sin-revisar | Not yet reviewed |
-| `gndviMean` | atributo | sin-revisar | Not yet reviewed |
-| `gndviMin` | atributo | sin-revisar | Not yet reviewed |
-| `gndviStdDev` | atributo | sin-revisar | Not yet reviewed |
-| `harvestDate` | atributo | sin-revisar | Not yet reviewed |
+| `fuelLevel` | atributo | extension-declarada | Fuel level of machinery on AgriculturalRobot, AgriculturalTractor, Device and ManufacturingMachine; SDM Device batteryLevel and Tank level do not represent fuel |
+| `gddAccumulated` | atributo | extension-declarada | Accumulated growing degree days (unit code DD) on WeatherObserved and CropHealthAssessment; absent from SDM WeatherObserved and AgriParcelRecord. Candidate for an SDM proposal |
+| `harvestDate` | atributo | extension-declarada | Harvest date of a crop cycle on AgriCrop; SDM harvestingInterval holds recommended recurring intervals for the species, not the date of a concrete cycle |
 | `harvestedWeight` | atributo | extension-declarada | Fresh weight harvested by a harvesting operation; SDM AgriParcelOperation only has a generic total quantity |
-| `hasAgriCropDeclaration` | entidad | sin-revisar | Not yet reviewed |
-| `hasAgriFarm` | entidad | sin-revisar | Not yet reviewed |
+| `hasAgriCropDeclaration` | atributo | extension-declarada | Relationship from a SigpacEnclosure to its AgriCropDeclaration; no SDM equivalent |
+| `hasAgriFarm` | atributo | extension-declarada | Relationship from an AgriParcel to its AgriFarm; SDM AgriFarm has hasAgriParcel in the opposite direction and AgriParcel has no such link |
 | `hasArticleSource` | atributo | sin-revisar | Not yet reviewed |
-| `hasDeviceProfile` | atributo | sin-revisar | Not yet reviewed |
-| `hasSigpacEnclosure` | entidad | sin-revisar | Not yet reviewed |
+| `hasDeviceProfile` | atributo | extension-declarada | Relationship from a Device or AgriSensor to its DeviceProfile; SDM Device has refDeviceModel for the hardware model, not an ingestion mapping profile |
 | `hasSoilSample` | atributo | sin-revisar | Not yet reviewed |
 | `hasSoilSurvey` | atributo | sin-revisar | Not yet reviewed |
 | `hasTrialSite` | atributo | sin-revisar | Not yet reviewed |
 | `hasVegetationIndex` | atributo | sin-revisar | Not yet reviewed |
-| `heading` | atributo | sin-revisar | Not yet reviewed |
-| `healthConfig` | atributo | sin-revisar | Not yet reviewed |
-| `horaAplicacion` | atributo | sin-revisar | Not yet reviewed |
-| `horizons` | atributo | sin-revisar | Not yet reviewed |
-| `humidityCurrent` | atributo | sin-revisar | Not yet reviewed |
-| `hydrologicGroup` | atributo | sin-revisar | Not yet reviewed |
-| `icon` | entidad | sin-revisar | Not yet reviewed |
-| `inputMethod` | atributo | sin-revisar | Not yet reviewed |
-| `instrumentation` | atributo | sin-revisar | Not yet reviewed |
-| `isSilenced` | atributo | sin-revisar | Not yet reviewed |
-| `laboratoryReference` | atributo | sin-revisar | Not yet reviewed |
+| `healthConfig` | atributo | extension-declarada | Health thresholds and timeouts for sensor monitoring on Device, AgriSensor and AgriDevice; SDM Device.configuration is technical device configuration, not monitoring thresholds |
+| `horizons` | atributo | extension-declarada | Soil profile by depth layers on AgriSoilExtended, SoilSamplingPoint and AgriSoilSample; SDM AgriSoil is flat with no depth profile. Candidate for an SDM proposal |
+| `hydrologicGroup` | atributo | extension-declarada | Soil hydrologic group (SCS classes A to D) on AgriSoilExtended; no SDM equivalent. Candidate for an SDM proposal |
+| `icon` | atributo | extension-declarada | Map icon of an asset on AgriculturalRobot, Device and AgriParcel; SDM DeviceModel has image, not a map icon |
+| `inputMethod` | atributo | extension-declarada | How an AgriCrop record was created (for example pending or declared); no SDM equivalent |
+| `instrumentation` | atributo | extension-declarada | Instrumentation used in a SoilSurvey campaign; no SDM equivalent. Candidate for an SDM proposal |
+| `isSilenced` | atributo | extension-declarada | Flag that silences monitoring alerts on Device, AgriSensor and AgriDevice; SDM Device.deviceState is the operational state, not alert silencing |
+| `laboratoryReference` | atributo | extension-declarada | Laboratory reference of a soil analysis on SoilSamplingPoint and AgriSoilSample; no SDM equivalent. Candidate for an SDM proposal |
 | `lastComputed` | atributo | sin-revisar | Not yet reviewed |
 | `lastHeartbeat` | atributo | sin-revisar | Not yet reviewed |
-| `leafWetness` | atributo | sin-revisar | Not yet reviewed |
 | `locatedAt` | atributo | sin-revisar | Not yet reviewed |
-| `materiaOrganica` | atributo | sin-revisar | Not yet reviewed |
-| `maxBounds` | atributo | sin-revisar | Not yet reviewed |
-| `minBounds` | atributo | sin-revisar | Not yet reviewed |
-| `modelMatrix` | entidad | sin-revisar | Not yet reviewed |
-| `modelRotation` | atributo | sin-revisar | Not yet reviewed |
-| `modelScale` | atributo | sin-revisar | Not yet reviewed |
-| `moisture` | atributo | sin-revisar | Not yet reviewed |
-| `mqttTopic` | atributo | sin-revisar | Not yet reviewed |
+| `modelRotation` | atributo | extension-declarada | 3D viewer rotation (heading, pitch, roll in degrees) of an asset or machine on AgriParcel, AutonomousMobileRobot, ManufacturingMachine, AgriBuilding, AgriGreenhouse and AgriEnergyTracker; no SDM equivalent |
+| `modelScale` | atributo | extension-declarada | 3D viewer scale factor of an asset or robot model on AgriParcel, AutonomousMobileRobot, ManufacturingMachine, AgriBuilding and AgriGreenhouse; no SDM equivalent |
+| `moisture` | atributo | extension-declarada | Generic moisture reading, including grain moisture, on DeviceMeasurement, Device and AgriculturalImplement; SDM soilMoistureVwc is volumetric soil moisture, not grain or generic moisture |
+| `mqttTopic` | atributo | extension-declarada | Target MQTT topic of a DeviceCommand; no SDM equivalent |
 | `municipalityCode` | atributo | extension-declarada | INE municipality code; SDM `address.addressLocality` carries a name, not a code |
-| `ndreMax` | atributo | sin-revisar | Not yet reviewed |
-| `ndreMean` | atributo | sin-revisar | Not yet reviewed |
-| `ndreMin` | atributo | sin-revisar | Not yet reviewed |
-| `ndreStdDev` | atributo | sin-revisar | Not yet reviewed |
-| `ndviMax` | atributo | sin-revisar | Not yet reviewed |
-| `ndviMean` | atributo | sin-revisar | Not yet reviewed |
-| `ndviMin` | atributo | sin-revisar | Not yet reviewed |
-| `ndviStdDev` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiMax` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiMean` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiMin` | atributo | sin-revisar | Not yet reviewed |
-| `ndwiStdDev` | atributo | sin-revisar | Not yet reviewed |
 | `nitrogenContent` | atributo | extension-declarada | N content of the applied product, % of product; SDM AgriParcelOperation has none and AgriFertilize nests it in an opaque subtype array |
 | `nitrogenForm` | atributo | extension-declarada | Form of the applied N (ureic, ammoniacal, nitric, organic, mixed), which fertilization rules depend on; not modelled in SDM |
-| `observes` | atributo | sin-revisar | Not yet reviewed |
+| `observes` | atributo | extension-declarada | Relationship from a Device or AgriSensor to the station or feature it observes; no SDM equivalent |
 | `operationType` | atributo | sin-revisar | Not yet reviewed |
 | `organicFertilizer` | atributo | extension-declarada | Whether the applied fertilizer is organic; not modelled in SDM AgriParcelOperation |
-| `parcelVersionId` | atributo | sin-revisar | Not yet reviewed |
-| `parentId` | atributo | sin-revisar | Not yet reviewed |
-| `payload` | atributo | sin-revisar | Not yet reviewed |
+| `parcelVersionId` | atributo | extension-declarada | Identifier of the parcel geometry or state version linked to an AgriSoilExtended profile; no SDM equivalent |
+| `payload` | atributo | extension-declarada | JSON payload of a DeviceCommand, and payload capacity on AgriculturalRobot; no SDM equivalent |
 | `phosphorusPentoxideContent` | atributo | extension-declarada | P2O5 content of the applied product, % of product; same gap as nitrogenContent |
-| `phSuelo` | atributo | sin-revisar | Not yet reviewed |
-| `ph` | atributo | sin-revisar | Not yet reviewed |
-| `pitch` | atributo | sin-revisar | Not yet reviewed |
-| `pixelCount` | atributo | sin-revisar | Not yet reviewed |
-| `plagaObjeto` | atributo | sin-revisar | Not yet reviewed |
-| `plantingDate` | atributo | sin-revisar | Not yet reviewed |
-| `pointCount` | atributo | sin-revisar | Not yet reviewed |
+| `ph` | atributo | extension-declarada | Soil or sensor pH on DeviceMeasurement, AgriSensor, AgriSoilExtended and CropHealthAssessment; SDM has soilPh in AgriParcelRecord and pH in WaterQualityObserved, ambiguous between soil and water |
+| `pixelCount` | atributo | extension-declarada | Count of valid pixels in an analysis, on EOProduct and AgriParcelZone; no equivalent in SDM SatelliteImagery |
+| `plantingDate` | atributo | extension-declarada | Planting date of a crop cycle on AgriCrop; SDM plantingFrom is a recommended interval and AgriParcel lastPlantedAt is parcel-level, so none gives the date of a crop cycle |
+| `pointCount` | atributo | extension-declarada | Number of sampled points of a SoilSurvey, or points of a point cloud on DigitalAsset; no SDM equivalent. Candidate for an SDM proposal |
 | `potassiumOxideContent` | atributo | extension-declarada | K2O content of the applied product, % of product; same gap as nitrogenContent |
-| `probabilityScore` | atributo | sin-revisar | Not yet reviewed |
-| `produccionCosecha` | atributo | sin-revisar | Not yet reviewed |
-| `productoROPORef` | atributo | sin-revisar | Not yet reviewed |
-| `rasterUrl` | atributo | sin-revisar | Not yet reviewed |
-| `ref3DModel` | atributo | sin-revisar | Not yet reviewed |
+| `probabilityScore` | atributo | extension-declarada | Risk probability score (0 to 100) on Alert; SDM Alert has no equivalent |
+| `rasterUrl` | atributo | extension-declarada | URL of the per-index GeoTIFF raster computed within an EOProduct; SDM productURL points to the whole source product, not to a per-index raster |
+| `ref3DModel` | atributo | extension-declarada | Reference to a 3D model (glTF or GLB) of an asset on AgriParcel, AutonomousMobileRobot, ManufacturingMachine, AgriBuilding and AgriGreenhouse; SDM Device.mediaURL is generic media, not a 3D model |
 | `refArticleSource` | atributo | sin-revisar | Not yet reviewed |
 | `refDeviceProfile` | atributo | sin-revisar | Not yet reviewed |
 | `refEntity` | atributo | extension-declarada | Platform extension — entity an Alert refers to (Relationship) |
@@ -409,63 +351,48 @@ fails on it.
 | `refImplement` | atributo | sin-revisar | Not yet reviewed |
 | `refParcel` | atributo | sin-revisar | Not yet reviewed |
 | `refSoilSample` | atributo | sin-revisar | Not yet reviewed |
-| `refSoilSurvey` | atributo | sin-revisar | Not yet reviewed |
+| `refSoilSurvey` | atributo | extension-declarada | Relationship from a SoilSamplingPoint to its SoilSurvey; no SDM equivalent |
 | `refSourceOperation` | atributo | sin-revisar | Not yet reviewed |
 | `refTenant` | atributo | sin-revisar | Not yet reviewed |
 | `refTractor` | atributo | sin-revisar | Not yet reviewed |
 | `refTrialSite` | atributo | sin-revisar | Not yet reviewed |
 | `refVegetationIndex` | atributo | sin-revisar | Not yet reviewed |
 | `refWeatherStation` | atributo | sin-revisar | Not yet reviewed |
-| `regepa` | atributo | sin-revisar | Not yet reviewed |
-| `reliabilityStatus` | atributo | sin-revisar | Not yet reviewed |
-| `response` | atributo | sin-revisar | Not yet reviewed |
-| `riskCode` | atributo | sin-revisar | Not yet reviewed |
-| `roll` | atributo | sin-revisar | Not yet reviewed |
-| `rowCount` | atributo | sin-revisar | Not yet reviewed |
-| `samplingDate` | atributo | sin-revisar | Not yet reviewed |
-| `saviMax` | atributo | sin-revisar | Not yet reviewed |
-| `saviMean` | atributo | sin-revisar | Not yet reviewed |
-| `saviMin` | atributo | sin-revisar | Not yet reviewed |
-| `saviStdDev` | atributo | sin-revisar | Not yet reviewed |
-| `seedingRate` | atributo | sin-revisar | Not yet reviewed |
-| `sensorsinsolation` | atributo | sin-revisar | Not yet reviewed |
-| `sentAt` | atributo | sin-revisar | Not yet reviewed |
+| `regepa` | atributo | extension-declarada | Spanish REGEPA agricultural register code of an AgriFarm, for regulatory reporting; no SDM equivalent |
+| `reliabilityStatus` | atributo | extension-declarada | Sensor reliability state (optimal, maintenance, degraded, error) on Device, AgriSensor and AgriDevice; SDM Device.deviceState is the generic operational state |
+| `response` | atributo | extension-declarada | Response returned by a device to a DeviceCommand; no SDM equivalent |
+| `rowCount` | atributo | extension-declarada | Number of rows of a vineyard asset on AgriParcel; no SDM equivalent |
+| `samplingDate` | atributo | extension-declarada | Date a soil sample was taken, on SoilSamplingPoint and AgriSoilSample; no official attribute in the pinned SDM version |
+| `seedingRate` | atributo | extension-declarada | Seeding rate applied, on AgriParcelOperation, DeviceMeasurement and AgriculturalImplement; absent from SDM AgriParcelOperation. Candidate for an SDM proposal |
+| `sentAt` | atributo | extension-declarada | Timestamp at which a DeviceCommand was sent to the device; no SDM equivalent |
 | `severity` | atributo | sin-revisar | Not yet reviewed |
-| `sigpacReference` | atributo | sin-revisar | Not yet reviewed |
-| `sistemaRiego` | atributo | sin-revisar | Not yet reviewed |
-| `soilMoistureSub` | atributo | sin-revisar | Not yet reviewed |
-| `soilMoistureTop` | atributo | sin-revisar | Not yet reviewed |
-| `soilMoisture` | atributo | sin-revisar | Not yet reviewed |
-| `soilProperty` | atributo | sin-revisar | Not yet reviewed |
-| `soilType` | atributo | sin-revisar | Not yet reviewed |
+| `sigpacReference` | atributo | extension-declarada | Spanish SIGPAC agricultural cadastral reference on SigpacEnclosure and AgriParcel; no SDM equivalent |
+| `soilMoistureSub` | atributo | extension-declarada | Volumetric subsurface soil moisture (10 to 40 cm depth) on WeatherObserved; SDM soilMoistureVwc carries no depth |
+| `soilMoistureTop` | atributo | extension-declarada | Volumetric topsoil moisture (0 to 10 cm depth) on WeatherObserved; SDM soilMoistureVwc carries no depth |
+| `soilMoisture` | atributo | extension-declarada | Legacy soil moisture attribute on DeviceMeasurement, DeviceModel, Device and SoilProbe; soilMoisture is a controlledProperty value in SDM Device, while AgriParcelRecord has soilMoistureVwc |
+| `soilProperty` | atributo | extension-declarada | Soil property represented by a derived raster, on SoilDerivedRaster; no SDM equivalent. Candidate for an SDM proposal |
+| `soilType` | atributo | extension-declarada | WRB soil classification (for example Calcisol, Luvisol) on AgriParcel and TrialSite; SDM soilTextureType is USDA texture, a different classification |
 | `sourceConfidence` | atributo | extension-declarada | Confidence of the value's provenance; no SDM equivalent |
-| `sprayRate` | atributo | sin-revisar | Not yet reviewed |
-| `storageUri` | atributo | sin-revisar | Not yet reviewed |
-| `surveyType` | atributo | sin-revisar | Not yet reviewed |
-| `tankLevel` | atributo | sin-revisar | Not yet reviewed |
-| `targetDeviceId` | atributo | sin-revisar | Not yet reviewed |
-| `targetEntityId` | atributo | sin-revisar | Not yet reviewed |
-| `targetEntityType` | atributo | sin-revisar | Not yet reviewed |
-| `tempCurrent` | atributo | sin-revisar | Not yet reviewed |
-| `tenantId` | atributo | sin-revisar | Not yet reviewed |
-| `terrainAspect` | atributo | sin-revisar | Not yet reviewed |
-| `terrainSlope` | atributo | sin-revisar | Not yet reviewed |
-| `texturaSuelo` | atributo | sin-revisar | Not yet reviewed |
+| `sprayRate` | atributo | extension-declarada | Spray application rate on DeviceMeasurement and AgriculturalImplement; no SDM equivalent |
+| `storageUri` | atributo | extension-declarada | Internal object storage URI of the GeoTIFF of a SoilDerivedRaster; SDM productURL belongs to EOProduct |
+| `surveyType` | atributo | extension-declarada | Modality of a soil sampling campaign (lab, em, nir, auger) on SoilSurvey; no SDM equivalent. Candidate for an SDM proposal |
+| `tankLevel` | atributo | extension-declarada | Tank level of an implement on DeviceMeasurement and AgriculturalImplement; SDM Device.fillingLevel is only a controlledProperty value, not an attribute |
+| `targetDeviceId` | atributo | extension-declarada | Identifier of the target device of a DeviceCommand; no SDM equivalent |
+| `tempCurrent` | atributo | extension-declarada | Current hourly temperature on WeatherObserved, kept apart from the daily temperature, tempMin and tempMax; SDM WeatherObserved.temperature has no separate current-hour value |
+| `tenantId` | atributo | extension-declarada | Multitenancy identifier on AgriFarm, AgriParcel, SigpacEnclosure and ElevationSource; no SDM equivalent |
+| `terrainAspect` | atributo | extension-declarada | Mean topographic aspect of a parcel in degrees (0 to 360) on AgriParcel; absent from SDM AgriParcel. Candidate for an SDM proposal |
+| `terrainSlope` | atributo | extension-declarada | Mean topographic slope of a parcel on AgriParcel; absent from SDM AgriParcel. Candidate for an SDM proposal |
 | `timeZone` | atributo | extension-declarada | IANA time zone of the parcel, resolved from its location; SDM AgriParcel has no time-zone attribute, and consumers need the parcel's local day |
-| `tipoAbono` | atributo | sin-revisar | Not yet reviewed |
-| `tipoFertilizante` | atributo | sin-revisar | Not yet reviewed |
-| `treeCount` | atributo | sin-revisar | Not yet reviewed |
-| `uncertainty` | atributo | sin-revisar | Not yet reviewed |
-| `usesEquipment` | atributo | sin-revisar | Not yet reviewed |
-| `usesImplement` | atributo | sin-revisar | Not yet reviewed |
-| `usesTractor` | atributo | sin-revisar | Not yet reviewed |
-| `variety` | atributo | sin-revisar | Not yet reviewed |
-| `visualRepresentation` | entidad | sin-revisar | Not yet reviewed |
-| `volumenRiego` | atributo | sin-revisar | Not yet reviewed |
+| `treeCount` | atributo | extension-declarada | Number of trees on AgriParcel, OliveGrove and DigitalAsset; no SDM equivalent |
+| `uncertainty` | atributo | extension-declarada | Interpolation uncertainty (0 to 1) on SoilDerivedRaster; no SDM equivalent. Candidate for an SDM proposal |
+| `usesEquipment` | atributo | extension-declarada | Relationship from an AgriParcelOperation to the equipment used; no SDM equivalent in Agrifood |
+| `usesImplement` | atributo | extension-declarada | Relationship from an AgriParcelOperation to the implement used; no SDM equivalent in Agrifood |
+| `usesTractor` | atributo | extension-declarada | Relationship from an AgriParcelOperation to the tractor used; no SDM equivalent in Agrifood |
+| `variety` | atributo | extension-declarada | Plant cultivar or variety on AgriCrop, AgriParcelOperation and CropHealthAssessment; absent from the pinned SDM AgriCrop. Candidate for an SDM proposal |
 | `waterBalance` | atributo | extension-declarada | Soil water balance derived per parcel; no SDM equivalent |
-| `wiltingPoint` | atributo | sin-revisar | Not yet reviewed |
+| `wiltingPoint` | atributo | extension-declarada | Permanent wilting point of soil (m3 per m3) on AgriSoil, AgriSoilExtended and AgriParcel; absent from SDM AgriSoil. Candidate for an SDM proposal |
 | `windGusts` | atributo | sin-revisar | Not yet reviewed |
-| `windSpeedMax` | atributo | sin-revisar | Not yet reviewed |
+| `windSpeedMax` | atributo | extension-declarada | Daily maximum of the hourly mean wind speed on WeatherObserved and DeviceMeasurement; SDM windSpeed is an instantaneous or mean speed |
 | `windSpeed` | atributo | sin-revisar | Not yet reviewed |
 | `zinc` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `zoneLabel` | atributo | propuesta-sdm | Attribute of AgriManagementZone (smart-data-models/incubated#283) |

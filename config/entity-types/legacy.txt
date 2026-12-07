@@ -23,16 +23,11 @@ AgriCropDeclaration
 AgriCropObservation
 AgriCropSeason
 AgriDevice
-AgriEcoRegime
 AgriEnergyTracker
 AgriEquipment
-AgriFertilizationPlan
-AgriHarvest
-AgriIrrigation
 AgriOperation
 AgriPlantSample
 AgriSensor
-AgriSoilCharacterization
 AgriSoilSample
 AgriSolarPark
 AgriTree
