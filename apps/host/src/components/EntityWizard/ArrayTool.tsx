@@ -6,7 +6,7 @@
  * (same path as brush-stamp mode).
  */
 import React, { useEffect, useMemo, useCallback, useState } from 'react';
-import { Eraser, MapPin, Compass, Shuffle, Sun, Zap } from 'lucide-react';
+import { Eraser, MapPin, Compass, Shuffle } from 'lucide-react';
 import { useViewer } from '@/context/ViewerContext';
 import { generateGrid } from '@/utils/generateGrid';
 import type { PlacementState, PlacementAction } from '@/machines/placementMachine';
@@ -19,7 +19,6 @@ interface ArrayToolProps {
   onInstancesChange: (instances: PlacementState['stampedInstances']) => void;
   placementState: PlacementState;
   dispatchPlacement: React.Dispatch<PlacementAction>;
-  entityType?: string;
   disabled?: boolean;
 }
 
@@ -28,7 +27,6 @@ export const ArrayTool: React.FC<ArrayToolProps> = ({
   onInstancesChange,
   placementState,
   dispatchPlacement,
-  entityType,
   disabled = false,
 }) => {
   const { t } = useI18n();
@@ -267,58 +265,6 @@ export const ArrayTool: React.FC<ArrayToolProps> = ({
           <span className="text-sm text-nkz-text-primary">{t('wizard.array.randomRotation')}</span>
         </label>
       </div>
-
-      {/* AgriEnergyTracker-specific controls */}
-      {entityType === 'AgriEnergyTracker' && (
-        <div className="p-3 bg-nkz-surface-sunken rounded-lg border border-nkz-warning/30 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-nkz-warning-strong">
-            <Sun className="w-3 h-3" />
-            {t('wizard.array.solarParams')}
-          </div>
-          <div>
-            <label className="text-xs text-nkz-text-secondary flex items-center gap-1">
-              {t('wizard.array.tilt')} ({settings.tilt}°)
-            </label>
-            <Input
-              type="range"
-              min={0}
-              max={90}
-              value={settings.tilt}
-              onChange={(e: any) => updateSetting('tilt', parseInt(e.target.value))}
-              className="w-full mt-1 h-2 rounded-lg appearance-none cursor-pointer bg-nkz-surface-sunken accent-yellow-500"
-            />
-            <div className="flex justify-between text-[10px] text-nkz-muted mt-0.5">
-              <span>{t('wizard.array.tiltFlat')} (0°)</span>
-              <span>45°</span>
-              <span>{t('wizard.array.tiltVertical')} (90°)</span>
-            </div>
-          </div>
-          <div>
-            <label className="text-xs text-nkz-text-secondary flex items-center gap-1">
-              <Zap className="w-3 h-3" />
-              {t('wizard.array.nominalPower')}
-            </label>
-            <div className="flex items-center gap-2 mt-1">
-              <Input
-                type="number"
-                min={50}
-                max={10000}
-                step={50}
-                value={settings.nominalPower}
-                onChange={(e: any) => updateSetting('nominalPower', Math.max(50, parseInt(e.target.value) || 500))}
-                className="w-full px-2 py-1.5 border border-nkz-border rounded text-sm"
-              />
-              <span className="text-xs text-nkz-muted whitespace-nowrap">W</span>
-            </div>
-          </div>
-          <div className="text-xs text-nkz-warning-strong bg-nkz-warning-soft rounded p-2">
-            {t('wizard.array.solarHint', {
-              total: String(settings.rows * settings.columns),
-              power: ((settings.rows * settings.columns * settings.nominalPower) / 1000).toFixed(1),
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Summary bar */}
       <div className="flex justify-between items-center p-2 bg-nkz-bg-secondary rounded-lg border border-nkz-border">

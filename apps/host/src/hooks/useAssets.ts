@@ -156,6 +156,10 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
         api.getSDMEntityInstances('Animal').catch(() => []),
         api.getSDMEntityInstances('Tank').catch(() => []),
         api.getSDMEntityInstances('StorageBatteryDevice').catch(() => []),
+        // Official GreenEnergy types (the own energy types above stay until their data is recreated)
+        api.getSDMEntityInstances('SolarTracker').catch(() => []),
+        api.getSDMEntityInstances('PhotovoltaicDevice').catch(() => []),
+        api.getSDMEntityInstances('GreenEnergyGenerator').catch(() => []),
       ]);
 
       const [
@@ -165,6 +169,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
         energyTrackersRes, pvInstallationsRes, solarParksRes, parcelZonesRes, soilsRes,
         extendedSoilsRes, farmsRes, greenhousesRes, plantsRes,
         sdmBuildingsRes, animalsRes, tanksRes, batteriesRes,
+        solarTrackersRes, pvDevicesRes, greenGeneratorsRes,
       ] = results;
       
       // Normalize all entities
@@ -213,6 +218,9 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
       addEntities(animalsRes, 'Animal');
       addEntities(tanksRes, 'Tank');
       addEntities(batteriesRes, 'StorageBatteryDevice');
+      addEntities(solarTrackersRes, 'SolarTracker');
+      addEntities(pvDevicesRes, 'PhotovoltaicDevice');
+      addEntities(greenGeneratorsRes, 'GreenEnergyGenerator');
 
       logger.log(`[useAssets] Loaded ${allAssets.length} assets`);
       setAssets(allAssets);

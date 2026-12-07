@@ -132,7 +132,7 @@ const UnifiedViewerInner: React.FC = () => {
     const [crops, setCrops] = useState<any[]>([]);
     const [buildings, setBuildings] = useState<any[]>([]);
     const [trees, setTrees] = useState<any[]>([]); // OliveTree, AgriTree, FruitTree, Vine
-    const [energyTrackers, setEnergyTrackers] = useState<any[]>([]); // AgriEnergyTracker + PhotovoltaicInstallation
+    const [energyTrackers, setEnergyTrackers] = useState<any[]>([]); // SolarTracker + PhotovoltaicDevice + old AgriEnergyTracker / PhotovoltaicInstallation
     const [fieldPhotos, setFieldPhotos] = useState<FieldPhotoRecord[]>([]);
     const [farms, setFarms] = useState<any[]>([]);
     const [carouselIndex, setCarouselIndex] = useState<number | null>(null);
@@ -207,7 +207,8 @@ const UnifiedViewerInner: React.FC = () => {
                 api.getSDMEntityInstances('Vine').catch(() => []),
                 // Fetch sensors from NGSI-LD (created via EntityWizard)
                 api.getSDMEntityInstances('AgriSensor').catch(() => []),
-                // Energy trackers (both custom AgriEnergyTracker and SDM PhotovoltaicInstallation)
+                // Energy: SolarTracker and PhotovoltaicDevice (official), plus the old AgriEnergyTracker
+                // and PhotovoltaicInstallation while their data exists
                 api.getSDMEntityInstances('AgriEnergyTracker').catch(() => []),
                 api.getSDMEntityInstances('https://saref.etsi.org/saref4agri/PhotovoltaicInstallation').catch(() => []),
                 // Field photos (AgriParcelRecord with imageUrl)
@@ -215,11 +216,14 @@ const UnifiedViewerInner: React.FC = () => {
                 api.getSDMEntityInstances('AgriFarm').catch(() => []),
                 // Individual plants (AgriPlant): drawn with the other trees
                 api.getSDMEntityInstances('AgriPlant').catch(() => []),
+                // Official GreenEnergy types
+                api.getSDMEntityInstances('SolarTracker').catch(() => []),
+                api.getSDMEntityInstances('PhotovoltaicDevice').catch(() => []),
             ]);
 
             const [robotsRes, sensorsRes, machinesRes, livestockRes, weatherRes, parcelsRes, cropsRes, buildingsRes,
                 oliveTreeRes, agriTreeRes, fruitTreeRes, vineRes, agriSensorRes, energyTrackersRes, pvInstallationsRes,
-                agriParcelRecordRes, agriFarmRes, agriPlantRes] = results;
+                agriParcelRecordRes, agriFarmRes, agriPlantRes, solarTrackerRes, pvDeviceRes] = results;
 
             setRobots(robotsRes.status === 'fulfilled' ? robotsRes.value : []);
             // Combine sensors from PostgreSQL API and NGSI-LD (SDM)
@@ -249,7 +253,9 @@ const UnifiedViewerInner: React.FC = () => {
 
             const agriEnergyTrackers = energyTrackersRes.status === 'fulfilled' ? energyTrackersRes.value : [];
             const pvInstallations = (pvInstallationsRes.status === 'fulfilled' ? pvInstallationsRes.value : []).map(normalizeNgsiEntity);
-            setEnergyTrackers([...agriEnergyTrackers, ...pvInstallations]);
+            const solarTrackers = (solarTrackerRes.status === 'fulfilled' ? solarTrackerRes.value : []).map(normalizeNgsiEntity);
+            const pvDevices = (pvDeviceRes.status === 'fulfilled' ? pvDeviceRes.value : []).map(normalizeNgsiEntity);
+            setEnergyTrackers([...agriEnergyTrackers, ...solarTrackers, ...pvInstallations, ...pvDevices]);
 
             const rawAgriParcelRecords = agriParcelRecordRes.status === 'fulfilled' ? agriParcelRecordRes.value : [];
             setFieldPhotos(parseFieldPhotos(rawAgriParcelRecords));

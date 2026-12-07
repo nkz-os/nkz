@@ -76,6 +76,8 @@ export const KNOWN_SCHEMAS: AttributeSchema[] = [
 
   // ── Relationships ──
   { key: 'refAgriParcel', labelKey: 'editor.field.refAgriParcel', type: 'relationship', section: 'relationships', targetType: 'AgriParcel', entityTypes: ['AgriSensor', 'Device', 'WeatherObserved', 'AgriEnergyTracker', 'PhotovoltaicInstallation', 'EnergyStorageSystem'] },
+  // Official GreenEnergy types link their parcel with hasAgriParcel (the old own types keep refAgriParcel above).
+  { key: 'hasAgriParcel', labelKey: 'editor.field.refAgriParcel', type: 'relationship', section: 'relationships', targetType: 'AgriParcel', entityTypes: ['SolarTracker', 'PhotovoltaicDevice', 'GreenEnergyGenerator'] },
   // ASSUMPTION: refAgriFarm is the canonical NGSI-LD name. Legacy parcelApi.ts uses refFarm — this is a known bug filed separately.
   { key: 'refAgriFarm', labelKey: 'editor.field.refAgriFarm', type: 'relationship', section: 'relationships', targetType: 'AgriFarm', entityTypes: ['AgriParcel', 'Vineyard', 'OliveGrove', 'AutonomousMobileRobot', 'ManufacturingMachine'] },
   { key: 'refDeviceProfile', labelKey: 'editor.field.refDeviceProfile', type: 'relationship', section: 'relationships', targetType: 'DeviceProfile', entityTypes: ['AgriSensor', 'Device'] },

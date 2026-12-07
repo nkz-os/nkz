@@ -120,3 +120,23 @@ describe('validateGeometryStep', () => {
     expect(validateGeometryStep(null, null)).toBeNull();
   });
 });
+
+describe('StepGeometry for PhotovoltaicDevice', () => {
+  it('forces single placement (the schema takes one Point or Polygon)', () => {
+    wizard.entityType = 'PhotovoltaicDevice';
+    wizard.formData = { macroCategory: 'assets', geometry: null };
+    const dispatch = vi.fn();
+    const arrayMode = { mode: 'array', stampedInstances: [] } as unknown as Props['placementState'];
+    render(<StepGeometry placementState={arrayMode} dispatchPlacement={dispatch} />);
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_MODE', payload: 'single' });
+  });
+
+  it('leaves other assets free to choose a placement mode', () => {
+    wizard.entityType = 'Building';
+    wizard.formData = { macroCategory: 'assets', geometry: null };
+    const dispatch = vi.fn();
+    const arrayMode = { mode: 'array', stampedInstances: [] } as unknown as Props['placementState'];
+    render(<StepGeometry placementState={arrayMode} dispatchPlacement={dispatch} />);
+    expect(dispatch).not.toHaveBeenCalledWith({ type: 'SET_MODE', payload: 'single' });
+  });
+});

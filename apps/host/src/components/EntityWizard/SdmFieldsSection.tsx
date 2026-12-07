@@ -41,7 +41,7 @@ export function SdmFieldsSection({ entityType, values, onChange }: Props) {
             ) : (
               <Input
                 id={id}
-                type={f.kind === 'date' ? 'date' : 'text'}
+                type={f.kind === 'date' ? 'date' : f.kind === 'number' ? 'number' : 'text'}
                 value={value}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => set(f.key, e.target.value)}
                 className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"

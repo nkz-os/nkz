@@ -45,9 +45,13 @@ export function StepIoTSensorConfig() {
   useEffect(() => {
     if (entityType !== 'Device') return;
     let active = true;
-    api
-      .getSDMEntityInstances('AgriSolarPark')
-      .then((list: any[]) => active && setParks((list ?? []).map(toParkOption)))
+    // GreenEnergyGenerator is the park type; AgriSolarPark is read while old ones exist.
+    Promise.all(
+      ['GreenEnergyGenerator', 'AgriSolarPark'].map((type) =>
+        api.getSDMEntityInstances(type).catch(() => [] as any[]),
+      ),
+    )
+      .then((lists: any[][]) => active && setParks(lists.flat().map(toParkOption)))
       .catch(() => active && setParks([]));
     return () => {
       active = false;

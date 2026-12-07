@@ -17,7 +17,7 @@ const SUBDIVISION_CAPABLE = new Set([
 
 // Types that should pick an associated parcel (for module integration)
 const PARCEL_ASSOCIATION_TYPES = new Set([
-  'AgriEnergyTracker', 'PhotovoltaicInstallation', 'Animal',
+  'PhotovoltaicDevice', 'Animal',
 ]);
 
 // AgriParcel gets first-class cadastral fields instead of generic additionalAttributes
@@ -142,7 +142,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
         onChange={additionalAttributes => updateFormData({ additionalAttributes })}
       />
 
-      {/* Parcel association (AgriEnergyTracker, PhotovoltaicInstallation, Animal) */}
+      {/* Parcel association (PhotovoltaicDevice, Animal) */}
       {needsParcel && (
         <div className="pt-4 border-t border-nkz-border">
           <label className="block text-sm font-medium text-nkz-text-primary mb-1">

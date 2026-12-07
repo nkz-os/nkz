@@ -71,6 +71,7 @@ const ENTITY_ICON_SUGGESTIONS: Record<string, string[]> = {
   WeatherObserved: ['sun', 'wind', 'thermometer'],
   AutonomousMobileRobot: ['bot', 'activity'],
   ManufacturingMachine: ['tractor', 'activity'],
+  PhotovoltaicDevice: ['sun', 'zap'],
   PhotovoltaicInstallation: ['sun', 'zap'],
   EnergyStorageSystem: ['zap', 'activity'],
 };

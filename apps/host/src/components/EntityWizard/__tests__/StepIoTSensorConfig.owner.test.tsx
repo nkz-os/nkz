@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 const K = 'urn:ngsi-ld:AgriSolarPark:k';
 const J = 'urn:ngsi-ld:AgriSolarPark:j';
+const G = 'urn:ngsi-ld:GreenEnergyGenerator:g';
 const A = 'urn:ngsi-ld:AgriParcel:a';
 const B = 'urn:ngsi-ld:AgriParcel:b';
 const rel = (object: string) => ({ type: 'Relationship', object });
@@ -64,10 +65,18 @@ function Harness({ type = 'Device' }: { type?: string }) {
 }
 
 beforeEach(() => {
-  getSDMEntityInstances.mockReset().mockResolvedValue([
-    { id: K, type: 'AgriSolarPark', name: { value: 'East array' }, hasAgriParcel: rel(A) },
-    { id: J, type: 'AgriSolarPark', name: 'West array', hasAgriParcel: rel(B) },
-  ]);
+  getSDMEntityInstances.mockReset().mockImplementation(async (type: string) => {
+    if (type === 'GreenEnergyGenerator') {
+      return [{ id: G, type: 'GreenEnergyGenerator', name: 'North array', hasAgriParcel: rel(A) }];
+    }
+    if (type === 'AgriSolarPark') {
+      return [
+        { id: K, type: 'AgriSolarPark', name: { value: 'East array' }, hasAgriParcel: rel(A) },
+        { id: J, type: 'AgriSolarPark', name: 'West array', hasAgriParcel: rel(B) },
+      ];
+    }
+    return [];
+  });
 });
 
 describe('StepIoTSensorConfig owner', () => {
@@ -77,7 +86,7 @@ describe('StepIoTSensorConfig owner', () => {
 
     fireEvent.click(screen.getByText('pick-a'));
     const select = (await screen.findByLabelText('owner')) as HTMLSelectElement;
-    expect(Array.from(select.options).map(o => o.value)).toEqual(['parcel', K]);
+    expect(Array.from(select.options).map(o => o.value)).toEqual(['parcel', G, K]);
 
     fireEvent.change(select, { target: { value: K } });
     await waitFor(() => expect(screen.getByTestId('owner-state').textContent).toContain(K));

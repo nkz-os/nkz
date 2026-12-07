@@ -32,6 +32,8 @@ export const ENTITY_TYPE_METADATA: Record<string, EntityTypeInfo> = {
   Spring:                   { keywords: ['manantial', 'spring'],                                      macroCategory: 'assets',  icon: Droplets,   description: 'Manantial',                   color: 'blue'   },
   Pond:                     { keywords: ['estanque', 'balsa', 'pond'],                                macroCategory: 'assets',  icon: Droplets,   description: 'Estanque/Balsa',              color: 'blue'   },
   IrrigationSystem:         { keywords: ['sistema riego', 'irrigation system'],                       macroCategory: 'assets',  icon: Droplets,   description: 'Sistema de riego',            color: 'blue'   },
+  PhotovoltaicDevice:       { keywords: ['solar', 'fotovoltaico', 'panel', 'photovoltaic'],           macroCategory: 'assets',  icon: Sun,        description: 'Instalación fotovoltaica',    color: 'yellow' },
+  // Old own types: metadata kept so existing entities render; not creatable
   PhotovoltaicInstallation: { keywords: ['solar', 'fotovoltaico', 'panel', 'photovoltaic'],           macroCategory: 'assets',  icon: Sun,        description: 'Instalación fotovoltaica',    color: 'yellow' },
   AgriEnergyTracker:        { keywords: ['tracker', 'seguidor', 'panel solar', 'solar tracker', 'pv', 'fotovoltaico'], macroCategory: 'assets', icon: Sun, description: 'Seguidor solar (panel individual)', color: 'yellow' },
   EnergyStorageSystem:      { keywords: ['batería', 'almacenamiento', 'battery', 'storage'],          macroCategory: 'assets',  icon: Zap,        description: 'Sistema de almacenamiento',   color: 'yellow' },
@@ -90,7 +92,7 @@ export const ENTITY_CATEGORIES: Record<string, string[]> = {
   sensors:           ['Device', 'WeatherObserved'],
   infrastructure:    ['AgriFarm', 'AgriGreenhouse', 'Building'],
   livestock:         ['Animal'],
-  energy:            ['PhotovoltaicInstallation', 'AgriEnergyTracker', 'StorageBatteryDevice'],
+  energy:            ['PhotovoltaicDevice', 'StorageBatteryDevice'],
 };
 
 /** True when the wizard may create this type (it is listed in a category). */

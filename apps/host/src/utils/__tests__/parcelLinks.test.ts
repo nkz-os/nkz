@@ -13,6 +13,7 @@ import {
 const A = 'urn:ngsi-ld:AgriParcel:a';
 const B = 'urn:ngsi-ld:AgriParcel:b';
 const K = 'urn:ngsi-ld:AgriSolarPark:k';
+const G = 'urn:ngsi-ld:GreenEnergyGenerator:g';
 
 describe('readParcelLinks', () => {
   it('reads a plain string (single-element list unwrapped by the broker)', () => {
@@ -97,5 +98,17 @@ describe('park ownership helpers', () => {
     expect(parks[0]).toEqual({ id: K, name: 'Park K', parcelUrns: [A] });
     expect(parkOptionsFor(parks, [A]).map(p => p.id)).toEqual([K]);
     expect(parkOptionsFor(parks, [])).toEqual([]);
+  });
+});
+
+describe('GreenEnergyGenerator parks', () => {
+  it('reads a GreenEnergyGenerator as the owner park', () => {
+    expect(readLinkOwner({ controlledAsset: [G, A] })).toEqual({ urn: G, kind: 'park' });
+  });
+  it('does not treat it as a foreign link', () => {
+    expect(readForeignLinks({ controlledAsset: [G, A] })).toEqual([]);
+  });
+  it('deviceLinks never preserves a park URN of the new type', () => {
+    expect(deviceLinks(null, [A], [G])).toEqual([A]);
   });
 });

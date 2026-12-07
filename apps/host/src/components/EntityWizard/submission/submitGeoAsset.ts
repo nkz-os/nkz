@@ -2,7 +2,7 @@ import { parcelApi } from '@/services/parcelApi';
 import api from '@/services/api';
 import type { GeoAssetFormData } from '../types';
 import type { PlacementState } from '@/machines/placementMachine';
-import { sdmAttributes, LOCATED_AT_TYPES } from '../sdmFields';
+import { sdmAttributes, LOCATED_AT_TYPES, HAS_AGRI_PARCEL_TYPES } from '../sdmFields';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export async function submitGeoAsset(
@@ -59,10 +59,12 @@ export async function submitGeoAsset(
     entity.refParent = { type: 'Relationship', object: formData.parentEntity.id };
   }
 
-  // Parcel association: SDM `locatedAt` for canonical types; the energy types keep
-  // the legacy refAgriParcel that the AgriEnergy module reads.
+  // Parcel association: `locatedAt` for Animal, `hasAgriParcel` for PhotovoltaicDevice;
+  // other types keep the legacy refAgriParcel.
   if (!formData.isSubdivision && formData.parentEntity?.type === 'AgriParcel') {
-    const rel = LOCATED_AT_TYPES.has(entityType) ? 'locatedAt' : 'refAgriParcel';
+    const rel = LOCATED_AT_TYPES.has(entityType)
+      ? 'locatedAt'
+      : HAS_AGRI_PARCEL_TYPES.has(entityType) ? 'hasAgriParcel' : 'refAgriParcel';
     entity[rel] = { type: 'Relationship', object: formData.parentEntity.id };
   }
 
@@ -76,18 +78,6 @@ export async function submitGeoAsset(
     entity.ref3DModel   = { type: 'Property', value: formData.model3DUrl };
     entity.modelScale   = { type: 'Property', value: formData.modelScale ?? 1 };
     entity.modelRotation = { type: 'Property', value: formData.modelRotation ?? [0, 0, 0] };
-  }
-
-  // AgriEnergyTracker: inject tilt/azimuth/modelRotation from array settings
-  if (entityType === 'AgriEnergyTracker' && placementState.mode === 'array') {
-    const { bearing, tilt, nominalPower } = placementState.arraySettings;
-    entity.tilt      = { type: 'Property', value: tilt };
-    entity.azimuth   = { type: 'Property', value: bearing };
-    entity.modelRotation = { type: 'Property', value: [bearing, -tilt, 0] };
-    // Panel size is never defaulted: only a user-given panelDimension is stored
-    if (!formData.additionalAttributes.NominalPower) {
-      entity.NominalPower = { type: 'Property', value: nominalPower };
-    }
   }
 
   // Dynamic SDM attributes

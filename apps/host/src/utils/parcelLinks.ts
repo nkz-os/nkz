@@ -8,7 +8,9 @@ import { relationshipTargets } from './entityRelations';
 const NGSI_LD_NULL = 'urn:ngsi-ld:null';
 
 const PARCEL_PREFIX = 'urn:ngsi-ld:AgriParcel:';
-const PARK_PREFIX = 'urn:ngsi-ld:AgriSolarPark:';
+// A park is a GreenEnergyGenerator; AgriSolarPark is the old own type, still read.
+const PARK_PREFIXES = ['urn:ngsi-ld:GreenEnergyGenerator:', 'urn:ngsi-ld:AgriSolarPark:'];
+const isParkUrn = (urn: string) => PARK_PREFIXES.some((prefix) => urn.startsWith(prefix));
 
 /** Every `controlledAsset` URN, in stored order; accepts string, `{object}` and lists. */
 export function readControlledLinks(entity: unknown): string[] {
@@ -26,12 +28,12 @@ export function readParcelLinks(entity: unknown): string[] {
 export function readLinkOwner(entity: unknown): { urn: string; kind: 'park' | 'parcel' } | null {
   const [first] = readControlledLinks(entity);
   if (!first) return null;
-  if (first.startsWith(PARK_PREFIX)) return { urn: first, kind: 'park' };
+  if (isParkUrn(first)) return { urn: first, kind: 'park' };
   if (first.startsWith(PARCEL_PREFIX)) return { urn: first, kind: 'parcel' };
   return null;
 }
 
-const isManaged = (urn: string) => urn.startsWith(PARCEL_PREFIX) || urn.startsWith(PARK_PREFIX);
+const isManaged = (urn: string) => urn.startsWith(PARCEL_PREFIX) || isParkUrn(urn);
 
 /** `controlledAsset` URNs that are neither a park nor a parcel (set by other tools); never edited here. */
 export function readForeignLinks(entity: unknown): string[] {
