@@ -102,4 +102,5 @@ export const FEATURE_TYPES = [
   'AgriGreenhouse',
   'Greenhouse',
   'AgriSolarPark',
+  'GreenEnergyGenerator',
 ] as const;
