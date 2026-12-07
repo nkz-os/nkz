@@ -22,6 +22,7 @@ fails on it.
 
 | Term | Kind | Status | Rationale |
 |---|---|---|---|
+| `activeAlgorithm` | atributo | extension-declarada | GreenEnergyGenerator: orientation rule chosen for a solar park (JSON Logic or a preset id); not modelled in SDM |
 | `activeLime` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `actualPlantingDate` | atributo | extension-declarada | Crop-cycle start recorded by a completed field operation; SDM AgriCrop has no instance-level actual date |
 | `actualTerminationDate` | atributo | extension-declarada | Crop-cycle end recorded by a completed harvest or termination operation; no SDM equivalent |
@@ -49,6 +50,7 @@ fails on it.
 | `ammoniumN` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `analysisMethod` | atributo | propuesta-sdm | Attribute of AgriPlantSample, AgriSoilSample (smart-data-models/incubated#283) |
 | `BaselineScenario` | entidad | extension-declarada | Baseline scenario for carbon accounting; no SDM equivalent, SDM SimulationScenario is a hydraulic scenario, not a carbon baseline |
+| `axisAzimuth` | atributo | extension-declarada | SolarTracker: azimuth of the rotation axis, degrees clockwise from north; gives the sign of the tracker angle; not modelled in SDM |
 | `boron` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `bulkDensity` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `calcium` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
@@ -61,6 +63,7 @@ fails on it.
 | `channelOverrides` | atributo | extension-declarada | Per-channel feature or context that differs from the device default; SDM Device has no per-channel model |
 | `chloride` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `clay` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
+| `clearanceHeight` | atributo | extension-declarada | SolarTracker: height of the rotation axis above the ground, in m; SDM `altitude` is above sea level |
 | `coarseFragments` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `CompostRecipe` | entidad | sin-revisar | Not yet reviewed |
 | `copper` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
@@ -135,6 +138,7 @@ fails on it.
 | `seasonStart` | atributo | extension-declarada | CropHealthAssessment: date the degree-day accumulation of the crop cycle starts; not modelled in SDM |
 | `shadeFraction` | atributo | extension-declarada | CropHealthAssessment: daily fraction of photosynthetically active radiation intercepted by the panels, 0 to 1 |
 | `shadeObservedAt` | atributo | extension-declarada | CropHealthAssessment: time of the last radiation sample behind the shade fraction |
+| `signalMapping` | atributo | extension-declarada | GreenEnergyGenerator: which measurement feeds each input of the park's algorithm; not modelled in SDM |
 | `soilAWCmm` | atributo | extension-declarada | CropHealthAssessment: available water capacity of the root zone, in mm; not modelled in SDM |
 | `soilClayPct` | atributo | extension-declarada | CropHealthAssessment, CarbonAssessment: clay content of the soil, in percent; not modelled in SDM |
 | `soilDataSource` | atributo | extension-declarada | CropHealthAssessment: identifier of the dataset the soil properties come from; not modelled in SDM |

@@ -14,7 +14,10 @@ Animal
 Building
 EOProduct
 EOSatelliteImagery
+GreenEnergyGenerator
 ManufacturingMachine
+PhotovoltaicDevice
+SolarTracker
 StorageBatteryDevice
 Tank
 WaterQualityObserved
