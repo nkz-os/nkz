@@ -7,67 +7,11 @@
   },
   "attributes": [
     {
-      "term": "application",
-      "platform": "https://smartdatamodels.org/dataModel.Agrifood/application",
-      "official": "https://smartdatamodels.org/dataModel.Battery/application",
-      "types": [
-        "StorageBatteryDevice"
-      ]
-    },
-    {
       "term": "area",
       "platform": "https://nkz-os.org/ns/area",
       "official": "https://smartdatamodels.org/dataModel.Agrifood/area",
       "types": [
         "AgriParcel"
-      ]
-    },
-    {
-      "term": "atmosphericPressure",
-      "platform": "https://smartdatamodels.org/dataModel.Weather/atmosphericPressure",
-      "official": "https://smartdatamodels.org/dataModel.Agrifood/atmosphericPressure",
-      "types": [
-        "AgriParcelRecord"
-      ],
-      "officialFor": [
-        "WeatherForecast",
-        "WeatherObserved"
-      ]
-    },
-    {
-      "term": "batteryLevel",
-      "platform": "https://saref.etsi.org/core/BatteryLevel",
-      "official": "https://smartdatamodels.org/dataModel.Device/batteryLevel",
-      "types": [
-        "Device"
-      ]
-    },
-    {
-      "term": "batteryLevel",
-      "platform": "https://saref.etsi.org/core/BatteryLevel",
-      "official": "https://smartdatamodels.org/dataModel.ManufacturingMachine/batteryLevel",
-      "types": [
-        "ManufacturingMachine"
-      ]
-    },
-    {
-      "term": "belongsTo",
-      "platform": "https://nkz-os.org/ns/belongsTo",
-      "official": "https://smartdatamodels.org/dataModel.Agrifood/belongsTo",
-      "types": [
-        "AgriGreenhouse",
-        "AgriParcel"
-      ]
-    },
-    {
-      "term": "brandName",
-      "platform": "https://smartdatamodels.org/dataModel.Device/brandName",
-      "official": "https://smartdatamodels.org/dataModel.Battery/brandName",
-      "types": [
-        "StorageBatteryDevice"
-      ],
-      "officialFor": [
-        "DeviceModel"
       ]
     },
     {
@@ -86,22 +30,8 @@
     {
       "term": "category",
       "platform": "https://smartdatamodels.org/dataModel.Agrifood/category",
-      "official": "https://smartdatamodels.org/dataModel.Building/category",
-      "types": [
-        "Building"
-      ],
-      "officialFor": [
-        "AgriApp",
-        "AgriParcel",
-        "AgriProductType"
-      ]
-    },
-    {
-      "term": "category",
-      "platform": "https://smartdatamodels.org/dataModel.Agrifood/category",
       "official": "https://smartdatamodels.org/dataModel.Device/category",
       "types": [
-        "Device",
         "DeviceModel"
       ],
       "officialFor": [
@@ -124,82 +54,6 @@
       ]
     },
     {
-      "term": "co2",
-      "platform": "https://smartdatamodels.org/dataModel.Environment/co2",
-      "official": "https://smartdatamodels.org/dataModel.Agrifood/co2",
-      "types": [
-        "AgriGreenhouse"
-      ]
-    },
-    {
-      "term": "depth",
-      "platform": "https://smartdatamodels.org/dataModel.Agrifood/depth",
-      "official": "https://smartdatamodels.org/dataModel.Device/depth",
-      "types": [
-        "Device"
-      ],
-      "officialFor": [
-        "AgriParcelRecord"
-      ]
-    },
-    {
-      "term": "hasDevice",
-      "platform": "https://smartdatamodels.org/dataModel.Device/hasDevice",
-      "official": "https://smartdatamodels.org/dataModel.Agrifood/hasDevice",
-      "types": [
-        "AgriGreenhouse",
-        "AgriParcel",
-        "AgriParcelRecord"
-      ]
-    },
-    {
-      "term": "illuminance",
-      "platform": "https://saref.etsi.org/core/Illuminance",
-      "official": "https://smartdatamodels.org/dataModel.Weather/illuminance",
-      "types": [
-        "WeatherForecast",
-        "WeatherObserved"
-      ]
-    },
-    {
-      "term": "leafWetness",
-      "platform": "https://nkz-os.org/ns/leafWetness",
-      "official": "https://smartdatamodels.org/dataModel.Agrifood/leafWetness",
-      "types": [
-        "AgriParcelRecord"
-      ]
-    },
-    {
-      "term": "locatedAt",
-      "platform": "https://nkz-os.org/ns/locatedAt",
-      "official": "https://smartdatamodels.org/dataModel.Agrifood/locatedAt",
-      "types": [
-        "Animal"
-      ]
-    },
-    {
-      "term": "manufacturerName",
-      "platform": "https://smartdatamodels.org/dataModel.Device/manufacturerName",
-      "official": "https://smartdatamodels.org/dataModel.Battery/manufacturerName",
-      "types": [
-        "StorageBatteryDevice"
-      ],
-      "officialFor": [
-        "DeviceModel"
-      ]
-    },
-    {
-      "term": "modelName",
-      "platform": "https://smartdatamodels.org/dataModel.Device/modelName",
-      "official": "https://smartdatamodels.org/dataModel.Battery/modelName",
-      "types": [
-        "StorageBatteryDevice"
-      ],
-      "officialFor": [
-        "DeviceModel"
-      ]
-    },
-    {
       "term": "name",
       "platform": "https://schema.org/name",
       "official": "https://smartdatamodels.org/name",
@@ -211,24 +65,12 @@
         "AgriGreenhouse",
         "AgriParcel",
         "AgriParcelOperation",
-        "AgriParcelRecord",
         "AgriPhytosanitary",
         "AgriProductType",
-        "AgriSoil",
-        "Alert",
-        "Animal",
-        "Building",
         "Device",
         "DeviceMeasurement",
         "DeviceModel",
-        "EOProduct",
-        "EOSatelliteImagery",
         "ManufacturingMachine",
-        "StorageBatteryDevice",
-        "Tank",
-        "WaterQualityObserved",
-        "WeatherAlert",
-        "WeatherForecast",
         "WeatherObserved"
       ]
     },
@@ -241,33 +83,6 @@
       ]
     },
     {
-      "term": "pressure",
-      "platform": "https://saref.etsi.org/core/Pressure",
-      "official": "https://smartdatamodels.org/dataModel.WaterDistributionManagementEPANET/pressure",
-      "types": [
-        "Tank"
-      ]
-    },
-    {
-      "term": "provider",
-      "platform": "https://smartdatamodels.org/dataModel.SatelliteImagery/provider",
-      "official": "https://smartdatamodels.org/dataModel.Device/provider",
-      "types": [
-        "Device"
-      ],
-      "officialFor": [
-        "EOSatelliteImagery"
-      ]
-    },
-    {
-      "term": "refDevice",
-      "platform": "https://smartdatamodels.org/dataModel.Device/hasDevice",
-      "official": "https://smartdatamodels.org/dataModel.Battery/refDevice",
-      "types": [
-        "StorageBatteryDevice"
-      ]
-    },
-    {
       "term": "refDevice",
       "platform": "https://smartdatamodels.org/dataModel.Device/hasDevice",
       "official": "https://smartdatamodels.org/dataModel.Device/refDevice",
@@ -276,19 +91,10 @@
       ]
     },
     {
-      "term": "refDevice",
-      "platform": "https://smartdatamodels.org/dataModel.Device/hasDevice",
-      "official": "https://smartdatamodels.org/dataModel.Weather/refDevice",
-      "types": [
-        "WeatherObserved"
-      ]
-    },
-    {
       "term": "relativeHumidity",
       "platform": "https://saref.etsi.org/core/Humidity",
       "official": "https://smartdatamodels.org/dataModel.Agrifood/relativeHumidity",
       "types": [
-        "AgriGreenhouse",
         "AgriParcelRecord"
       ]
     },
@@ -297,30 +103,7 @@
       "platform": "https://saref.etsi.org/core/Humidity",
       "official": "https://smartdatamodels.org/dataModel.Weather/relativeHumidity",
       "types": [
-        "WeatherForecast",
         "WeatherObserved"
-      ]
-    },
-    {
-      "term": "serialNumber",
-      "platform": "https://smartdatamodels.org/dataModel.Device/serialNumber",
-      "official": "https://smartdatamodels.org/dataModel.Battery/serialNumber",
-      "types": [
-        "StorageBatteryDevice"
-      ],
-      "officialFor": [
-        "Device"
-      ]
-    },
-    {
-      "term": "serialNumber",
-      "platform": "https://smartdatamodels.org/dataModel.Device/serialNumber",
-      "official": "https://smartdatamodels.org/dataModel.ManufacturingMachine/serialNumber",
-      "types": [
-        "ManufacturingMachine"
-      ],
-      "officialFor": [
-        "Device"
       ]
     },
     {
@@ -337,17 +120,6 @@
       "official": "https://smartdatamodels.org/dataModel.Weather/severity",
       "types": [
         "WeatherAlert"
-      ]
-    },
-    {
-      "term": "softwareVersion",
-      "platform": "https://smartdatamodels.org/dataModel.Device/softwareVersion",
-      "official": "https://smartdatamodels.org/dataModel.ManufacturingMachine/softwareVersion",
-      "types": [
-        "ManufacturingMachine"
-      ],
-      "officialFor": [
-        "Device"
       ]
     },
     {
@@ -370,56 +142,11 @@
       ]
     },
     {
-      "term": "speed",
-      "platform": "https://saref.etsi.org/core/Speed",
-      "official": "https://smartdatamodels.org/dataModel.Agrifood/speed",
-      "types": [
-        "AgriPhytosanitary"
-      ]
-    },
-    {
-      "term": "supportedProtocol",
-      "platform": "https://smartdatamodels.org/dataModel.Device/supportedProtocol",
-      "official": "https://smartdatamodels.org/dataModel.ManufacturingMachine/supportedProtocol",
-      "types": [
-        "ManufacturingMachine"
-      ],
-      "officialFor": [
-        "Device",
-        "DeviceModel"
-      ]
-    },
-    {
-      "term": "temperature",
-      "platform": "https://saref.etsi.org/core/Temperature",
-      "official": "https://smartdatamodels.org/dataModel.WaterQuality/temperature",
-      "types": [
-        "WaterQualityObserved"
-      ]
-    },
-    {
       "term": "temperature",
       "platform": "https://saref.etsi.org/core/Temperature",
       "official": "https://smartdatamodels.org/dataModel.Weather/temperature",
       "types": [
-        "WeatherForecast",
         "WeatherObserved"
-      ]
-    },
-    {
-      "term": "unit",
-      "platform": "https://saref.etsi.org/core/Unit",
-      "official": "https://smartdatamodels.org/dataModel.Device/unit",
-      "types": [
-        "DeviceMeasurement"
-      ]
-    },
-    {
-      "term": "validTo",
-      "platform": "https://smartdatamodels.org/validTo",
-      "official": "https://smartdatamodels.org/dataModel.Alert/validTo",
-      "types": [
-        "Alert"
       ]
     },
     {
@@ -432,22 +159,10 @@
       ]
     },
     {
-      "term": "weight",
-      "platform": "https://smartdatamodels.org/dataModel.Agrifood/weight",
-      "official": "https://smartdatamodels.org/dataModel.Battery/weight",
-      "types": [
-        "StorageBatteryDevice"
-      ],
-      "officialFor": [
-        "Animal"
-      ]
-    },
-    {
       "term": "windSpeed",
       "platform": "https://nkz-os.org/ns/windSpeed",
       "official": "https://smartdatamodels.org/dataModel.Weather/windSpeed",
       "types": [
-        "WeatherForecast",
         "WeatherObserved"
       ]
     }
