@@ -164,6 +164,7 @@
     "yieldGapConfidence": "CropHealthAssessment: confidence class of the yield estimate",
     "yieldUtilizationPct": "CropHealthAssessment: share of the maximum yield reached, in percent",
     "sigpacRetrievedAt": "When the SIGPAC enclosures of a parcel were last looked up (DateTime), also when none overlap; SDM AgriParcel has no date of an LPIS lookup",
+    "dateIssued": "Official attribute of SDM Alert (issue time of an Alert), mapped to the Alert subject IRI. Smart Data Models gives dateIssued another IRI in the Weather subject (WeatherAlert, WeatherForecast). Nothing writes dateIssued on WeatherAlert or WeatherForecast: review this mapping before any module starts to.",
     "AgriCropDeclaration": "Annual per-parcel crop declaration for agricultural subsidy and crop-register reporting; SDM AgriCrop models the crop, not a per-campaign declaration",
     "AgriParcelZone": "Homogeneous terrain or management subunit within a parcel; SDM AgriParcel models the whole parcel, not subunits",
     "BaselineScenario": "Baseline scenario for carbon accounting; no SDM equivalent, SDM SimulationScenario is a hydraulic scenario, not a carbon baseline",

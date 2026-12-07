@@ -621,6 +621,7 @@
         "@id": "https://nkz-os.org/ns/SigpacEnclosure",
         "@type": "@id"
       },
+      "dateIssued": "https://smartdatamodels.org/dataModel.Alert/dateIssued",
       "dateObserved": "https://smartdatamodels.org/dateObserved",
       "dateLastReported": "https://smartdatamodels.org/dataModel.Battery/dateLastReported",
       "hasAgriCropDeclaration": "https://nkz-os.org/ns/hasAgriCropDeclaration",
