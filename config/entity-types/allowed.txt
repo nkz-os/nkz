@@ -19,7 +19,10 @@ DeviceMeasurement
 DeviceModel
 EOProduct
 EOSatelliteImagery
+GreenEnergyGenerator
 ManufacturingMachine
+PhotovoltaicDevice
+SolarTracker
 StorageBatteryDevice
 Tank
 WaterQualityObserved

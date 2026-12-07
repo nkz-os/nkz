@@ -54,6 +54,29 @@
       ]
     },
     {
+      "term": "dateLastReported",
+      "platform": "https://smartdatamodels.org/dataModel.Battery/dateLastReported",
+      "official": "https://smartdatamodels.org/dataModel.GreenEnergy/dateLastReported",
+      "types": [
+        "PhotovoltaicDevice"
+      ],
+      "officialFor": [
+        "StorageBatteryDevice"
+      ]
+    },
+    {
+      "term": "deviceCategory",
+      "platform": "https://smartdatamodels.org/dataModel.Device/deviceCategory",
+      "official": "https://smartdatamodels.org/dataModel.GreenEnergy/deviceCategory",
+      "types": [
+        "SolarTracker"
+      ],
+      "officialFor": [
+        "Device",
+        "DeviceModel"
+      ]
+    },
+    {
       "term": "name",
       "platform": "https://schema.org/name",
       "official": "https://smartdatamodels.org/name",
@@ -70,7 +93,10 @@
         "Device",
         "DeviceMeasurement",
         "DeviceModel",
+        "GreenEnergyGenerator",
         "ManufacturingMachine",
+        "PhotovoltaicDevice",
+        "SolarTracker",
         "WeatherObserved"
       ]
     },

@@ -40,6 +40,14 @@
         "sha256": "f297d67e98fc72c46d06277d22c9c08524b8f2ec41391066370f96cacd529e7a"
       }
     },
+    "GreenEnergy": {
+      "repo": "smart-data-models/dataModel.GreenEnergy",
+      "commit": "c6d53698a521b415318a5b67905a91c6e70c307e",
+      "context": {
+        "path": "context.jsonld",
+        "sha256": "3f29064d8525df0afb64ce0a16db2ddf24f2fb7011c58e922810a45495c36020"
+      }
+    },
     "ManufacturingMachine": {
       "repo": "smart-data-models/dataModel.ManufacturingMachine",
       "commit": "bacbb53da309886b27f71db70115100caf61a1b8",
@@ -215,11 +223,32 @@
         "sha256": "5089e16f9beaefe9e9f1376880783c5a447f178c0d56fb0cf58efdc6d04536ff"
       }
     },
+    "GreenEnergyGenerator": {
+      "subject": "GreenEnergy",
+      "schema": {
+        "path": "GreenEnergyGenerator/schema.json",
+        "sha256": "bc7cb14822fbcbc7a76e165eb8faa007e216a3611edf6f09380742d4f5dd0242"
+      }
+    },
     "ManufacturingMachine": {
       "subject": "ManufacturingMachine",
       "schema": {
         "path": "ManufacturingMachine/schema.json",
         "sha256": "4f43c08719c2b170c9e1087a4f3a941cc540f7846b23f5719bd66b88401e0b31"
+      }
+    },
+    "PhotovoltaicDevice": {
+      "subject": "GreenEnergy",
+      "schema": {
+        "path": "PhotovoltaicDevice/schema.json",
+        "sha256": "0f09e27ce2962957bc9a8b5de0908bd0491b7c6581501c05ebc71d109da72475"
+      }
+    },
+    "SolarTracker": {
+      "subject": "GreenEnergy",
+      "schema": {
+        "path": "SolarTracker/schema.json",
+        "sha256": "daf0252ab9216a9fde81f676d936daff3eca6551cfed014ab5729f7a2b76e95e"
       }
     },
     "StorageBatteryDevice": {
