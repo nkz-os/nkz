@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { PlacementState, PlacementAction } from '@/machines/placementMachine';
 import { useWizard } from '../WizardContext';
 import { GeometryEditor } from '../GeometryEditor';
@@ -14,6 +14,10 @@ import type { GeoAssetFormData, IoTSensorFormData } from '../types';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 
+// Types whose official schema takes one Point or Polygon: no stamp, array or line
+// placement (those produce a MultiPoint or several entities).
+export const SINGLE_PLACEMENT_TYPES: readonly string[] = ['PhotovoltaicDevice'];
+
 // ─── Props — placementState lives in shell (UI state, not form payload) ───────
 
 export interface StepGeometryProps {
@@ -23,6 +27,13 @@ export interface StepGeometryProps {
 
 export function StepGeometry({ placementState, dispatchPlacement }: StepGeometryProps) {
   const { entityType, formData, updateFormData, setValidationError } = useWizard();
+  const singleOnly = !!entityType && SINGLE_PLACEMENT_TYPES.includes(entityType);
+
+  useEffect(() => {
+    if (singleOnly && placementState.mode !== 'single') {
+      dispatchPlacement({ type: 'SET_MODE', payload: 'single' });
+    }
+  }, [singleOnly, placementState.mode, dispatchPlacement]);
   const { t } = useI18n();
 
   // Stable callback for array mode — uses SET_STAMPED_INSTANCES (atomic replace, no CLEAR+ADD race)
@@ -91,7 +102,7 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
       </h3>
 
       {/* Placement mode (assets only — sensors/fleet are always single point) */}
-      {isAsset && (
+      {isAsset && !singleOnly && (
         <PlacementModeSelector
           mode={placementState.mode}
           onChange={mode => dispatchPlacement({ type: 'SET_MODE', payload: mode })}
