@@ -607,8 +607,18 @@ def get_sdm_entities():
                 "systemType": {"type": "Text", "description": "Type of system"}
             }
         },
+        "PhotovoltaicDevice": {
+            "description": "Photovoltaic device (Smart Data Models GreenEnergy)",
+            "attributes": {
+                "name": {"type": "Text", "description": "Installation name"},
+                "location": {"type": "geo:json", "description": "Installation location"},
+                "NominalPower": {"type": "Number", "description": "Nominal power in W"},
+                "panelDimension": {"type": "Text", "description": "Panel width, length and height (object)"},
+                "dateLastReported": {"type": "DateTime", "description": "Last report time (required by the schema)"}
+            }
+        },
         "PhotovoltaicInstallation": {
-            "description": "Photovoltaic solar installation",
+            "description": "Photovoltaic solar installation (old own type, read only)",
             "attributes": {
                 "name": {"type": "Text", "description": "Installation name"},
                 "location": {"type": "geo:json", "description": "Installation location"},
