@@ -910,12 +910,35 @@ CONTEXT_LINK = "http://gateway.test/context.json"
 THING_IRI = OFFICIAL + "DemoThing"
 
 
-class FakeBroker:
-    """Stands in for `urllib.request.urlopen`: answers from `routes`, records every request."""
+def unlinked(entity):
+    """An entity as a broker returns it with no Link: platform terms in full, core terms and the default vocabulary short."""
+    platform = checker.context_terms(PLATFORM_CONTEXT)
+    core = checker.context_terms(CORE_CONTEXT)
 
-    def __init__(self, types, entities, failures=()):
+    def name(key):
+        return key if key in core or key in checker.NGSI_MEMBERS else platform.get(key, key)
+
+    out = {}
+    for key, value in entity.items():
+        if key in checker.ENTITY_MEMBERS:
+            out[key] = platform.get(value, value) if key == "type" else value
+            continue
+        out[name(key)] = ({name(member): inner for member, inner in value.items()}
+                          if isinstance(value, dict) else value)
+    return out
+
+
+class FakeBroker:
+    """Stands in for `urllib.request.urlopen`: answers from `routes`, records every request.
+
+    A request with no Link gets `stored[type]` if given, else the same entities as a broker would
+    return them with no Link (`unlinked`).
+    """
+
+    def __init__(self, types, entities, failures=(), stored=None):
         self.types = types
         self.entities = entities
+        self.stored = stored
         self.failures = list(failures)
         self.requests = []
 
@@ -934,6 +957,8 @@ class FakeBroker:
             body = self.types
         else:
             stored = self.entities.get(query["type"], [])
+            if request.get_header("Link") is None:
+                stored = (self.stored or {}).get(query["type"], [unlinked(entity) for entity in stored])
             offset = int(query.get("offset", 0))
             body = stored[offset:offset + int(query["limit"])]
         if isinstance(body, bytes):
@@ -1084,6 +1109,57 @@ def test_check_broker_reports_a_type_stored_outside_the_context(validator):
     assert len(new) == 1
 
 
+NKZ = "https://nkz-os.org/ns/"
+
+
+def test_context_vocabulary_reads_the_vocab_of_a_context_document():
+    assert checker.context_vocabulary({"@context": [{"a": "x:a"}, {"@vocab": "https://example.org/v/"}]}) == \
+        "https://example.org/v/"
+    assert checker.context_vocabulary(CORE_CONTEXT) is None
+
+
+def test_check_stored_finds_an_attribute_left_under_the_default_vocabulary(validator):
+    stored = {"id": "urn:ngsi-ld:DemoThing:a", "type": OFFICIAL + "DemoThing",
+              OFFICIAL + "status": prop("ok"), "level": prop(1)}
+    found = validator.check_stored("DemoThing", stored)
+    assert [checker.signature(f) for f in found] == ["DemoThing | attribute-outside-context | level"]
+    assert NKZ + "level" in found[0].message
+
+
+def test_check_stored_passes_platform_iris_core_terms_and_names_no_context_defines(validator):
+    stored = {"id": "urn:ngsi-ld:DemoThing:a", "type": OFFICIAL + "DemoThing", NKZ + "level": prop(1),
+              "location": {"type": "GeoProperty", "value": {"type": "Point", "coordinates": [0, 0]}},
+              "extra": prop(1)}
+    assert validator.check_stored("DemoThing", stored) == []
+
+
+def test_check_stored_finds_a_property_of_a_property_and_a_type_left_behind(validator):
+    stored = {"id": "urn:ngsi-ld:OwnThing:a", "type": "OwnThing", OFFICIAL + "status": prop("ok", min=prop(0))}
+    found = validator.check_stored("OwnThing", stored)
+    assert sorted(checker.signature(f) for f in found) == [
+        "OwnThing | attribute-outside-context | type",
+        "OwnThing | subattribute-outside-context | status.min",
+    ]
+
+
+def test_check_stored_takes_the_vocabulary_of_the_core_context(tmp_path):
+    core = {"@context": [{"@vocab": NKZ}, CORE_CONTEXT["@context"]]}
+    pins, served = make_pins()
+    pins["core_context"]["sha256"] = digest(core)
+    served[CORE_URL] = core
+    validator = checker.Validator(pins, checker.fetch(pins, tmp_path, downloader(served)), PLATFORM_CONTEXT)
+    # Under this vocabulary `level` short IS the platform IRI: nothing was left behind.
+    assert validator.check_stored("DemoThing", {"id": "x", "type": OFFICIAL + "DemoThing", "level": prop(1)}) == []
+
+
+def test_check_broker_sees_what_the_platform_link_hides(validator):
+    linked = thing(level=prop(1))
+    raw = {"id": linked["id"], "type": OFFICIAL + "DemoThing", OFFICIAL + "status": prop("ok"), "level": prop(1)}
+    assert checker.check_broker(validator, [linked], [])[2] == []
+    new, _, current, _ = checker.check_broker(validator, [linked], [], {linked["id"]: raw})
+    assert current == ["DemoThing | attribute-outside-context | level"] and len(new) == 1
+
+
 def broker_cli(tmp_path, monkeypatch, entities, baseline, types=None, extra=()):
     argv = cli_files(tmp_path, [thing()])
     (tmp_path / "baseline.txt").write_text(baseline)
@@ -1152,6 +1228,45 @@ def test_cli_broker_does_not_pass_when_the_broker_stops_answering_midway(tmp_pat
                         [None, urllib.error.HTTPError(BROKER, 400, "bad", {}, None)])
     monkeypatch.setattr(checker.urllib.request, "urlopen", broker)
     assert checker.main(argv) == 3
+
+
+def test_cli_broker_reads_each_type_twice_and_reports_the_default_vocabulary(tmp_path, monkeypatch, capsys):
+    linked = thing(level=prop(1))
+    raw = {"id": linked["id"], "type": OFFICIAL + "DemoThing", OFFICIAL + "status": prop("ok"), "level": prop(1)}
+    argv = broker_cli(tmp_path, monkeypatch, [linked], "")
+    broker = FakeBroker([type_row(THING_IRI)], {THING_IRI: [linked]}, stored={THING_IRI: [raw]})
+    monkeypatch.setattr(checker.urllib.request, "urlopen", broker)
+    assert checker.main(argv) == 1
+    assert "NEW DemoThing | attribute-outside-context | level: 1 entities" in capsys.readouterr().out
+    entity_reads = [r for r in broker.requests if "/entities" in r.full_url]
+    assert [r.get_header("Link") is None for r in entity_reads] == [False, True]
+
+
+def test_cli_broker_keeps_a_known_signature_when_its_term_enters_the_context(tmp_path, monkeypatch, capsys):
+    linked = thing(level=prop(1))
+    raw = {"id": linked["id"], "type": OFFICIAL + "DemoThing", OFFICIAL + "status": prop("ok"), "level": prop(1)}
+    argv = broker_cli(tmp_path, monkeypatch, [linked], "DemoThing | attribute-outside-context | level\n")
+    monkeypatch.setattr(checker.urllib.request, "urlopen",
+                        FakeBroker([type_row(THING_IRI)], {THING_IRI: [linked]}, stored={THING_IRI: [raw]}))
+    assert checker.main(argv) == 0
+    assert "1 signatures, 0 new, 0 stale" in capsys.readouterr().out
+
+
+def test_cli_broker_does_not_pass_when_nothing_reads_back_without_the_context(tmp_path, monkeypatch, capsys):
+    argv = broker_cli(tmp_path, monkeypatch, [thing()], "")
+    monkeypatch.setattr(checker.urllib.request, "urlopen",
+                        FakeBroker([type_row(THING_IRI)], {THING_IRI: [thing()]}, stored={THING_IRI: []}))
+    assert checker.main(argv) == 3
+    assert "read back without it" in capsys.readouterr().err
+
+
+def test_cli_broker_counts_an_entity_that_did_not_read_back_without_the_context(tmp_path, monkeypatch, capsys):
+    both = [thing(), thing(id="urn:ngsi-ld:DemoThing:b")]
+    argv = broker_cli(tmp_path, monkeypatch, both, "")
+    monkeypatch.setattr(checker.urllib.request, "urlopen",
+                        FakeBroker([type_row(THING_IRI)], {THING_IRI: both}, stored={THING_IRI: [unlinked(both[0])]}))
+    assert checker.main(argv) == 0
+    assert "1 not read back without the context" in capsys.readouterr().out
 
 
 def test_cli_broker_needs_every_address_spelled_out():

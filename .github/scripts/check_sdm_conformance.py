@@ -12,7 +12,10 @@ whose checksum differs, and validates entities against them:
                              in the recorded deviations. Always a failure, even for a pending type
   schema                    the entity, in keyValues form, breaks the official schema
   attribute-outside-context  an attribute is not a term of the platform or core context,
-                             so the broker stores it under the default vocabulary
+                             so the broker stores it under the default vocabulary. When reading a
+                             broker, also an attribute already stored under the default vocabulary
+                             whose name the platform context now maps to another IRI: read with the
+                             platform `Link` the broker still returns it under its short name
   subattribute-outside-context  the same, for a property of a property
   not-normalized             an attribute is not written in the NGSI-LD normalized form
   single-value-for-array     only when reading a broker: the schema asks for an array and the
@@ -80,7 +83,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Mapping
 
 RAW = "https://raw.githubusercontent.com/{repo}/{commit}/{path}"
 COMPARE = "https://github.com/{repo}/compare/{commit}...{ref}"
@@ -91,6 +94,8 @@ NGSI_MEMBERS = frozenset({
     "valueList", "objectList", "json", "vocab", "previousVocab", "entity", "previousLanguageMap",
 })
 ENTITY_MEMBERS = frozenset({"id", "type", "@context", "scope", "createdAt", "modifiedAt", "deletedAt"})
+# Where a broker puts a name no context defines, when the core context names no `@vocab`.
+DEFAULT_VOCABULARY = "https://uri.etsi.org/ngsi-ld/default-context/"
 # NGSI-LD attribute type -> the member that carries its value.
 ATTRIBUTE_MEMBER = {
     "Property": "value", "GeoProperty": "value", "Relationship": "object", "LanguageProperty": "languageMap",
@@ -271,6 +276,15 @@ def context_terms(document: Any) -> dict[str, str]:
     return {term: expand(iri) for term, iri in raw.items()}
 
 
+def context_vocabulary(document: Any) -> str | None:
+    """The `@vocab` of a JSON-LD context document, if it names one."""
+    context = document.get("@context", document) if isinstance(document, dict) else document
+    for item in context if isinstance(context, list) else [context]:
+        if isinstance(item, dict) and isinstance(item.get("@vocab"), str):
+            return item["@vocab"]
+    return None
+
+
 def check_core_context(platform_context: Any, core_terms: dict[str, str], core_url: str) -> list[str]:
     """The platform context lists the pinned core context once, last, and repeats none of its terms.
 
@@ -416,6 +430,10 @@ class Validator:
         self.pins = pins
         self.platform = context_terms(platform_context)
         self.core = context_terms(files["core"])
+        self.vocabulary = context_vocabulary(files["core"]) or DEFAULT_VOCABULARY
+        self._term_of: dict[str, str] = {}
+        for term, iri in sorted(self.platform.items()):
+            self._term_of.setdefault(iri, term)
         self._schemas = {name: files[f"schema:{name}"] for name in pins["types"]}
         self._subject_terms = {subject: context_terms(files[f"context:{subject}"]) for subject in pins["subjects"]}
         accepted = {(type_name, name) for kind, name, type_name, _ in deviation_keys(recorded or {})
@@ -439,6 +457,48 @@ class Validator:
 
     def _known_term(self, name: str) -> bool:
         return name in self.platform or name in self.core
+
+    def _moved_term(self, key: str) -> str | None:
+        """The platform IRI of a name a broker returned short with no `Link`, if it is not the default one.
+
+        With no `Link` the broker compacts with the core context alone: a short name that is not a core
+        term is stored under the default vocabulary.
+        """
+        if "://" in key or ":" in key or key in self.core:
+            return None
+        iri = self.platform.get(key)
+        return iri if iri is not None and iri != self.vocabulary + key else None
+
+    def check_stored(self, entity_type: str, stored: dict) -> list[Finding]:
+        """What one entity, read with no `Link`, stores under the default vocabulary against the platform context.
+
+        Read with the platform `Link`, the broker returns an attribute stored under the default vocabulary
+        under its short name even when the platform context maps that name to another IRI, so
+        `check_entity` takes it for the platform term. Read with no `Link`, a platform IRI comes back in
+        full and a default one short, which tells them apart. The findings keep the kinds and places of
+        `check_entity`, so a signature survives the day its term enters the platform context.
+        """
+        entity_id = str(stored.get("id", "?"))
+        found: list[Finding] = []
+        stored_type = stored.get("type")
+        if isinstance(stored_type, str) and (iri := self._moved_term(stored_type)):
+            found.append(Finding(entity_id, entity_type, "attribute-outside-context", "type",
+                                 f"the type is stored under the default vocabulary; the platform context maps it to {iri}"))
+        for key, attr in stored.items():
+            if key in ENTITY_MEMBERS:
+                continue
+            name = self._term_of.get(key, key)
+            if iri := self._moved_term(key):
+                found.append(Finding(entity_id, entity_type, "attribute-outside-context", key,
+                                     f"stored under the default vocabulary; the platform context maps it to {iri}"))
+            for instance in attr if isinstance(attr, list) else [attr]:
+                if not isinstance(instance, dict):
+                    continue
+                for member in instance:
+                    if member not in NGSI_MEMBERS and (iri := self._moved_term(member)):
+                        found.append(Finding(entity_id, entity_type, "subattribute-outside-context", f"{name}.{member}",
+                                             f"stored under the default vocabulary; the platform context maps it to {iri}"))
+        return found
 
     def check_entity(self, entity: dict, single_for_array: bool = False) -> list[Finding]:
         from jsonschema import Draft7Validator
@@ -838,11 +898,15 @@ def broker_types(orion_url: str, tenant: str, **transport: Any) -> list[str]:
     return [row["id"] for row in body]
 
 
-def broker_entities(orion_url: str, tenant: str, type_iri: str, link_context: str, *, page: int = BROKER_PAGE,
+def broker_entities(orion_url: str, tenant: str, type_iri: str, link_context: str | None, *, page: int = BROKER_PAGE,
                     **transport: Any) -> Iterable[dict]:
-    """Every entity of one stored type, normalized, with names compacted by the platform context."""
+    """Every entity of one stored type, normalized, with names compacted by the platform context.
+
+    With `link_context` None no `Link` is sent: names come back compacted by the core context alone.
+    """
     headers = _tenant_headers(tenant)
-    headers["Link"] = f'<{link_context}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"'
+    if link_context is not None:
+        headers["Link"] = f'<{link_context}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"'
     entities: list[dict] = []
     while True:
         query = urllib.parse.urlencode({"type": type_iri, "limit": page, "offset": len(entities)})
@@ -859,16 +923,22 @@ def read_baseline(path: Path) -> list[str]:
     return read_names(path)
 
 
-def check_broker(validator: Validator, entities: Iterable[dict], baseline: Iterable[str]) -> tuple[
-        list[str], list[str], list[str], list[str]]:
+def check_broker(validator: Validator, entities: Iterable[dict], baseline: Iterable[str],
+                 stored: Mapping[str, dict] | None = None) -> tuple[list[str], list[str], list[str], list[str]]:
     """(new, stale, current, single): what the baseline lacks, what it can lose, every signature found,
 
-    and apart from all three the arrays the broker returned as one value.
+    and apart from all three the arrays the broker returned as one value. `stored` maps an entity id
+    to the same entity read with no `Link` (see `Validator.check_stored`); it is looked up as each
+    entity is checked, so it may be filled while `entities` is consumed.
     """
     seen: dict[str, list] = {}
     single: dict[str, list] = {}
     for entity in entities:
         findings = validator.check_entity(entity, single_for_array=True)
+        raw = stored.get(str(entity.get("id"))) if stored is not None else None
+        if raw is not None:
+            kind = entity.get("type")
+            findings += validator.check_stored(kind if isinstance(kind, str) else "?", raw)
         for found in {signature(finding): finding for finding in findings}.values():
             target = single if found.kind == "single-value-for-array" else seen
             entry = target.setdefault(signature(found), [0, found.entity_id])
@@ -900,18 +970,31 @@ def _broker_command(args: argparse.Namespace, validator: Validator) -> int:
         # A tenant name is typed by hand: a wrong one would otherwise read as clean every day.
         raise BrokerError("the tenant holds no entity types")
     count = 0
+    unmatched = 0
+    stored: dict[str, dict] = {}
 
     def every_entity() -> Iterable[dict]:
-        nonlocal count
+        nonlocal count, unmatched
         for type_iri in types:
-            for entity in broker_entities(args.orion_url, args.tenant, type_iri, args.link_context):
+            linked = broker_entities(args.orion_url, args.tenant, type_iri, args.link_context)
+            # The same type with no Link: the only read that shows an attribute kept under the default
+            # vocabulary after its name entered the platform context.
+            stored.clear()
+            stored.update((str(entity.get("id")), entity)
+                          for entity in broker_entities(args.orion_url, args.tenant, type_iri, None))
+            for entity in linked:
                 count += 1
+                if str(entity.get("id")) not in stored:
+                    unmatched += 1  # written or deleted between the two reads
                 yield entity
 
-    new, stale, current, single = check_broker(validator, every_entity(), baseline)
+    new, stale, current, single = check_broker(validator, every_entity(), baseline, stored)
     if not count:
         # The broker lists a type only while it holds entities of it: reading none back is a failed read.
         raise BrokerError("the tenant lists entity types but no entity could be read")
+    if unmatched == count:
+        # A check that compared nothing must not pass as one that found nothing.
+        raise BrokerError("no entity read with the platform context was read back without it")
     if args.print_signatures:
         for name in current:
             print(name, flush=True)
@@ -923,7 +1006,8 @@ def _broker_command(args: argparse.Namespace, validator: Validator) -> int:
     for line in new:
         print(f"NEW {line}", flush=True)
     print(f"{args.tenant}: {len(types)} types, {count} entities, {len(current)} signatures, "
-          f"{len(new)} new, {len(stale)} stale, {len(single)} single values", flush=True)
+          f"{len(new)} new, {len(stale)} stale, {len(single)} single values"
+          + (f", {unmatched} not read back without the context" if unmatched else ""), flush=True)
     return 1 if new else 0
 
 
