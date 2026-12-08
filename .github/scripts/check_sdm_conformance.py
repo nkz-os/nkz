@@ -982,10 +982,13 @@ def _broker_command(args: argparse.Namespace, validator: Validator) -> int:
             stored.clear()
             stored.update((str(entity.get("id")), entity)
                           for entity in broker_entities(args.orion_url, args.tenant, type_iri, None))
+            missing = sum(1 for entity in linked if str(entity.get("id")) not in stored)
+            if linked and missing == len(linked):
+                # A whole type that read back with no match compared nothing: never a clean result.
+                raise BrokerError(f"no entity of {type_iri} read with the platform context was read back without it")
+            unmatched += missing  # a few: written or deleted between the two reads
             for entity in linked:
                 count += 1
-                if str(entity.get("id")) not in stored:
-                    unmatched += 1  # written or deleted between the two reads
                 yield entity
 
     new, stale, current, single = check_broker(validator, every_entity(), baseline, stored)

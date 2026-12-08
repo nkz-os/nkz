@@ -1260,6 +1260,17 @@ def test_cli_broker_does_not_pass_when_nothing_reads_back_without_the_context(tm
     assert "read back without it" in capsys.readouterr().err
 
 
+def test_cli_broker_does_not_pass_when_one_type_reads_back_nothing_without_the_context(tmp_path, monkeypatch, capsys):
+    other = "https://example.org/Other"
+    stray = {"id": "urn:ngsi-ld:Other:1", "type": other}
+    argv = broker_cli(tmp_path, monkeypatch, [thing()], "")
+    monkeypatch.setattr(checker.urllib.request, "urlopen", FakeBroker(
+        [type_row(THING_IRI), type_row(other)], {THING_IRI: [thing()], other: [stray]},
+        stored={THING_IRI: [unlinked(thing())], other: []}))
+    assert checker.main(argv) == 3
+    assert "no entity of https://example.org/Other" in capsys.readouterr().err
+
+
 def test_cli_broker_counts_an_entity_that_did_not_read_back_without_the_context(tmp_path, monkeypatch, capsys):
     both = [thing(), thing(id="urn:ngsi-ld:DemoThing:b")]
     argv = broker_cli(tmp_path, monkeypatch, both, "")
