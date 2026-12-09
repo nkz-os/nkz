@@ -10,7 +10,7 @@ import pytest
 from tests.telemetry_fakes import AUTH, TENANT, FakeState, fake_db, seed_datalogger, seed_device  # isort: skip
 from tests.test_link_confirm import LockBoard, SENSOR, body as confirm_body, change, confirm, declare, placed  # isort: skip
 from tests.test_link_routing import (  # isort: skip
-    PROFILE_A, activate, env, link, poll, put, stored, stored_declaration, world)
+    PROFILE_A, STATUS, activate, env, link, poll, put, stored, stored_declaration, world)
 from tests.test_link_pairing import DL  # isort: skip
 
 import dataloggers
@@ -295,3 +295,130 @@ def test_moving_an_undeclared_device_is_unchanged(monkeypatch):
         assert r.get_json() == {"entity_id": urn, "datalogger_id": OTHER_DL}
         assert w.locks.queries == []
     assert next(d for d in st.devices if d["device_urn"] == urn)["datalogger_id"] == OTHER_DL
+
+
+# -- the stale marker ------------------------------------------------------------------
+
+def stale(c):
+    r = c.get(STATUS, headers=AUTH)
+    assert r.status_code == 200, r.get_json()
+    return r.get_json()["routingStale"]
+
+
+def failing_build():
+    return patch.object(link_routing, "build", side_effect=RuntimeError("boom"))
+
+
+def test_status_routing_stale_false_by_default(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        assert stale(c) is False
+        link(st)["routing_state"] = "declared_only"
+        link(st)["routing_stale"] = True                      # never shown for a logger that is not on the platform
+        assert stale(c) is False
+
+
+def test_failed_rebuild_marks_routing_stale_and_keeps_the_original_error(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        with failing_build():
+            r = edit_profile(c, "p", renamed_key())
+        assert r.status_code == 502 and r.get_json()["step"] == "routing"
+        assert r.get_json()["error"] == "Routing could not be built"
+        assert stale(c) is True
+
+
+def test_marker_write_failure_does_not_mask_the_rebuild_error(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        st.fail["stale_marker"] = True
+        own = dataloggers.ApiError(500, "Routing self-check failed", "routing")
+        with patch.object(link_routing, "build", side_effect=own):
+            r = edit_profile(c, "p", renamed_key())
+        assert r.status_code == 500 and r.get_json() == {"error": "Routing self-check failed", "step": "routing"}
+        st.fail.pop("stale_marker")
+        assert stale(c) is False                              # it could not be written
+
+
+def test_successful_rebuild_clears_the_marker(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        with failing_build():
+            assert edit_profile(c, "p", renamed_key()).status_code == 502
+        assert stale(c) is True
+        link_routing.rebuild(TENANT, DL, "u1")                # stores version 2
+        assert stale(c) is False and link(st)["routing_version"] == 2
+        with failing_build():
+            assert edit_profile(c, "p", renamed_key(key="t2")).status_code == 502
+        assert stale(c) is True
+        link_routing.rebuild(TENANT, DL, "u1")                # content unchanged since: no version, marker cleared
+        assert stale(c) is False and link(st)["routing_version"] == 2
+
+
+def test_activate_on_platform_link_clears_the_marker(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        with failing_build():
+            assert edit_profile(c, "p", renamed_key()).status_code == 502
+        assert stale(c) is True
+        assert activate(c).status_code == 200
+        assert stale(c) is False
+    assert link(st)["routing_version"] == 2 and "t2" in keys(st).values()
+
+
+def test_delete_then_failed_rebuild_then_repeat_delete_leaves_marker_set(monkeypatch):
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        urn = place_one(st, c)
+        with failing_build():
+            r = delete(c, urn)
+        assert r.status_code == 502 and r.get_json()["step"] == "routing"
+        assert delete(c, urn).status_code == 204              # nothing left to release, nothing rebuilt
+        assert stale(c) is True and len(stored(st)["devices"]) == 1
+        assert activate(c).status_code == 200
+        assert stale(c) is False
+    assert stored(st)["devices"] == [] and link(st)["routing_version"] == 2
+
+
+def two_platform_loggers_and_a_declared_only_one(st):
+    for dl, state in ((OTHER_DL, "platform"), (THIRD_DL, "declared_only")):
+        seed_datalogger(st, dl_id=dl)
+        st.links[dl] = {**copy.deepcopy(link(st)), "datalogger_id": dl, "routing_state": state,
+                        "routing_version": 0, "routing_document": None, "routing_hash": None}
+
+
+THIRD_DL = "44444444-4444-4444-4444-444444444444"
+
+
+def test_profile_edit_with_failed_device_listing_rebuilds_every_platform_logger(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        two_platform_loggers_and_a_declared_only_one(st)
+        with patch.object(dataloggers, "reprovision_profile_devices", side_effect=RuntimeError("down")), \
+                patch.object(link_routing, "rebuild", wraps=link_routing.rebuild) as spy:
+            r = edit_profile(c, "p", renamed_key())
+        assert r.status_code == 200 and r.get_json()["error"] == "device_listing_failed"
+        assert sorted(call.args[1] for call in spy.call_args_list) == sorted([DL, OTHER_DL])
+    assert link(st)["routing_version"] == 2 and "t2" in keys(st).values()
+    assert st.links[OTHER_DL]["routing_version"] == 1
+    assert st.links[THIRD_DL]["routing_version"] == 0 and st.links[THIRD_DL]["routing_document"] is None
+
+
+def test_profile_edit_with_failed_device_listing_and_no_platform_logger_does_nothing(monkeypatch):
+    st = world(state="declared_only")
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        st.log.clear()
+        with patch.object(dataloggers, "reprovision_profile_devices", side_effect=RuntimeError("down")), \
+                patch.object(link_routing, "rebuild") as rebuild:
+            r = edit_profile(c, "p", renamed_key())
+        assert r.status_code == 200 and r.get_json()["error"] == "device_listing_failed"
+        assert rebuild.call_count == 0 and ("sql", "FOR UPDATE") not in st.log
+        assert link_routing.rebuild_all_platform(TENANT, "u1") == []
+    assert link(st)["routing_version"] == 0

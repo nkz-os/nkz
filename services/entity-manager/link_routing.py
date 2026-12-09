@@ -49,7 +49,7 @@ REJECTION_REASONS = frozenset({"malformed", "duplicate_output", "unknown_id", "b
 _DETAIL_KEYS = ("sensorUid", "outputUid", "name", "problem")
 
 _LINK_SQL = ("SELECT routing_state, declaration, declaration_hash, routing_version, routing_document, "
-             "routing_hash FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE")
+             "routing_hash, routing_stale FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE")
 
 
 class _NeedDeviceCodes(Exception):
@@ -222,12 +222,17 @@ def _rebuild_once(tenant: str, dl_id: str, user: str, codes: dict,
                 logger.error("routing self-check failed: datalogger=%s reason=%s", dl_id, problem[0])
                 raise ApiError(500, "Routing self-check failed", "routing")
             if link["routing_document"] is not None and link["routing_hash"] == link_wire.canonical_hash(doc):
-                end()
+                if link.get("routing_stale"):    # nothing new to store, and the logger is not behind
+                    cur.execute("UPDATE iot_datalogger_links SET routing_stale = false "
+                                "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+                    conn.commit()
+                else:
+                    end()
                 return link["routing_document"]
             doc["version"] = version + 1
             digest = link_wire.canonical_hash(doc)
             cur.execute("UPDATE iot_datalogger_links SET routing_version = %s, routing_document = %s, "
-                        "routing_hash = %s WHERE datalogger_id = %s AND tenant_id = %s",
+                        "routing_hash = %s, routing_stale = false WHERE datalogger_id = %s AND tenant_id = %s",
                         (doc["version"], Json(doc), digest, dl_id, tenant))
             cur.execute("INSERT INTO iot_datalogger_routing_history (datalogger_id, tenant_id, version, "
                         "hash, document, created_by) VALUES (%s, %s, %s, %s, %s, %s)",
@@ -268,6 +273,14 @@ def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = Non
     from the set the locked pass saw) and retries only when the set under the lock differs. Limit: a
     profile code changed in the broker between that read and the lock is picked up by the next rebuild.
     """
+    try:
+        return _rebuild_attempts(tenant, dl_id, user, before)
+    except Exception:
+        _mark_stale(tenant, dl_id)
+        raise
+
+
+def _rebuild_attempts(tenant: str, dl_id: str, user: str, before: Optional[Callable]) -> Optional[dict]:
     urns = None
     for _ in range(_MAX_ATTEMPTS):
         if urns is None:
@@ -283,6 +296,19 @@ def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = Non
     raise ApiError(500, "Routing could not be built", "routing")
 
 
+def _mark_stale(tenant: str, dl_id: str) -> None:
+    """After a failed rebuild: the logger of a `platform` link may be on stale routing. Best effort,
+    on its own connection; a failure here is logged and never replaces the rebuild's error."""
+    try:
+        with get_db_connection_with_tenant(tenant) as conn:
+            cur = conn.cursor(cursor_factory=RealDictCursor)
+            cur.execute("UPDATE iot_datalogger_links SET routing_stale = true WHERE datalogger_id = %s "
+                        "AND tenant_id = %s AND routing_state = 'platform'", (dl_id, tenant))
+            conn.commit()
+    except Exception as exc:
+        logger.error("routing stale marker not set: datalogger=%s error=%s", dl_id, type(exc).__name__)
+
+
 # -- after an existing operation changed what a Device needs ------------------------
 
 def rebuild_for_devices(tenant: str, device_urns: Iterable[str], user: str) -> list:
@@ -294,8 +320,18 @@ def rebuild_for_devices(tenant: str, device_urns: Iterable[str], user: str) -> l
     Every logger is tried; when some rebuild fails the others still run and the first failure is
     raised afterwards (the document of a logger that failed is built by the next rebuild).
     """
+    return _rebuild_each(tenant, dataloggers.platform_loggers_of_devices(tenant, device_urns), user)
+
+
+def rebuild_all_platform(tenant: str, user: str) -> list:
+    """Rebuild every `platform` logger of the tenant (for when the Devices of a change cannot be
+    listed); returns their ids. None: `[]`, no lock, no broker call. Failures as `rebuild_for_devices`."""
+    return _rebuild_each(tenant, dataloggers.platform_loggers(tenant), user)
+
+
+def _rebuild_each(tenant: str, dl_ids: list, user: str) -> list:
     rebuilt, failure = [], None
-    for dl_id in dataloggers.platform_loggers_of_devices(tenant, device_urns):
+    for dl_id in dl_ids:
         try:
             rebuild(tenant, dl_id, user)
         except ApiError as exc:

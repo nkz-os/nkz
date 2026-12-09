@@ -766,6 +766,16 @@ def platform_loggers_of_devices(tenant: str, urns: Iterable[str]) -> list:
 
 
 @in_step('link', 'Database error')
+def platform_loggers(tenant: str) -> list:
+    """Ids of every dataloggers of the tenant whose link is in `platform` routing state. A read."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT datalogger_id FROM iot_datalogger_links "
+                    "WHERE tenant_id = %s AND routing_state = 'platform' ORDER BY datalogger_id", (tenant,))
+        return [str(r['datalogger_id']) for r in cur.fetchall()]
+
+
+@in_step('link', 'Database error')
 def declared_sensors_on_device(tenant: str, urn: str) -> list:
     """`[(datalogger id, sensor uid)]` of the declared sensors (any state) whose Device is `urn`."""
     with get_db_connection_with_tenant(tenant) as conn:

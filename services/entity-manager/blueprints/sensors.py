@@ -1308,8 +1308,11 @@ def update_sensor_profile(code):
     # The profile is saved and pushed. Only now, with the lock released, the routing document of the
     # loggers whose placed sensors use it follows (a failure is the answer; the edit stands). A shared
     # profile only: `link_confirm.change_outputs` edits instance profiles and rebuilds by itself.
-    link_routing.rebuild_for_devices(
-        tenant, [*result.get('reprovisioned', ()), *result.get('failed', ())], _actor())
+    if result.get('error') == 'device_listing_failed':
+        link_routing.rebuild_all_platform(tenant, _actor())     # the Devices are unknown
+    else:
+        link_routing.rebuild_for_devices(
+            tenant, [*result.get('reprovisioned', ()), *result.get('failed', ())], _actor())
     return jsonify({'code': code, 'name': name, 'mapping': mapping, **_maker_json(maker),
                     **result}), 200
 

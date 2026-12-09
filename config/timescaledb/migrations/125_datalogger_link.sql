@@ -12,6 +12,7 @@
 -- public.iot_datalogger_credentials, public.iot_datalogger_links;
 -- DROP INDEX public.idx_sensor_profiles_instance_device;
 -- DROP INDEX public.idx_iot_datalogger_declared_sensors_device;
+-- (routing_stale goes with the table; on a database that already has it: ALTER TABLE public.iot_datalogger_links DROP COLUMN routing_stale;)
 -- ALTER TABLE public.sensor_profiles DROP COLUMN instance_device_urn;
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_links (
@@ -37,6 +38,9 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_links (
     applied_at              timestamptz,
     FOREIGN KEY (datalogger_id, tenant_id) REFERENCES public.iot_dataloggers (id, tenant_id) ON DELETE CASCADE
 );
+
+-- Set when a routing rebuild failed (the logger may hold stale routing); cleared by the next successful rebuild.
+ALTER TABLE public.iot_datalogger_links ADD COLUMN IF NOT EXISTS routing_stale boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_credentials (
     datalogger_id   uuid PRIMARY KEY,

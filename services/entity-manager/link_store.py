@@ -625,7 +625,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
             raise ApiError(404, "Datalogger not found")
         cur.execute("SELECT routing_state, last_seen_at, software, declaration_received_at, "
                     "declaration_error, routing_version, applied_version, applied_result, applied_at, "
-                    "applied_report FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s",
+                    "applied_report, routing_stale FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s",
                     (dl_id, tenant))
         link = cur.fetchone()
         cur.execute("SELECT sensor_uid, name, description, state, declared, active, read_only, resumed_at, "
@@ -675,6 +675,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
                          "outputs": items})
     link = link or {}
     return {"paired": bool(link), "assignedUnavailable": assigned_unavailable, "routingState": link.get("routing_state"),
+            "routingStale": bool(link.get("routing_stale")) and link.get("routing_state") == "platform",
             "lastSeenAt": _iso(link.get("last_seen_at")), "software": link.get("software"),
             "declaration": {"receivedAt": _iso(link.get("declaration_received_at")),
                             "error": link.get("declaration_error")},

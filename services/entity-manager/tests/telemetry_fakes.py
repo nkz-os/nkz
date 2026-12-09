@@ -378,6 +378,18 @@ class _Cursor:
                 if r["tenant_id"] == tenant and r["state"] == "connected" and r["device_urn"] in urns
                 and (w["links"].get(str(r["datalogger_id"])) or {}).get("tenant_id") == tenant
                 and w["links"][str(r["datalogger_id"])]["routing_state"] == "platform"})]
+        elif sql.startswith("SELECT datalogger_id FROM iot_datalogger_links WHERE tenant_id = %s"):
+            self._rows = [{"datalogger_id": k} for k, r in sorted(w["links"].items())
+                          if r["tenant_id"] == params[0] and r["routing_state"] == "platform"]
+        elif sql.startswith("UPDATE iot_datalogger_links SET routing_stale"):
+            if self.conn.state.fail.get("stale_marker"):
+                raise RuntimeError("marker write failed")
+            value = "= true" in sql
+            dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant and (not value or row["routing_state"] == "platform"):
+                row["routing_stale"] = value
+                self._rowcount = 1
         elif sql.startswith("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors"):
             tenant, urn = params
             self._rows = [{"datalogger_id": r["datalogger_id"], "sensor_uid": r["sensor_uid"]}
@@ -473,6 +485,8 @@ class _Cursor:
             if row and row["tenant_id"] == tenant:
                 row.update(routing_version=version, routing_document=getattr(doc, "adapted", doc),
                            routing_hash=digest)
+                if "routing_stale = false" in sql:
+                    row["routing_stale"] = False
                 self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_links SET last_seen_at = now() WHERE"):
             row = w["links"].get(str(params[0]))
