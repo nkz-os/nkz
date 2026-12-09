@@ -247,12 +247,15 @@ class _Cursor:
                 row = {"code": params[0], **(p or {})}
                 columns = re.search(r"^SELECT (.*?) FROM", sql).group(1).split(", ")
                 self._rows = [{c: row.get(c) for c in columns}] if p else []
-        elif sql.startswith("SELECT 1 FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
-            self._rows = [{"?column?": 1} for r in w["credentials"].values()
-                          if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1]]
-        elif sql.startswith("SELECT routing_state FROM iot_datalogger_links WHERE datalogger_id = %s"):
+        elif sql.startswith("SELECT mqtt_password_reissue_required FROM iot_datalogger_links WHERE datalogger_id = %s"):
             row = w["links"].get(str(params[0]))
-            self._rows = [{"routing_state": row["routing_state"]}] if row and row["tenant_id"] == params[1] else []
+            self._rows = [{"mqtt_password_reissue_required": row["mqtt_password_reissue_required"]}] \
+                if row and row["tenant_id"] == params[1] else []
+        elif sql.startswith("UPDATE iot_datalogger_links SET mqtt_password_reissue_required = true WHERE datalogger_id = %s"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row["mqtt_password_reissue_required"] = True
+                self._rowcount = 1
         elif sql.startswith("DELETE FROM iot_datalogger_pairing_codes WHERE datalogger_id = %s"):
             assert "used_at IS NULL" in sql
             for h, r in list(w["pairing_codes"].items()):
@@ -294,12 +297,14 @@ class _Cursor:
                                                credential_hash=cred_hash)
         elif sql.startswith("INSERT INTO iot_datalogger_links"):
             assert "routing_state = EXCLUDED" not in sql  # re-pairing keeps the routing state
-            dl, tenant, install, software, state = params
+            dl, tenant, install, software, state, issued = params
             row = w["links"].get(str(dl))
             if row is None:
                 row = w["links"][str(dl)] = dict(datalogger_id=str(dl), tenant_id=tenant,
-                                                 routing_state=state)
+                                                 routing_state=state,
+                                                 mqtt_password_reissue_required=False)
             row.update(install_id=install, software=getattr(software, "adapted", software))
+            row["mqtt_password_reissue_required"] = row["mqtt_password_reissue_required"] and not issued
             self._rows = [{"routing_state": row["routing_state"]}]
         else:
             raise AssertionError(f"unexpected SQL: {sql}")

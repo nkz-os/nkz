@@ -73,8 +73,9 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
     """A new one-time code; earlier unused codes of the logger stop working.
 
     The default is to issue a new MQTT password when the logger publishes nothing yet, and to
-    keep the current one otherwise. A logger that was paired and lost its credential (revoke)
-    always gets a new password: the old one may be in unknown hands.
+    keep the current one otherwise. A logger that was revoked always gets a new password
+    (`mqtt_password_reissue_required`, set by `drop_credential(revoked=True)`): the old one
+    may be in unknown hands. A plain loss of the credential does not force it.
     """
     dl_id = _uuid(dl_id)
     code, code_hash = link_auth.new_pairing_code()
@@ -86,14 +87,11 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
             raise ApiError(404, "Datalogger not found")
         if row["status"] != "active":
             raise ApiError(409, "Datalogger is revoked")
-        cur.execute("SELECT 1 FROM iot_datalogger_credentials WHERE datalogger_id = %s AND tenant_id = %s",
-                    (dl_id, tenant))
-        has_credential = bool(cur.fetchall())
-        cur.execute("SELECT routing_state FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s",
-                    (dl_id, tenant))
-        was_paired = bool(cur.fetchall())
-        forced = was_paired and not has_credential
-        default = forced or not _has_devices(cur, tenant, dl_id)
+        cur.execute("SELECT mqtt_password_reissue_required FROM iot_datalogger_links "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+        link = cur.fetchone()
+        forced = bool(link and link["mqtt_password_reissue_required"])
+        default = not _has_devices(cur, tenant, dl_id)
         issue = True if forced else (default if issue_mqtt_password is None else bool(issue_mqtt_password))
         cur.execute("DELETE FROM iot_datalogger_pairing_codes "
                     "WHERE datalogger_id = %s AND tenant_id = %s AND used_at IS NULL", (dl_id, tenant))
@@ -107,15 +105,19 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
             "issueMqttPassword": issue, "defaultIssueMqttPassword": default}
 
 
-def drop_credential(cur, tenant: str, dl_id: str) -> None:
+def drop_credential(cur, tenant: str, dl_id: str, revoked: bool = False) -> None:
     """In the caller's transaction: the logger's credential and its unused codes are gone.
 
-    Called when a logger is revoked or deleted; the caller commits or rolls back with its own change.
+    With `revoked`, a paired logger (a link row exists) is also marked so that its next pairing
+    issues a new MQTT password. The caller commits or rolls back with its own change.
     """
     cur.execute("DELETE FROM iot_datalogger_credentials WHERE datalogger_id = %s AND tenant_id = %s",
                 (dl_id, tenant))
     cur.execute("DELETE FROM iot_datalogger_pairing_codes "
                 "WHERE datalogger_id = %s AND tenant_id = %s AND used_at IS NULL", (dl_id, tenant))
+    if revoked:
+        cur.execute("UPDATE iot_datalogger_links SET mqtt_password_reissue_required = true "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
 
 
 # -- logger side ------------------------------------------------------------
@@ -234,8 +236,10 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
                             "(datalogger_id, tenant_id, install_id, software, routing_state) "
                             "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (datalogger_id) DO UPDATE "
                             "SET install_id = EXCLUDED.install_id, software = EXCLUDED.software, "
-                            "paired_at = now() RETURNING routing_state",
-                            (dl_id, tenant, install_id, Json(software), state))
+                            "paired_at = now(), mqtt_password_reissue_required = "
+                            "iot_datalogger_links.mqtt_password_reissue_required AND NOT %s "
+                            "RETURNING routing_state",
+                            (dl_id, tenant, install_id, Json(software), state, issue))
                 routing_state = cur.fetchone()["routing_state"]
                 conn.commit()
     except Exception:

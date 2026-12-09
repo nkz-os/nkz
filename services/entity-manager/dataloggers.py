@@ -668,7 +668,7 @@ def set_datalogger_status(tenant: str, dl_id: str, revoke: bool) -> None:
         cur.execute(sql, (dl_id, tenant))
         if revoke:
             import link_store  # lazy: link_store imports this module
-            link_store.drop_credential(cur, tenant, dl_id)
+            link_store.drop_credential(cur, tenant, dl_id, revoked=True)
         try:
             do(client, username)
         except Exception as exc:

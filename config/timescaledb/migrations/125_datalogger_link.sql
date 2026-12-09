@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_links (
     install_id              text,
     software                jsonb,
     routing_state           text NOT NULL CHECK (routing_state IN ('declared_only', 'platform')),
+    mqtt_password_reissue_required boolean NOT NULL DEFAULT false,
     paired_at               timestamptz NOT NULL DEFAULT now(),
     last_seen_at            timestamptz,
     declaration             jsonb,

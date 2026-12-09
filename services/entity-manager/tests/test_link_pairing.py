@@ -260,7 +260,31 @@ def test_revoke_drops_credential_and_next_pairing_forces_new_password(monkeypatc
         assert c.post(f"/api/sensors/dataloggers/{DL}/enable", headers=AUTH).status_code == 200
         assert pair(c, pending, username=USER).get_json() == UNIFORM
         issued = new_code(c, {"issueMqttPassword": False})
-    assert issued["defaultIssueMqttPassword"] is True and issued["issueMqttPassword"] is True
+        assert issued["defaultIssueMqttPassword"] is False and issued["issueMqttPassword"] is True
+        assert pair(c, issued["code"], username=USER).get_json()["mqtt"]["password"]
+        # a successful new password clears the mark: the checkbox decides again
+        assert new_code(c, {"issueMqttPassword": False})["issueMqttPassword"] is False
+    assert issued["defaultIssueMqttPassword"] is False  # devices are bound: the default rule is unchanged
+
+
+def test_unpaired_credential_loss_without_revoke_does_not_force_a_password(monkeypatch):
+    st = seeded()
+    seed_device(st, DL, "S1")
+    with linked(st, monkeypatch):
+        c = app_client()
+        assert pair(c, new_code(c)["code"], username=USER).status_code == 200
+        st.credentials.clear()  # as a later unpair does: credential gone, link row kept
+        assert DL in st.links
+        issued = new_code(c, {"issueMqttPassword": False})
+    assert issued["issueMqttPassword"] is False
+
+
+def test_revoking_a_never_paired_logger_creates_no_link(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        c = app_client()
+        assert c.post(f"/api/sensors/dataloggers/{DL}/revoke", headers=AUTH).status_code == 200
+    assert st.links == {} and st.dataloggers[DL]["status"] == "revoked"
 
 
 def test_without_revoke_the_choice_to_keep_the_password_stands(monkeypatch):
