@@ -261,3 +261,37 @@ def test_rebuild_for_devices_returns_the_rebuilt_loggers_and_nothing_else(monkey
             assert rebuild.call_count == 0
             assert link_routing.rebuild_for_devices(TENANT, [DEV_A, DEV_A], "u1") == [DL]
             rebuild.assert_called_once_with(TENANT, DL, "u1")
+
+
+# -- moving a Device ------------------------------------------------------------------
+
+def move(c, urn, dl):
+    return c.put(f"/api/sensors/devices/{urn}/datalogger", headers=AUTH,
+                 content_type="application/json", data=json.dumps({"datalogger_id": dl}))
+
+
+def test_moving_a_declared_device_is_refused(monkeypatch):
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        urn = place_one(st, c)
+        seed_datalogger(st, dl_id=OTHER_DL)
+        before = (copy.deepcopy(st.devices), copy.deepcopy(st.links), copy.deepcopy(st.declared_sensors))
+        r = move(c, urn, OTHER_DL)
+        assert r.status_code == 409, r.get_json()
+        assert r.get_json() == {"error": "Device is declared by its datalogger; delete it and place it again",
+                                "step": "link"}
+    assert (st.devices, st.links, st.declared_sensors) == before
+    assert st.declared_sensors[(DL, SENSOR)]["state"] == "connected" and link(st)["routing_version"] == 1
+
+
+def test_moving_an_undeclared_device_is_unchanged(monkeypatch):
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        urn = seed_device(st, DL, "dev-x")
+        w.orion.entities[urn] = {"id": urn}
+        seed_datalogger(st, dl_id=OTHER_DL)
+        r = move(c, urn, OTHER_DL)
+        assert r.status_code == 200, r.get_json()
+        assert r.get_json() == {"entity_id": urn, "datalogger_id": OTHER_DL}
+        assert w.locks.queries == []
+    assert next(d for d in st.devices if d["device_urn"] == urn)["datalogger_id"] == OTHER_DL

@@ -1024,6 +1024,9 @@ def delete_device(tenant: str, urn: str) -> None:
 
 def move_device(tenant: str, urn: str, new_dl_id) -> None:
     parse_device_urn(tenant, urn)
+    if declared_sensors_on_device(tenant, urn):
+        # The declaration binds the Device to the logger that declared it.
+        raise ApiError(409, 'Device is declared by its datalogger; delete it and place it again', 'link')
     target = require_usable_datalogger(tenant, new_dl_id)
     link = device_link(tenant, urn)
     if not link:
