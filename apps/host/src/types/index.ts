@@ -143,6 +143,8 @@ export interface AgriculturalMachine {
   external_id?: string;
   icon2d?: string;
   model3d?: string;
+  /** The assigned 3D model (nkz:ref3DModel): a URL, or the Property when read normalized. */
+  ref3DModel?: string | { value?: string };
 }
 
 export interface LivestockAnimal {
@@ -170,6 +172,8 @@ export interface LivestockAnimal {
   external_id?: string;
   icon2d?: string;
   model3d?: string;
+  /** The assigned 3D model (nkz:ref3DModel): a URL, or the Property when read normalized. */
+  ref3DModel?: string | { value?: string };
 }
 
 export interface WeatherStation {
@@ -201,6 +205,8 @@ export interface WeatherStation {
   external_id?: string;
   icon2d?: string;
   model3d?: string;
+  /** The assigned 3D model (nkz:ref3DModel): a URL, or the Property when read normalized. */
+  ref3DModel?: string | { value?: string };
 }
 
 export interface SimulationCapability {

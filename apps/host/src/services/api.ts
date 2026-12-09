@@ -843,7 +843,9 @@ class ApiService {
           batteryLevel: m.batteryLevel || 100,
           task: m.currentTask || 'Idle',
           operationType: m.operationType,
-          model3d: m.model3d
+          model3d: m.model3d,
+          // The model the wizard and the editor assign (nkz:ref3DModel); the map draws it.
+          ref3DModel: m.ref3DModel,
         };
       });
     } catch (error) {
@@ -873,7 +875,8 @@ class ApiService {
         species: l.species || 'Unknown',
         status: l.status || 'healthy',
         location: l.location, // options=keyValues returns direct GeoJSON
-        lastUpdate: l.modifiedAt || new Date().toISOString()
+        lastUpdate: l.modifiedAt || new Date().toISOString(),
+        ref3DModel: l.ref3DModel,
       }));
     } catch (error) {
       logger.warn('Error fetching livestock:', error);
@@ -915,6 +918,7 @@ class ApiService {
           windSpeed: w.windSpeed || 0
         },
         lastUpdate: w.modifiedAt || new Date().toISOString(),
+        ref3DModel: w.ref3DModel,
         // Keeps the station under its parcel in the asset tree.
         ...pickParentRelationships(w),
       }));
