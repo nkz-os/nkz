@@ -1,0 +1,150 @@
+"""A placed Device keeps its instance profile: no profile switch (I1), no success without an agent update (I2),
+and a placement whose sensor row vanished is refused (M6)."""
+import copy
+import json
+from unittest.mock import patch
+
+from tests.telemetry_fakes import AUTH, TENANT, FakeState  # isort: skip
+from tests.test_link_confirm import SENSOR, change, confirm, declare, placed  # isort: skip
+from tests.test_link_routing import PROFILE_A, link, stored  # isort: skip
+from tests.test_link_routing_hooks import place_one, stored_placed, legacy_env, put  # isort: skip
+from tests.test_link_pairing import DL  # isort: skip
+from tests.test_link_routing import world  # isort: skip
+
+import blueprints.sensors as sensors
+import dataloggers
+import link_confirm
+
+
+def routing_keys(st):
+    return {e["outputUid"]: (e["key"], e.get("statistics")) for d in stored(st)["devices"] for e in d["outputs"]}
+
+
+def switch(c, urn, code):
+    return c.put(f"/api/sensors/devices/{urn}/profile", headers=AUTH, content_type="application/json",
+                 data=json.dumps({"profile": code}))
+
+
+def agent_and_broker_writes(st):
+    return [e for e in st.log if e[:2] in (("iota", "update"), ("iota", "provision"), ("orion", "patch"))]
+
+
+# -- I1 ----------------------------------------------------------------------------
+
+def test_a_placed_device_cannot_switch_to_a_shared_profile(monkeypatch):
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        urn = place_one(st, c)
+        inst = st.declared_sensors[(DL, SENSOR)]["profile_code"]
+        st.profiles["shared-x"] = {**copy.deepcopy(PROFILE_A), "code": "shared-x"}
+        profiles_before = copy.deepcopy(st.profiles)
+        history_before = copy.deepcopy(st.profile_history)
+        entity_before = copy.deepcopy(w.orion.entities[urn])
+        keys_before, version = routing_keys(st), link(st)["routing_version"]
+        st.log.clear()
+        r = switch(c, urn, "shared-x")
+        assert r.status_code == 409, r.get_json()
+        assert r.get_json() == {"error": "Device is declared by its datalogger; change its outputs "
+                                         "through the datalogger link", "step": "link"}
+        assert agent_and_broker_writes(st) == []
+        assert w.orion.entities[urn] == entity_before
+    assert st.profiles == profiles_before and st.profile_history == history_before
+    assert st.declared_sensors[(DL, SENSOR)]["profile_code"] == inst
+    assert (routing_keys(st), link(st)["routing_version"]) == (keys_before, version)
+
+
+def test_an_undeclared_device_switches_profile_as_before(monkeypatch):
+    st = world()
+    st.profiles["p2"] = copy.deepcopy(PROFILE_A)
+    with legacy_env(st, monkeypatch, orion=(("dev-a", "p"), ("dev-b", "q"), ("dev-c", "p"))) as (c, w):
+        from tests.telemetry_fakes import seed_device
+        seed_device(st, DL, "dev-c")
+        urn = f"urn:ngsi-ld:Device:{TENANT}:dev-c"           # no declared sensor points at it
+        with patch.object(dataloggers, "declared_sensors_on_device",
+                          wraps=dataloggers.declared_sensors_on_device) as spy:
+            r = switch(c, urn, "p2")
+        assert r.status_code == 200, r.get_json()
+        assert spy.call_count == 1 and spy.call_args.kwargs == {"placed_only": True}
+
+
+def test_a_legacy_sensors_device_still_switches_and_the_routing_follows(monkeypatch):
+    # A declared sensor bound to a Device that existed before pairing has no instance profile: it is
+    # not "placed" by the link, so its shared profile can still be switched and the rebuild hook runs.
+    st = world()
+    st.profiles["p2"] = copy.deepcopy(PROFILE_A)
+    st.profiles["p2"]["mapping"]["measurements"][0]["incomingKey"] = "t2"
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        row = next(r for r in st.declared_sensors.values() if r["device_urn"])
+        assert row["profile_code"] is None
+        before = link(st)["routing_version"]
+        r = switch(c, row["device_urn"], "p2")
+        assert r.status_code == 200, r.get_json()
+    assert link(st)["routing_version"] == before + 1
+
+
+# -- I2 ----------------------------------------------------------------------------
+
+def outputs_body():
+    return {"windowSeconds": 60, "outputs": [
+        {"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]}
+
+
+def test_change_outputs_needs_the_device_in_the_reprovisioned_list_and_converges(monkeypatch):
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        urn = place_one(st, c)
+        version, keys = link(st)["routing_version"], routing_keys(st)
+        history = len(st.routing_history)
+        st.log.clear()
+        with patch.object(dataloggers, "_orion_devices", lambda t, urns: {}):      # 200 without the Device
+            r = change(c, outputs_body())
+        assert r.status_code == 502, r.get_json()
+        assert r.get_json() == {"error": "Device update failed", "step": "device_update"}
+        assert [e for e in st.log if e[:2] == ("iota", "update")] == []
+        assert link(st)["routing_version"] == version and len(st.routing_history) == history
+        assert routing_keys(st) == keys
+        code = st.declared_sensors[(DL, SENSOR)]["profile_code"]
+        assert [m["sdmAttribute"] for m in st.profiles[code]["mapping"]["measurements"]] == ["windSpeed"]  # saved
+        r = change(c, outputs_body())                      # the broker answers normally: same body converges
+        assert r.status_code == 200, r.get_json()
+        assert [e for e in st.log if e[:2] == ("iota", "update")] != []
+        assert link(st)["routing_version"] == version + 1
+        assert set(routing_keys(st)) == {f"{SENSOR}-speed"}
+        again = change(c, outputs_body())
+        assert again.status_code == 200 and link(st)["routing_version"] == version + 1
+
+
+def test_change_outputs_with_a_listing_failure_is_502_before_the_rebuild(monkeypatch):
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        place_one(st, c)
+        version = link(st)["routing_version"]
+        with patch.object(dataloggers, "reprovision_profile_devices", side_effect=RuntimeError("down")):
+            r = change(c, outputs_body())
+        assert r.status_code == 502 and r.get_json()["step"] == "device_update"
+        assert link(st)["routing_version"] == version
+        with patch.object(sensors.device_models, "refresh_profile", return_value={"refresh_failed": True}):
+            r = change(c, outputs_body())
+        assert r.status_code == 502 and r.get_json()["step"] == "device_update"
+        assert link(st)["routing_version"] == version
+
+
+# -- M6 ----------------------------------------------------------------------------
+
+def test_a_sensor_row_that_vanishes_before_connect_is_409_and_the_profile_is_dropped(monkeypatch):
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        real = sensors._register_core
+
+        def register_then_lose_the_logger(tenant, data):
+            out = real(tenant, data)
+            st.declared_sensors.clear()           # the datalogger was deleted meanwhile; its rows cascade
+            st.devices.clear()
+            return out
+        with patch.object(sensors, "_register_core", register_then_lose_the_logger):
+            r = confirm(c)
+        assert r.status_code == 409, r.get_json()
+        assert r.get_json() == {"error": "Datalogger link changed during placement", "step": "link"}
+    assert [p for p in st.profiles.values() if p.get("instance_device_urn")] == []   # compensation ran
+    assert len(w.orion.entities) == 1       # the Device itself is left to the Device delete route

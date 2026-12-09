@@ -342,14 +342,21 @@ def _drop_profile(tenant: str, code: str, urn: str) -> None:
 
 
 @dataloggers.in_step("db", "Database error")
-def _connect(tenant: str, dl_id: str, sensor_uid: str, external_id: str, urn: str) -> None:
+def _connect(tenant: str, dl_id: str, sensor_uid: str, external_id: str, urn: str) -> bool:
+    """True when the sensor row was updated; False when it is gone (its datalogger was deleted meanwhile)."""
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'connected', "
                     "external_id = %s, device_urn = %s "
                     "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
                     (external_id, urn, dl_id, tenant, sensor_uid))
+        updated = cur.rowcount == 1
         conn.commit()
+    return updated
+
+
+def _changed_during_placement() -> ApiError:
+    return ApiError(409, "Datalogger link changed during placement", "link")
 
 
 # -- a Device that was deleted or unlinked ---------------------------------
@@ -471,7 +478,14 @@ def _confirm_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: 
         if registered.get("needs_rotation"):
             result["needs_rotation"] = True
 
-    _connect(tenant, dl_id, sensor_uid, external_id, urn)
+    if not _connect(tenant, dl_id, sensor_uid, external_id, urn):
+        # The datalogger vanished between the registration and now. The instance profile goes unless
+        # the Device is still linked (`_drop_profile`); the Device itself is not deleted here: a person
+        # removes it with the Device delete route.
+        if not resumed:
+            _drop_profile(tenant, profile_code, urn)
+        logger.error("placement lost its sensor row: datalogger=%s sensor=%s device=%s", dl_id, sensor_uid, urn)
+        raise _changed_during_placement()
     logger.info("sensor placed: datalogger=%s sensor=%s device=%s resumed=%s",
                 dl_id, sensor_uid, urn, resumed)
     link_routing.rebuild(tenant, dl_id, user)
@@ -484,8 +498,10 @@ def change_outputs(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: s
     """Change the output assignment of a placed sensor: its instance profile, and only that Device.
 
     The profile is saved with its history row, then pushed through the profile-update path
-    (IoT Agent device and Orion). If the Device could not be updated the answer is 502 and the same
-    call can be repeated: the saved profile is what it applies.
+    (IoT Agent device and Orion). Unless the push confirms THIS Device was updated (it is in the
+    `reprovisioned` list, with no listing or refresh error) the answer is 502 `device_update`, before
+    the routing rebuild: the profile row stays saved, the logger is told nothing new, and the same call
+    can be repeated; it applies the saved profile.
     """
     dl_id = dataloggers.require_usable_datalogger(tenant, dl_id)["id"]
     with _placement_lock(tenant, dl_id, sensor_uid):
@@ -511,8 +527,12 @@ def _change_outputs_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict,
         if sensors._update_profile_row(tenant, code, columns, history_user=user) is None:
             raise ApiError(409, "instance_profile_missing")
         pushed = sensors._reprovision_profile_devices(tenant, code, mapping, lock)
-    if urn in pushed.get("failed", ()) or pushed.get("error") or pushed.get("refresh_failed"):
-        logger.error("instance profile saved, device not updated: device=%s result=%s", urn, pushed)
+    if urn not in pushed.get("reprovisioned", ()) or urn in pushed.get("failed", ()) \
+            or pushed.get("error") or pushed.get("refresh_failed"):
+        # Positive confirmation only: a broker answer without the Device is not a success. The profile
+        # row (and its history row) stay saved, nothing was rebuilt and the logger was told nothing new;
+        # the same call again applies the saved profile.
+        logger.error("instance profile saved, device not confirmed updated: device=%s result=%s", urn, pushed)
         raise ApiError(502, "Device update failed", "device_update")
     link_routing.rebuild(tenant, dl_id, user)
     return {"entity_id": urn, "externalId": sensor["external_id"], "outputs": link_outputs}

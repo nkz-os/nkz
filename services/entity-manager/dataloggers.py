@@ -776,12 +776,17 @@ def platform_loggers(tenant: str) -> list:
 
 
 @in_step('link', 'Database error')
-def declared_sensors_on_device(tenant: str, urn: str) -> list:
-    """`[(datalogger id, sensor uid)]` of the declared sensors (any state) whose Device is `urn`."""
+def declared_sensors_on_device(tenant: str, urn: str, placed_only: bool = False) -> list:
+    """`[(datalogger id, sensor uid)]` of the declared sensors (any state) whose Device is `urn`.
+
+    With `placed_only`, only those placed through the link (they have an instance profile); a legacy
+    sensor, bound to a Device that existed before pairing, is left out.
+    """
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors "
-                    "WHERE tenant_id = %s AND device_urn = %s", (tenant, urn))
+                    "WHERE tenant_id = %s AND device_urn = %s"
+                    + (" AND profile_code IS NOT NULL" if placed_only else ""), (tenant, urn))
         return [(str(r['datalogger_id']), r['sensor_uid']) for r in cur.fetchall()]
 
 
@@ -1184,6 +1189,10 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
                                   lock) -> None:
     import device_models  # it imports this module
 
+    if declared_sensors_on_device(tenant, urn, placed_only=True):
+        # Its outputs belong to the instance profile the logger was told about: twin of `move_device`.
+        raise ApiError(409, 'Device is declared by its datalogger; change its outputs through the datalogger link',
+                       'link')
     guard = _guard(lock)
     profile = read_profile(tenant, code)
     new_ms = _measurements_of(profile)

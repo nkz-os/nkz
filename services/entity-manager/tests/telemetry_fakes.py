@@ -392,9 +392,11 @@ class _Cursor:
                 self._rowcount = 1
         elif sql.startswith("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors"):
             tenant, urn = params
+            only_placed = "profile_code IS NOT NULL" in sql
             self._rows = [{"datalogger_id": r["datalogger_id"], "sensor_uid": r["sensor_uid"]}
                           for r in w["declared_sensors"].values()
-                          if r["tenant_id"] == tenant and r["device_urn"] == urn]
+                          if r["tenant_id"] == tenant and r["device_urn"] == urn
+                          and (not only_placed or r["profile_code"] is not None)]
         elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_sensors" in sql:
             log.append(("db", "read", "declared_sensors"))
             self._rows = [dict(r) for k, r in w["declared_sensors"].items()
@@ -425,10 +427,11 @@ class _Cursor:
             self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET state = 'connected'"):
             ext, urn, dl, tenant, uid = params
-            row = w["declared_sensors"][(str(dl), uid)]
-            assert row["tenant_id"] == tenant
-            row.update(state="connected", external_id=ext, device_urn=urn)
-            self._rowcount = 1
+            row = w["declared_sensors"].get((str(dl), uid))
+            if row is not None:     # a vanished row is a zero rowcount, as in PostgreSQL
+                assert row["tenant_id"] == tenant
+                row.update(state="connected", external_id=ext, device_urn=urn)
+                self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET state = 'pending'"):
             dl, tenant, uid = params
             row = w["declared_sensors"][(str(dl), uid)]
