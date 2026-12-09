@@ -16,8 +16,13 @@ document, stores the next version. What a failure leaves behind:
 A logger still in `declared_only` is never sent a document: `rebuild` does nothing for it.
 
 The profile of a legacy Device (one that existed before pairing) is known only to the broker, so
-it is read BEFORE the lock is taken; if a sensor appeared meanwhile the transaction is repeated
-(at most three times). An output that was ever routed and is no longer listed stays in `removed`
+it is read BEFORE the lock is taken, afresh on every attempt; if the set of legacy Devices seen under
+the lock differs from the one read, the transaction is repeated (at most three attempts).
+PostgreSQL decides whether a Device still belongs to the logger (`iot_datalogger_devices`, read under
+the lock); the broker only supplies the profile code. A Device that is still linked MUST resolve to a
+profile: if it does not, the build fails (502) and nothing is stored, so a broker that answers 200 with
+an empty or partial list can never tell the logger to stop publishing. A Device no longer linked has no
+entries and its routed outputs go to `removed`. An output that was ever routed and is no longer listed stays in `removed`
 forever; `removed` only ever grows.
 
 Nothing here writes to the context broker, and nothing is deleted. Nothing a logger sent is logged.
@@ -101,18 +106,44 @@ def _window(profile: dict) -> Optional[int]:
 
 # -- building ---------------------------------------------------------------------
 
-def build(cur, tenant: str, dl_id: str, device_codes: Optional[dict] = None) -> dict:
-    """The document for what `cur`'s transaction sees (version 0: `rebuild` numbers it).
+def _placed(cur, tenant: str, dl_id: str) -> list:
+    """Declared, `connected` sensors whose Device is still linked to this logger, by sensor_uid.
 
-    One entry per declared output of a connected, declared sensor that maps to a measurement of its
-    profile; a device appears only when it has an entry. `removed` is every output ever routed that
-    has no entry now. `device_codes` maps a legacy Device urn to its profile code; without it the
-    broker is read here (for callers that hold no lock).
+    Read in the caller's transaction. A connected sensor whose Device link is gone is not placed.
     """
     where = (dl_id, tenant)
     cur.execute("SELECT sensor_uid, state, declared, external_id, device_urn, profile_code "
                 "FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s", where)
     sensors = sorted(cur.fetchall(), key=lambda r: r["sensor_uid"])
+    cur.execute("SELECT device_urn FROM iot_datalogger_devices WHERE tenant_id = %s AND datalogger_id = %s",
+                (tenant, dl_id))
+    linked = {r["device_urn"] for r in cur.fetchall()}
+    return [s for s in sensors if s["declared"] and s["state"] == "connected" and s["external_id"]
+            and s["device_urn"] in linked]
+
+
+def _legacy_urns(placed: list) -> set:
+    return {s["device_urn"] for s in placed if not s["profile_code"]}
+
+
+def _unavailable() -> ApiError:
+    return ApiError(502, "Device profile unavailable", "routing")
+
+
+def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
+    """The document for what `cur`'s transaction sees (version 0: `rebuild` numbers it).
+
+    One entry per declared output of a connected, declared sensor whose Device is still linked to the
+    logger and that maps to a measurement of its profile; a device appears only when it has an entry.
+    `removed` is every output ever routed that has no entry now. `device_codes` maps a legacy Device
+    urn to the profile code the broker gave; `build` never reads the broker. A linked Device whose
+    profile does not resolve raises 502 `Device profile unavailable`, never a silent omission.
+    """
+    placed = _placed(cur, tenant, dl_id)
+    needed = _legacy_urns(placed)
+    if needed - device_codes.keys():
+        raise _NeedDeviceCodes(needed)
+    where = (dl_id, tenant)
     cur.execute("SELECT sensor_uid, output_uid, legacy_key, declared FROM iot_datalogger_declared_outputs "
                 "WHERE datalogger_id = %s AND tenant_id = %s", where)
     outputs = {}
@@ -123,26 +154,16 @@ def build(cur, tenant: str, dl_id: str, device_codes: Optional[dict] = None) -> 
                 "WHERE datalogger_id = %s AND tenant_id = %s", where)
     routed = {row["output_uid"] for row in cur.fetchall()}
 
-    placed = [s for s in sensors if s["declared"] and s["state"] == "connected" and s["external_id"]]
-    legacy_urns = {s["device_urn"] for s in placed if not s["profile_code"] and s["device_urn"]}
-    if device_codes is None:
-        device_codes = device_profile_codes(tenant, legacy_urns)
-    if legacy_urns - device_codes.keys():
-        raise _NeedDeviceCodes(legacy_urns - device_codes.keys())
-
     profiles: Dict[str, Optional[dict]] = {}
     devices, entered = [], set()
     for sensor in placed:
         code = sensor["profile_code"] or device_codes.get(sensor["device_urn"])
-        if not code:
-            logger.warning("routing: sensor has no profile: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
-            continue
-        if code not in profiles:
+        if code and code not in profiles:
             profiles[code] = dataloggers.read_profile(tenant, code)
-        profile = profiles[code]
+        profile = profiles.get(code) if code else None
         if not profile:
-            logger.warning("routing: profile not found: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
-            continue
+            logger.error("routing: profile unavailable: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
+            raise _unavailable()
         claimed, entries = set(), []
         for out in sorted(outputs.get(sensor["sensor_uid"], []), key=lambda r: r["output_uid"]):
             m = match_measurement(profile, out["output_uid"], out["legacy_key"], bool(sensor["profile_code"]))
@@ -225,6 +246,15 @@ def _rebuild_once(tenant: str, dl_id: str, user: str, codes: dict,
     return doc
 
 
+def _unlocked_legacy_urns(tenant: str, dl_id: str) -> set:
+    """The legacy Devices of the logger's placed sensors, by a plain read (no lock)."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        urns = _legacy_urns(_placed(cur, tenant, dl_id))
+        conn.rollback()
+    return urns
+
+
 @dataloggers.in_step("routing", "Routing could not be built")
 def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = None) -> Optional[dict]:
     """Build and, when it changed, store the next routing document; returns the current document.
@@ -232,17 +262,24 @@ def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = Non
     None when there is nothing to send: no link row, no declaration yet, or `declared_only`.
     `before(cur, link, codes)`, when given, runs first under the same lock and transaction (the
     activation flips the state, a stop checks and records); `link` is None when the logger is not
-    paired; `codes` are the legacy profile codes read so far, for a `build` of its own.
+    paired; `codes` are the profile codes of this attempt, for a `build` of its own.
+
+    Each attempt reads the broker afresh for the legacy Devices (first from an unlocked read, later
+    from the set the locked pass saw) and retries only when the set under the lock differs. Limit: a
+    profile code changed in the broker between that read and the lock is picked up by the next rebuild.
     """
-    codes: dict = {}
+    urns = None
     for _ in range(_MAX_ATTEMPTS):
+        if urns is None:
+            urns = _unlocked_legacy_urns(tenant, dl_id)
+        try:
+            codes = device_profile_codes(tenant, urns)
+        except ApiError as exc:
+            raise ApiError(502, exc.message, "routing") from None
         try:
             return _rebuild_once(tenant, dl_id, user, codes, before)
         except _NeedDeviceCodes as need:
-            try:
-                codes.update(device_profile_codes(tenant, need.urns))
-            except ApiError as exc:
-                raise ApiError(502, exc.message, "routing") from None
+            urns = set(need.urns)
     raise ApiError(500, "Routing could not be built", "routing")
 
 

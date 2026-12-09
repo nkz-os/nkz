@@ -595,18 +595,23 @@ def _assigned(profile: Optional[dict], sensor: dict, out: dict) -> Optional[dict
     return {"sdmAttribute": measurement.get("sdmAttribute"), "statistics": list(measurement.get("statistics") or [])}
 
 
-def _legacy_profiles(tenant: str, sensors: list) -> dict:
-    """{sensor_uid: profile} of the connected legacy sensors; empty when the broker cannot be read."""
+def _legacy_profiles(tenant: str, sensors: list) -> tuple:
+    """({sensor_uid: profile}, unavailable) for the connected legacy sensors.
+
+    Any failure of the broker read (status, timeout, connection) gives ({}, True) and one warning
+    with the exception type only; a Device the broker did not describe also counts as unavailable.
+    """
     legacy = [s for s in sensors if s["state"] == "connected" and not s["profile_code"] and s["device_urn"]]
     if not legacy:
-        return {}
+        return {}, False
     try:
         codes = link_routing.device_profile_codes(tenant, [s["device_urn"] for s in legacy])
         by_code = {code: dataloggers.read_profile(tenant, code) for code in sorted({c for c in codes.values() if c})}
-    except ApiError as exc:
-        logger.warning("link status: legacy profiles not read: step=%s", exc.step)
-        return {}
-    return {s["sensor_uid"]: by_code.get(codes.get(s["device_urn"])) for s in legacy}
+    except Exception as exc:
+        logger.warning("link status: legacy profiles not read: error=%s", type(exc).__name__)
+        return {}, True
+    found = {s["sensor_uid"]: by_code.get(codes.get(s["device_urn"])) for s in legacy}
+    return found, not all(found.values())
 
 
 @dataloggers.in_step("db", "Database error")
@@ -639,7 +644,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
             profiles = {r["code"]: r for r in cur.fetchall()}
         conn.rollback()
 
-    legacy_profiles = _legacy_profiles(tenant, sensors)
+    legacy_profiles, assigned_unavailable = _legacy_profiles(tenant, sensors)
     records = link_proposals.catalogue(tenant)
     by_sensor = {}
     for out in outputs:
@@ -669,7 +674,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
                          "externalId": sensor["external_id"], "deviceUrn": sensor["device_urn"],
                          "outputs": items})
     link = link or {}
-    return {"paired": bool(link), "routingState": link.get("routing_state"),
+    return {"paired": bool(link), "assignedUnavailable": assigned_unavailable, "routingState": link.get("routing_state"),
             "lastSeenAt": _iso(link.get("last_seen_at")), "software": link.get("software"),
             "declaration": {"receivedAt": _iso(link.get("declaration_received_at")),
                             "error": link.get("declaration_error")},

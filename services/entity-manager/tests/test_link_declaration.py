@@ -66,6 +66,12 @@ def run(st, monkeypatch, fn):
     with linked(st, monkeypatch) as ctx, \
             patch.object(observation_catalogue, "get_property", lambda t, n: CATALOGUE.get(n)):
         link_proposals.reset_cache()
+        # A linked Device must resolve to a profile for the routing build: the broker knows each one.
+        st.profiles.setdefault("p", {"tenant_id": TENANT, "mapping": {"measurements": []}})
+        for device in st.devices:
+            ctx.orion.entities[device["device_urn"]] = {
+                "id": device["device_urn"], "type": "Device",
+                "profileCode": {"type": "Property", "value": "p"}}
         return fn(app_client())
 
 

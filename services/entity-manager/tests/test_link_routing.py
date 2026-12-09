@@ -11,6 +11,8 @@ from tests.test_link_confirm import (  # isort: skip
 from tests.test_link_declaration import CATALOGUE, CRED, GOLDEN, METER, PROBE, decl, give_credential  # isort: skip
 from tests.test_link_pairing import DL, SECRET, app_client, linked  # isort: skip
 
+import requests
+
 import blueprints.sensors as sensors
 import dataloggers
 import link_proposals
@@ -295,6 +297,7 @@ def test_self_check_failure_stores_nothing(monkeypatch):
     for key in ("routing_version", "routing_document", "routing_hash"):
         assert after[key] == before[0][key]
     assert len(st.routing_history) == before[1]
+    assert st.routed_outputs == before[2]        # also after a stop whose build failed
     assert "not-declared" not in json.dumps(st.routing_history, default=str)
 
 
@@ -333,8 +336,8 @@ def test_confirm_and_declaration_together_use_one_snapshot(monkeypatch):
         link_routing.rebuild(TENANT, DL, "u1")
         log = list(st.log)
     lock = log.index(("sql", "FOR UPDATE"))
-    reads = [i for i, e in enumerate(log) if e[:2] == ("db", "read")]
-    assert reads and all(i > lock for i in reads)
+    reads = [i for i, e in enumerate(log) if e[:2] == ("db", "read") and i > lock]
+    assert {log[i][2] for i in reads} >= {"declared_sensors", "declared_outputs"}   # read under the lock
     commits = [i for i, e in enumerate(log) if e == ("sql", "commit")]
     assert not any(lock < i < max(reads) for i in commits)       # one transaction from lock to last read
     assert not [e for e in log if e[0] in ("orion", "iota")]
@@ -742,3 +745,131 @@ def test_activate_retries_a_rebuild_that_failed_once_after_a_placement(monkeypat
         r = activate(c)
         assert r.status_code == 200 and r.get_json()["routingVersion"] == 1
     assert [d["externalId"] for d in stored(st)["devices"]] == [st.declared_sensors[(DL, SENSOR)]["external_id"]]
+
+
+# -- unresolved profiles, the retry, the status fallback -----------------------------
+
+def _nothing_changed(st, snapshot):
+    return (link(st)["routing_version"], link(st)["routing_document"], link(st)["routing_hash"],
+            len(st.routing_history), st.routed_outputs) == snapshot
+
+
+def _snapshot(st):
+    return (link(st)["routing_version"], copy.deepcopy(link(st)["routing_document"]), link(st)["routing_hash"],
+            len(st.routing_history), copy.deepcopy(st.routed_outputs))
+
+
+def test_an_empty_broker_answer_fails_the_build_and_stores_nothing(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        assert stored(st)["devices"]
+        snap = _snapshot(st)
+        w.orion.entities.clear()                                # 200 with an empty list
+        r = activate(c)
+        assert r.status_code == 502 and r.get_json() == {"error": "Device profile unavailable", "step": "routing"}
+        assert stop(c, "x-1").status_code == 502
+    assert _nothing_changed(st, snap) and stored(st)["removed"] == []
+
+
+def test_a_broker_answer_missing_one_device_fails_the_build(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        snap = _snapshot(st)
+        del w.orion.entities[f"urn:ngsi-ld:Device:{TENANT}:dev-b"]
+        r = activate(c)
+        assert r.status_code == 502 and r.get_json()["step"] == "routing"
+        changed = decl_for_legacy()
+        changed["sensors"][0]["name"] = "renamed"
+        r2 = c.put(DECLARATION, headers={**GATEWAY, "X-Datalogger-Credential": CRED},
+                   content_type="application/json", data=json.dumps(changed))
+        assert r2.status_code == 502
+    assert _nothing_changed(st, snap)
+
+
+def test_a_linked_instance_sensor_whose_profile_is_gone_fails_the_build(monkeypatch):
+    st = FakeState()
+    declare(st)
+    stored_declaration(st)
+    with placed(st, monkeypatch) as (c, w):
+        assert confirm(c).status_code == 201
+        snap = _snapshot(st)
+        del st.profiles[st.declared_sensors[(DL, SENSOR)]["profile_code"]]
+        r = activate(c)
+        assert r.status_code == 502 and r.get_json() == {"error": "Device profile unavailable", "step": "routing"}
+    assert _nothing_changed(st, snap)
+
+
+def test_a_sensor_whose_device_link_is_gone_leaves_the_document(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        st.devices[:] = [d for d in st.devices if d["external_id"] != "dev-b"]
+        w.orion.entities.clear()
+        w.orion.entities[f"urn:ngsi-ld:Device:{TENANT}:dev-a"] = device_entity("dev-a", "p")[1]
+        assert activate(c).status_code == 200
+    assert [d["externalId"] for d in stored(st)["devices"]] == ["dev-a"]
+    assert stored(st)["removed"] == [WATER] and stored(st)["version"] == 2
+
+
+def test_a_sensor_that_appears_between_the_read_and_the_lock_is_retried(monkeypatch):
+    st = world(devices=("dev-a",))
+    reads = []
+    with env(st, monkeypatch) as (c, w):
+        real = dataloggers._orion_devices
+
+        def spy(tenant, urns):
+            reads.append(list(urns))
+            return real(tenant, urns)
+        with patch.object(link_routing, "_unlocked_legacy_urns", lambda t, d: set()), \
+                patch.object(dataloggers, "_orion_devices", spy):
+            put(c)                                              # the unlocked read saw no legacy Device
+    assert reads == [[f"urn:ngsi-ld:Device:{TENANT}:dev-a"]]     # read afresh for the second attempt
+    assert [d["externalId"] for d in stored(st)["devices"]] == ["dev-a"]
+
+
+def test_three_attempts_then_500_and_nothing_stored(monkeypatch):
+    st = world()
+    calls = []
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        snap = _snapshot(st)
+        with patch.object(link_routing, "device_profile_codes", lambda t, u: calls.append(set(u)) or {}):
+            r = activate(c)
+    assert r.status_code == 500 and r.get_json() == {"error": "Routing could not be built", "step": "routing"}
+    assert len(calls) == 3 and all(calls)                         # fresh codes on every attempt
+    assert _nothing_changed(st, snap)
+
+
+def test_build_never_reads_the_broker_itself(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        with patch.object(dataloggers, "_orion_devices", side_effect=AssertionError("no broker in build")):
+            with link_routing.get_db_connection_with_tenant(TENANT) as conn:
+                cur = conn.cursor()
+                try:
+                    link_routing.build(cur, TENANT, DL, device_codes={})
+                except link_routing._NeedDeviceCodes as need:
+                    assert len(need.urns) == 2
+                else:
+                    raise AssertionError("expected _NeedDeviceCodes")
+
+
+def test_status_without_the_broker_answers_200_with_the_flag(monkeypatch, caplog):
+    for error in (requests.ConnectionError("http://secret-host:1/x"), requests.Timeout("slow secret-host")):
+        st = world()
+        with env(st, monkeypatch) as (c, w):
+            put(c)
+            ok = status(c)
+            assert ok["assignedUnavailable"] is False
+            with patch.object(dataloggers, "_orion_devices", side_effect=error), \
+                    caplog.at_level(logging.WARNING):
+                caplog.clear()
+                shown = status(c)
+        assert shown["assignedUnavailable"] is True
+        assert [o["assigned"] for s in shown["sensors"] for o in s["outputs"]] == [None] * 3
+        warnings = [r for r in caplog.records if "legacy profiles not read" in r.getMessage()]
+        assert len(warnings) == 1 and type(error).__name__ in warnings[0].getMessage()
+        assert "secret-host" not in caplog.text
