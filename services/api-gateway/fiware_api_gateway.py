@@ -705,7 +705,25 @@ _DL_LINK_MAX_BODY = 1_048_576
 _DL_LINK_PAIR_LIMIT = 10
 _DL_LINK_CALL_LIMIT = 30
 _DL_LINK_MAX_KEYS = 10_000
+_DL_LINK_ADDRESS_LIMIT_DEFAULT = 600
+
+
+def _dl_link_address_limit(raw):
+    """Per-address calls per minute. Unset, unparsable, zero or negative values
+    give the default: the limit is never switched off by accident."""
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return _DL_LINK_ADDRESS_LIMIT_DEFAULT
+    return value if value > 0 else _DL_LINK_ADDRESS_LIMIT_DEFAULT
+
+
+_DL_LINK_ADDRESS_LIMIT = _dl_link_address_limit(os.getenv("DL_LINK_ADDRESS_LIMIT_PER_MINUTE"))
+# Three tables, each capped on its own, so a flood of one kind of key cannot
+# evict the counters of another: credential keys, pair keys, address keys.
 _dl_link_window = OrderedDict()
+_dl_pair_window = OrderedDict()
+_dl_addr_window = OrderedDict()
 _dl_link_lock = threading.Lock()
 
 
@@ -725,18 +743,21 @@ def reject_datalogger_credential_elsewhere():
     return jsonify({"error": "unauthorized"}), 401
 
 
-def _dl_link_allow(key, limit):
-    """Sliding 60 s window per key; the table holds at most _DL_LINK_MAX_KEYS keys."""
+def _dl_link_allow(key, limit, table=None):
+    """Sliding 60 s window per key; a table holds at most _DL_LINK_MAX_KEYS keys
+    (oldest out). Default table: credential keys."""
+    if table is None:
+        table = _dl_link_window
     now = time.time()
     with _dl_link_lock:
-        q = _dl_link_window.get(key)
+        q = table.get(key)
         if q is None:
-            while len(_dl_link_window) >= _DL_LINK_MAX_KEYS:
-                _dl_link_window.popitem(last=False)
+            while len(table) >= _DL_LINK_MAX_KEYS:
+                table.popitem(last=False)
             q = deque()
-            _dl_link_window[key] = q
+            table[key] = q
         else:
-            _dl_link_window.move_to_end(key)
+            table.move_to_end(key)
         while q and q[0] <= now - 60:
             q.popleft()
         if len(q) >= limit:
@@ -3472,24 +3493,38 @@ def proxy_datalogger_link(rest):
     if request.method != _DL_LINK_CALLS[call]:
         return jsonify({"error": "Method Not Allowed"}), 405
 
+    # Per-address cap first, on every call: rotating garbage credentials from
+    # one address ends here, before any body read or upstream call.
+    address = request.remote_addr or "unknown"
+    if not _dl_link_allow(address, _DL_LINK_ADDRESS_LIMIT, _dl_addr_window):
+        return jsonify({"error": "Rate limit exceeded"}), 429
+
     credential = request.headers.get(DATALOGGER_CREDENTIAL_HEADER)
     if call == "pair":
-        key, limit = "pair:" + (request.remote_addr or "unknown"), _DL_LINK_PAIR_LIMIT
+        allowed = _dl_link_allow(address, _DL_LINK_PAIR_LIMIT, _dl_pair_window)
     else:
         if not credential:
             return jsonify({"error": "unauthorized"}), 401
-        key = "cred:" + hashlib.sha256(credential.encode("utf-8")).hexdigest()
-        limit = _DL_LINK_CALL_LIMIT
-    if not _dl_link_allow(key, limit):
+        key = hashlib.sha256(credential.encode("utf-8")).hexdigest()
+        allowed = _dl_link_allow(key, _DL_LINK_CALL_LIMIT)
+    if not allowed:
         return jsonify({"error": "Rate limit exceeded"}), 429
 
     # Size is checked on the declared length first and then while reading, so an
     # oversized body is never held in memory.
     if request.content_length is not None and request.content_length > _DL_LINK_MAX_BODY:
         return jsonify({"error": "Payload too large"}), 413
-    body = request.stream.read(_DL_LINK_MAX_BODY + 1)
-    if len(body) > _DL_LINK_MAX_BODY:
+    # One read() may return fewer bytes than asked: loop to EOF, in bounded chunks.
+    chunks, total = [], 0
+    while total <= _DL_LINK_MAX_BODY:
+        chunk = request.stream.read(min(65536, _DL_LINK_MAX_BODY + 1 - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    if total > _DL_LINK_MAX_BODY:
         return jsonify({"error": "Payload too large"}), 413
+    body = b"".join(chunks)
 
     secret = os.getenv("INTERNAL_SERVICE_SECRET", "")
     if not secret:
@@ -3507,10 +3542,14 @@ def proxy_datalogger_link(rest):
             request.method,
             f"{ENTITY_MANAGER_URL}/internal/datalogger-link/v1/{call}",
             headers=headers, params=request.args, data=body, timeout=30,
+            allow_redirects=False,
         )
     except Exception as e:
         # Class name only: exception text can carry the upstream URL.
         logger.error("Datalogger link upstream error on %s: %s", call, type(e).__name__)
+        return jsonify({"error": "Internal service connection error"}), 502
+    if 300 <= response.status_code < 400:
+        logger.error("Datalogger link upstream redirect on %s refused", call)
         return jsonify({"error": "Internal service connection error"}), 502
     return (
         response.content,

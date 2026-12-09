@@ -13,9 +13,11 @@ BASE = "/api/datalogger-link/v1/"
 
 @pytest.fixture(autouse=True)
 def _fresh_limiter():
-    gw._dl_link_window.clear()
+    for t in (gw._dl_link_window, gw._dl_pair_window, gw._dl_addr_window):
+        t.clear()
     yield
-    gw._dl_link_window.clear()
+    for t in (gw._dl_link_window, gw._dl_pair_window, gw._dl_addr_window):
+        t.clear()
 
 
 def _capture(monkeypatch, status=200, body=b'{"ok": true}', ctype="application/json"):
@@ -26,8 +28,9 @@ def _capture(monkeypatch, status=200, body=b'{"ok": true}', ctype="application/j
         status_code = status
         headers = {"Content-Type": ctype}
 
-    def fake(method, url, headers=None, params=None, data=None, timeout=None):
-        seen.update(method=method, url=url, headers=headers, params=params, data=data, timeout=timeout)
+    def fake(method, url, headers=None, params=None, data=None, timeout=None, allow_redirects=True):
+        seen.update(method=method, url=url, headers=headers, params=params, data=data, timeout=timeout,
+                    allow_redirects=allow_redirects)
         seen["calls"] += 1
         return R()
 
@@ -178,7 +181,7 @@ def test_credentialed_limit_per_key(client, monkeypatch):
     assert client.get(BASE + "routing", headers=other).status_code == 200
     assert seen["calls"] == 31
     keys = list(gw._dl_link_window)
-    assert hashlib.sha256(CRED.encode()).hexdigest() in " ".join(keys) and CRED not in " ".join(keys)
+    assert keys.count(hashlib.sha256(CRED.encode()).hexdigest()) == 1 and CRED not in " ".join(keys)
 
 
 def test_window_slides(monkeypatch):
@@ -303,3 +306,134 @@ def test_pair_exchange_leaves_no_secret_in_logs(client, monkeypatch, caplog):
         client.get("/health", headers={"X-Datalogger-Credential": secrets[0]})
     for s in secrets:
         assert s not in caplog.text
+
+
+# ---- fix round 1 -----------------------------------------------------------
+
+def _addr(ip):
+    return {"environ_overrides": {"REMOTE_ADDR": ip}}
+
+
+def test_garbage_credentials_do_not_reset_the_pair_counter(client, monkeypatch):
+    seen = _capture(monkeypatch)
+    monkeypatch.setattr(gw, "_DL_LINK_ADDRESS_LIMIT", 10**9)
+    for _ in range(10):
+        assert client.post(BASE + "pair", json={}).status_code == 200
+    assert client.post(BASE + "pair", json={}).status_code == 429
+    for i in range(gw._DL_LINK_MAX_KEYS + 50):
+        client.get(BASE + "routing", headers={"X-Datalogger-Credential": f"nkz_dl_{i:040d}"})
+    assert client.post(BASE + "pair", json={}).status_code == 429
+
+
+def test_address_limit_stops_rotating_credentials(client, monkeypatch):
+    seen = _capture(monkeypatch)
+    monkeypatch.setattr(gw, "_DL_LINK_ADDRESS_LIMIT", 20)
+    codes = [client.get(BASE + "routing", headers={"X-Datalogger-Credential": f"nkz_dl_{i:040d}"}).status_code
+             for i in range(25)]
+    assert codes == [200] * 20 + [429] * 5
+    assert seen["calls"] == 20
+    assert client.post(BASE + "pair", json={}).status_code == 429 and seen["calls"] == 20
+
+
+def test_address_limit_applies_before_body_read(client, monkeypatch):
+    seen = _capture(monkeypatch)
+    monkeypatch.setattr(gw, "_DL_LINK_ADDRESS_LIMIT", 1)
+    client.post(BASE + "pair", json={})
+
+    class Unreadable(io.BytesIO):
+        def read(self, *a, **k):
+            raise AssertionError("body read")
+
+        readline = readinto = read
+
+    r = client.put(BASE + "declaration", headers={"X-Datalogger-Credential": CRED}, input_stream=Unreadable(b"x"),
+                   environ_overrides={"CONTENT_LENGTH": "1"})
+    assert r.status_code == 429 and seen["calls"] == 1
+
+
+def test_addresses_are_independent(client, monkeypatch):
+    seen = _capture(monkeypatch)
+    monkeypatch.setattr(gw, "_DL_LINK_ADDRESS_LIMIT", 3)
+    for _ in range(3):
+        assert client.post(BASE + "pair", json={}, **_addr("203.0.113.1")).status_code == 200
+    assert client.post(BASE + "pair", json={}, **_addr("203.0.113.1")).status_code == 429
+    assert client.post(BASE + "pair", json={}, **_addr("203.0.113.2")).status_code == 200
+
+
+def test_flooding_other_keys_does_not_reset_an_address_counter(monkeypatch):
+    for _ in range(5):
+        gw._dl_link_allow("a", 5, gw._dl_addr_window)
+    assert not gw._dl_link_allow("a", 5, gw._dl_addr_window)
+    for i in range(gw._DL_LINK_MAX_KEYS + 50):
+        gw._dl_link_allow(f"k{i}", 10)
+        gw._dl_link_allow(f"p{i}", 10, gw._dl_pair_window)
+    assert not gw._dl_link_allow("a", 5, gw._dl_addr_window)
+
+
+@pytest.mark.parametrize("raw,expected", [(None, 600), ("", 600), ("abc", 600), ("0", 600), ("-5", 600),
+                                          ("1.5", 600), ("250", 250), (" 7 ", 7)])
+def test_address_limit_variable(raw, expected):
+    assert gw._dl_link_address_limit(raw) == expected
+    assert gw._DL_LINK_ADDRESS_LIMIT == 600
+
+
+class _ShortReader(io.RawIOBase):
+    """A stream whose reads return at most 1000 bytes."""
+
+    def __init__(self, data):
+        self._buf = io.BytesIO(data)
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self._buf.tell()
+
+    def seek(self, *a):
+        return self._buf.seek(*a)
+
+    def readinto(self, b):
+        chunk = self._buf.read(min(len(b), 1000))
+        b[: len(chunk)] = chunk
+        return len(chunk)
+
+    def read(self, n=-1):
+        return self._buf.read(1000 if n < 0 else min(n, 1000))
+
+
+def test_short_reading_stream_is_read_whole(client, monkeypatch):
+    seen = _capture(monkeypatch)
+    data = bytes(range(256)) * 20
+    r = client.put(BASE + "declaration", input_stream=_ShortReader(data),
+                   headers={"X-Datalogger-Credential": CRED},
+                   environ_overrides={"CONTENT_LENGTH": str(len(data))})
+    assert r.status_code == 200 and seen["data"] == data
+
+
+def test_short_reading_oversized_stream_is_413(client, monkeypatch):
+    seen = _capture(monkeypatch)
+    data = b"x" * (1048576 + 5000)
+    r = client.put(BASE + "declaration", input_stream=_ShortReader(data),
+                   headers={"X-Datalogger-Credential": CRED},
+                   environ_overrides={"CONTENT_LENGTH": "", "wsgi.input_terminated": True})
+    assert r.status_code == 413 and seen["calls"] == 0
+
+
+def test_upstream_redirect_is_502_and_not_followed(client, monkeypatch):
+    seen = _capture(monkeypatch, status=302, body=b"")
+    r = client.put(BASE + "declaration", json={}, headers={"X-Datalogger-Credential": CRED})
+    assert r.status_code == 502 and r.get_json() == {"error": "Internal service connection error"}
+    assert seen["calls"] == 1 and seen["allow_redirects"] is False
+    assert "Location" not in r.headers
+
+
+def test_route_without_raw_target_in_environ(client, monkeypatch):
+    seen = _capture(monkeypatch)
+    env = {"RAW_URI": None, "REQUEST_URI": None}
+    assert client.post(BASE + "pair", json={}, environ_overrides=env).status_code == 200
+    assert client.post(BASE + "pair/x", environ_overrides=env).status_code == 404
+    assert client.get(BASE + "other", environ_overrides=env).status_code == 404
+    assert seen["calls"] == 1
