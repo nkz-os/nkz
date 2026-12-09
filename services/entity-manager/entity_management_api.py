@@ -233,6 +233,7 @@ from blueprints.entities import entities_bp
 from blueprints.sync import sync_bp
 from blueprints.modules import modules_bp
 from blueprints.sensors import sensors_bp
+from blueprints.datalogger_link import link_bp
 from blueprints.calibration import calibration_bp
 from blueprints.diagnostics import diagnostics_bp
 from notification_handler import notify_bp
@@ -249,6 +250,7 @@ app.register_blueprint(entities_bp)
 app.register_blueprint(sync_bp)
 app.register_blueprint(modules_bp)
 app.register_blueprint(sensors_bp)
+app.register_blueprint(link_bp)
 app.register_blueprint(calibration_bp)
 app.register_blueprint(diagnostics_bp)
 app.register_blueprint(notify_bp)

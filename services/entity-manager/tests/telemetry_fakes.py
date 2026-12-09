@@ -7,6 +7,7 @@ survives a failure. Every observable step also lands in `state.log`, in order.
 import copy
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -48,6 +49,7 @@ class FakeState:
         self.iota_strict = False  # True: provisioning an existing device answers 409
         self.credentials = {}  # credential_hash -> row of iot_datalogger_credentials
         self.pairing_codes = {}  # code_hash -> row of iot_datalogger_pairing_codes
+        self.links = {}  # datalogger_id -> row of iot_datalogger_links
 
     @staticmethod
     def unique_violation():
@@ -245,6 +247,60 @@ class _Cursor:
                 row = {"code": params[0], **(p or {})}
                 columns = re.search(r"^SELECT (.*?) FROM", sql).group(1).split(", ")
                 self._rows = [{c: row.get(c) for c in columns}] if p else []
+        elif sql.startswith("SELECT 1 FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
+            self._rows = [{"?column?": 1} for r in w["credentials"].values()
+                          if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("SELECT routing_state FROM iot_datalogger_links WHERE datalogger_id = %s"):
+            row = w["links"].get(str(params[0]))
+            self._rows = [{"routing_state": row["routing_state"]}] if row and row["tenant_id"] == params[1] else []
+        elif sql.startswith("DELETE FROM iot_datalogger_pairing_codes WHERE datalogger_id = %s"):
+            assert "used_at IS NULL" in sql
+            for h, r in list(w["pairing_codes"].items()):
+                if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1] \
+                        and r["used_at"] is None:
+                    del w["pairing_codes"][h]
+                    self._rowcount += 1
+        elif sql.startswith("INSERT INTO iot_datalogger_pairing_codes"):
+            dl, tenant, code_hash, issue, created_by, ttl = params
+            expires = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+            w["pairing_codes"][code_hash] = dict(
+                id=str(uuid.uuid4()), datalogger_id=str(dl), tenant_id=tenant, code_hash=code_hash,
+                issue_mqtt_password=issue, created_by=created_by, expires_at=expires, used_at=None)
+            self._rows = [{"expires_at": expires}]
+        elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET used_at = now()"):
+            assert "used_at IS NULL AND expires_at > now()" in sql and "RETURNING" in sql
+            for r in w["pairing_codes"].values():
+                if r["id"] == str(params[0]) and r["tenant_id"] == params[1] and r["used_at"] is None \
+                        and r["expires_at"] > datetime.now(timezone.utc):
+                    r["used_at"] = datetime.now(timezone.utc)
+                    self._rows = [{"issue_mqtt_password": r["issue_mqtt_password"]}]
+                    self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET used_at = NULL"):
+            for r in w["pairing_codes"].values():
+                if r["id"] == str(params[0]) and r["tenant_id"] == params[1]:
+                    r["used_at"] = None
+                    self._rowcount += 1
+        elif sql.startswith("DELETE FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
+            for h, r in list(w["credentials"].items()):
+                if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1]:
+                    del w["credentials"][h]
+                    self._rowcount += 1
+        elif sql.startswith("INSERT INTO iot_datalogger_credentials"):
+            dl, tenant, cred_hash = params
+            for h, r in list(w["credentials"].items()):
+                if str(r["datalogger_id"]) == str(dl):
+                    del w["credentials"][h]
+            w["credentials"][cred_hash] = dict(datalogger_id=str(dl), tenant_id=tenant,
+                                               credential_hash=cred_hash)
+        elif sql.startswith("INSERT INTO iot_datalogger_links"):
+            assert "routing_state = EXCLUDED" not in sql  # re-pairing keeps the routing state
+            dl, tenant, install, software, state = params
+            row = w["links"].get(str(dl))
+            if row is None:
+                row = w["links"][str(dl)] = dict(datalogger_id=str(dl), tenant_id=tenant,
+                                                 routing_state=state)
+            row.update(install_id=install, software=getattr(software, "adapted", software))
+            self._rows = [{"routing_state": row["routing_state"]}]
         else:
             raise AssertionError(f"unexpected SQL: {sql}")
 
@@ -253,7 +309,13 @@ class FakeConn:
     def __init__(self, state):
         self.state = state
         self.gucs = {}  # transaction-local settings; gone at commit / rollback
-        self.working = copy.deepcopy({"dataloggers": state.dataloggers, "devices": state.devices})
+        self.working = self._snapshot()
+
+    def _snapshot(self):
+        s = self.state
+        return copy.deepcopy({"dataloggers": s.dataloggers, "devices": s.devices,
+                              "credentials": s.credentials, "pairing_codes": s.pairing_codes,
+                              "links": s.links})
 
     def cursor(self, *a, **kw):
         return _Cursor(self)
@@ -267,14 +329,16 @@ class FakeConn:
         self.gucs = {}
         self.state.dataloggers = self.working["dataloggers"]
         self.state.devices = self.working["devices"]
+        self.state.credentials = self.working["credentials"]
+        self.state.pairing_codes = self.working["pairing_codes"]
+        self.state.links = self.working["links"]
         self.state.log.append(("sql", "commit"))
 
     def rollback(self):
         self.state.held.pop(id(self), None)
         self.state.log.append(("sql", "rollback"))
         self.gucs = {}
-        self.working = copy.deepcopy({"dataloggers": self.state.dataloggers,
-                                      "devices": self.state.devices})
+        self.working = self._snapshot()
 
 
 def fake_db(state):

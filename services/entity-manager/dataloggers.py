@@ -666,6 +666,9 @@ def set_datalogger_status(tenant: str, dl_id: str, revoke: bool) -> None:
         row = _row(cur, tenant, dl_id, lock=True)
         username = row['mqtt_username']
         cur.execute(sql, (dl_id, tenant))
+        if revoke:
+            import link_store  # lazy: link_store imports this module
+            link_store.drop_credential(cur, tenant, dl_id)
         try:
             do(client, username)
         except Exception as exc:
@@ -706,6 +709,8 @@ def delete_datalogger(tenant: str, dl_id: str) -> None:
                 cur.execute("ROLLBACK TO SAVEPOINT gateway_columns")
                 logger.warning("gateway columns not read on delete: datalogger=%s error=%s",
                                dl_id, type(exc).__name__)
+        import link_store  # lazy: link_store imports this module
+        link_store.drop_credential(cur, tenant, dl_id)
         cur.execute("DELETE FROM iot_dataloggers WHERE id = %s AND tenant_id = %s", (dl_id, tenant))
         try:
             mqtt_dynsec.delete_account(client, row['mqtt_username'])

@@ -30,6 +30,7 @@ from helpers import ORION_URL, CONTEXT_URL
 import dataloggers
 import deployments
 import gateways
+import link_store
 import device_models
 import device_profile
 import observation_catalogue
@@ -765,6 +766,23 @@ def delete_datalogger(datalogger_id):
     _require_installer()
     dataloggers.delete_datalogger(_tenant(), datalogger_id)
     return '', 204
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/pairing-code', methods=['POST'])
+@require_auth
+@_guard
+def create_pairing_code(datalogger_id):
+    _require_installer()
+    tenant = _tenant()
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        raise dataloggers.ApiError(400, 'No data provided')
+    issue = data.get('issueMqttPassword')
+    if issue is not None and not isinstance(issue, bool):
+        raise dataloggers.ApiError(400, 'issueMqttPassword must be true or false')
+    return jsonify(link_store.create_pairing_code(tenant, datalogger_id, issue, _actor())), 201
 
 
 @sensors_bp.route('/api/sensors/devices/<path:device_urn>/datalogger', methods=['PUT'])
