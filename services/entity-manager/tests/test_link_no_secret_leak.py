@@ -73,6 +73,18 @@ def test_pairing_and_declaration_leave_no_secret_in_logs_or_audit(monkeypatch, c
                           headers={"X-Internal-Service-Secret": SECRET, "X-Datalogger-Credential": credential},
                           content_type="application/json", data=json.dumps(decl()))
         assert decl_resp.status_code == 200, decl_resp.get_json()
+        creds = {"X-Internal-Service-Secret": SECRET, "X-Datalogger-Credential": credential}
+        poll = c.get("/internal/datalogger-link/v1/routing", headers=creds,
+                     query_string={"declarationHash": GOLDEN["declarationHash"]})
+        assert poll.status_code == 200, poll.get_json()
+        applied = c.post("/internal/datalogger-link/v1/applied", headers=creds, content_type="application/json",
+                         data=json.dumps({"version": 1, "hash": "a" * 64, "result": "applied",
+                                          "reason": None, "details": []}))
+        assert applied.status_code == 204
+        bad = {"X-Internal-Service-Secret": SECRET, "X-Datalogger-Credential": CRED + "-bad"}
+        assert c.get("/internal/datalogger-link/v1/routing", headers=bad).status_code == 401
+        assert c.post("/internal/datalogger-link/v1/applied", headers=bad, content_type="application/json",
+                      data="{}").status_code == 401
         # a refused pairing and a refused credential go through the same middleware and loggers
         assert c.post(PAIR, headers={"X-Internal-Service-Secret": SECRET}, content_type="application/json",
                       data=json.dumps({"code": code, "installId": "inst-1", "mqttUsername": None,
