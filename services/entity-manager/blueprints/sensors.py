@@ -1095,6 +1095,15 @@ def _check_profile_mappings(measurements: list) -> None:
         raise dataloggers.ApiError(400, str(exc))
 
 
+def check_window_seconds(window) -> None:
+    """The one rule for a profile's `windowSeconds`: a whole number of seconds from 60 to 86400 that divides a day."""
+    if (isinstance(window, bool) or not isinstance(window, int)
+            or not 60 <= window <= 86400 or 86400 % window):
+        raise dataloggers.ApiError(
+            400, 'windowSeconds must be a whole number of seconds between 60 and 86400 '
+                 'that divides a day')
+
+
 def _validated_profile(data: dict, tenant_id: str) -> tuple:
     """(name, description, mapping) of a profile body, with `sdmAttribute` canonicalized."""
     name = data.get('name')
@@ -1199,12 +1208,7 @@ def _validated_profile(data: dict, tenant_id: str) -> tuple:
                      '(a statistic key collides with another measurement)')
         incoming.add(key)
     if 'windowSeconds' in mapping:
-        window = mapping['windowSeconds']
-        if (isinstance(window, bool) or not isinstance(window, int)
-                or not 60 <= window <= 86400 or 86400 % window):
-            raise dataloggers.ApiError(
-                400, 'windowSeconds must be a whole number of seconds between 60 and 86400 '
-                     'that divides a day')
+        check_window_seconds(mapping['windowSeconds'])
     _check_profile_mappings(measurements)
     return name.strip(), description, {**mapping, 'measurements': measurements}
 

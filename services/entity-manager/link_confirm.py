@@ -172,9 +172,11 @@ def _sensor_of_active_link(tenant: str, dl_id: str, sensor_uid: str) -> tuple:
 # -- validation -------------------------------------------------------------
 
 def _window(body: dict) -> Optional[int]:
+    from blueprints import sensors  # imports this module
+
     window = body.get("windowSeconds")
-    if window is not None and (isinstance(window, bool) or not isinstance(window, int)):
-        raise ApiError(400, "windowSeconds must be a whole number of seconds or null")
+    if window is not None:
+        sensors.check_window_seconds(window)    # the rule of the profile-save route, not a copy
     return window
 
 

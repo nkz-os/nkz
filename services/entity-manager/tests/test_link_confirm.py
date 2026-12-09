@@ -1,4 +1,5 @@
 """Placing a declared sensor: its Device through the wizard's registration path, with an instance profile."""
+import copy
 import inspect
 import json
 import re
@@ -578,3 +579,56 @@ def test_confirm_resumed_with_other_outputs_finishes_and_answers_409(monkeypatch
     assert json.dumps(st.profiles, sort_keys=True, default=str) == profiles
     assert st.profile_history == history
     assert len([e for e in st.log if e[:2] == ("iota", "provision")]) == 1
+
+
+BAD_WINDOWS = [10, 0, -60, 86401, 70, True]
+BAD_WINDOW_IDS = ["ten", "zero", "negative", "over-a-day", "not-a-divisor", "bool"]
+
+
+@pytest.mark.parametrize("window", BAD_WINDOWS, ids=BAD_WINDOW_IDS)
+def test_confirm_applies_the_profile_save_window_rule(monkeypatch, window):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        row_before = copy.deepcopy(st.declared_sensors[(DL, SENSOR)])
+        r = confirm(c, payload=body(windowSeconds=window))
+    assert r.status_code == 400, r.get_json()
+    assert r.get_json()["error"] == ("windowSeconds must be a whole number of seconds between 60 and 86400 "
+                                     "that divides a day")
+    untouched(st, w, row_before)
+
+
+@pytest.mark.parametrize("window", [120, None], ids=["valid", "null"])
+def test_confirm_accepts_a_valid_or_null_window(monkeypatch, window):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        r = confirm(c, payload=body(windowSeconds=window))
+    assert r.status_code == 201, r.get_json()
+    profile = next(iter(instance_profiles(st).values()))
+    assert profile["mapping"].get("windowSeconds") == window
+
+
+@pytest.mark.parametrize("window", BAD_WINDOWS, ids=BAD_WINDOW_IDS)
+def test_change_outputs_applies_the_profile_save_window_rule(monkeypatch, window):
+    st = FakeState()
+    declare(st)
+    outputs = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]
+    with placed(st, monkeypatch) as (c, w):
+        assert confirm(c).status_code == 201
+        before = json.dumps(st.profiles, sort_keys=True, default=str)
+        history = list(st.profile_history)
+        r = change(c, {"windowSeconds": window, "outputs": outputs})
+    assert r.status_code == 400, r.get_json()
+    assert json.dumps(st.profiles, sort_keys=True, default=str) == before and st.profile_history == history
+
+
+@pytest.mark.parametrize("window", [120, None], ids=["valid", "null"])
+def test_change_outputs_accepts_a_valid_or_null_window(monkeypatch, window):
+    st = FakeState()
+    declare(st)
+    outputs = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]
+    with placed(st, monkeypatch) as (c, w):
+        assert confirm(c).status_code == 201
+        r = change(c, {"windowSeconds": window, "outputs": outputs})
+    assert r.status_code == 200, r.get_json()
