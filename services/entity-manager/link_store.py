@@ -441,7 +441,7 @@ def activate(tenant: str, dl_id: str, user: str) -> dict:
     """
     dl_id = dataloggers.require_usable_datalogger(tenant, dl_id)["id"]
 
-    def flip(cur, link) -> None:
+    def flip(cur, link, codes) -> None:
         if link is None:
             raise ApiError(409, "not_paired")
         if link["routing_state"] != "platform":
@@ -522,32 +522,30 @@ def record_applied(identity: link_auth.LinkIdentity, report: dict) -> None:
     logger.info("routing report: datalogger=%s result=%s current=%s", dl, report["result"], current)
 
 
-@dataloggers.in_step("db", "Database error")
-def _mark_stopped(tenant: str, dl_id: str, output_uid: str, user: str) -> None:
-    with get_db_connection_with_tenant(tenant) as conn:
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-        if not _datalogger(cur, tenant, dl_id):
-            conn.rollback()
-            raise ApiError(404, "Datalogger not found")
-        cur.execute("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, output_uid, "
-                    "stopped_at, stopped_by) VALUES (%s, %s, %s, now(), %s) "
-                    "ON CONFLICT (datalogger_id, output_uid) DO UPDATE SET stopped_at = now(), "
-                    "stopped_by = EXCLUDED.stopped_by", (dl_id, tenant, output_uid, user))
-        conn.commit()
-
-
 def stop_output(tenant: str, dl_id: str, output_uid: str, user: str) -> None:
     """Tell the logger to stop publishing an output, even one the platform never routed.
 
-    The output is recorded first (so it is in `removed` from then on), then the document is rebuilt;
-    if the build fails the record stays and the next build lists it. An output that still maps to a
-    measurement keeps its entry: it leaves the document when it is no longer assigned.
+    One transaction holding the link row: if the output has an entry in the document built now
+    (`link_routing.has_entry`) the answer is 409 `output_is_assigned` and nothing is written (the
+    assignment is removed through the outputs route); otherwise the output is recorded as stopped and
+    the document rebuilt, so it is in `removed` from then on. A failure of the build stores nothing.
     """
     dl_id = _uuid(dl_id)
     if not isinstance(output_uid, str) or not 0 < len(output_uid) <= _MAX_FIELD:
         raise ApiError(400, "invalid output")
-    _mark_stopped(tenant, dl_id, output_uid, user)
-    link_routing.rebuild(tenant, dl_id, user)
+
+    def record(cur, link, codes) -> None:
+        cur.execute("SELECT id FROM iot_dataloggers WHERE id = %s AND tenant_id = %s", (dl_id, tenant))
+        if not cur.fetchone():
+            raise ApiError(404, "Datalogger not found")
+        if link and link["declaration"] and link_routing.has_entry(cur, tenant, dl_id, output_uid, codes):
+            raise ApiError(409, "output_is_assigned")
+        cur.execute("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, output_uid, "
+                    "stopped_at, stopped_by) VALUES (%s, %s, %s, now(), %s) "
+                    "ON CONFLICT (datalogger_id, output_uid) DO UPDATE SET stopped_at = now(), "
+                    "stopped_by = EXCLUDED.stopped_by", (dl_id, tenant, output_uid, user))
+
+    link_routing.rebuild(tenant, dl_id, user, before=record)
 
 
 @dataloggers.in_step("db", "Database error")

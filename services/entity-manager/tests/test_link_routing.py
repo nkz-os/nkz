@@ -572,7 +572,7 @@ def test_user_routes_are_scoped_to_the_tenant(monkeypatch):
 def stored_declaration(st):
     """What `save_declaration` leaves for the sensor `test_link_confirm.declare` made."""
     st.links[DL].update(
-        declaration={"sensors": [{"sensorUid": SENSOR, "outputs": [{"outputUid": f"{SENSOR}-speed"},
+        declaration={"sensors": [{"sensorUid": SENSOR, "legacy": {"externalId": None}, "outputs": [{"outputUid": f"{SENSOR}-speed"},
                                                                      {"outputUid": f"{SENSOR}-direction"}]}]},
         declaration_hash="d" * 64, routing_version=0)
 
@@ -702,3 +702,43 @@ def test_a_failed_rebuild_answers_before_the_earlier_values_conflict(monkeypatch
 def link_confirm_module():
     import link_confirm
     return link_confirm
+
+
+def test_stop_of_an_assigned_output_is_409_and_writes_nothing(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        routed, version, history = copy.deepcopy(st.routed_outputs), link(st)["routing_version"], len(st.routing_history)
+        r = stop(c, TEMP)
+        assert r.status_code == 409 and r.get_json() == {"error": "output_is_assigned"}
+        assert st.routed_outputs == routed and link(st)["routing_version"] == version
+        assert len(st.routing_history) == history
+        del st.profiles["p"]["mapping"]["measurements"][0]          # unassigned now: the stop is allowed
+        assert stop(c, TEMP).status_code == 204
+    assert st.routed_outputs[(DL, TEMP)]["stopped_by"] == "u1" and TEMP in stored(st)["removed"]
+
+
+def test_activate_twice_changes_nothing_the_second_time(monkeypatch):
+    st = world(state="declared_only")
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        assert activate(c).status_code == 200
+        before = (copy.deepcopy(st.links[DL]), len(st.routing_history))
+        r = activate(c)
+        assert r.status_code == 200 and r.get_json() == {"routingState": "platform", "routingVersion": 1}
+    assert link(st)["routing_state"] == "platform" and link(st)["routing_version"] == 1
+    assert link(st)["routing_hash"] == before[0]["routing_hash"] and len(st.routing_history) == before[1]
+
+
+def test_activate_retries_a_rebuild_that_failed_once_after_a_placement(monkeypatch):
+    st = FakeState()
+    declare(st)
+    stored_declaration(st)
+    with placed(st, monkeypatch) as (c, w):
+        with patch.object(link_routing, "build", side_effect=RuntimeError("boom")):
+            assert confirm(c).status_code >= 500
+        assert link(st)["routing_version"] == 0
+        assert confirm(c).status_code == 409                      # unchanged: the sensor is connected
+        r = activate(c)
+        assert r.status_code == 200 and r.get_json()["routingVersion"] == 1
+    assert [d["externalId"] for d in stored(st)["devices"]] == [st.declared_sensors[(DL, SENSOR)]["external_id"]]

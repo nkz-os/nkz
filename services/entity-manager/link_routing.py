@@ -163,6 +163,12 @@ def build(cur, tenant: str, dl_id: str, device_codes: Optional[dict] = None) -> 
             "removed": sorted(routed - entered)}
 
 
+def has_entry(cur, tenant: str, dl_id: str, output_uid: str, codes: dict) -> bool:
+    """True when the document `build` makes now has an entry for `output_uid` (same function, same snapshot)."""
+    doc = build(cur, tenant, dl_id, device_codes=codes)
+    return any(e["outputUid"] == output_uid for d in doc["devices"] for e in d["outputs"])
+
+
 def _known(declaration: dict) -> Dict[str, set]:
     return {s["sensorUid"]: {o["outputUid"] for o in s["outputs"]} for s in declaration["sensors"]}
 
@@ -181,7 +187,7 @@ def _rebuild_once(tenant: str, dl_id: str, user: str, codes: dict,
         try:
             link = _lock_link(cur, tenant, dl_id)
             if before is not None:
-                before(cur, link)
+                before(cur, link, codes)
                 link = _lock_link(cur, tenant, dl_id)
             end = conn.commit if before is not None else conn.rollback   # `before` writes: keep it
             if not link or link["routing_state"] != "platform" or not link["declaration"]:
@@ -224,8 +230,9 @@ def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = Non
     """Build and, when it changed, store the next routing document; returns the current document.
 
     None when there is nothing to send: no link row, no declaration yet, or `declared_only`.
-    `before(cur, link)`, when given, runs first under the same lock and transaction (the activation
-    uses it to flip the state); `link` is None when the logger is not paired.
+    `before(cur, link, codes)`, when given, runs first under the same lock and transaction (the
+    activation flips the state, a stop checks and records); `link` is None when the logger is not
+    paired; `codes` are the legacy profile codes read so far, for a `build` of its own.
     """
     codes: dict = {}
     for _ in range(_MAX_ATTEMPTS):
