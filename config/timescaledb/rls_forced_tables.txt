@@ -8,3 +8,11 @@ public.device_deployments
 public.device_deployment_changes
 public.observation_geometry_cache
 public.observation_recompute_runs
+public.iot_datalogger_links
+public.iot_datalogger_credentials
+public.iot_datalogger_pairing_codes
+public.iot_datalogger_declared_sensors
+public.iot_datalogger_declared_outputs
+public.iot_datalogger_routed_outputs
+public.iot_datalogger_routing_history
+public.sensor_profile_history
