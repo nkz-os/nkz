@@ -9,11 +9,16 @@ import re
 import uuid
 from typing import Dict, List, Optional, Set, Tuple
 
+from common.window_statistics import STATISTICS
+
 DECLARATION_SCHEMA = "nkz-datalogger-declaration/1"
 ROUTING_SCHEMA = "nkz-datalogger-routing/1"
 MAX_DECLARATION_BYTES = 1_048_576
 MAX_SENSORS = 256
 MAX_OUTPUTS_PER_SENSOR = 256
+
+MIN_WINDOW_SECONDS = 60
+MAX_WINDOW_SECONDS = 86_400
 
 EXTERNAL_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 VALUE_TYPES = frozenset({"Number", "Text"})
@@ -75,6 +80,32 @@ def validate_declaration(doc: dict) -> None:
             _require(out["valueType"] in VALUE_TYPES)
 
 
+def _published_keys(entry: dict) -> Set[str]:
+    """Keys an entry publishes: the values of `statistics`, or `{key}` when there are none."""
+    statistics = entry.get("statistics")
+    return set(statistics.values()) if statistics else {entry["key"]}
+
+
+def _check_device_rules(device: dict) -> None:
+    """Window, statistic names, entry keys and key collisions of one device ("malformed")."""
+    window = device.get("windowSeconds")
+    if window is not None:
+        _require(isinstance(window, int) and not isinstance(window, bool)
+                 and MIN_WINDOW_SECONDS <= window <= MAX_WINDOW_SECONDS, "malformed")
+    seen: Set[str] = set()
+    for entry in device["outputs"]:
+        key = entry.get("key")
+        _require(isinstance(key, str) and key != "", "malformed")
+        statistics = entry.get("statistics")
+        if statistics is not None:
+            _require(isinstance(statistics, dict)
+                     and all(name in STATISTICS and isinstance(value, str) and value != ""
+                             for name, value in statistics.items()), "malformed")
+        keys = _published_keys(entry)
+        _require(not (keys & seen), "malformed")
+        seen |= keys
+
+
 def validate_routing(doc: dict) -> None:
     """Procedure steps 1-2 plus the externalId rule: "malformed" | "duplicate_output" | "bad_external_id"."""
     _require(isinstance(doc, dict) and doc.get("schema") == ROUTING_SCHEMA, "malformed")
@@ -89,6 +120,7 @@ def validate_routing(doc: dict) -> None:
         for entry in device["outputs"]:
             _require(isinstance(entry, dict) and isinstance(entry.get("outputUid"), str)
                      and isinstance(entry.get("sensorUid"), str), "malformed")
+        _check_device_rules(device)
     claimed = set(removed)
     for device in devices:
         for entry in device["outputs"]:

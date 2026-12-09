@@ -250,7 +250,7 @@ def test_removed_is_cumulative(monkeypatch):
             changed["sensors"][1]["name"] = f"meter-{n}"
             changed["sensors"][1]["pollSeconds"] = 5 + n
             put(c, changed)
-            st.profiles["q"]["mapping"]["windowSeconds"] = 10 + n
+            st.profiles["q"]["mapping"]["windowSeconds"] = 60 + n
             link_routing.rebuild(TENANT, DL, "u1")
     assert stored(st)["version"] >= 4 and TEMP in stored(st)["removed"]
     assert TEMP not in {e["outputUid"] for d in stored(st)["devices"] for e in d["outputs"]}
@@ -873,3 +873,28 @@ def test_status_without_the_broker_answers_200_with_the_flag(monkeypatch, caplog
         warnings = [r for r in caplog.records if "legacy profiles not read" in r.getMessage()]
         assert len(warnings) == 1 and type(error).__name__ in warnings[0].getMessage()
         assert "secret-host" not in caplog.text
+
+
+def test_two_outputs_ending_on_one_key_store_nothing(monkeypatch):
+    def colliding(cur, tenant, dl_id, **kw):
+        outs = GOLDEN["declaration"]["sensors"][0]["outputs"]
+        return {"schema": link_wire.ROUTING_SCHEMA, "version": 0, "removed": [], "devices": [
+            {"externalId": "dev-a", "windowSeconds": None, "outputs": [
+                {"outputUid": outs[0]["outputUid"], "sensorUid": GOLDEN["declaration"]["sensors"][0]["sensorUid"],
+                 "key": "same", "statistics": {}},
+                {"outputUid": outs[1]["outputUid"], "sensorUid": GOLDEN["declaration"]["sensors"][0]["sensorUid"],
+                 "key": "same", "statistics": {}}]}]}
+
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        before = (copy.deepcopy(st.links[DL]), len(st.routing_history), copy.deepcopy(st.routed_outputs))
+        with patch.object(link_routing, "build", colliding):
+            r = stop(c, "another-output")
+            assert r.status_code == 500 and r.get_json() == {"error": "Routing self-check failed",
+                                                             "step": "routing"}
+    after = copy.deepcopy(st.links[DL])
+    for key in ("routing_version", "routing_document", "routing_hash"):
+        assert after[key] == before[0][key]
+    assert len(st.routing_history) == before[1]
+    assert st.routed_outputs == before[2]

@@ -239,3 +239,73 @@ def test_external_id_is_a_full_match_trailing_newline_rejected():
     doc = _routing()
     doc["devices"][0]["externalId"] = "dev-a\n"
     assert _reason(link_wire.validate_routing, doc) == "bad_external_id"
+
+
+@pytest.mark.parametrize("bad", [59, 86401, 60.5, "60", True, [], {}])
+def test_routing_window_seconds_must_be_null_or_60_to_86400(bad):
+    doc = _routing()
+    doc["devices"][0]["windowSeconds"] = bad
+    assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+@pytest.mark.parametrize("good", [None, 60, 86400])
+def test_routing_window_seconds_accepts_null_and_bounds(good):
+    doc = _routing()
+    doc["devices"][0]["windowSeconds"] = good
+    link_wire.validate_routing(doc)
+
+
+def test_routing_window_seconds_may_be_absent():
+    doc = _routing()
+    del doc["devices"][0]["windowSeconds"]
+    link_wire.validate_routing(doc)
+
+
+@pytest.mark.parametrize("bad", ["mean", ["mean"], {"median": "m"}, {"mean": ""}, {"mean": 5}, {"mean": None}])
+def test_routing_statistics_must_be_known_names_with_string_values(bad):
+    doc = _routing()
+    doc["devices"][0]["outputs"][0]["statistics"] = bad
+    assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+@pytest.mark.parametrize("bad", [None, "", 5, ["t"]])
+def test_routing_entry_needs_a_non_empty_string_key(bad):
+    doc = _routing()
+    doc["devices"][0]["outputs"][0]["key"] = bad
+    assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+def test_routing_entry_without_key_is_malformed():
+    doc = _routing()
+    del doc["devices"][0]["outputs"][0]["key"]
+    assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+def test_routing_two_entries_publishing_the_same_key_are_malformed():
+    doc = _routing()
+    doc["devices"][0]["outputs"][1]["key"] = "tMax"     # the first entry already publishes tMax
+    assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+def test_routing_key_collision_between_statistics_and_plain_key_is_malformed():
+    doc = _routing()
+    doc["devices"][0]["outputs"][1]["key"] = "t"        # collides with statistics.mean of entry 0
+    assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+def test_routing_same_key_repeated_inside_one_entry_is_allowed():
+    doc = _routing()
+    doc["devices"][0]["outputs"][0]["statistics"] = {"mean": "t", "last": "t"}
+    link_wire.validate_routing(doc)
+
+
+def test_routing_same_key_in_two_devices_is_allowed():
+    doc = _routing()
+    doc["devices"][1]["outputs"][0]["key"] = "t"
+    link_wire.validate_routing(doc)
+
+
+def test_check_routing_reports_collision_as_malformed():
+    doc = _routing()
+    doc["devices"][0]["outputs"][1]["key"] = "tMax"
+    assert link_wire.check_routing(doc, _known(), set()) == ("malformed", [])
