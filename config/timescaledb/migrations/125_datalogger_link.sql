@@ -11,6 +11,7 @@
 -- public.iot_datalogger_declared_sensors, public.iot_datalogger_pairing_codes,
 -- public.iot_datalogger_credentials, public.iot_datalogger_links;
 -- DROP INDEX public.idx_sensor_profiles_instance_device;
+-- DROP INDEX public.idx_iot_datalogger_declared_sensors_device;
 -- ALTER TABLE public.sensor_profiles DROP COLUMN instance_device_urn;
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_links (
@@ -80,6 +81,10 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_declared_sensors (
     PRIMARY KEY (datalogger_id, sensor_uid),
     FOREIGN KEY (datalogger_id, tenant_id) REFERENCES public.iot_dataloggers (id, tenant_id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_iot_datalogger_declared_sensors_device
+    ON public.iot_datalogger_declared_sensors (tenant_id, device_urn)
+    WHERE device_urn IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_declared_outputs (
     datalogger_id  uuid NOT NULL,

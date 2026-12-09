@@ -350,6 +350,69 @@ def _connect(tenant: str, dl_id: str, sensor_uid: str, external_id: str, urn: st
         conn.commit()
 
 
+# -- a Device that was deleted or unlinked ---------------------------------
+
+def release_device(tenant: str, device_urn: str, user: str) -> Optional[str]:
+    """Return the declared sensor placed on `device_urn` to `pending`; its datalogger id, or None.
+
+    For a Device that is gone (deleted, or no longer linked): the sensor can be placed again with new
+    ids. Only the placement is cleared (`state`, `device_urn`, `external_id`, `profile_code`) and the
+    sensor's instance profile row is deleted (the Device's deletion leaves it); the declaration, the
+    outputs, the history of profile mappings and the routed outputs stay. None, with one read and no
+    lock, when no declared sensor points at the Device.
+
+    The placement lock of the sensor is taken without waiting, as `confirm_sensor` takes it: when a
+    placement or an output change of the same sensor is running this is 409 `placement_in_progress`
+    having written nothing, and the same call can be repeated.
+    """
+    found = dataloggers.declared_sensors_on_device(tenant, device_urn)
+    released = None
+    for dl_id, sensor_uid in found:
+        with _placement_lock(tenant, dl_id, sensor_uid):
+            if _release_locked(tenant, dl_id, sensor_uid, device_urn):
+                logger.info("sensor released: datalogger=%s sensor=%s device=%s by=%s",
+                            dl_id, sensor_uid, device_urn, user)
+                released = released or dl_id
+    return released
+
+
+@dataloggers.in_step("db", "Database error")
+def _release_locked(tenant: str, dl_id: str, sensor_uid: str, device_urn: str) -> bool:
+    """One transaction: the sensor row (read again under its lock), then its instance profile."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT sensor_uid, device_urn, profile_code FROM iot_datalogger_declared_sensors "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s AND device_urn = %s "
+                    "FOR UPDATE", (dl_id, tenant, sensor_uid, device_urn))
+        row = next((r for r in cur.fetchall()
+                    if r["sensor_uid"] == sensor_uid and r["device_urn"] == device_urn), None)
+        if row is None:
+            conn.rollback()
+            return False
+        cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'pending', device_urn = NULL, "
+                    "external_id = NULL, profile_code = NULL "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                    (dl_id, tenant, sensor_uid))
+        if row["profile_code"]:
+            cur.execute("DELETE FROM sensor_profiles WHERE code = %s AND tenant_id = %s "
+                        "AND instance_device_urn = %s", (row["profile_code"], tenant, device_urn))
+        conn.commit()
+    return True
+
+
+def device_removed(tenant: str, device_urn: str, user: str) -> Optional[str]:
+    """After a Device was deleted or unlinked: release its sensor, then tell its logger.
+
+    Returns the datalogger id the sensor was released from, None when there was none. The routing
+    document is rebuilt only for a logger in `platform` state; a failing rebuild raises its ApiError
+    (5xx, step `routing`) and leaves the release in place: `activate` builds the document.
+    """
+    dl_id = release_device(tenant, device_urn, user)
+    if dl_id is not None:
+        link_routing.rebuild_if_platform(tenant, dl_id, user)
+    return dl_id
+
+
 # -- the two operations -----------------------------------------------------
 
 def confirm_sensor(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: str) -> dict:

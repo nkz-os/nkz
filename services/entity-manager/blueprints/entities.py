@@ -573,6 +573,8 @@ def delete_instance(entity_type, entity_id):
             try:
                 dataloggers.require_installer(_get_user_roles())
                 dataloggers.delete_device(g.tenant, entity_id)
+                import link_confirm
+                link_confirm.device_removed(g.tenant, entity_id, str(g.get('user_id') or g.farmer_id))
             except dataloggers.ApiError as e:
                 return jsonify(e.body()), e.status
             log_entity_operation('delete', entity_id, entity_type, g.tenant, g.farmer_id)

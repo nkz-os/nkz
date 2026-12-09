@@ -31,6 +31,7 @@ import dataloggers
 import deployments
 import gateways
 import link_confirm
+import link_routing
 import link_store
 import device_models
 import device_profile
@@ -880,7 +881,9 @@ def change_device_profile(device_urn):
     code = _body().get('profile')
     if not isinstance(code, str) or not code:
         raise dataloggers.ApiError(400, 'profile is required')
-    dataloggers.change_device_profile(_tenant(), device_urn, code)
+    tenant = _tenant()
+    dataloggers.change_device_profile(tenant, device_urn, code)
+    link_routing.rebuild_for_devices(tenant, [device_urn], _actor())   # after its lock was released
     return jsonify({'entity_id': device_urn, 'profile': code}), 200
 
 
@@ -899,6 +902,7 @@ def delete_sensor_device(device_urn):
         logger.error("device deleted but its open deployment was not closed tenant=%s device=%s "
                      "error=%s", tenant_id, device_urn, type(exc).__name__)
         raise
+    link_confirm.device_removed(tenant_id, device_urn, _actor())   # its sensor is placeable again
     return '', 204
 
 
@@ -1301,8 +1305,13 @@ def update_sensor_profile(code):
         if not maker:
             raise dataloggers.ApiError(404, 'Profile not found')
         result = _reprovision_profile_devices(tenant, code, mapping, lock)
-        return jsonify({'code': code, 'name': name, 'mapping': mapping, **_maker_json(maker),
-                        **result}), 200
+    # The profile is saved and pushed. Only now, with the lock released, the routing document of the
+    # loggers whose placed sensors use it follows (a failure is the answer; the edit stands). A shared
+    # profile only: `link_confirm.change_outputs` edits instance profiles and rebuilds by itself.
+    link_routing.rebuild_for_devices(
+        tenant, [*result.get('reprovisioned', ()), *result.get('failed', ())], _actor())
+    return jsonify({'code': code, 'name': name, 'mapping': mapping, **_maker_json(maker),
+                    **result}), 200
 
 
 def _update_profile_row(tenant: str, code: str, columns: dict, history_user: Optional[str] = None):

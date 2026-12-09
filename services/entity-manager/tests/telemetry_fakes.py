@@ -370,6 +370,19 @@ class _Cursor:
                 row.update(declaration=getattr(doc, "adapted", doc), declaration_hash=digest,
                            declaration_received_at=now, declaration_error=None, last_seen_at=now)
                 self._rowcount = 1
+        elif sql.startswith("SELECT DISTINCT s.datalogger_id FROM iot_datalogger_declared_sensors"):
+            # the platform loggers with a connected sensor on one of the Devices (no log entry: a probe)
+            tenant, urns = params
+            self._rows = [{"datalogger_id": dl} for dl in sorted({
+                r["datalogger_id"] for r in w["declared_sensors"].values()
+                if r["tenant_id"] == tenant and r["state"] == "connected" and r["device_urn"] in urns
+                and (w["links"].get(str(r["datalogger_id"])) or {}).get("tenant_id") == tenant
+                and w["links"][str(r["datalogger_id"])]["routing_state"] == "platform"})]
+        elif sql.startswith("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors"):
+            tenant, urn = params
+            self._rows = [{"datalogger_id": r["datalogger_id"], "sensor_uid": r["sensor_uid"]}
+                          for r in w["declared_sensors"].values()
+                          if r["tenant_id"] == tenant and r["device_urn"] == urn]
         elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_sensors" in sql:
             log.append(("db", "read", "declared_sensors"))
             self._rows = [dict(r) for k, r in w["declared_sensors"].items()
@@ -403,6 +416,12 @@ class _Cursor:
             row = w["declared_sensors"][(str(dl), uid)]
             assert row["tenant_id"] == tenant
             row.update(state="connected", external_id=ext, device_urn=urn)
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET state = 'pending'"):
+            dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row.update(state="pending", external_id=None, device_urn=None, profile_code=None)
             self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET external_id = %s, profile_code = %s"):
             ext, code, dl, tenant, uid = params

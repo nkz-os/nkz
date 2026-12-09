@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import ExitStack, contextmanager
 from functools import wraps
-from typing import Callable, List, Optional
+from typing import Callable, Iterable, List, Optional
 
 import requests
 from psycopg2.extras import RealDictCursor
@@ -746,6 +746,33 @@ def require_usable_datalogger(tenant: str, dl_id) -> dict:
 def device_link(tenant: str, urn: str) -> Optional[dict]:
     with get_db_connection_with_tenant(tenant) as conn:
         return _link_row(conn.cursor(cursor_factory=RealDictCursor), tenant, urn)
+
+
+@in_step('link', 'Database error')
+def platform_loggers_of_devices(tenant: str, urns: Iterable[str]) -> list:
+    """Ids of the tenant's dataloggers in `platform` routing state with a `connected` declared sensor
+    on one of `urns`. A read; no urn, or none declared on a logger, is `[]`."""
+    wanted = sorted(set(urns))
+    if not wanted:
+        return []
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT DISTINCT s.datalogger_id FROM iot_datalogger_declared_sensors s "
+                    "JOIN iot_datalogger_links l ON l.datalogger_id = s.datalogger_id "
+                    "AND l.tenant_id = s.tenant_id "
+                    "WHERE s.tenant_id = %s AND s.state = 'connected' AND s.device_urn = ANY(%s) "
+                    "AND l.routing_state = 'platform' ORDER BY s.datalogger_id", (tenant, wanted))
+        return [str(r['datalogger_id']) for r in cur.fetchall()]
+
+
+@in_step('link', 'Database error')
+def declared_sensors_on_device(tenant: str, urn: str) -> list:
+    """`[(datalogger id, sensor uid)]` of the declared sensors (any state) whose Device is `urn`."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors "
+                    "WHERE tenant_id = %s AND device_urn = %s", (tenant, urn))
+        return [(str(r['datalogger_id']), r['sensor_uid']) for r in cur.fetchall()]
 
 
 @in_step('link', 'Could not link the device to the datalogger')

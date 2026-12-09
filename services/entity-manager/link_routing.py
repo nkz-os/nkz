@@ -283,6 +283,48 @@ def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = Non
     raise ApiError(500, "Routing could not be built", "routing")
 
 
+# -- after an existing operation changed what a Device needs ------------------------
+
+def rebuild_for_devices(tenant: str, device_urns: Iterable[str], user: str) -> list:
+    """Rebuild the document of every `platform` logger of the tenant with a `connected` declared
+    sensor on one of the Devices; returns their ids. For the operations that already existed and
+    changed a Device's profile (a shared profile edit, a profile switch).
+
+    Nothing found: `[]`, and no lock and no broker call. A `declared_only` logger is never found.
+    Every logger is tried; when some rebuild fails the others still run and the first failure is
+    raised afterwards (the document of a logger that failed is built by the next rebuild).
+    """
+    rebuilt, failure = [], None
+    for dl_id in dataloggers.platform_loggers_of_devices(tenant, device_urns):
+        try:
+            rebuild(tenant, dl_id, user)
+        except ApiError as exc:
+            failure = failure or exc
+            continue
+        rebuilt.append(dl_id)
+    if failure is not None:
+        raise failure
+    return rebuilt
+
+
+@dataloggers.in_step("routing", "Routing could not be built")
+def _routing_state(tenant: str, dl_id: str) -> Optional[str]:
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT routing_state FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s",
+                    (dl_id, tenant))
+        row = cur.fetchone()
+    return row["routing_state"] if row else None
+
+
+def rebuild_if_platform(tenant: str, dl_id: str, user: str) -> bool:
+    """`rebuild` for a logger in `platform` state, nothing at all for any other; True when it ran."""
+    if _routing_state(tenant, dl_id) != "platform":
+        return False
+    rebuild(tenant, dl_id, user)
+    return True
+
+
 # -- what the logger reports --------------------------------------------------------
 
 def _text(value, required: bool = False) -> Optional[str]:
