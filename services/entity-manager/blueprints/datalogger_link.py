@@ -8,6 +8,10 @@ a database or broker failure answers 5xx and never that.
 `PUT /internal/datalogger-link/v1/declaration` needs both gates, in this order: the internal secret
 (`link_auth.require_gateway`), then the logger credential. The tenant and the datalogger are the
 ones of the credential. A declaration writes admin metadata only, never the context broker.
+
+`GET .../routing` and `POST .../applied` need the same two gates in the same order. The poll does a
+bounded read (no build, no broker call); `applied` reads at most 65 536 bytes of body (413 beyond) and
+stores only the wire fields of the report.
 """
 import json
 import logging
@@ -16,6 +20,7 @@ from functools import wraps
 from flask import Blueprint, jsonify, request
 
 import link_auth
+import link_routing
 import link_store
 import link_wire
 from dataloggers import ApiError
@@ -85,3 +90,46 @@ def put_declaration():
     except link_wire.WireError as exc:
         return _rejected(exc.reason, 413 if exc.reason == 'too_large' else 422)
     return jsonify({'hash': digest}), 200
+
+
+def _identity():
+    """Both gates, in order: the internal secret, then the logger credential; 401 otherwise."""
+    link_auth.require_gateway()
+    identity = link_auth.resolve_credential(request.headers.get(link_auth.CREDENTIAL_HEADER))
+    if identity is None:
+        raise ApiError(401, 'Unauthorized')
+    return identity
+
+
+def _whole_number(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+@link_bp.route('/internal/datalogger-link/v1/routing', methods=['GET'])
+@_guard
+def get_routing():
+    identity = _identity()
+    return jsonify(link_store.routing_poll(
+        identity, _whole_number(request.args.get('version')), request.args.get('hash'),
+        request.args.get('declarationHash'))), 200
+
+
+@link_bp.route('/internal/datalogger-link/v1/applied', methods=['POST'])
+@_guard
+def post_applied():
+    identity = _identity()
+    limit = link_routing.MAX_REPORT_BYTES
+    if request.content_length is not None and request.content_length > limit:
+        raise ApiError(413, 'report_too_large')
+    raw = request.stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ApiError(413, 'report_too_large')
+    try:
+        report = json.loads(raw.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        raise ApiError(400, 'invalid_report') from None
+    link_store.record_applied(identity, report)
+    return '', 204

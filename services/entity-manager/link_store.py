@@ -24,7 +24,10 @@ Every failure of a code, whatever the reason, is the same `pairing_failed`. A da
 never turned into that answer: it propagates and the route answers 5xx.
 
 A declaration (`save_declaration`) is admin metadata in PostgreSQL only: nothing is written to the
-context broker and no row is ever deleted because a sensor or output left the declaration.
+context broker and no row is ever deleted because a sensor or output left the declaration. For a
+logger in `platform` state it is followed by `link_routing.rebuild` (also after a same-hash resend,
+so a build that failed is retried by the logger's next resend); a `declared_only` logger gets no
+document until `activate`.
 
 Nothing here logs a code, a credential, a hash or a password.
 """
@@ -39,6 +42,7 @@ from psycopg2.extras import Json, RealDictCursor
 import dataloggers
 import link_auth
 import link_proposals
+import link_routing
 import link_wire
 from dataloggers import ApiError
 from db_helper import get_db_connection_with_tenant
@@ -311,7 +315,41 @@ def save_declaration(identity: link_auth.LinkIdentity, doc: dict, raw_size: int)
         raise
     digest = link_wire.canonical_hash(doc)
     _store_declaration(identity, doc, digest)
+    link_routing.rebuild(identity.tenant, identity.datalogger_id, "datalogger")   # no-op unless `platform`
     return digest
+
+
+def _bind_legacy(cur, tenant: str, dl: str, sensor_uid: str, legacy, state: str, devices: dict,
+                 taken: set) -> None:
+    """A `pending` sensor whose legacy externalId is a Device linked to THIS datalogger becomes `connected`.
+
+    One sensor per externalId: `taken` holds the ones already bound and grows here.
+    """
+    if state == "pending" and legacy in devices and legacy not in taken:
+        cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'connected', "
+                    "external_id = %s, device_urn = %s "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                    (legacy, devices[legacy], dl, tenant, sensor_uid))
+        taken.add(legacy)
+
+
+def recognise_legacy(cur, tenant: str, dl: str, declaration: dict) -> None:
+    """Bind the declared sensors to Devices linked to the logger since the declaration was stored.
+
+    In the caller's transaction, in the declaration's order, by the same rule as `save_declaration`.
+    """
+    cur.execute("SELECT sensor_uid, state, declared, external_id FROM iot_datalogger_declared_sensors "
+                "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+    known = {r["sensor_uid"]: r for r in cur.fetchall()}
+    cur.execute("SELECT device_urn, external_id FROM iot_datalogger_devices "
+                "WHERE tenant_id = %s AND datalogger_id = %s", (tenant, dl))
+    devices = {r["external_id"]: r["device_urn"] for r in cur.fetchall()}
+    taken = {r["external_id"] for r in known.values() if r["external_id"]}
+    for sensor in declaration["sensors"]:
+        row = known.get(sensor["sensorUid"])
+        if row is not None and row["declared"]:
+            _bind_legacy(cur, tenant, dl, sensor["sensorUid"], sensor["legacy"].get("externalId"),
+                         row["state"], devices, taken)
 
 
 @dataloggers.in_step("db", "Database error")
@@ -361,13 +399,7 @@ def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str)
                             "legacy_external_id = %s, declared = true, last_seen_at = now()" + resumed +
                             " WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
                             fields + (dl, tenant, uid))
-            state = old["state"] if old else "pending"
-            if state == "pending" and legacy in devices and legacy not in taken:
-                cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'connected', "
-                            "external_id = %s, device_urn = %s "
-                            "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
-                            (legacy, devices[legacy], dl, tenant, uid))
-                taken.add(legacy)
+            _bind_legacy(cur, tenant, dl, uid, legacy, old["state"] if old else "pending", devices, taken)
             names = [o["name"] for o in sensor["outputs"]]
             for out in sensor["outputs"]:
                 ouid = out["outputUid"]
@@ -399,6 +431,142 @@ def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str)
         conn.commit()
 
 
+# -- routing ----------------------------------------------------------------
+
+def activate(tenant: str, dl_id: str, user: str) -> dict:
+    """`declared_only` -> `platform`, then the first routing document; again on a `platform` logger it only rebuilds.
+
+    One transaction holds the link row: the flip, the recognition of Devices linked since the last
+    declaration (`recognise_legacy`) and the build. A failure of the build leaves `declared_only`.
+    """
+    dl_id = dataloggers.require_usable_datalogger(tenant, dl_id)["id"]
+
+    def flip(cur, link) -> None:
+        if link is None:
+            raise ApiError(409, "not_paired")
+        if link["routing_state"] != "platform":
+            cur.execute("UPDATE iot_datalogger_links SET routing_state = 'platform' "
+                        "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+        if link["declaration"]:
+            recognise_legacy(cur, tenant, dl_id, link["declaration"])
+
+    document = link_routing.rebuild(tenant, dl_id, user, before=flip)
+    logger.info("routing activated: datalogger=%s", dl_id)
+    return {"routingState": "platform", "routingVersion": document["version"] if document else 0}
+
+
+@dataloggers.in_step("db", "Database error")
+def routing_poll(identity: link_auth.LinkIdentity, version: Optional[int], doc_hash: Optional[str],
+                 declaration_hash: Optional[str]) -> dict:
+    """The wire `routing` answer; one read and one `last_seen_at` update, no build and no broker call.
+
+    Order: `resend_declaration` (stored hash missing or different), `none` (`declared_only`, or no
+    document yet), `unchanged` (version AND hash match), else the document.
+    """
+    tenant, dl = identity.tenant, identity.datalogger_id
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT routing_state, declaration_hash, routing_version, routing_hash, routing_document "
+                    "FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+        link = cur.fetchone()
+        if not link:
+            conn.rollback()
+            raise ApiError(409, "not_paired")
+        cur.execute("UPDATE iot_datalogger_links SET last_seen_at = now() "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+        conn.commit()
+    stored = link["declaration_hash"]
+    if stored is None or declaration_hash != stored:
+        return {"status": "resend_declaration"}
+    if link["routing_state"] != "platform" or link["routing_document"] is None:
+        return {"status": "none"}
+    if version == link["routing_version"] and doc_hash == link["routing_hash"]:
+        return {"status": "unchanged"}
+    return {"status": "document", "hash": link["routing_hash"], "document": link["routing_document"]}
+
+
+@dataloggers.in_step("db", "Database error")
+def record_applied(identity: link_auth.LinkIdentity, report: dict) -> None:
+    """Store what the logger said about a routing document.
+
+    Only a report naming the CURRENT version and hash marks it applied or rejected. Any other is
+    kept as `applied_report` for the screen, unless the report already kept is the current one's.
+    """
+    report = link_routing.checked_report(report)
+    tenant, dl = identity.tenant, identity.datalogger_id
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT routing_version, routing_hash, applied_report FROM iot_datalogger_links "
+                    "WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE", (dl, tenant))
+        link = cur.fetchone()
+        if not link:
+            conn.rollback()
+            raise ApiError(409, "not_paired")
+        current = link["routing_hash"] is not None and report["version"] == link["routing_version"] \
+            and report["hash"] == link["routing_hash"]
+        kept = link["applied_report"]
+        kept_is_current = isinstance(kept, dict) and link["routing_hash"] is not None \
+            and kept.get("hash") == link["routing_hash"] and kept.get("version") == link["routing_version"]
+        if current:
+            cur.execute("UPDATE iot_datalogger_links SET applied_version = %s, applied_hash = %s, "
+                        "applied_result = %s, applied_report = %s, applied_at = now(), last_seen_at = now() "
+                        "WHERE datalogger_id = %s AND tenant_id = %s",
+                        (report["version"], report["hash"], report["result"], Json(report), dl, tenant))
+        elif kept_is_current:
+            cur.execute("UPDATE iot_datalogger_links SET last_seen_at = now() "
+                        "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+        else:
+            cur.execute("UPDATE iot_datalogger_links SET applied_report = %s, last_seen_at = now() "
+                        "WHERE datalogger_id = %s AND tenant_id = %s", (Json(report), dl, tenant))
+        conn.commit()
+    logger.info("routing report: datalogger=%s result=%s current=%s", dl, report["result"], current)
+
+
+@dataloggers.in_step("db", "Database error")
+def _mark_stopped(tenant: str, dl_id: str, output_uid: str, user: str) -> None:
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        if not _datalogger(cur, tenant, dl_id):
+            conn.rollback()
+            raise ApiError(404, "Datalogger not found")
+        cur.execute("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, output_uid, "
+                    "stopped_at, stopped_by) VALUES (%s, %s, %s, now(), %s) "
+                    "ON CONFLICT (datalogger_id, output_uid) DO UPDATE SET stopped_at = now(), "
+                    "stopped_by = EXCLUDED.stopped_by", (dl_id, tenant, output_uid, user))
+        conn.commit()
+
+
+def stop_output(tenant: str, dl_id: str, output_uid: str, user: str) -> None:
+    """Tell the logger to stop publishing an output, even one the platform never routed.
+
+    The output is recorded first (so it is in `removed` from then on), then the document is rebuilt;
+    if the build fails the record stays and the next build lists it. An output that still maps to a
+    measurement keeps its entry: it leaves the document when it is no longer assigned.
+    """
+    dl_id = _uuid(dl_id)
+    if not isinstance(output_uid, str) or not 0 < len(output_uid) <= _MAX_FIELD:
+        raise ApiError(400, "invalid output")
+    _mark_stopped(tenant, dl_id, output_uid, user)
+    link_routing.rebuild(tenant, dl_id, user)
+
+
+@dataloggers.in_step("db", "Database error")
+def unpair(tenant: str, dl_id: str) -> None:
+    """Remove the logger's credential and unused codes; the declaration, sensors and history stay.
+
+    Not a revoke: `mqtt_password_reissue_required` is left as it is.
+    """
+    dl_id = _uuid(dl_id)
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        if not _datalogger(cur, tenant, dl_id):
+            conn.rollback()
+            raise ApiError(404, "Datalogger not found")
+        drop_credential(cur, tenant, dl_id, revoked=False)
+        conn.commit()
+    logger.info("datalogger unpaired: datalogger=%s", dl_id)
+
+
 # -- status -----------------------------------------------------------------
 
 def _iso(value):
@@ -416,18 +584,31 @@ def _problem(out: dict, proposal, unit_problem: Optional[str]) -> Optional[str]:
     return unit_problem
 
 
-def _assigned(profiles: dict, sensor: dict, output_uid: str) -> Optional[dict]:
-    """What a connected sensor's instance profile publishes for an output, from `metadata.linkOutputs`."""
-    profile = profiles.get(sensor.get("profile_code"))
-    if not profile:
+def _assigned(profile: Optional[dict], sensor: dict, out: dict) -> Optional[dict]:
+    """What the sensor's profile publishes for an output: the matching function of the routing document.
+
+    An instance profile answers from `metadata.linkOutputs`, a legacy sensor's from the output's
+    `legacy.key`.
+    """
+    measurement = link_routing.match_measurement(profile, out["output_uid"], out.get("legacy_key"),
+                                                 bool(sensor.get("profile_code")))
+    if measurement is None:
         return None
-    attribute = ((profile.get("metadata") or {}).get("linkOutputs") or {}).get(output_uid)
-    if not attribute:
-        return None
-    for m in (profile.get("mapping") or {}).get("measurements") or []:
-        if isinstance(m, dict) and m.get("sdmAttribute") == attribute:
-            return {"sdmAttribute": attribute, "statistics": list(m.get("statistics") or [])}
-    return None
+    return {"sdmAttribute": measurement.get("sdmAttribute"), "statistics": list(measurement.get("statistics") or [])}
+
+
+def _legacy_profiles(tenant: str, sensors: list) -> dict:
+    """{sensor_uid: profile} of the connected legacy sensors; empty when the broker cannot be read."""
+    legacy = [s for s in sensors if s["state"] == "connected" and not s["profile_code"] and s["device_urn"]]
+    if not legacy:
+        return {}
+    try:
+        codes = link_routing.device_profile_codes(tenant, [s["device_urn"] for s in legacy])
+        by_code = {code: dataloggers.read_profile(tenant, code) for code in sorted({c for c in codes.values() if c})}
+    except ApiError as exc:
+        logger.warning("link status: legacy profiles not read: step=%s", exc.step)
+        return {}
+    return {s["sensor_uid"]: by_code.get(codes.get(s["device_urn"])) for s in legacy}
 
 
 @dataloggers.in_step("db", "Database error")
@@ -448,8 +629,8 @@ def link_status(tenant: str, dl_id: str) -> dict:
                     "external_id, device_urn, profile_code FROM iot_datalogger_declared_sensors "
                     "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
         sensors = sorted(cur.fetchall(), key=lambda r: (r["name"], r["sensor_uid"]))
-        cur.execute("SELECT sensor_uid, output_uid, name, unit, value_type, declared, duplicate_name "
-                    "FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s AND tenant_id = %s",
+        cur.execute("SELECT sensor_uid, output_uid, name, unit, value_type, legacy_key, declared, "
+                    "duplicate_name FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s AND tenant_id = %s",
                     (dl_id, tenant))
         outputs = sorted(cur.fetchall(), key=lambda r: (r["name"], r["output_uid"]))
         codes = sorted({s["profile_code"] for s in sensors if s["profile_code"]})
@@ -460,6 +641,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
             profiles = {r["code"]: r for r in cur.fetchall()}
         conn.rollback()
 
+    legacy_profiles = _legacy_profiles(tenant, sensors)
     records = link_proposals.catalogue(tenant)
     by_sensor = {}
     for out in outputs:
@@ -479,7 +661,9 @@ def link_status(tenant: str, dl_id: str) -> dict:
             items.append({"outputUid": out["output_uid"], "name": out["name"], "unit": out["unit"],
                           "valueType": out["value_type"], "declared": out["declared"],
                           "duplicateName": out["duplicate_name"], "proposal": proposal, "problem": problem,
-                          "assigned": _assigned(profiles, sensor, out["output_uid"])})
+                          "assigned": _assigned(
+                              profiles.get(sensor["profile_code"]) if sensor["profile_code"]
+                              else legacy_profiles.get(sensor["sensor_uid"]), sensor, out)})
         rendered.append({"sensorUid": sensor["sensor_uid"], "name": sensor["name"],
                          "description": sensor["description"], "state": sensor["state"],
                          "declared": sensor["declared"], "active": sensor["active"],

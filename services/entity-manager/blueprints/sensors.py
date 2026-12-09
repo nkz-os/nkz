@@ -815,6 +815,32 @@ def change_link_sensor_outputs(datalogger_id, sensor_uid):
         tenant, datalogger_id, sensor_uid, _body(), _actor())), 200
 
 
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/activate', methods=['POST'])
+@require_auth
+@_guard
+def activate_datalogger_link(datalogger_id):
+    _require_installer()
+    return jsonify(link_store.activate(_tenant(), datalogger_id, _actor())), 200
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/outputs/<output_uid>/stop', methods=['POST'])
+@require_auth
+@_guard
+def stop_datalogger_output(datalogger_id, output_uid):
+    _require_installer()
+    link_store.stop_output(_tenant(), datalogger_id, output_uid, _actor())
+    return '', 204
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link', methods=['DELETE'])
+@require_auth
+@_guard
+def unpair_datalogger(datalogger_id):
+    _require_installer()
+    link_store.unpair(_tenant(), datalogger_id)
+    return '', 204
+
+
 @sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/pairing-code', methods=['POST'])
 @require_auth
 @_guard

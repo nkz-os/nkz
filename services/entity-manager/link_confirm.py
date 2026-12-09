@@ -21,7 +21,10 @@ Order of `confirm_sensor`, and what a failure leaves behind:
      DeviceModel it may have written is shared by retries and is kept. A second call resumes;
      when the Device is already linked to this datalogger it goes straight to step 5;
   5. set the sensor `connected` with its `device_urn`. A failure leaves a working Device and an
-     `incomplete` sensor; a second call finishes the job.
+     `incomplete` sensor; a second call finishes the job;
+  6. rebuild the routing document (`link_routing.rebuild`, a no-op for a `declared_only` logger). A
+     failure leaves the placement as it is and answers with the rebuild's 5xx (step `routing`); the
+     next rebuild (a resumed confirm, an output change, a declaration, an activation) builds it.
 
 Placing one sensor is exclusive across processes: a session-level advisory lock keyed on
 (tenant, datalogger id, sensor uid), non-blocking, on its own connection (the helpers of
@@ -33,7 +36,8 @@ A confirm that finds the Device of its sensor already created by an earlier atte
 step 5 and never applies its own body: the answer says `resumed` (200) when the body matches the
 stored instance profile, and is 409 `placed_with_earlier_values` when it does not.
 
-Routing (the document the logger reads) is not touched here.
+`change_outputs` rebuilds the routing document after the Device was updated. The rebuild runs while
+the placement lock is still held, and before a `placed_with_earlier_values` answer is given.
 """
 import logging
 import re
@@ -47,6 +51,7 @@ from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
 import link_proposals
+import link_routing
 import writer_move_lock
 from common.window_statistics import STATISTICS
 from dataloggers import ApiError
@@ -404,6 +409,7 @@ def _confirm_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: 
     _connect(tenant, dl_id, sensor_uid, external_id, urn)
     logger.info("sensor placed: datalogger=%s sensor=%s device=%s resumed=%s",
                 dl_id, sensor_uid, urn, resumed)
+    link_routing.rebuild(tenant, dl_id, user)
     if earlier_values:
         raise PlacedWithEarlierValues(urn, external_id)
     return result
@@ -443,4 +449,5 @@ def _change_outputs_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict,
     if urn in pushed.get("failed", ()) or pushed.get("error") or pushed.get("refresh_failed"):
         logger.error("instance profile saved, device not updated: device=%s result=%s", urn, pushed)
         raise ApiError(502, "Device update failed", "device_update")
+    link_routing.rebuild(tenant, dl_id, user)
     return {"entity_id": urn, "externalId": sensor["external_id"], "outputs": link_outputs}

@@ -1,0 +1,273 @@
+"""Datalogger link: the routing document, the platform's instruction to a paired logger.
+
+For every output the logger declared and a person placed, the document says under which Device
+(`externalId`) and key to publish, with which statistics and window, and which outputs to stop
+publishing (`removed`). Every version is kept in `iot_datalogger_routing_history` with its author.
+
+`rebuild` is the only writer. In one transaction holding the link row `FOR UPDATE` it reads the
+stored declaration and the sensors, builds the document, runs the platform's own copy of the
+logger's checks (`link_wire.check_routing`) and, only when the content differs from the current
+document, stores the next version. What a failure leaves behind:
+
+  * the self-check fails: 500 `routing`, nothing is written, no version changes;
+  * the context broker cannot be read for a legacy Device's profile: 502 `routing`, nothing written;
+  * a database error: 502 `routing`, the transaction is rolled back.
+
+A logger still in `declared_only` is never sent a document: `rebuild` does nothing for it.
+
+The profile of a legacy Device (one that existed before pairing) is known only to the broker, so
+it is read BEFORE the lock is taken; if a sensor appeared meanwhile the transaction is repeated
+(at most three times). An output that was ever routed and is no longer listed stays in `removed`
+forever; `removed` only ever grows.
+
+Nothing here writes to the context broker, and nothing is deleted. Nothing a logger sent is logged.
+"""
+import logging
+from typing import Callable, Dict, Iterable, Optional
+
+from psycopg2.extras import Json, RealDictCursor
+
+import dataloggers
+import link_wire
+from dataloggers import ApiError
+from db_helper import get_db_connection_with_tenant
+from device_profile import entity_profile_code
+
+logger = logging.getLogger(__name__)
+
+MAX_REPORT_BYTES = 65_536
+MAX_REPORT_DETAILS = 50
+_MAX_TEXT = 200
+_MAX_ATTEMPTS = 3
+REJECTION_REASONS = frozenset({"malformed", "duplicate_output", "unknown_id", "bad_external_id",
+                               "omits_published", "cutover_mismatch"})
+_DETAIL_KEYS = ("sensorUid", "outputUid", "name", "problem")
+
+_LINK_SQL = ("SELECT routing_state, declaration, declaration_hash, routing_version, routing_document, "
+             "routing_hash FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE")
+
+
+class _NeedDeviceCodes(Exception):
+    """Internal: legacy Devices whose profile code has not been read yet."""
+
+    def __init__(self, urns: Iterable[str]):
+        super().__init__("device profile codes needed")
+        self.urns = sorted(urns)
+
+
+# -- which measurement an output is published as ----------------------------------
+
+def _measurements(profile: Optional[dict]) -> list:
+    found = ((profile or {}).get("mapping") or {}).get("measurements")
+    return [m for m in found if isinstance(m, dict)] if isinstance(found, list) else []
+
+
+def match_measurement(profile: Optional[dict], output_uid: str, legacy_key: Optional[str],
+                      instance: bool) -> Optional[dict]:
+    """The measurement of `profile` an output is published as, or None.
+
+    An instance profile (made by the link) names it in `metadata.linkOutputs`; a legacy sensor's
+    profile is matched by the output's `legacy.key`: the measurement whose `sdmAttribute` equals
+    it, else the one whose key does, the rule the logger has always applied.
+    """
+    measurements = _measurements(profile)
+    if instance:
+        attribute = (((profile or {}).get("metadata") or {}).get("linkOutputs") or {}).get(output_uid)
+        if not attribute:
+            return None
+        return next((m for m in measurements if m.get("sdmAttribute") == attribute), None)
+    if not legacy_key:
+        return None
+    for m in measurements:
+        attribute = m.get("sdmAttribute")
+        if attribute and legacy_key in (attribute, dataloggers._config_measurement(m)["sdmAttribute"]):
+            return m
+    return next((m for m in measurements if dataloggers._config_measurement(m)["key"] == legacy_key), None)
+
+
+def device_profile_codes(tenant: str, urns: Iterable[str]) -> Dict[str, Optional[str]]:
+    """{device urn: profile code or None} read from the broker (a read; nothing is written)."""
+    wanted = sorted(set(urns))
+    if not wanted:
+        return {}
+    entities = dataloggers._orion_devices(tenant, wanted)
+    return {urn: entity_profile_code(tenant, entities.get(urn)) for urn in wanted}
+
+
+def _window(profile: dict) -> Optional[int]:
+    window = (profile.get("mapping") or {}).get("windowSeconds")
+    return window if isinstance(window, int) and not isinstance(window, bool) and window > 0 else None
+
+
+# -- building ---------------------------------------------------------------------
+
+def build(cur, tenant: str, dl_id: str, device_codes: Optional[dict] = None) -> dict:
+    """The document for what `cur`'s transaction sees (version 0: `rebuild` numbers it).
+
+    One entry per declared output of a connected, declared sensor that maps to a measurement of its
+    profile; a device appears only when it has an entry. `removed` is every output ever routed that
+    has no entry now. `device_codes` maps a legacy Device urn to its profile code; without it the
+    broker is read here (for callers that hold no lock).
+    """
+    where = (dl_id, tenant)
+    cur.execute("SELECT sensor_uid, state, declared, external_id, device_urn, profile_code "
+                "FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s", where)
+    sensors = sorted(cur.fetchall(), key=lambda r: r["sensor_uid"])
+    cur.execute("SELECT sensor_uid, output_uid, legacy_key, declared FROM iot_datalogger_declared_outputs "
+                "WHERE datalogger_id = %s AND tenant_id = %s", where)
+    outputs = {}
+    for row in cur.fetchall():
+        if row["declared"]:
+            outputs.setdefault(row["sensor_uid"], []).append(row)
+    cur.execute("SELECT output_uid FROM iot_datalogger_routed_outputs "
+                "WHERE datalogger_id = %s AND tenant_id = %s", where)
+    routed = {row["output_uid"] for row in cur.fetchall()}
+
+    placed = [s for s in sensors if s["declared"] and s["state"] == "connected" and s["external_id"]]
+    legacy_urns = {s["device_urn"] for s in placed if not s["profile_code"] and s["device_urn"]}
+    if device_codes is None:
+        device_codes = device_profile_codes(tenant, legacy_urns)
+    if legacy_urns - device_codes.keys():
+        raise _NeedDeviceCodes(legacy_urns - device_codes.keys())
+
+    profiles: Dict[str, Optional[dict]] = {}
+    devices, entered = [], set()
+    for sensor in placed:
+        code = sensor["profile_code"] or device_codes.get(sensor["device_urn"])
+        if not code:
+            logger.warning("routing: sensor has no profile: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
+            continue
+        if code not in profiles:
+            profiles[code] = dataloggers.read_profile(tenant, code)
+        profile = profiles[code]
+        if not profile:
+            logger.warning("routing: profile not found: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
+            continue
+        claimed, entries = set(), []
+        for out in sorted(outputs.get(sensor["sensor_uid"], []), key=lambda r: r["output_uid"]):
+            m = match_measurement(profile, out["output_uid"], out["legacy_key"], bool(sensor["profile_code"]))
+            if m is None or id(m) in claimed:
+                continue
+            published = dataloggers._config_measurement(m)
+            if not isinstance(published["key"], str) or not published["key"]:
+                continue
+            claimed.add(id(m))
+            entries.append({"outputUid": out["output_uid"], "sensorUid": sensor["sensor_uid"],
+                            "key": published["key"], "statistics": published.get("statistics", {})})
+        if entries:
+            devices.append({"externalId": sensor["external_id"], "windowSeconds": _window(profile),
+                            "outputs": entries})
+            entered.update(e["outputUid"] for e in entries)
+    devices.sort(key=lambda d: d["externalId"])
+    return {"schema": link_wire.ROUTING_SCHEMA, "version": 0, "devices": devices,
+            "removed": sorted(routed - entered)}
+
+
+def _known(declaration: dict) -> Dict[str, set]:
+    return {s["sensorUid"]: {o["outputUid"] for o in s["outputs"]} for s in declaration["sensors"]}
+
+
+# -- storing ----------------------------------------------------------------------
+
+def _lock_link(cur, tenant: str, dl_id: str) -> Optional[dict]:
+    cur.execute(_LINK_SQL, (dl_id, tenant))
+    return cur.fetchone()
+
+
+def _rebuild_once(tenant: str, dl_id: str, user: str, codes: dict,
+                  before: Optional[Callable]) -> Optional[dict]:
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        try:
+            link = _lock_link(cur, tenant, dl_id)
+            if before is not None:
+                before(cur, link)
+                link = _lock_link(cur, tenant, dl_id)
+            end = conn.commit if before is not None else conn.rollback   # `before` writes: keep it
+            if not link or link["routing_state"] != "platform" or not link["declaration"]:
+                end()
+                return None
+            doc = build(cur, tenant, dl_id, device_codes=codes)
+            version = int(link["routing_version"] or 0)
+            doc["version"] = version
+            problem = link_wire.check_routing(doc, _known(link["declaration"]), set())
+            if problem is not None:
+                logger.error("routing self-check failed: datalogger=%s reason=%s", dl_id, problem[0])
+                raise ApiError(500, "Routing self-check failed", "routing")
+            if link["routing_document"] is not None and link["routing_hash"] == link_wire.canonical_hash(doc):
+                end()
+                return link["routing_document"]
+            doc["version"] = version + 1
+            digest = link_wire.canonical_hash(doc)
+            cur.execute("UPDATE iot_datalogger_links SET routing_version = %s, routing_document = %s, "
+                        "routing_hash = %s WHERE datalogger_id = %s AND tenant_id = %s",
+                        (doc["version"], Json(doc), digest, dl_id, tenant))
+            cur.execute("INSERT INTO iot_datalogger_routing_history (datalogger_id, tenant_id, version, "
+                        "hash, document, created_by) VALUES (%s, %s, %s, %s, %s, %s)",
+                        (dl_id, tenant, doc["version"], digest, Json(doc), user))
+            for device in doc["devices"]:
+                for entry in device["outputs"]:
+                    cur.execute("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, "
+                                "output_uid) VALUES (%s, %s, %s) "
+                                "ON CONFLICT (datalogger_id, output_uid) DO NOTHING",
+                                (dl_id, tenant, entry["outputUid"]))
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+    logger.info("routing document stored: datalogger=%s version=%s", dl_id, doc["version"])
+    return doc
+
+
+@dataloggers.in_step("routing", "Routing could not be built")
+def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = None) -> Optional[dict]:
+    """Build and, when it changed, store the next routing document; returns the current document.
+
+    None when there is nothing to send: no link row, no declaration yet, or `declared_only`.
+    `before(cur, link)`, when given, runs first under the same lock and transaction (the activation
+    uses it to flip the state); `link` is None when the logger is not paired.
+    """
+    codes: dict = {}
+    for _ in range(_MAX_ATTEMPTS):
+        try:
+            return _rebuild_once(tenant, dl_id, user, codes, before)
+        except _NeedDeviceCodes as need:
+            try:
+                codes.update(device_profile_codes(tenant, need.urns))
+            except ApiError as exc:
+                raise ApiError(502, exc.message, "routing") from None
+    raise ApiError(500, "Routing could not be built", "routing")
+
+
+# -- what the logger reports --------------------------------------------------------
+
+def _text(value, required: bool = False) -> Optional[str]:
+    if not isinstance(value, str) or (required and not value):
+        raise ApiError(400, "invalid_report")
+    return value[:_MAX_TEXT]
+
+
+def checked_report(raw) -> dict:
+    """The wire fields of an `applied` report, bounded; 400 `invalid_report` for anything else.
+
+    Only `version`, `hash`, `result`, `reason` and `details` are kept; `details` is cut to its first
+    50 items and each text to 200 characters. The result is what is stored and shown.
+    """
+    if not isinstance(raw, dict):
+        raise ApiError(400, "invalid_report")
+    version, digest, result, reason = raw.get("version"), raw.get("hash"), raw.get("result"), raw.get("reason")
+    if isinstance(version, bool) or not isinstance(version, int) or not isinstance(digest, str) \
+            or not 0 < len(digest) <= 128 or result not in ("applied", "rejected") \
+            or not (reason is None or reason in REJECTION_REASONS):
+        raise ApiError(400, "invalid_report")
+    details = raw.get("details", [])
+    if not isinstance(details, list):
+        raise ApiError(400, "invalid_report")
+    kept = []
+    for item in details[:MAX_REPORT_DETAILS]:
+        if not isinstance(item, dict):
+            raise ApiError(400, "invalid_report")
+        entry = {key: _text(item[key]) for key in _DETAIL_KEYS if key in item}
+        entry["problem"] = _text(item.get("problem"), required=True)
+        kept.append(entry)
+    return {"version": version, "hash": digest, "result": result, "reason": reason, "details": kept}

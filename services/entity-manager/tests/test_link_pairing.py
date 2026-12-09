@@ -13,6 +13,7 @@ from tests.telemetry_fakes import (AUTH, TENANT, FakeConn, FakeState, fake_db, s
 
 import dataloggers  # noqa: E402
 import link_auth  # noqa: E402
+import link_routing  # noqa: E402
 import link_store  # noqa: E402
 
 DL = "11111111-1111-1111-1111-111111111111"
@@ -41,6 +42,7 @@ def linked(state, monkeypatch):
     pool = _Pool(state)
     with wired(state) as doubles, \
             patch.object(link_store, "get_db_connection_with_tenant", fake_db(state)), \
+            patch.object(link_routing, "get_db_connection_with_tenant", fake_db(state)), \
             patch.object(link_auth, "get_db_connection_with_tenant", fake_db(state)), \
             patch.object(link_auth, "get_db_connection_simple", pool.get), \
             patch.object(link_auth, "return_db_connection", pool.put):

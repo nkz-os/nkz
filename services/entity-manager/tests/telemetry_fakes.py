@@ -53,6 +53,8 @@ class FakeState:
         self.links = {}  # datalogger_id -> row of iot_datalogger_links
         self.declared_sensors = {}  # (datalogger_id, sensor_uid) -> row of iot_datalogger_declared_sensors
         self.declared_outputs = {}  # (datalogger_id, sensor_uid, output_uid) -> row of ..._declared_outputs
+        self.routed_outputs = {}  # (datalogger_id, output_uid) -> row of iot_datalogger_routed_outputs
+        self.routing_history = []  # rows of iot_datalogger_routing_history, in order
         self.ticks = 0  # the fake clock: every `now()` is one second later than the last
 
     @staticmethod
@@ -369,9 +371,11 @@ class _Cursor:
                            declaration_received_at=now, declaration_error=None, last_seen_at=now)
                 self._rowcount = 1
         elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_sensors" in sql:
+            log.append(("db", "read", "declared_sensors"))
             self._rows = [dict(r) for k, r in w["declared_sensors"].items()
                           if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
         elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_outputs" in sql:
+            log.append(("db", "read", "declared_outputs"))
             self._rows = [dict(r) for k, r in w["declared_outputs"].items()
                           if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
         elif sql.startswith("INSERT INTO iot_datalogger_declared_sensors"):
@@ -433,6 +437,66 @@ class _Cursor:
             assert row["tenant_id"] == tenant
             row.update(declared=False, duplicate_name=False)
             self._rowcount = 1
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_links" in sql:
+            # any other column list (routing and applied state), with or without FOR UPDATE
+            row = w["links"].get(str(params[0]))
+            ok = row and row["tenant_id"] == params[1]
+            cols = [c.strip() for c in re.search(r"^SELECT (.*?) FROM", sql).group(1).split(",")]
+            self._rows = [{c: row.get(c) for c in cols}] if ok else []
+        elif sql.startswith("UPDATE iot_datalogger_links SET routing_state = 'platform' WHERE"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row["routing_state"] = "platform"
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET routing_version = %s, routing_document = %s"):
+            version, doc, digest, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                row.update(routing_version=version, routing_document=getattr(doc, "adapted", doc),
+                           routing_hash=digest)
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET last_seen_at = now() WHERE"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row["last_seen_at"] = self._now()
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET applied_version = %s"):
+            version, digest, result, report, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                now = self._now()
+                row.update(applied_version=version, applied_hash=digest, applied_result=result,
+                           applied_report=getattr(report, "adapted", report), applied_at=now,
+                           last_seen_at=now)
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET applied_report = %s"):
+            report, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                row.update(applied_report=getattr(report, "adapted", report), last_seen_at=self._now())
+                self._rowcount = 1
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_routed_outputs" in sql:
+            self._rows = [dict(r) for k, r in w["routed_outputs"].items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, output_uid) "):
+            assert "ON CONFLICT (datalogger_id, output_uid) DO NOTHING" in sql
+            dl, tenant, ouid = params
+            w["routed_outputs"].setdefault((str(dl), ouid), dict(
+                datalogger_id=str(dl), tenant_id=tenant, output_uid=ouid, first_routed_at=self._now(),
+                stopped_at=None, stopped_by=None))
+        elif sql.startswith("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, output_uid, "
+                            "stopped_at, stopped_by)"):
+            assert "ON CONFLICT (datalogger_id, output_uid) DO UPDATE" in sql
+            dl, tenant, ouid, user = params
+            now = self._now()
+            row = w["routed_outputs"].setdefault((str(dl), ouid), dict(
+                datalogger_id=str(dl), tenant_id=tenant, output_uid=ouid, first_routed_at=now))
+            row.update(stopped_at=now, stopped_by=user)
+        elif sql.startswith("INSERT INTO iot_datalogger_routing_history"):
+            dl, tenant, version, digest, doc, user = params
+            w["routing_history"].append(dict(
+                datalogger_id=str(dl), tenant_id=tenant, version=version, hash=digest,
+                document=getattr(doc, "adapted", doc), created_by=user, created_at=self._now()))
         else:
             raise AssertionError(f"unexpected SQL: {sql}")
 
@@ -449,7 +513,9 @@ class FakeConn:
                               "credentials": s.credentials, "pairing_codes": s.pairing_codes,
                               "links": s.links,
                               "declared_sensors": s.declared_sensors,
-                              "declared_outputs": s.declared_outputs})
+                              "declared_outputs": s.declared_outputs,
+                              "routed_outputs": s.routed_outputs,
+                              "routing_history": s.routing_history})
 
     def cursor(self, *a, **kw):
         return _Cursor(self)
@@ -468,6 +534,8 @@ class FakeConn:
         self.state.links = self.working["links"]
         self.state.declared_sensors = self.working["declared_sensors"]
         self.state.declared_outputs = self.working["declared_outputs"]
+        self.state.routed_outputs = self.working["routed_outputs"]
+        self.state.routing_history = self.working["routing_history"]
         self.state.log.append(("sql", "commit"))
 
     def rollback(self):
