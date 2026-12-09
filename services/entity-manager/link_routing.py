@@ -219,7 +219,13 @@ def _rebuild_once(tenant: str, dl_id: str, user: str, codes: dict,
             doc["version"] = version
             problem = link_wire.check_routing(doc, _known(link["declaration"]), set())
             if problem is not None:
-                logger.error("routing self-check failed: datalogger=%s reason=%s", dl_id, problem[0])
+                failure = link_wire.routing_failure(doc)
+                where, rule = (failure.where, failure.rule) if failure else (None, None)
+                logger.error("routing self-check failed: datalogger=%s reason=%s device=%r rule=%s",
+                             dl_id, problem[0], where, rule)
+                if rule:
+                    shown = where if isinstance(where, str) and link_wire.EXTERNAL_ID_RE.fullmatch(where) else "?"
+                    raise ApiError(500, f"Routing self-check failed: {shown} {rule}", "routing")
                 raise ApiError(500, "Routing self-check failed", "routing")
             if link["routing_document"] is not None and link["routing_hash"] == link_wire.canonical_hash(doc):
                 if link.get("routing_stale"):    # nothing new to store, and the logger is not behind

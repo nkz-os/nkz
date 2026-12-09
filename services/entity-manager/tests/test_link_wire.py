@@ -318,3 +318,27 @@ def test_routing_two_entries_of_one_device_with_the_same_key_are_malformed():
     doc["devices"][0]["outputs"][1]["key"] = "t"
     doc["devices"][0]["outputs"][1]["statistics"] = {"mean": "tB"}
     assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+@pytest.mark.parametrize("mutate,rule", [
+    (lambda d: d["devices"][0].update(windowSeconds=10), "window_out_of_range"),
+    (lambda d: d["devices"][0]["outputs"][0].update(statistics={"median": "m"}), "unknown_statistic"),
+    (lambda d: d["devices"][0]["outputs"][0].pop("key"), "missing_key"),
+    (lambda d: d["devices"][0]["outputs"][1].update(key="tMax"), "duplicate_key"),
+], ids=["window", "statistic", "missing-key", "duplicate-key"])
+def test_device_rule_errors_carry_where_and_rule_without_changing_the_reason(mutate, rule):
+    doc = _routing()
+    mutate(doc)
+    with pytest.raises(link_wire.WireError) as exc:
+        link_wire.validate_routing(doc)
+    assert (exc.value.reason, exc.value.where, exc.value.rule) == ("malformed", "dev-a", rule)
+    assert link_wire.check_routing(doc, _known(), set()) == ("malformed", [])
+    assert link_wire.routing_failure(doc).rule == rule
+
+
+def test_other_wire_errors_have_no_where_or_rule():
+    doc = _routing()
+    doc["schema"] = "x"
+    err = link_wire.routing_failure(doc)
+    assert (err.reason, err.where, err.rule) == ("malformed", None, None)
+    assert link_wire.routing_failure(_routing()) is None

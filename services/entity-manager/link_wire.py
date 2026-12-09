@@ -31,9 +31,11 @@ _OUTPUT_KEYS = ("legacy", "name", "outputUid", "unit", "valueType")
 class WireError(Exception):
     """A document broke a wire rule; `reason` is the exact wire reason string."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, where: Optional[str] = None, rule: Optional[str] = None):
         super().__init__(reason)
         self.reason = reason
+        self.where = where      # the device externalId a device rule broke on, else None
+        self.rule = rule        # window_out_of_range | unknown_statistic | duplicate_key | missing_key
 
 
 def canonical_hash(doc: dict) -> str:
@@ -50,9 +52,10 @@ def _is_uuid(value) -> bool:
         return False
 
 
-def _require(cond: bool, reason: str = "invalid") -> None:
+def _require(cond: bool, reason: str = "invalid", where: Optional[str] = None,
+             rule: Optional[str] = None) -> None:
     if not cond:
-        raise WireError(reason)
+        raise WireError(reason, where, rule)
 
 
 def validate_declaration(doc: dict) -> None:
@@ -87,25 +90,26 @@ def _published_keys(entry: dict) -> Set[str]:
 
 
 def _check_device_rules(device: dict) -> None:
-    """Window, statistic names, entry keys and key collisions of one device ("malformed")."""
+    """Window, statistic names, entry keys and key collisions of one device ("malformed", with where and rule)."""
+    where = device["externalId"]
     window = device.get("windowSeconds")
     if window is not None:
         _require(isinstance(window, int) and not isinstance(window, bool)
-                 and MIN_WINDOW_SECONDS <= window <= MAX_WINDOW_SECONDS, "malformed")
+                 and MIN_WINDOW_SECONDS <= window <= MAX_WINDOW_SECONDS, "malformed", where, "window_out_of_range")
     seen: Set[str] = set()
     entry_keys: Set[str] = set()
     for entry in device["outputs"]:
         key = entry.get("key")
-        _require(isinstance(key, str) and key != "", "malformed")
-        _require(key not in entry_keys, "malformed")      # the logger aggregates one window per entry key
+        _require(isinstance(key, str) and key != "", "malformed", where, "missing_key")
+        _require(key not in entry_keys, "malformed", where, "duplicate_key")   # one window per entry key
         entry_keys.add(key)
         statistics = entry.get("statistics")
         if statistics is not None:
             _require(isinstance(statistics, dict)
                      and all(name in STATISTICS and isinstance(value, str) and value != ""
-                             for name, value in statistics.items()), "malformed")
+                             for name, value in statistics.items()), "malformed", where, "unknown_statistic")
         keys = _published_keys(entry)
-        _require(not (keys & seen), "malformed")
+        _require(not (keys & seen), "malformed", where, "duplicate_key")
         seen |= keys
 
 
@@ -133,6 +137,15 @@ def validate_routing(doc: dict) -> None:
     for device in devices:
         if not EXTERNAL_ID_RE.fullmatch(device["externalId"]):
             raise WireError("bad_external_id")
+
+
+def routing_failure(doc: dict) -> Optional[WireError]:
+    """The WireError `validate_routing` raises for `doc` (with where and rule for a device rule), or None."""
+    try:
+        validate_routing(doc)
+    except WireError as exc:
+        return exc
+    return None
 
 
 def check_routing(doc: dict, known: Dict[str, Set[str]],

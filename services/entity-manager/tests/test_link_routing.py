@@ -891,10 +891,42 @@ def test_two_outputs_ending_on_one_key_store_nothing(monkeypatch):
         before = (copy.deepcopy(st.links[DL]), len(st.routing_history), copy.deepcopy(st.routed_outputs))
         with patch.object(link_routing, "build", colliding):
             r = stop(c, "another-output")
-            assert r.status_code == 500 and r.get_json() == {"error": "Routing self-check failed",
+            assert r.status_code == 500 and r.get_json() == {"error": "Routing self-check failed: dev-a duplicate_key",
                                                              "step": "routing"}
     after = copy.deepcopy(st.links[DL])
     for key in ("routing_version", "routing_document", "routing_hash"):
         assert after[key] == before[0][key]
     assert len(st.routing_history) == before[1]
     assert st.routed_outputs == before[2]
+
+
+def _stale(st):
+    return link(st)["routing_stale"]
+
+
+def test_a_legacy_window_out_of_range_names_the_device_and_rule(monkeypatch, caplog):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        before = (copy.deepcopy(st.links[DL]), len(st.routing_history), copy.deepcopy(st.routed_outputs))
+        st.profiles["p"]["mapping"]["windowSeconds"] = 10
+        with caplog.at_level(logging.ERROR):
+            r = stop(c, "another-output")
+    assert r.status_code == 500
+    assert r.get_json() == {"error": "Routing self-check failed: dev-a window_out_of_range", "step": "routing"}
+    assert "device='dev-a'" in caplog.text and "rule=window_out_of_range" in caplog.text
+    after = st.links[DL]
+    assert (after["routing_version"], after["routing_hash"]) == (before[0]["routing_version"], before[0]["routing_hash"])
+    assert len(st.routing_history) == before[1] and st.routed_outputs == before[2]
+    assert after["routing_stale"] is True
+
+
+def test_two_measurements_sharing_a_key_through_the_real_build_name_the_rule(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        st.profiles["p"]["mapping"]["measurements"][1]["incomingKey"] = "t"   # humidity now also ends on "t"
+        r = stop(c, "another-output")
+    assert r.status_code == 500
+    assert r.get_json() == {"error": "Routing self-check failed: dev-a duplicate_key", "step": "routing"}
+    assert link(st)["routing_stale"] is True
