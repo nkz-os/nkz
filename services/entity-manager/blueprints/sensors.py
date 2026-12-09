@@ -796,10 +796,12 @@ def datalogger_link_status(datalogger_id):
 @require_auth
 @_guard
 def confirm_link_sensor(datalogger_id, sensor_uid):
+    """201 for a new placement; 200 with `resumed` when an earlier attempt had made the Device
+    (name and location are that attempt's); 409 `placed_with_earlier_values` when its outputs differ."""
     _require_installer()
     tenant = _tenant()
-    return jsonify(link_confirm.confirm_sensor(
-        tenant, datalogger_id, sensor_uid, _body(), _actor())), 201
+    placed = link_confirm.confirm_sensor(tenant, datalogger_id, sensor_uid, _body(), _actor())
+    return jsonify(placed), 200 if placed.get('resumed') else 201
 
 
 @sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/sensors/<sensor_uid>/outputs',

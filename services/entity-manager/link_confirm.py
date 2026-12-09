@@ -23,18 +23,31 @@ Order of `confirm_sensor`, and what a failure leaves behind:
   5. set the sensor `connected` with its `device_urn`. A failure leaves a working Device and an
      `incomplete` sensor; a second call finishes the job.
 
+Placing one sensor is exclusive across processes: a session-level advisory lock keyed on
+(tenant, datalogger id, sensor uid), non-blocking, on its own connection (the helpers of
+`writer_move_lock`), is held from before step 2 until after step 5, and for the whole of
+`change_outputs`. A caller that cannot get it answers 409 `placement_in_progress` having written
+nothing; a lock query that fails is 502 `db`. The sensor row is read again once the lock is held.
+
+A confirm that finds the Device of its sensor already created by an earlier attempt finishes
+step 5 and never applies its own body: the answer says `resumed` (200) when the body matches the
+stored instance profile, and is 409 `placed_with_earlier_values` when it does not.
+
 Routing (the document the logger reads) is not touched here.
 """
 import logging
 import re
 import secrets
 import unicodedata
+from contextlib import contextmanager
 from typing import Optional
 
+import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
 import link_proposals
+import writer_move_lock
 from common.window_statistics import STATISTICS
 from dataloggers import ApiError
 from db_helper import get_db_connection_with_tenant
@@ -44,6 +57,8 @@ logger = logging.getLogger(__name__)
 _SLUG_MAX = 48
 _NAME_MAX = 200
 _PLACEABLE = ("pending", "incomplete")
+LOCK_CLASS = "link-placement"
+_LOCK_SQL = "SELECT pg_try_advisory_lock(hashtext(%s), hashtext(%s))"
 
 
 class OutputProblem(ApiError):
@@ -71,6 +86,46 @@ def new_external_id(name: str) -> str:
     if result.startswith("gw-"):
         result = f"sensor-{token}"
     return result
+
+
+class PlacedWithEarlierValues(ApiError):
+    """409: the Device was placed by an earlier attempt and keeps that attempt's outputs."""
+
+    def __init__(self, entity_id: str, external_id: str):
+        super().__init__(409, "placed_with_earlier_values")
+        self.entity_id = entity_id
+        self.external_id = external_id
+
+    def body(self) -> dict:
+        return {"error": self.message, "entity_id": self.entity_id, "externalId": self.external_id}
+
+
+def _connect_lock():
+    return writer_move_lock._connect()
+
+
+@contextmanager
+def _placement_lock(tenant: str, dl_id: str, sensor_uid: str):
+    """Exclusive, non-blocking, released on exit (closing its connection releases it)."""
+    try:
+        conn = _connect_lock()
+    except writer_move_lock.LockUnavailable:
+        raise ApiError(502, "Database error", "db") from None
+    try:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(_LOCK_SQL, (LOCK_CLASS, f"{tenant}:{dl_id}:{sensor_uid}"))
+                got = bool(cur.fetchone()[0])
+            conn.commit()
+        except psycopg2.Error as exc:
+            writer_move_lock._rollback(conn)
+            logger.error("placement lock query failed: %s", type(exc).__name__)
+            raise ApiError(502, "Database error", "db") from None
+        if not got:
+            raise ApiError(409, "placement_in_progress")
+        yield
+    finally:
+        writer_move_lock._close(conn)
 
 
 def _urn(tenant: str, external_id: str) -> str:
@@ -101,13 +156,12 @@ def _read_declared(tenant: str, dl_id: str, sensor_uid: str) -> tuple:
     return (link or {}).get("routing_state"), sensor, outputs
 
 
-def _logger_and_sensor(tenant: str, dl_id: str, sensor_uid: str) -> tuple:
-    """(canonical datalogger id, sensor row, output rows) of a logger in `platform` routing state."""
-    dl_id = dataloggers.require_usable_datalogger(tenant, dl_id)["id"]
+def _sensor_of_active_link(tenant: str, dl_id: str, sensor_uid: str) -> tuple:
+    """(sensor row, output rows) of a logger in `platform` routing state."""
     state, sensor, outputs = _read_declared(tenant, dl_id, sensor_uid)
     if state != "platform":
         raise ApiError(409, "link_not_active")
-    return dl_id, sensor, outputs
+    return sensor, outputs
 
 
 # -- validation -------------------------------------------------------------
@@ -294,10 +348,20 @@ def _connect(tenant: str, dl_id: str, sensor_uid: str, external_id: str, urn: st
 # -- the two operations -----------------------------------------------------
 
 def confirm_sensor(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: str) -> dict:
-    """Place a declared sensor: its Device, its instance profile and its outputs. See the module notes."""
+    """Place a declared sensor: its Device, its instance profile and its outputs. See the module notes.
+
+    Returns `{entity_id, externalId}` (201); with `resumed: true` (200) when an earlier attempt had
+    already made the Device. Raises 409 `placed_with_earlier_values` when that attempt's outputs differ.
+    """
+    dl_id = dataloggers.require_usable_datalogger(tenant, dl_id)["id"]
+    with _placement_lock(tenant, dl_id, sensor_uid):
+        return _confirm_locked(tenant, dl_id, sensor_uid, body, user)
+
+
+def _confirm_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: str) -> dict:
     from blueprints import sensors  # imports this module
 
-    dl_id, sensor, declared = _logger_and_sensor(tenant, dl_id, sensor_uid)
+    sensor, declared = _sensor_of_active_link(tenant, dl_id, sensor_uid)
     if sensor["state"] not in _PLACEABLE or not sensor["declared"]:
         raise ApiError(409, "sensor_not_placeable")
     placement = _placement(body)
@@ -311,12 +375,17 @@ def confirm_sensor(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: s
     linked = dataloggers.device_link(tenant, urn)
     resumed = bool(linked) and str(linked["datalogger_id"]) == dl_id
     result = {"entity_id": urn, "externalId": external_id}
+    earlier_values = False
 
     if resumed:
-        # The Device was made by an earlier call that stopped before the last step: keep its profile.
+        # The Device was made by an earlier call that stopped before the last step: its profile stays.
         profile = dataloggers.read_profile(tenant, profile_code)
         if not profile:
             _store_profile(tenant, profile_code, urn, profile_name, mapping, link_outputs, maker, user)
+        else:
+            stored = (profile.get("mapping"), (profile.get("metadata") or {}).get("linkOutputs"))
+            earlier_values = stored != (mapping, link_outputs)
+        result["resumed"] = True
     else:
         _store_profile(tenant, profile_code, urn, profile_name, mapping, link_outputs, maker, user)
         try:
@@ -333,7 +402,10 @@ def confirm_sensor(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: s
             result["needs_rotation"] = True
 
     _connect(tenant, dl_id, sensor_uid, external_id, urn)
-    logger.info("sensor placed: datalogger=%s sensor=%s device=%s", dl_id, sensor_uid, urn)
+    logger.info("sensor placed: datalogger=%s sensor=%s device=%s resumed=%s",
+                dl_id, sensor_uid, urn, resumed)
+    if earlier_values:
+        raise PlacedWithEarlierValues(urn, external_id)
     return result
 
 
@@ -344,9 +416,15 @@ def change_outputs(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: s
     (IoT Agent device and Orion). If the Device could not be updated the answer is 502 and the same
     call can be repeated: the saved profile is what it applies.
     """
+    dl_id = dataloggers.require_usable_datalogger(tenant, dl_id)["id"]
+    with _placement_lock(tenant, dl_id, sensor_uid):
+        return _change_outputs_locked(tenant, dl_id, sensor_uid, body, user)
+
+
+def _change_outputs_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: str) -> dict:
     from blueprints import sensors  # imports this module
 
-    dl_id, sensor, declared = _logger_and_sensor(tenant, dl_id, sensor_uid)
+    sensor, declared = _sensor_of_active_link(tenant, dl_id, sensor_uid)
     code, urn = sensor["profile_code"], sensor["device_urn"]
     if sensor["state"] != "connected" or not code or not urn:
         raise ApiError(409, "sensor_not_connected")

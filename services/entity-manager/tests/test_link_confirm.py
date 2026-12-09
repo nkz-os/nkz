@@ -5,6 +5,7 @@ import re
 from contextlib import contextmanager
 from unittest.mock import patch
 
+import psycopg2
 import pytest
 
 from tests.telemetry_fakes import PARCEL, TENANT, FakeState, fake_db, seed_datalogger  # isort: skip
@@ -15,6 +16,7 @@ import dataloggers
 import link_confirm
 import link_proposals
 import observation_catalogue
+import writer_move_lock
 
 AUTH = {"Authorization": "Bearer test-token"}
 BASE = f"/api/sensors/dataloggers/{DL}/link/sensors"
@@ -60,14 +62,75 @@ def body(sensor_uid=SENSOR, **over):
     return out
 
 
+class LockBoard:
+    """The placement advisory locks of the fake database: a held key refuses every other session."""
+
+    def __init__(self):
+        self.held = set()
+        self.fail_connect = False
+        self.fail_query = False
+        self.queries = []
+
+    def key(self, sensor_uid=SENSOR):
+        return (link_confirm.LOCK_CLASS, f"{TENANT}:{DL}:{sensor_uid}")
+
+    def connect(self):
+        if self.fail_connect:
+            raise writer_move_lock.LockUnavailable("cannot connect (OperationalError)")
+        return _LockConn(self)
+
+
+class _LockConn:
+    closed = False
+
+    def __init__(self, board):
+        self.board, self.keys, self._row = board, [], None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params):
+        assert "pg_try_advisory_lock(" in sql  # non-blocking, exclusive
+        self.board.queries.append((sql, params))
+        if self.board.fail_query:
+            raise psycopg2.OperationalError("boom")
+        got = tuple(params) not in self.board.held
+        if got:
+            self.board.held.add(tuple(params))
+            self.keys.append(tuple(params))
+        self._row = (got,)
+
+    def fetchone(self):
+        return self._row
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        self.board.held.difference_update(self.keys)
+        self.closed = True
+
+
 @contextmanager
 def placed(st, monkeypatch, roles=("TenantAdmin",)):
     """`linked` plus the confirm module on the same fake database; yields a client and the wired doubles."""
+    board = LockBoard()
     with linked(st, monkeypatch) as doubles, \
             patch.object(link_confirm, "get_db_connection_with_tenant", fake_db(st)), \
+            patch.object(link_confirm, "_connect_lock", board.connect), \
             patch.object(observation_catalogue, "get_property", lambda t, n: CATALOGUE.get(n)), \
             patch.object(sensors, "_get_user_roles", return_value=list(roles)):
         link_proposals.reset_cache()
+        doubles.locks = board
         yield app_client(roles=roles), doubles
     link_proposals.reset_cache()
 
@@ -295,8 +358,9 @@ def test_confirm_resumes_after_the_last_step_failed(monkeypatch):
         before = dict(st.profiles)
         history = list(st.profile_history)
         r2 = confirm(c)
-    assert r2.status_code == 201, r2.get_json()
-    assert r2.get_json()["externalId"] == row["external_id"]
+    assert r2.status_code == 200, r2.get_json()
+    assert r2.get_json() == {"entity_id": f"urn:ngsi-ld:Device:{TENANT}:{row['external_id']}",
+                             "externalId": row["external_id"], "resumed": True}
     assert [e for e in st.log if e[:2] == ("iota", "provision")] == [("iota", "provision", row["external_id"])]
     assert st.profiles == before and st.profile_history == history and len(st.devices) == 1
     assert st.declared_sensors[(DL, SENSOR)]["state"] == "connected"
@@ -394,3 +458,123 @@ def test_change_outputs_reports_a_device_that_could_not_be_updated(monkeypatch):
         r = change(c, {"outputs": [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
                                     "statistics": ["max"]}]})
     assert r.status_code == 502 and r.get_json()["step"] == "device_update"
+
+
+# -- exclusive placement and resumed placements -------------------------------------------
+
+def untouched(st, w, row_before):
+    assert st.profiles == {} and st.profile_history == [] and st.devices == []
+    assert w.orion.entities == {} and w.orion.device_models == {} and w.orion.attr_posts == []
+    assert not [e for e in st.log if e[0] in ("orion", "iota", "dynsec", "bridge")]
+    assert st.declared_sensors[(DL, SENSOR)] == row_before
+
+
+def test_confirm_while_another_holder_places_the_sensor_is_409_and_writes_nothing(monkeypatch):
+    st = FakeState()
+    declare(st)
+    before = dict(st.declared_sensors[(DL, SENSOR)])
+    with placed(st, monkeypatch) as (c, w):
+        w.locks.held.add(w.locks.key())
+        r = confirm(c)
+    assert r.status_code == 409 and r.get_json() == {"error": "placement_in_progress"}
+    untouched(st, w, before)
+    assert w.locks.held == {w.locks.key()}  # the other holder's lock was not touched
+
+
+def test_the_lock_is_per_sensor(monkeypatch):
+    st = FakeState()
+    declare(st)
+    declare(st, sensor_uid=SENSOR_2, name="Second probe")
+    with placed(st, monkeypatch) as (c, w):
+        w.locks.held.add(w.locks.key(SENSOR_2))
+        assert confirm(c).status_code == 201
+        assert confirm(c, SENSOR_2, body(SENSOR_2)).status_code == 409
+
+
+def test_change_outputs_while_another_holder_places_the_sensor_is_409_and_writes_nothing(monkeypatch):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        assert confirm(c).status_code == 201
+        profiles = json.dumps(st.profiles, sort_keys=True, default=str)
+        history, log = list(st.profile_history), list(st.log)
+        w.locks.held.add(w.locks.key())
+        r = change(c, {"outputs": [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
+                                    "statistics": ["max"]}]})
+    assert r.status_code == 409 and r.get_json() == {"error": "placement_in_progress"}
+    assert json.dumps(st.profiles, sort_keys=True, default=str) == profiles
+    assert st.profile_history == history and st.log == log
+
+
+def test_the_lock_is_released_after_success_registration_failure_and_validation_error(monkeypatch):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        bad = confirm(c, payload=body(name=""))
+        assert bad.status_code == 400 and w.locks.held == set()
+        st.fail["provision"] = True
+        assert confirm(c).status_code == 502 and w.locks.held == set()
+        st.fail.clear()
+        assert confirm(c).status_code == 201 and w.locks.held == set()
+        assert change(c, {"outputs": [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
+                                       "statistics": ["max"]}]}).status_code == 200
+        assert w.locks.held == set()
+        assert change(c, {"outputs": []}).status_code == 400 and w.locks.held == set()
+    assert len(w.locks.queries) == 5  # one per call
+
+
+def test_a_lock_query_that_fails_is_502_and_writes_nothing(monkeypatch):
+    for mode in ("fail_query", "fail_connect"):
+        st = FakeState()
+        declare(st)
+        before = dict(st.declared_sensors[(DL, SENSOR)])
+        with placed(st, monkeypatch) as (c, w):
+            setattr(w.locks, mode, True)
+            r = confirm(c)
+            assert r.status_code == 502 and r.get_json() == {"error": "Database error", "step": "db"}
+            assert change(c, body()).status_code == 502
+        untouched(st, w, before)
+
+
+def test_confirm_resumed_with_the_same_body_finishes_and_says_so(monkeypatch):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        with patch.object(link_confirm, "_connect",
+                          side_effect=dataloggers.ApiError(502, "Database error", "db")):
+            assert confirm(c).status_code == 502
+        profiles = json.dumps(st.profiles, sort_keys=True, default=str)
+        history = list(st.profile_history)
+        r = confirm(c, payload=body(name="Another name", location={"lat": 10.0, "lon": 10.0}))
+    row = st.declared_sensors[(DL, SENSOR)]
+    assert r.status_code == 200 and r.get_json() == {
+        "entity_id": f"urn:ngsi-ld:Device:{TENANT}:{row['external_id']}",
+        "externalId": row["external_id"], "resumed": True}
+    assert row["state"] == "connected" and len(instance_profiles(st)) == 1
+    assert json.dumps(st.profiles, sort_keys=True, default=str) == profiles
+    assert st.profile_history == history
+    assert len([e for e in st.log if e[:2] == ("iota", "provision")]) == 1
+
+
+def test_confirm_resumed_with_other_outputs_finishes_and_answers_409(monkeypatch):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        with patch.object(link_confirm, "_connect",
+                          side_effect=dataloggers.ApiError(502, "Database error", "db")):
+            assert confirm(c).status_code == 502
+        profiles = json.dumps(st.profiles, sort_keys=True, default=str)
+        history = list(st.profile_history)
+        other = body()
+        other["outputs"] = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
+                             "statistics": ["max"]}]
+        r = confirm(c, payload=other)
+    row = st.declared_sensors[(DL, SENSOR)]
+    assert r.status_code == 409 and r.get_json() == {
+        "error": "placed_with_earlier_values",
+        "entity_id": f"urn:ngsi-ld:Device:{TENANT}:{row['external_id']}",
+        "externalId": row["external_id"]}
+    assert row["state"] == "connected"
+    assert json.dumps(st.profiles, sort_keys=True, default=str) == profiles
+    assert st.profile_history == history
+    assert len([e for e in st.log if e[:2] == ("iota", "provision")]) == 1

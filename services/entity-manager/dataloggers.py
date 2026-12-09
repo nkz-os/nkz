@@ -1036,7 +1036,7 @@ def read_profile(tenant: str, code: str) -> Optional[dict]:
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT id, code, name, sdm_entity_type, sdm_device_category, mapping, "
-                    "manufacturer_name, brand_name, model_name, instance_device_urn "
+                    "manufacturer_name, brand_name, model_name, instance_device_urn, metadata "
                     "FROM sensor_profiles WHERE code = %s "
                     "AND (tenant_id IS NULL OR tenant_id = %s) ORDER BY tenant_id NULLS LAST LIMIT 1",
                     (code, tenant))
