@@ -453,6 +453,22 @@ class _Cursor:
             assert row["tenant_id"] == tenant
             row["declared"] = False
             self._rowcount = 1
+        elif sql.startswith("DELETE FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s AND tenant_id = %s "
+                            "AND sensor_uid = %s AND output_uid = %s"):
+            dl, tenant, suid, ouid = params
+            row = w["declared_outputs"].get((str(dl), suid, ouid))
+            if row is not None and row["tenant_id"] == tenant:
+                del w["declared_outputs"][(str(dl), suid, ouid)]
+                self._rowcount = 1
+        elif sql.startswith("DELETE FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s "
+                            "AND sensor_uid = %s AND state = 'pending' AND device_urn IS NULL "
+                            "AND external_id IS NULL AND profile_code IS NULL"):
+            dl, tenant, uid = params
+            row = w["declared_sensors"].get((str(dl), uid))
+            if row is not None and row["tenant_id"] == tenant and row["state"] == "pending" \
+                    and row["device_urn"] is None and row["external_id"] is None and row["profile_code"] is None:
+                del w["declared_sensors"][(str(dl), uid)]
+                self._rowcount = 1
         elif sql.startswith("INSERT INTO iot_datalogger_declared_outputs"):
             dl, tenant, suid, ouid, name, unit, value_type, legacy_key, dup = params
             now = self._now()

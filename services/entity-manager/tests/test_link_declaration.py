@@ -148,20 +148,21 @@ def test_same_declaration_twice_changes_nothing(monkeypatch):
             assert after[key] == link[key], key
 
 
-def test_missing_sensor_is_marked_not_deleted_and_resumes(monkeypatch):
+def test_missing_placed_sensor_is_marked_not_deleted_and_resumes(monkeypatch):
+    # The probe is bound to a Device of the logger (placed): it is kept when it leaves the declaration.
     st = seeded()
     without = decl()
-    without["sensors"] = [s for s in without["sensors"] if s["name"] != "meter-b"]
+    without["sensors"] = [s for s in without["sensors"] if s["name"] != "probe-a"]
     run(st, monkeypatch, lambda c: put(c))
     run(st, monkeypatch, lambda c: put(c, without))
-    meter = st.declared_sensors[(DL, METER)]
-    assert meter["declared"] is False and meter["resumed_at"] is None
-    assert [o for o in st.declared_outputs.values() if o["sensor_uid"] == METER][0]["declared"] is False
-    assert st.declared_sensors[(DL, PROBE)]["state"] == "connected"
+    probe = st.declared_sensors[(DL, PROBE)]
+    assert probe["declared"] is False and probe["resumed_at"] is None
+    assert [o for o in st.declared_outputs.values() if o["sensor_uid"] == PROBE][0]["declared"] is False
+    assert (DL, METER) in st.declared_sensors
     assert len(st.devices) == 1  # the Device row is kept
     run(st, monkeypatch, lambda c: put(c))
-    meter = st.declared_sensors[(DL, METER)]
-    assert meter["declared"] is True and meter["resumed_at"] is not None
+    probe = st.declared_sensors[(DL, PROBE)]
+    assert probe["declared"] is True and probe["resumed_at"] is not None
     assert all(o["declared"] for o in st.declared_outputs.values())
 
 

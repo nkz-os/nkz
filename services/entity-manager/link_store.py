@@ -24,7 +24,8 @@ Every failure of a code, whatever the reason, is the same `pairing_failed`. A da
 never turned into that answer: it propagates and the route answers 5xx.
 
 A declaration (`save_declaration`) is admin metadata in PostgreSQL only: nothing is written to the
-context broker and no row is ever deleted because a sensor or output left the declaration. For a
+context broker. A sensor or output that left the declaration is marked `declared = false`, and deleted
+(`_prune_and_mark`) only when it never carried anything: not placed, not assigned, never routed. For a
 logger in `platform` state it is followed by `link_routing.rebuild` (also after a same-hash resend,
 so a build that failed is retried by the logger's next resend); a `declared_only` logger gets no
 document until `activate`.
@@ -302,7 +303,8 @@ def save_declaration(identity: link_auth.LinkIdentity, doc: dict, raw_size: int)
     A document that breaks a wire rule is recorded as `declaration_error` and the `WireError` is
     raised again; the previous declaration stays. Otherwise, in one transaction holding the link
     row `FOR UPDATE`: the same hash only refreshes `last_seen_at`; a new one upserts the sensors and
-    outputs, marks the missing ones `declared = false` (never deleting them), and binds a sensor to
+    outputs, marks the missing ones `declared = false` (deleting those that never carried anything, see
+    `_prune_and_mark`), and binds a sensor to
     the Device of a legacy `externalId` linked to THIS datalogger.
     """
     try:
@@ -320,10 +322,10 @@ def save_declaration(identity: link_auth.LinkIdentity, doc: dict, raw_size: int)
 
 
 def _bind_legacy(cur, tenant: str, dl: str, sensor_uid: str, legacy, state: str, devices: dict,
-                 taken: set) -> None:
+                 taken: set) -> bool:
     """A `pending` sensor whose legacy externalId is a Device linked to THIS datalogger becomes `connected`.
 
-    One sensor per externalId: `taken` holds the ones already bound and grows here.
+    One sensor per externalId: `taken` holds the ones already bound and grows here. True when it bound.
     """
     if state == "pending" and legacy in devices and legacy not in taken:
         cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'connected', "
@@ -331,6 +333,8 @@ def _bind_legacy(cur, tenant: str, dl: str, sensor_uid: str, legacy, state: str,
                     "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
                     (legacy, devices[legacy], dl, tenant, sensor_uid))
         taken.add(legacy)
+        return True
+    return False
 
 
 def recognise_legacy(cur, tenant: str, dl: str, declaration: dict) -> None:
@@ -352,6 +356,72 @@ def recognise_legacy(cur, tenant: str, dl: str, declaration: dict) -> None:
                          row["state"], devices, taken)
 
 
+def _link_outputs(cur, tenant: str, codes: set) -> dict:
+    """{profile code: set of output uids assigned in its `metadata.linkOutputs`} for the tenant's profiles."""
+    if not codes:
+        return {}
+    cur.execute("SELECT code, mapping, metadata FROM sensor_profiles WHERE code = ANY(%s) AND tenant_id = %s",
+                (sorted(codes), tenant))
+    return {r["code"]: set(((r["metadata"] or {}).get("linkOutputs") or {}))
+            for r in cur.fetchall()}
+
+
+def _prune_and_mark(cur, tenant: str, dl: str, known_sensors: dict, known_outputs: dict, seen_sensors: set,
+                    seen_outputs: set, bound_now: set, routed: set) -> tuple:
+    """What left the declaration: rows that never carried anything are deleted, all others marked `declared = false`.
+
+    Deleted, in the caller's transaction and with this logger's tenant in every statement: a sensor
+    that is `pending` with no device, external id or profile and none of whose outputs was ever routed
+    (with its outputs); an output of a still-declared sensor that was never routed and is not
+    assigned. "Assigned" is `metadata.linkOutputs` of the sensor's instance profile; a sensor with
+    a device or an external id but no instance profile (a legacy one) or whose profile cannot be read
+    keeps its outputs. Everything else (placed, assigned or ever routed) is kept as before.
+    Returns (sensors deleted, outputs deleted).
+    """
+    gone_sensors = deleted_outputs = 0
+    pruned = set()
+    for uid, row in known_sensors.items():
+        if uid in seen_sensors:
+            continue
+        outputs = [k for k in known_outputs if k[0] == uid]
+        if row["state"] == "pending" and not (row["device_urn"] or row["external_id"] or row["profile_code"]) \
+                and not any(ouid in routed for _, ouid in outputs):
+            for _, ouid in outputs:
+                cur.execute("DELETE FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s "
+                            "AND tenant_id = %s AND sensor_uid = %s AND output_uid = %s", (dl, tenant, uid, ouid))
+                deleted_outputs += 1
+            cur.execute("DELETE FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s "
+                        "AND sensor_uid = %s AND state = 'pending' AND device_urn IS NULL "
+                        "AND external_id IS NULL AND profile_code IS NULL", (dl, tenant, uid))
+            pruned.add(uid)
+            gone_sensors += 1
+        elif row["declared"]:
+            cur.execute("UPDATE iot_datalogger_declared_sensors SET declared = false "
+                        "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s", (dl, tenant, uid))
+    leaving = [(k, row) for k, row in known_outputs.items() if k not in seen_outputs and k[0] not in pruned]
+    codes = {known_sensors[k[0]]["profile_code"] for k, _ in leaving
+             if k[0] in seen_sensors and k[0] in known_sensors and known_sensors[k[0]]["profile_code"]
+             and k[1] not in routed}
+    assigned = _link_outputs(cur, tenant, codes)
+    for (suid, ouid), row in leaving:
+        sensor = known_sensors.get(suid)
+        deletable = suid in seen_sensors and sensor is not None and ouid not in routed \
+            and suid not in bound_now
+        if deletable and sensor["profile_code"]:
+            deletable = sensor["profile_code"] in assigned and ouid not in assigned[sensor["profile_code"]]
+        elif deletable:
+            deletable = not (sensor["device_urn"] or sensor["external_id"])
+        if deletable:
+            cur.execute("DELETE FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s "
+                        "AND tenant_id = %s AND sensor_uid = %s AND output_uid = %s", (dl, tenant, suid, ouid))
+            deleted_outputs += 1
+        elif row["declared"]:
+            cur.execute("UPDATE iot_datalogger_declared_outputs SET declared = false, "
+                        "duplicate_name = false WHERE datalogger_id = %s AND tenant_id = %s "
+                        "AND sensor_uid = %s AND output_uid = %s", (dl, tenant, suid, ouid))
+    return gone_sensors, deleted_outputs
+
+
 @dataloggers.in_step("db", "Database error")
 def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str) -> None:
     tenant, dl = identity.tenant, identity.datalogger_id
@@ -368,8 +438,8 @@ def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str)
                         "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
             conn.commit()
             return
-        cur.execute("SELECT sensor_uid, state, declared, external_id FROM iot_datalogger_declared_sensors "
-                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+        cur.execute("SELECT sensor_uid, state, declared, external_id, device_urn, profile_code "
+                    "FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
         known_sensors = {r["sensor_uid"]: r for r in cur.fetchall()}
         cur.execute("SELECT sensor_uid, output_uid, declared FROM iot_datalogger_declared_outputs "
                     "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
@@ -379,7 +449,11 @@ def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str)
         devices = {r["external_id"]: r["device_urn"] for r in cur.fetchall()}
         taken = {r["external_id"] for r in known_sensors.values() if r["external_id"]}
 
-        seen_sensors, seen_outputs = set(), set()
+        cur.execute("SELECT output_uid FROM iot_datalogger_routed_outputs "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+        routed = {r["output_uid"] for r in cur.fetchall()}
+
+        seen_sensors, seen_outputs, bound_now = set(), set(), set()
         for sensor in doc["sensors"]:
             uid = sensor["sensorUid"]
             seen_sensors.add(uid)
@@ -399,7 +473,8 @@ def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str)
                             "legacy_external_id = %s, declared = true, last_seen_at = now()" + resumed +
                             " WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
                             fields + (dl, tenant, uid))
-            _bind_legacy(cur, tenant, dl, uid, legacy, old["state"] if old else "pending", devices, taken)
+            if _bind_legacy(cur, tenant, dl, uid, legacy, old["state"] if old else "pending", devices, taken):
+                bound_now.add(uid)
             names = [o["name"] for o in sensor["outputs"]]
             for out in sensor["outputs"]:
                 ouid = out["outputUid"]
@@ -415,16 +490,10 @@ def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str)
                     cur.execute("INSERT INTO iot_datalogger_declared_outputs (datalogger_id, tenant_id, "
                                 "sensor_uid, output_uid, name, unit, value_type, legacy_key, duplicate_name) "
                                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)", (dl, tenant, uid, ouid) + values)
-        for uid, row in known_sensors.items():
-            if uid not in seen_sensors and row["declared"]:
-                cur.execute("UPDATE iot_datalogger_declared_sensors SET declared = false "
-                            "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
-                            (dl, tenant, uid))
-        for (suid, ouid), row in known_outputs.items():
-            if (suid, ouid) not in seen_outputs and row["declared"]:
-                cur.execute("UPDATE iot_datalogger_declared_outputs SET declared = false, "
-                            "duplicate_name = false WHERE datalogger_id = %s AND tenant_id = %s "
-                            "AND sensor_uid = %s AND output_uid = %s", (dl, tenant, suid, ouid))
+        pruned = _prune_and_mark(cur, tenant, dl, known_sensors, known_outputs, seen_sensors, seen_outputs,
+                                 bound_now, routed)
+        if pruned:
+            logger.info("declaration pruned: datalogger=%s sensors=%d outputs=%d", dl, *pruned)
         cur.execute("UPDATE iot_datalogger_links SET declaration = %s, declaration_hash = %s, "
                     "declaration_received_at = now(), declaration_error = NULL, last_seen_at = now() "
                     "WHERE datalogger_id = %s AND tenant_id = %s", (Json(doc), digest, dl, tenant))
