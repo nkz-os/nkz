@@ -552,6 +552,7 @@ def test_user_routes_need_an_installer_role(monkeypatch):
         assert activate(c).status_code == 403
         assert stop(c, "x").status_code == 403
         assert c.delete(STATUS, headers=AUTH).status_code == 403
+        assert c.get(STATUS, headers=AUTH).status_code == 403
     assert link(st)["routing_state"] == "declared_only" and st.credentials and st.routed_outputs == {}
 
 

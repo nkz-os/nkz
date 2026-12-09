@@ -318,6 +318,9 @@ class _Cursor:
                 if r["id"] == str(params[0]) and r["tenant_id"] == params[1]:
                     r["used_at"] = None
                     self._rowcount += 1
+        elif sql.startswith("SELECT datalogger_id FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
+            self._rows = [{"datalogger_id": r["datalogger_id"]} for r in w["credentials"].values()
+                          if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1]]
         elif sql.startswith("DELETE FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
             for h, r in list(w["credentials"].items()):
                 if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1]:

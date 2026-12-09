@@ -313,6 +313,7 @@ def test_status_of_another_tenants_or_unknown_logger_is_404(monkeypatch):
 def test_status_of_unpaired_logger(monkeypatch):
     st = seeded()
     st.links.clear()
+    st.credentials.clear()      # `paired` is the credential: a logger that never paired has neither row
     status = run(st, monkeypatch, get_status)
     assert status["paired"] is False and status["routingState"] is None and status["sensors"] == []
 

@@ -789,6 +789,7 @@ def delete_datalogger(datalogger_id):
 @require_auth
 @_guard
 def datalogger_link_status(datalogger_id):
+    _require_installer()
     return jsonify(link_store.link_status(_tenant(), datalogger_id)), 200
 
 

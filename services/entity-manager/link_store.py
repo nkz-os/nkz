@@ -628,6 +628,9 @@ def link_status(tenant: str, dl_id: str) -> dict:
                     "applied_report, routing_stale FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s",
                     (dl_id, tenant))
         link = cur.fetchone()
+        cur.execute("SELECT datalogger_id FROM iot_datalogger_credentials "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+        paired = cur.fetchone() is not None       # the link row outlives an unpair or a revoke
         cur.execute("SELECT sensor_uid, name, description, state, declared, active, read_only, resumed_at, "
                     "external_id, device_urn, profile_code FROM iot_datalogger_declared_sensors "
                     "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
@@ -661,12 +664,16 @@ def link_status(tenant: str, dl_id: str) -> dict:
             problem = _problem(out, proposal, unit_problem)
             if problem in ("duplicate_name", "no_parameter"):
                 proposal = None
+            assigned = _assigned(profiles.get(sensor["profile_code"]) if sensor["profile_code"]
+                                 else legacy_profiles.get(sensor["sensor_uid"]), sensor, out)
+            assigned_attribute = (assigned or {}).get("sdmAttribute")
+            # The unit as declared NOW against the parameter it is assigned to; the routing is not touched.
+            assigned_problem = link_proposals.check_unit(tenant, assigned_attribute, out["unit"], records) \
+                if isinstance(assigned_attribute, str) and assigned_attribute else None
             items.append({"outputUid": out["output_uid"], "name": out["name"], "unit": out["unit"],
                           "valueType": out["value_type"], "declared": out["declared"],
                           "duplicateName": out["duplicate_name"], "proposal": proposal, "problem": problem,
-                          "assigned": _assigned(
-                              profiles.get(sensor["profile_code"]) if sensor["profile_code"]
-                              else legacy_profiles.get(sensor["sensor_uid"]), sensor, out)})
+                          "assigned": assigned, "assignedProblem": assigned_problem})
         rendered.append({"sensorUid": sensor["sensor_uid"], "name": sensor["name"],
                          "description": sensor["description"], "state": sensor["state"],
                          "declared": sensor["declared"], "active": sensor["active"],
@@ -674,7 +681,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
                          "externalId": sensor["external_id"], "deviceUrn": sensor["device_urn"],
                          "outputs": items})
     link = link or {}
-    return {"paired": bool(link), "assignedUnavailable": assigned_unavailable, "routingState": link.get("routing_state"),
+    return {"paired": paired, "assignedUnavailable": assigned_unavailable, "routingState": link.get("routing_state"),
             "routingStale": bool(link.get("routing_stale")) and link.get("routing_state") == "platform",
             "lastSeenAt": _iso(link.get("last_seen_at")), "software": link.get("software"),
             "declaration": {"receivedAt": _iso(link.get("declaration_received_at")),
