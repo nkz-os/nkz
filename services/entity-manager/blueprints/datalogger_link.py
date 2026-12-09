@@ -1,6 +1,6 @@
 """Datalogger link routes that only the gateway may call (internal secret, no user session).
 
-`POST /internal/datalogger-link/v1/pair` redeems a pairing code. Nothing here reads
+`POST /internal/datalogger-link/v1/pair` redeems a pairing code; it reads at most 4096 bytes of body (413 `too_large`). Nothing here reads
 `Authorization`, cookies, `X-API-Key`, `X-Tenant-ID` or `Fiware-Service`: the tenant is the
 one stored with the code. Every failure of a code answers `401 {"error": "pairing_failed"}`;
 a database or broker failure answers 5xx and never that.
@@ -45,11 +45,22 @@ def _guard(fn):
     return wrapper
 
 
+MAX_PAIR_BYTES = 4096
+
+
 @link_bp.route('/internal/datalogger-link/v1/pair', methods=['POST'])
 @_guard
 def pair():
     link_auth.require_gateway()
-    body = request.get_json(silent=True)
+    if request.content_length is not None and request.content_length > MAX_PAIR_BYTES:
+        raise ApiError(413, 'too_large')
+    raw = request.stream.read(MAX_PAIR_BYTES + 1)           # a missing or wrong Content-Length cannot get past this
+    if len(raw) > MAX_PAIR_BYTES:
+        raise ApiError(413, 'too_large')
+    try:
+        body = json.loads(raw.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        body = None
     if not isinstance(body, dict):
         raise ApiError(401, 'pairing_failed')
     return jsonify(link_store.redeem_pairing_code(
@@ -69,7 +80,7 @@ def _read_declaration():
     raw = request.stream.read(link_wire.MAX_DECLARATION_BYTES + 1)
     try:
         doc = json.loads(raw.decode('utf-8'))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         doc = None
     return doc, len(raw)
 
@@ -80,7 +91,7 @@ def put_declaration():
     link_auth.require_gateway()
     identity = link_auth.resolve_credential(request.headers.get(link_auth.CREDENTIAL_HEADER))
     if identity is None:
-        raise ApiError(401, 'Unauthorized')
+        raise ApiError(401, 'unauthorized')
     if request.content_length is not None and request.content_length > link_wire.MAX_DECLARATION_BYTES:
         link_store.record_declaration_error(identity, 'too_large')
         return _rejected('too_large', 413)
@@ -97,7 +108,7 @@ def _identity():
     link_auth.require_gateway()
     identity = link_auth.resolve_credential(request.headers.get(link_auth.CREDENTIAL_HEADER))
     if identity is None:
-        raise ApiError(401, 'Unauthorized')
+        raise ApiError(401, 'unauthorized')
     return identity
 
 
@@ -129,7 +140,7 @@ def post_applied():
         raise ApiError(413, 'report_too_large')
     try:
         report = json.loads(raw.decode('utf-8'))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         raise ApiError(400, 'invalid_report') from None
     link_store.record_applied(identity, report)
     return '', 204

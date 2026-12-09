@@ -600,7 +600,7 @@ def stop_output(tenant: str, dl_id: str, output_uid: str, user: str) -> None:
     the document rebuilt, so it is in `removed` from then on. A failure of the build stores nothing.
     """
     dl_id = _uuid(dl_id)
-    if not isinstance(output_uid, str) or not 0 < len(output_uid) <= _MAX_FIELD:
+    if not link_wire._is_uuid(output_uid):      # a typo would stay in `removed` forever
         raise ApiError(400, "invalid output")
 
     def record(cur, link, codes) -> None:

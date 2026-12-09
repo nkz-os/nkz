@@ -440,7 +440,7 @@ def test_stop_on_unknown_datalogger_does_not_mark_stale(monkeypatch):
     with legacy_env(st, monkeypatch) as (c, w):
         put(c)
         with patch.object(link_routing, "_mark_stale") as mark, pytest.raises(dataloggers.ApiError) as exc:
-            link_store.stop_output(TENANT, OTHER_DL, "x", "u1")        # reaches `rebuild` through its `before`
+            link_store.stop_output(TENANT, OTHER_DL, "aaaaaaaa-0000-4000-8000-000000000004", "u1")        # reaches `rebuild` through its `before`
         assert exc.value.status == 404 and mark.call_count == 0
         assert stale(c) is False
 

@@ -30,6 +30,10 @@ WATER = GOLDEN["declaration"]["sensors"][1]["outputs"][0]["outputUid"]
 STOPPED = GOLDEN["routing"]["removed"][0]
 OTHER_DL = "33333333-3333-3333-3333-333333333333"
 GATEWAY = {"X-Internal-Service-Secret": SECRET}
+NEVER_ROUTED = "aaaaaaaa-0000-4000-8000-000000000001"      # output uids of the stop route have the wire's uuid shape
+ANOTHER_OUTPUT = "aaaaaaaa-0000-4000-8000-000000000002"
+ONE_OUTPUT = "aaaaaaaa-0000-4000-8000-000000000003"
+ANY_OUTPUT = "aaaaaaaa-0000-4000-8000-000000000004"
 
 PROFILE_A = {"tenant_id": TENANT, "mapping": {"windowSeconds": 60, "measurements": [
     {"type": "t", "incomingKey": "t", "sdmAttribute": "airTemperature", "unit": "°C",
@@ -261,10 +265,10 @@ def test_stop_output_unknown_to_platform_lands_in_removed(monkeypatch):
     with env(st, monkeypatch) as (c, w):
         put(c)
         before = stored(st)["version"]
-        r = stop(c, "never-routed-output")
+        r = stop(c, NEVER_ROUTED)
     assert r.status_code == 204
-    assert stored(st)["version"] == before + 1 and stored(st)["removed"] == ["never-routed-output"]
-    row = st.routed_outputs[(DL, "never-routed-output")]
+    assert stored(st)["version"] == before + 1 and stored(st)["removed"] == [NEVER_ROUTED]
+    row = st.routed_outputs[(DL, NEVER_ROUTED)]
     assert row["stopped_by"] == "u1" and row["stopped_at"] is not None
 
 
@@ -290,7 +294,7 @@ def test_self_check_failure_stores_nothing(monkeypatch):
         put(c)
         before = (copy.deepcopy(st.links[DL]), len(st.routing_history), copy.deepcopy(st.routed_outputs))
         with patch.object(link_routing, "build", bad):
-            r = stop(c, "another-output")
+            r = stop(c, ANOTHER_OUTPUT)
             assert r.status_code == 500 and r.get_json() == {"error": "Routing self-check failed",
                                                              "step": "routing"}
     after = copy.deepcopy(st.links[DL])
@@ -318,7 +322,7 @@ def test_history_row_per_version_with_author(monkeypatch):
         put(c)
         assert activate(c).status_code == 200
         assert activate(c).status_code == 200                   # idempotent: no new version
-        assert stop(c, "x-1").status_code == 204
+        assert stop(c, ONE_OUTPUT).status_code == 204
         changed = decl_for_legacy()
         changed["sensors"][0]["outputs"] = changed["sensors"][0]["outputs"][:1]
         put(c, changed)
@@ -397,7 +401,7 @@ def test_no_broker_write_and_nothing_deleted_by_the_whole_flow(monkeypatch):
     with env(st, monkeypatch) as (c, w):
         put(c)
         activate(c)
-        stop(c, "x-1")
+        stop(c, ONE_OUTPUT)
         poll(c, declaration_hash=declared_hash(st))
         report(c, {"version": 1, "hash": link(st)["routing_hash"], "result": "applied",
                    "reason": None, "details": []})
@@ -532,7 +536,7 @@ def test_unpair_keeps_sensors_and_history(monkeypatch):
     st = world()
     with env(st, monkeypatch) as (c, w):
         put(c)
-        stop(c, "x-1")
+        stop(c, ONE_OUTPUT)
         sensors, outputs = copy.deepcopy(st.declared_sensors), copy.deepcopy(st.declared_outputs)
         history, routed = copy.deepcopy(st.routing_history), copy.deepcopy(st.routed_outputs)
         st.pairing_codes["h"] = dict(id="c", datalogger_id=DL, tenant_id=TENANT, used_at=None)
@@ -550,7 +554,7 @@ def test_user_routes_need_an_installer_role(monkeypatch):
     st = world(state="declared_only")
     with env(st, monkeypatch, roles=("Farmer",)) as (c, w):
         assert activate(c).status_code == 403
-        assert stop(c, "x").status_code == 403
+        assert stop(c, ANY_OUTPUT).status_code == 403
         assert c.delete(STATUS, headers=AUTH).status_code == 403
         assert c.get(STATUS, headers=AUTH).status_code == 403
     assert link(st)["routing_state"] == "declared_only" and st.credentials and st.routed_outputs == {}
@@ -564,7 +568,7 @@ def test_user_routes_are_scoped_to_the_tenant(monkeypatch):
     st.credentials["other"] = dict(datalogger_id=OTHER_DL, tenant_id="tenant-b", credential_hash="other")
     with env(st, monkeypatch) as (c, w):
         assert activate(c, OTHER_DL).status_code == 404
-        assert stop(c, "x", OTHER_DL).status_code == 404
+        assert stop(c, ANY_OUTPUT, OTHER_DL).status_code == 404
         assert c.delete(f"/api/sensors/dataloggers/{OTHER_DL}/link", headers=AUTH).status_code == 404
         assert activate(c, "not-a-uuid").status_code == 404
     assert st.links[OTHER_DL]["routing_state"] == "declared_only" and "other" in st.credentials
@@ -769,7 +773,7 @@ def test_an_empty_broker_answer_fails_the_build_and_stores_nothing(monkeypatch):
         w.orion.entities.clear()                                # 200 with an empty list
         r = activate(c)
         assert r.status_code == 502 and r.get_json() == {"error": "Device profile unavailable", "step": "routing"}
-        assert stop(c, "x-1").status_code == 502
+        assert stop(c, ONE_OUTPUT).status_code == 502
     assert _nothing_changed(st, snap) and stored(st)["removed"] == []
 
 
@@ -891,7 +895,7 @@ def test_two_outputs_ending_on_one_key_store_nothing(monkeypatch):
         put(c)
         before = (copy.deepcopy(st.links[DL]), len(st.routing_history), copy.deepcopy(st.routed_outputs))
         with patch.object(link_routing, "build", colliding):
-            r = stop(c, "another-output")
+            r = stop(c, ANOTHER_OUTPUT)
             assert r.status_code == 500 and r.get_json() == {"error": "Routing self-check failed: dev-a duplicate_key",
                                                              "step": "routing"}
     after = copy.deepcopy(st.links[DL])
@@ -912,7 +916,7 @@ def test_a_legacy_window_out_of_range_names_the_device_and_rule(monkeypatch, cap
         before = (copy.deepcopy(st.links[DL]), len(st.routing_history), copy.deepcopy(st.routed_outputs))
         st.profiles["p"]["mapping"]["windowSeconds"] = 10
         with caplog.at_level(logging.ERROR):
-            r = stop(c, "another-output")
+            r = stop(c, ANOTHER_OUTPUT)
     assert r.status_code == 500
     assert r.get_json() == {"error": "Routing self-check failed: dev-a window_out_of_range", "step": "routing"}
     assert "device='dev-a'" in caplog.text and "rule=window_out_of_range" in caplog.text
@@ -927,7 +931,7 @@ def test_two_measurements_sharing_a_key_through_the_real_build_name_the_rule(mon
     with env(st, monkeypatch) as (c, w):
         put(c)
         st.profiles["p"]["mapping"]["measurements"][1]["incomingKey"] = "t"   # humidity now also ends on "t"
-        r = stop(c, "another-output")
+        r = stop(c, ANOTHER_OUTPUT)
     assert r.status_code == 500
     assert r.get_json() == {"error": "Routing self-check failed: dev-a duplicate_key", "step": "routing"}
     assert link(st)["routing_stale"] is True

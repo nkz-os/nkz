@@ -194,7 +194,7 @@ def test_require_gateway(monkeypatch):
     with app.test_request_context("/", headers={"X-Internal-Service-Secret": "s3"}):
         with pytest.raises(dataloggers.ApiError) as exc:
             link_auth.require_gateway()
-        assert exc.value.status == 401 and exc.value.message == "Unauthorized"
+        assert exc.value.status == 401 and exc.value.message == "unauthorized"
     monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "s3")
     with app.test_request_context("/", headers={"X-Internal-Service-Secret": "wrong"}):
         with pytest.raises(dataloggers.ApiError) as exc:

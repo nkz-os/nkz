@@ -137,4 +137,4 @@ def require_gateway() -> None:
     expected = os.getenv("INTERNAL_SERVICE_SECRET", "")
     provided = request.headers.get("X-Internal-Service-Secret", "")
     if not expected or not hmac.compare_digest(provided.encode(), expected.encode()):
-        raise ApiError(401, "Unauthorized")
+        raise ApiError(401, "unauthorized")
