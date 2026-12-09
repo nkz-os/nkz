@@ -46,6 +46,8 @@ class FakeState:
         self.iota_devices = {}  # device_id -> the agent's document (gateway projection tests)
         self.no_gateway_columns = False  # a schema before migration 123
         self.iota_strict = False  # True: provisioning an existing device answers 409
+        self.credentials = {}  # credential_hash -> row of iot_datalogger_credentials
+        self.pairing_codes = {}  # code_hash -> row of iot_datalogger_pairing_codes
 
     @staticmethod
     def unique_violation():
@@ -104,6 +106,19 @@ class _Cursor:
             held.add(kind)
         elif sql.startswith("SELECT set_config('lock_timeout'"):
             log.append(("sql", "lock_timeout", params[0]))
+        elif sql.startswith("SELECT set_config('app."):
+            name = re.match(r"SELECT set_config\('(app\.[a-z_]+)'", sql).group(1)
+            local = sql.rstrip(")").endswith("true")
+            log.append(("sql", "set_config", name, params[0] if params else None, local))
+            self.conn.gucs[name] = params[0] if params else None
+        elif sql.startswith("SELECT * FROM iot_datalogger_credentials WHERE credential_hash = %s") or \
+                sql.startswith("SELECT * FROM iot_datalogger_pairing_codes WHERE code_hash = %s"):
+            # The hash-lookup policy: the row is visible only to a session presenting its hash.
+            store = (self.conn.state.credentials if "credentials" in sql
+                     else self.conn.state.pairing_codes)
+            row = store.get(params[0])
+            visible = row is not None and self.conn.gucs.get("app.datalogger_lookup_hash") == params[0]
+            self._rows = [dict(row)] if visible else []
         elif sql.startswith("SELECT column_name FROM information_schema.columns"):
             log.append(("db", "gateway_schema"))
             self._rows = [] if self.conn.state.no_gateway_columns else [
@@ -237,6 +252,7 @@ class _Cursor:
 class FakeConn:
     def __init__(self, state):
         self.state = state
+        self.gucs = {}  # transaction-local settings; gone at commit / rollback
         self.working = copy.deepcopy({"dataloggers": state.dataloggers, "devices": state.devices})
 
     def cursor(self, *a, **kw):
@@ -248,6 +264,7 @@ class FakeConn:
         if self.state.fail.get("commit_of_marker") and self.state.log and self.state.log[-1] == ("db", "gateway_marker"):
             raise RuntimeError("commit failed")
         self.state.held.pop(id(self), None)
+        self.gucs = {}
         self.state.dataloggers = self.working["dataloggers"]
         self.state.devices = self.working["devices"]
         self.state.log.append(("sql", "commit"))
@@ -255,6 +272,7 @@ class FakeConn:
     def rollback(self):
         self.state.held.pop(id(self), None)
         self.state.log.append(("sql", "rollback"))
+        self.gucs = {}
         self.working = copy.deepcopy({"dataloggers": self.state.dataloggers,
                                       "devices": self.state.devices})
 
