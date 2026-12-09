@@ -15,7 +15,7 @@
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_links (
     datalogger_id           uuid PRIMARY KEY,
-    tenant_id               text NOT NULL,
+    tenant_id               text NOT NULL CHECK (tenant_id <> ''),
     install_id              text,
     software                jsonb,
     routing_state           text NOT NULL CHECK (routing_state IN ('declared_only', 'platform')),
@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_links (
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_credentials (
     datalogger_id   uuid PRIMARY KEY,
-    tenant_id       text NOT NULL,
+    tenant_id       text NOT NULL CHECK (tenant_id <> ''),
     credential_hash text NOT NULL UNIQUE CHECK (credential_hash ~ '^[0-9a-f]{64}$'),
     issued_at       timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (datalogger_id, tenant_id) REFERENCES public.iot_dataloggers (id, tenant_id) ON DELETE CASCADE
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_credentials (
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_pairing_codes (
     id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     datalogger_id       uuid NOT NULL,
-    tenant_id           text NOT NULL,
+    tenant_id           text NOT NULL CHECK (tenant_id <> ''),
     code_hash           text NOT NULL UNIQUE CHECK (code_hash ~ '^[0-9a-f]{64}$'),
     issue_mqtt_password boolean NOT NULL,
     created_by          text NOT NULL,
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_pairing_codes (
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_declared_sensors (
     datalogger_id      uuid NOT NULL,
-    tenant_id          text NOT NULL,
+    tenant_id          text NOT NULL CHECK (tenant_id <> ''),
     sensor_uid         text NOT NULL,
     name               text NOT NULL,
     description        text,
@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_declared_sensors (
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_declared_outputs (
     datalogger_id  uuid NOT NULL,
-    tenant_id      text NOT NULL,
+    tenant_id      text NOT NULL CHECK (tenant_id <> ''),
     sensor_uid     text NOT NULL,
     output_uid     text NOT NULL,
     name           text NOT NULL,
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_declared_outputs (
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_routed_outputs (
     datalogger_id   uuid NOT NULL,
-    tenant_id       text NOT NULL,
+    tenant_id       text NOT NULL CHECK (tenant_id <> ''),
     output_uid      text NOT NULL,
     first_routed_at timestamptz NOT NULL DEFAULT now(),
     stopped_at      timestamptz,
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_routed_outputs (
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_routing_history (
     id            bigserial PRIMARY KEY,
     datalogger_id uuid NOT NULL,
-    tenant_id     text NOT NULL,
+    tenant_id     text NOT NULL CHECK (tenant_id <> ''),
     version       integer NOT NULL,
     hash          text NOT NULL,
     document      jsonb NOT NULL,
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_routing_history (
 
 CREATE TABLE IF NOT EXISTS public.sensor_profile_history (
     id         bigserial PRIMARY KEY,
-    tenant_id  text NOT NULL,
+    tenant_id  text NOT NULL CHECK (tenant_id <> ''),
     code       text NOT NULL,
     mapping    jsonb NOT NULL,
     changed_at timestamptz NOT NULL DEFAULT now(),
