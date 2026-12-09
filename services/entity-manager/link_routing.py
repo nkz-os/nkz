@@ -275,6 +275,10 @@ def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = Non
     """
     try:
         return _rebuild_attempts(tenant, dl_id, user, before)
+    except ApiError as exc:
+        if exc.status >= 500:
+            _mark_stale(tenant, dl_id)
+        raise                      # a refusal of the request (4xx) says nothing about the logger's routing
     except Exception:
         _mark_stale(tenant, dl_id)
         raise

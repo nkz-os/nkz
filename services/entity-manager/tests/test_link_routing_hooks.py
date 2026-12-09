@@ -10,7 +10,7 @@ import pytest
 from tests.telemetry_fakes import AUTH, TENANT, FakeState, fake_db, seed_datalogger, seed_device  # isort: skip
 from tests.test_link_confirm import LockBoard, SENSOR, body as confirm_body, change, confirm, declare, placed  # isort: skip
 from tests.test_link_routing import (  # isort: skip
-    PROFILE_A, STATUS, activate, env, link, poll, put, stored, stored_declaration, world)
+    PROFILE_A, STATUS, TEMP, activate, env, link, poll, put, stop, stored, stored_declaration, world)
 from tests.test_link_pairing import DL  # isort: skip
 
 import dataloggers
@@ -422,3 +422,35 @@ def test_profile_edit_with_failed_device_listing_and_no_platform_logger_does_not
         assert rebuild.call_count == 0 and ("sql", "FOR UPDATE") not in st.log
         assert link_routing.rebuild_all_platform(TENANT, "u1") == []
     assert link(st)["routing_version"] == 0
+
+
+def test_refused_stop_does_not_mark_routing_stale(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        assert stale(c) is False
+        r = stop(c, TEMP)
+        assert r.status_code == 409 and r.get_json() == {"error": "output_is_assigned"}
+        assert stale(c) is False
+
+
+def test_stop_on_unknown_datalogger_does_not_mark_stale(monkeypatch):
+    import link_store
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        with patch.object(link_routing, "_mark_stale") as mark, pytest.raises(dataloggers.ApiError) as exc:
+            link_store.stop_output(TENANT, OTHER_DL, "x", "u1")        # reaches `rebuild` through its `before`
+        assert exc.value.status == 404 and mark.call_count == 0
+        assert stale(c) is False
+
+
+def test_refusal_leaves_an_existing_marker_set(monkeypatch):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        with failing_build():
+            assert edit_profile(c, "p", renamed_key()).status_code == 502
+        assert stale(c) is True
+        assert stop(c, TEMP).status_code == 409
+        assert stale(c) is True
