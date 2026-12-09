@@ -215,3 +215,27 @@ def test_check_routing_omits_published():
 def test_check_routing_published_output_listed_in_removed_passes():
     doc = _routing()
     assert link_wire.check_routing(doc, _known(), {doc["removed"][0]}) is None
+
+
+def test_routing_rejects_same_output_in_two_device_entries():
+    doc = _routing()
+    doc["devices"][1]["outputs"].append(copy.deepcopy(doc["devices"][0]["outputs"][0]))
+    assert _reason(link_wire.validate_routing, doc) == "duplicate_output"
+
+
+def test_routing_wrong_schema_is_malformed():
+    doc = _routing()
+    doc["schema"] = link_wire.ROUTING_SCHEMA + "x"
+    assert _reason(link_wire.validate_routing, doc) == "malformed"
+
+
+def test_declaration_wrong_schema_is_invalid():
+    doc = _decl()
+    doc["schema"] = link_wire.DECLARATION_SCHEMA + "x"
+    assert _reason(link_wire.validate_declaration, doc) == "invalid"
+
+
+def test_external_id_is_a_full_match_trailing_newline_rejected():
+    doc = _routing()
+    doc["devices"][0]["externalId"] = "dev-a\n"
+    assert _reason(link_wire.validate_routing, doc) == "bad_external_id"

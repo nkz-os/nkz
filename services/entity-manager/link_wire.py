@@ -89,11 +89,12 @@ def validate_routing(doc: dict) -> None:
         for entry in device["outputs"]:
             _require(isinstance(entry, dict) and isinstance(entry.get("outputUid"), str)
                      and isinstance(entry.get("sensorUid"), str), "malformed")
-    removed_set = set(removed)
+    claimed = set(removed)
     for device in devices:
         for entry in device["outputs"]:
-            if entry["outputUid"] in removed_set:
+            if entry["outputUid"] in claimed:
                 raise WireError("duplicate_output")
+            claimed.add(entry["outputUid"])
     for device in devices:
         if not EXTERNAL_ID_RE.fullmatch(device["externalId"]):
             raise WireError("bad_external_id")
