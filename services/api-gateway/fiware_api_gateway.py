@@ -21,12 +21,14 @@ from module_csp import is_entity_type_allowed, is_timeseries_allowed
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from datetime import datetime, timezone
+import hashlib
 import hmac
+import threading
 import uuid
 import boto3
 import re
 import ipaddress
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from urllib.parse import unquote
 
 # Configure logging FIRST
@@ -38,22 +40,36 @@ class PatSanitizingFilter(logging.Filter):
     """Redact nkz_pat_ tokens from log records."""
 
     _pat_re = re.compile(r"nkz_pat_[A-Za-z0-9_-]{32,}")
+    _dl_re = re.compile(r"nkz_dl_[A-Za-z0-9_-]{20,}")
+
+    @classmethod
+    def _redact(cls, text):
+        text = cls._pat_re.sub("nkz_pat_[REDACTED]", text)
+        return cls._dl_re.sub("nkz_dl_[REDACTED]", text)
 
     def filter(self, record):
         if isinstance(record.msg, str):
-            record.msg = self._pat_re.sub("nkz_pat_[REDACTED]", record.msg)
+            record.msg = self._redact(record.msg)
         if record.args:
-            record.args = tuple(
-                self._pat_re.sub("nkz_pat_[REDACTED]", str(a))
-                if isinstance(a, str)
-                else a
-                for a in record.args
-            )
+            if isinstance(record.args, dict):
+                record.args = {
+                    k: self._redact(v) if isinstance(v, str) else v
+                    for k, v in record.args.items()
+                }
+            else:
+                record.args = tuple(
+                    self._redact(a) if isinstance(a, str) else a
+                    for a in record.args
+                )
         return True
 
 
-# Attach to root logger
+# A filter on a logger only sees records made by that very logger, so attach it
+# to the root logger and to every handler it has: records from named loggers
+# (this module's `logger`) reach the handlers, not the root logger's filters.
 logging.getLogger().addFilter(PatSanitizingFilter())
+for _root_handler in logging.getLogger().handlers:
+    _root_handler.addFilter(PatSanitizingFilter())
 
 
 # CORS configuration
@@ -681,6 +697,54 @@ def reject_dot_segments():
     return None
 
 
+DATALOGGER_LINK_PREFIX = "/api/datalogger-link/v1/"
+DATALOGGER_CREDENTIAL_HEADER = "X-Datalogger-Credential"
+_DL_LINK_ZONE = "/api/datalogger-link"
+_DL_LINK_CALLS = {"pair": "POST", "declaration": "PUT", "routing": "GET", "applied": "POST"}
+_DL_LINK_MAX_BODY = 1_048_576
+_DL_LINK_PAIR_LIMIT = 10
+_DL_LINK_CALL_LIMIT = 30
+_DL_LINK_MAX_KEYS = 10_000
+_dl_link_window = OrderedDict()
+_dl_link_lock = threading.Lock()
+
+
+def _in_datalogger_link_zone(path):
+    """Everything under /api/datalogger-link is answered by the link route alone."""
+    return path == _DL_LINK_ZONE or path.startswith(_DL_LINK_ZONE + "/")
+
+
+@app.before_request
+def reject_datalogger_credential_elsewhere():
+    """The logger credential is valid only on the link route: with the header on
+    any other path the request is refused before any hook or proxy sees it."""
+    if DATALOGGER_CREDENTIAL_HEADER not in request.headers:
+        return None
+    if _in_datalogger_link_zone(request.path):
+        return None
+    return jsonify({"error": "unauthorized"}), 401
+
+
+def _dl_link_allow(key, limit):
+    """Sliding 60 s window per key; the table holds at most _DL_LINK_MAX_KEYS keys."""
+    now = time.time()
+    with _dl_link_lock:
+        q = _dl_link_window.get(key)
+        if q is None:
+            while len(_dl_link_window) >= _DL_LINK_MAX_KEYS:
+                _dl_link_window.popitem(last=False)
+            q = deque()
+            _dl_link_window[key] = q
+        else:
+            _dl_link_window.move_to_end(key)
+        while q and q[0] <= now - 60:
+            q.popleft()
+        if len(q) >= limit:
+            return False
+        q.append(now)
+        return True
+
+
 @app.before_request
 def record_request_start_time():
     """Record start time for request duration logging."""
@@ -1195,7 +1259,8 @@ def add_security_headers(response):
                 response.status_code, duration,
             )
 
-    set_cors_headers(response)
+    if not _in_datalogger_link_zone(request.path):
+        set_cors_headers(response)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
@@ -3385,6 +3450,73 @@ def proxy_sensor_management(subpath):
     except Exception as e:
         logger.error(f"Error proxying sensors request: {e}")
         return jsonify({"error": "Internal service connection error"}), 502
+
+
+@app.route("/api/datalogger-link/", defaults={"rest": ""}, strict_slashes=False,
+           methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+@app.route("/api/datalogger-link/<path:rest>", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+def proxy_datalogger_link(rest):
+    """Forward the four datalogger link calls to entity-manager's internal twins.
+
+    A logger is not a user: no cookie and no Authorization header go upstream,
+    only the credential header (which entity-manager alone can verify) and the
+    gateway's own internal-service secret. No CORS. Anything under this prefix
+    that is not exactly v1/<call> is answered here, so it never falls through
+    to the module catch-all.
+    """
+    parts = rest.split("/")
+    raw = request.environ.get("RAW_URI") or request.environ.get("REQUEST_URI") or ""
+    if len(parts) != 2 or parts[0] != "v1" or parts[1] not in _DL_LINK_CALLS or "%" in raw.split("?", 1)[0]:
+        return jsonify({"error": "Not Found"}), 404
+    call = parts[1]
+    if request.method != _DL_LINK_CALLS[call]:
+        return jsonify({"error": "Method Not Allowed"}), 405
+
+    credential = request.headers.get(DATALOGGER_CREDENTIAL_HEADER)
+    if call == "pair":
+        key, limit = "pair:" + (request.remote_addr or "unknown"), _DL_LINK_PAIR_LIMIT
+    else:
+        if not credential:
+            return jsonify({"error": "unauthorized"}), 401
+        key = "cred:" + hashlib.sha256(credential.encode("utf-8")).hexdigest()
+        limit = _DL_LINK_CALL_LIMIT
+    if not _dl_link_allow(key, limit):
+        return jsonify({"error": "Rate limit exceeded"}), 429
+
+    # Size is checked on the declared length first and then while reading, so an
+    # oversized body is never held in memory.
+    if request.content_length is not None and request.content_length > _DL_LINK_MAX_BODY:
+        return jsonify({"error": "Payload too large"}), 413
+    body = request.stream.read(_DL_LINK_MAX_BODY + 1)
+    if len(body) > _DL_LINK_MAX_BODY:
+        return jsonify({"error": "Payload too large"}), 413
+
+    secret = os.getenv("INTERNAL_SERVICE_SECRET", "")
+    if not secret:
+        logger.error("Datalogger link unavailable: internal service secret not configured")
+        return jsonify({"error": "Service unavailable"}), 503
+
+    headers = {"X-Internal-Service-Secret": secret}
+    content_type = request.headers.get("Content-Type")
+    if content_type:
+        headers["Content-Type"] = content_type
+    if credential:
+        headers[DATALOGGER_CREDENTIAL_HEADER] = credential
+    try:
+        response = requests.request(
+            request.method,
+            f"{ENTITY_MANAGER_URL}/internal/datalogger-link/v1/{call}",
+            headers=headers, params=request.args, data=body, timeout=30,
+        )
+    except Exception as e:
+        # Class name only: exception text can carry the upstream URL.
+        logger.error("Datalogger link upstream error on %s: %s", call, type(e).__name__)
+        return jsonify({"error": "Internal service connection error"}), 502
+    return (
+        response.content,
+        response.status_code,
+        {"Content-Type": response.headers.get("Content-Type", "application/json")},
+    )
 
 
 @app.route("/api/core/sync/vectorial", methods=["GET", "POST", "OPTIONS"])
