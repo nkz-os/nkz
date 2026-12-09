@@ -339,3 +339,19 @@ def test_reprovision_without_a_lock_is_as_before():
         urns = _station(st, w, devices=("S1", "S2"))
         out = dataloggers.reprovision_profile_devices(TENANT, "station-a", [M_H])
     assert out == {"reprovisioned": urns, "failed": []}
+
+
+def test_profile_create_and_update_need_installer():
+    st = FakeState()
+    st.profiles["station-a"] = {"tenant_id": TENANT, "mapping": {"measurements": [M_T]}}
+    before = json.loads(json.dumps(st.profiles))
+    with wired(st), patch.object(sensors_module, "_get_user_roles", return_value=["Farmer"]):
+        farmer = client(roles=("Farmer",))
+        created = post_json(farmer, "/api/sensors/profiles", _body(code="station-b"))
+        updated = _put(farmer, "station-a", _body([M_H]))
+    assert created.status_code == 403 and updated.status_code == 403
+    assert st.profiles == before
+    for role in ("PlatformAdmin", "TenantAdmin", "TechnicalConsultant"):
+        with wired(FakeState()), patch.object(sensors_module, "_get_user_roles", return_value=[role]):
+            assert post_json(client(roles=(role,)), "/api/sensors/profiles",
+                             _body()).status_code == 201

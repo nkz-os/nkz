@@ -1179,6 +1179,7 @@ def _profile_visible(tenant_id: str, code: str):
 @require_auth
 @_guard
 def create_sensor_profile():
+    _require_installer()
     tenant = _tenant()
     data = _body()
     code = data.get('code')
@@ -1213,6 +1214,7 @@ def create_sensor_profile():
 @require_auth
 @_guard
 def update_sensor_profile(code):
+    _require_installer()
     tenant = _tenant()
     data = _body()
     if data.get('code', code) != code:
