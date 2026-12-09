@@ -254,6 +254,7 @@
     "wiltingPoint": "Permanent wilting point of soil (m3 per m3) on AgriSoil, AgriSoilExtended and AgriParcel; absent from SDM AgriSoil. Candidate for an SDM proposal",
     "windSpeedMax": "Daily maximum of the hourly mean wind speed on WeatherObserved and DeviceMeasurement; SDM windSpeed is an instantaneous or mean speed",
     "axisAzimuth": "SolarTracker: azimuth of the rotation axis, degrees clockwise from north; gives the sign of the tracker angle; not modelled in SDM",
+    "currentAngle": "SDM SolarTracker currentAngle (GreenEnergy), also carried by the Device of a tracker controller. Stored signed as the controller reads it; the sign follows axisAzimuth (negative faces axisAzimuth + 90). On a north-south axis this is the official east-negative reading",
     "clearanceHeight": "SolarTracker: height of the rotation axis above the ground, in m; SDM `altitude` is above sea level",
     "activeAlgorithm": "GreenEnergyGenerator: orientation rule chosen for a solar park (JSON Logic or a preset id); not modelled in SDM",
     "signalMapping": "GreenEnergyGenerator: which measurement feeds each input of the park's algorithm; not modelled in SDM",

@@ -38,6 +38,7 @@
       "activeAlgorithm": "nkz:activeAlgorithm",
       "additionalInfo": "https://smartdatamodels.org/dataModel.Agrifood/additionalInfo",
       "axisAzimuth": "nkz:axisAzimuth",
+      "currentAngle": "https://smartdatamodels.org/dataModel.GreenEnergy/currentAngle",
       "batteryType": "https://smartdatamodels.org/dataModel.Battery/batteryType",
       "address": "https://smartdatamodels.org/address",
       "addressCountry": "https://smartdatamodels.org/addressCountry",
