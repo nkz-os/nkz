@@ -1036,11 +1036,18 @@ def read_profile(tenant: str, code: str) -> Optional[dict]:
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT id, code, name, sdm_entity_type, sdm_device_category, mapping, "
-                    "manufacturer_name, brand_name, model_name "
+                    "manufacturer_name, brand_name, model_name, instance_device_urn "
                     "FROM sensor_profiles WHERE code = %s "
                     "AND (tenant_id IS NULL OR tenant_id = %s) ORDER BY tenant_id NULLS LAST LIMIT 1",
                     (code, tenant))
         return cur.fetchone()
+
+
+def refuse_foreign_instance_profile(profile: Optional[dict], urn: str) -> None:
+    """409 when `profile` is the instance profile of another Device; shared profiles pass."""
+    owner = (profile or {}).get('instance_device_urn')
+    if owner and owner != urn:
+        raise ApiError(409, 'Profile belongs to another device', 'profile')
 
 
 def _measurements_of(profile: Optional[dict]) -> Optional[list]:
@@ -1142,6 +1149,7 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
     new_ms = _measurements_of(profile)
     if new_ms is None:
         raise ApiError(404, f'Profile "{code}" not found')
+    refuse_foreign_instance_profile(profile, urn)
     entity = _orion_devices(tenant, [urn]).get(urn)
     if not entity:
         raise ApiError(404, 'Device not found')

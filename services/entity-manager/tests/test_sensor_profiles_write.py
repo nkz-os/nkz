@@ -355,3 +355,103 @@ def test_profile_create_and_update_need_installer():
         with wired(FakeState()), patch.object(sensors_module, "_get_user_roles", return_value=[role]):
             assert post_json(client(roles=(role,)), "/api/sensors/profiles",
                              _body()).status_code == 201
+
+
+# -- instance profiles: one Device only --------------------------------------------------
+
+OTHER = f"urn:ngsi-ld:Device:{TENANT}:other"
+MINE = f"urn:ngsi-ld:Device:{TENANT}:S1"
+
+
+def _instance(st, owner=OTHER, code="inst-x"):
+    st.profiles[code] = {"tenant_id": TENANT, "instance_device_urn": owner,
+                         "sdm_entity_type": "Device", "mapping": {"measurements": [M_T]}}
+
+
+def test_instance_profile_hidden_from_profile_list():
+    # The list route reads `g.tenant`, which other suites' auth stubs overwrite: every row is
+    # visible to any tenant here, so only the instance filter decides.
+    st = FakeState()
+    st.profiles["station-a"] = {"tenant_id": None, "name": "Station", "sdm_entity_type": "Device",
+                                "mapping": {"measurements": [M_T]}, "instance_device_urn": None}
+    st.profiles["shared-g"] = {"tenant_id": None, "name": "Global", "sdm_entity_type": "Device",
+                               "mapping": {"measurements": [M_H]}}
+    _instance(st)
+    st.profiles["inst-x"]["tenant_id"] = None
+    with wired(st):
+        r = client().get("/api/sensors/profiles", headers=AUTH)
+    assert r.status_code == 200, r.get_json()
+    assert [p["code"] for p in r.get_json()["profiles"]] == ["shared-g", "station-a"]
+
+
+def test_instance_profile_is_not_editable_through_the_shared_profile_route():
+    st = FakeState()
+    _instance(st)
+    before = json.loads(json.dumps(st.profiles))
+    with wired(st):
+        r = _put(client(), "inst-x", _body([M_H], code="inst-x"))
+    assert r.status_code == 404 and st.profiles == before
+
+
+def test_instance_profile_code_still_conflicts_on_create():
+    st = FakeState()
+    _instance(st)
+    with wired(st):
+        r = post_json(client(), "/api/sensors/profiles", _body(code="inst-x"))
+    assert r.status_code == 409
+
+
+def _register(c, **over):
+    from tests.telemetry_fakes import PARCEL
+    body = {"external_id": "S1", "name": "Sensor 1", "profile": "inst-x",
+            "location": {"lat": 42.0, "lon": -2.0}, "controlledAsset": [PARCEL],
+            "datalogger_id": "11111111-1111-1111-1111-111111111111", **over}
+    return post_json(c, "/api/sensors/register", body)
+
+
+def test_register_on_foreign_instance_profile_is_refused():
+    from tests.telemetry_fakes import seed_datalogger
+    st = FakeState()
+    seed_datalogger(st)
+    _instance(st, owner=OTHER)
+    with wired(st) as w:
+        r = _register(client())
+    assert r.status_code == 409, r.get_json()
+    assert r.get_json() == {"error": "Profile belongs to another device", "step": "profile"}
+    assert w.orion.entities == {} and w.orion.device_models == {} and st.devices == []
+    assert not [e for e in st.log if e[0] in ("iota", "orion")]
+
+
+def test_register_on_the_own_instance_profile_is_allowed():
+    from tests.telemetry_fakes import seed_datalogger
+    st = FakeState()
+    seed_datalogger(st)
+    _instance(st, owner=MINE)
+    with wired(st) as w:
+        r = _register(client())
+    assert r.status_code == 201, r.get_json()
+    assert MINE in w.orion.entities
+
+
+def test_change_profile_to_foreign_instance_profile_is_refused():
+    from tests.telemetry_fakes import seed_datalogger, seed_device
+    st = FakeState()
+    dl = seed_datalogger(st)
+    st.profiles["station-a"] = {"tenant_id": TENANT, "mapping": {"measurements": [M_T]}}
+    urn = seed_device(st, dl, "S1")
+    _instance(st, owner=OTHER)
+    with wired(st) as w:
+        w.orion.entities[urn] = {"id": urn, "type": "Device",
+                                 "profileCode": {"type": "Property", "value": "station-a"}}
+        before = json.loads(json.dumps(w.orion.entities))
+        r = client().put(f"/api/sensors/devices/{urn}/profile", content_type="application/json",
+                         headers=AUTH, data=json.dumps({"profile": "inst-x"}))
+        assert r.status_code == 409, r.get_json()
+        assert r.get_json() == {"error": "Profile belongs to another device", "step": "profile"}
+        assert json.loads(json.dumps(w.orion.entities)) == before
+        assert w.orion.device_models == {} and not [e for e in st.log if e[0] in ("iota", "orion")]
+        # its own instance profile is accepted
+        _instance(st, owner=urn)
+        ok = client().put(f"/api/sensors/devices/{urn}/profile", content_type="application/json",
+                          headers=AUTH, data=json.dumps({"profile": "inst-x"}))
+    assert ok.status_code == 200, ok.get_json()

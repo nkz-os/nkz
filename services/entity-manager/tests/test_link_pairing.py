@@ -39,12 +39,12 @@ def linked(state, monkeypatch):
     """`wired` plus the link modules on the same fake database."""
     monkeypatch.setenv("INTERNAL_SERVICE_SECRET", SECRET)
     pool = _Pool(state)
-    with wired(state), \
+    with wired(state) as doubles, \
             patch.object(link_store, "get_db_connection_with_tenant", fake_db(state)), \
             patch.object(link_auth, "get_db_connection_with_tenant", fake_db(state)), \
             patch.object(link_auth, "get_db_connection_simple", pool.get), \
             patch.object(link_auth, "return_db_connection", pool.put):
-        yield
+        yield doubles
 
 
 def app_client(roles=("TenantAdmin",)):

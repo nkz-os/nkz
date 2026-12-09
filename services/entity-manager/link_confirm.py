@@ -1,0 +1,368 @@
+"""Datalogger link: an installer places one declared sensor and assigns its outputs.
+
+Placing a sensor creates a Device through the registration path of the sensor wizard
+(`blueprints.sensors._register_core`) with a profile of its own, an "instance profile":
+`sensor_profiles.instance_device_urn` names the one Device that may use it. One measurement per
+output, named and keyed by the platform parameter (`sdmAttribute`) the output is assigned to;
+`metadata.linkOutputs` maps each output to that parameter, which is what the link status reads
+back as `assigned`.
+
+Order of `confirm_sensor`, and what a failure leaves behind:
+
+  1. validate (read-only): nothing is written on a refusal;
+  2. reserve `external_id` and `profile_code = "inst-" + external_id` on the declared-sensor row,
+     state `incomplete`, and commit. A retry reuses them, so it never creates a second
+     DeviceModel. A failure leaves the sensor as it was;
+  3. insert the instance profile and its `sensor_profile_history` row in one transaction (a retry
+     finds the row and writes the same content again). A failure leaves the sensor `incomplete`;
+  4. register the Device (`_register_core`, which undoes its own steps). If it fails the
+     instance profile row is deleted again, unless a link row of the Device exists (it is
+     then not ours to remove) and the sensor stays `incomplete` with the reserved ids; the
+     DeviceModel it may have written is shared by retries and is kept. A second call resumes;
+     when the Device is already linked to this datalogger it goes straight to step 5;
+  5. set the sensor `connected` with its `device_urn`. A failure leaves a working Device and an
+     `incomplete` sensor; a second call finishes the job.
+
+Routing (the document the logger reads) is not touched here.
+"""
+import logging
+import re
+import secrets
+import unicodedata
+from typing import Optional
+
+from psycopg2.extras import Json, RealDictCursor
+
+import dataloggers
+import link_proposals
+from common.window_statistics import STATISTICS
+from dataloggers import ApiError
+from db_helper import get_db_connection_with_tenant
+
+logger = logging.getLogger(__name__)
+
+_SLUG_MAX = 48
+_NAME_MAX = 200
+_PLACEABLE = ("pending", "incomplete")
+
+
+class OutputProblem(ApiError):
+    """A 422 that names the output and what is wrong with it."""
+
+    def __init__(self, output_uid: str, problem: str):
+        super().__init__(422, "output_invalid")
+        self.output_uid = output_uid
+        self.problem = problem
+
+    def body(self) -> dict:
+        return {"error": self.message, "outputUid": self.output_uid, "problem": self.problem}
+
+
+def new_external_id(name: str) -> str:
+    """A slug of `name` ([a-z0-9-], at most 48 characters) and 6 random hex digits.
+
+    `sensor-<hex>` when the slug is empty or would start with `gw-` (the gateway namespace).
+    """
+    folded = unicodedata.normalize("NFKD", name if isinstance(name, str) else "")
+    ascii_name = folded.encode("ascii", "ignore").decode("ascii").lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-")[:_SLUG_MAX].strip("-")
+    token = secrets.token_hex(3)
+    result = f"{slug}-{token}" if slug else f"sensor-{token}"
+    if result.startswith("gw-"):
+        result = f"sensor-{token}"
+    return result
+
+
+def _urn(tenant: str, external_id: str) -> str:
+    return f"urn:ngsi-ld:Device:{tenant}:{external_id}"
+
+
+# -- reads ------------------------------------------------------------------
+
+@dataloggers.in_step("db", "Database error")
+def _read_declared(tenant: str, dl_id: str, sensor_uid: str) -> tuple:
+    """(routing_state or None, the sensor row, its output rows); 404 when the sensor is not declared."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT routing_state FROM iot_datalogger_links "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+        link = cur.fetchone()
+        cur.execute("SELECT sensor_uid, name, state, declared, maker, external_id, device_urn, "
+                    "profile_code FROM iot_datalogger_declared_sensors "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+        sensor = next((r for r in cur.fetchall() if r["sensor_uid"] == sensor_uid), None)
+        cur.execute("SELECT sensor_uid, output_uid, name, unit, declared, duplicate_name "
+                    "FROM iot_datalogger_declared_outputs "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+        outputs = [r for r in cur.fetchall() if r["sensor_uid"] == sensor_uid]
+        conn.rollback()
+    if sensor is None:
+        raise ApiError(404, "Sensor not found")
+    return (link or {}).get("routing_state"), sensor, outputs
+
+
+def _logger_and_sensor(tenant: str, dl_id: str, sensor_uid: str) -> tuple:
+    """(canonical datalogger id, sensor row, output rows) of a logger in `platform` routing state."""
+    dl_id = dataloggers.require_usable_datalogger(tenant, dl_id)["id"]
+    state, sensor, outputs = _read_declared(tenant, dl_id, sensor_uid)
+    if state != "platform":
+        raise ApiError(409, "link_not_active")
+    return dl_id, sensor, outputs
+
+
+# -- validation -------------------------------------------------------------
+
+def _window(body: dict) -> Optional[int]:
+    window = body.get("windowSeconds")
+    if window is not None and (isinstance(window, bool) or not isinstance(window, int)):
+        raise ApiError(400, "windowSeconds must be a whole number of seconds or null")
+    return window
+
+
+def _output_specs(tenant: str, declared: list, body: dict) -> list:
+    """The body's outputs checked against the declaration: a list of (declared row, attribute, statistics).
+
+    422 `output_invalid` names the first output that cannot be placed and the problem:
+    undeclared, duplicate_output, duplicate_name, unit_unknown, no_parameter, unit_mismatch,
+    duplicate_parameter or statistics_invalid.
+    """
+    items = body.get("outputs")
+    if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
+        raise ApiError(400, "outputs must be a non-empty list")
+    by_uid = {r["output_uid"]: r for r in declared}
+    candidates = set(link_proposals.candidates())
+    seen_uids, seen_attributes, specs = set(), set(), []
+    for item in items:
+        uid, attribute, statistics = item.get("outputUid"), item.get("sdmAttribute"), item.get("statistics")
+        if not isinstance(uid, str) or not isinstance(attribute, str) or not attribute.strip():
+            raise ApiError(400, "Each output needs outputUid and sdmAttribute")
+        attribute = attribute.strip()
+        row = by_uid.get(uid)
+        if row is None or not row["declared"]:
+            raise OutputProblem(uid, "undeclared")
+        if uid in seen_uids:
+            raise OutputProblem(uid, "duplicate_output")
+        seen_uids.add(uid)
+        if row["duplicate_name"]:
+            raise OutputProblem(uid, "duplicate_name")
+        if link_proposals.unit_unknown(row["unit"]):
+            raise OutputProblem(uid, "unit_unknown")
+        if attribute not in candidates:
+            raise OutputProblem(uid, "no_parameter")
+        unit_problem = link_proposals.check_unit(tenant, attribute, row["unit"])
+        if unit_problem:
+            raise OutputProblem(uid, unit_problem)
+        if attribute in seen_attributes:
+            raise OutputProblem(uid, "duplicate_parameter")
+        seen_attributes.add(attribute)
+        if (not isinstance(statistics, list) or not statistics
+                or not all(isinstance(s, str) and s in STATISTICS for s in statistics)):
+            raise OutputProblem(uid, "statistics_invalid")
+        specs.append((row, attribute, list(statistics)))
+    return specs
+
+
+def _profile_content(tenant: str, name: str, specs: list, window: Optional[int]) -> tuple:
+    """(profile name, validated mapping, {outputUid: sdmAttribute}); the hand-made profile rules apply."""
+    from blueprints import sensors  # imports this module
+
+    measurements = [{"type": attribute, "incomingKey": attribute, "sdmAttribute": attribute,
+                     "unit": row["unit"] or "", "statistics": statistics}
+                    for row, attribute, statistics in specs]
+    mapping = {"measurements": measurements}
+    if window is not None:
+        mapping["windowSeconds"] = window
+    profile_name, _, mapping = sensors._validated_profile(
+        {"name": name, "sdm_entity_type": "Device", "mapping": mapping}, tenant)
+    link_outputs = {row["output_uid"]: measured["sdmAttribute"]
+                    for (row, _, _), measured in zip(specs, mapping["measurements"], strict=True)}
+    return profile_name, mapping, link_outputs
+
+
+def _maker_columns(maker) -> dict:
+    """The profile's maker columns from a declared maker ({manufacturer, brand, model}); unusable values are left out."""
+    columns = dict.fromkeys(("manufacturer_name", "brand_name", "model_name"))
+    if not isinstance(maker, dict):
+        return columns
+    for key, column in (("manufacturer", "manufacturer_name"), ("brand", "brand_name"),
+                        ("model", "model_name")):
+        value = maker.get(key)
+        if isinstance(value, str) and 1 <= len(value.strip()) <= 128:
+            columns[column] = value.strip()
+    return columns
+
+
+def _placement(body: dict) -> dict:
+    """The registration body fields of a confirm body; 400 before anything is written."""
+    from blueprints import sensors  # imports this module
+
+    name = body.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > _NAME_MAX:
+        raise ApiError(400, "name is required")
+    location = body.get("location")
+    if not isinstance(location, dict):
+        raise ApiError(400, "Location (lat, lon) is required")
+    sensors._coordinate(location.get("lat"), "lat")
+    sensors._coordinate(location.get("lon"), "lon")
+    parcels = sensors._checked_parcels(body)
+    return {"name": name.strip(), "location": {"lat": location["lat"], "lon": location["lon"]},
+            "controlledAsset": parcels}
+
+
+# -- writes -----------------------------------------------------------------
+
+@dataloggers.in_step("db", "Database error")
+def _reserve(tenant: str, dl_id: str, sensor_uid: str, name: str) -> tuple:
+    """(external_id, profile_code) of the sensor, reserved on first use and reused afterwards."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT sensor_uid, state, declared, external_id, profile_code "
+                    "FROM iot_datalogger_declared_sensors "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s FOR UPDATE",
+                    (dl_id, tenant, sensor_uid))
+        row = next((r for r in cur.fetchall() if r["sensor_uid"] == sensor_uid), None)
+        if row is None:
+            conn.rollback()
+            raise ApiError(404, "Sensor not found")
+        if row["state"] not in _PLACEABLE or not row["declared"]:
+            conn.rollback()
+            raise ApiError(409, "sensor_not_placeable")
+        if row["external_id"] and row["profile_code"]:
+            conn.rollback()
+            return row["external_id"], row["profile_code"]
+        external_id = new_external_id(name)
+        profile_code = f"inst-{external_id}"
+        cur.execute("UPDATE iot_datalogger_declared_sensors SET external_id = %s, profile_code = %s, "
+                    "state = 'incomplete' WHERE datalogger_id = %s AND tenant_id = %s "
+                    "AND sensor_uid = %s", (external_id, profile_code, dl_id, tenant, sensor_uid))
+        conn.commit()
+    return external_id, profile_code
+
+
+@dataloggers.in_step("db", "Database error")
+def _store_profile(tenant: str, code: str, urn: str, name: str, mapping: dict, link_outputs: dict,
+                   maker: dict, user: str) -> None:
+    """The instance profile of `urn` with its history row, in one transaction; again with the same code it is rewritten."""
+    existing = dataloggers.read_profile(tenant, code)
+    if existing and existing.get("instance_device_urn") != urn:
+        raise ApiError(409, "Profile code is in use", "profile")
+    values = {"name": name, "mapping": Json(mapping), "metadata": Json({"linkOutputs": link_outputs}),
+              **maker}
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        if existing:
+            assignments = ", ".join(f"{column} = %s" for column in values)
+            cur.execute(f"UPDATE sensor_profiles SET {assignments} WHERE code = %s AND tenant_id = %s",
+                        (*values.values(), code, tenant))
+        else:
+            columns = ("tenant_id", "code", "sdm_entity_type", "instance_device_urn", *values)
+            cur.execute(f"INSERT INTO sensor_profiles ({', '.join(columns)}) "
+                        f"VALUES ({', '.join(['%s'] * len(columns))})",
+                        (tenant, code, "Device", urn, *values.values()))
+        cur.execute("INSERT INTO sensor_profile_history (tenant_id, code, mapping, changed_by) "
+                    "VALUES (%s, %s, %s, %s)", (tenant, code, Json(mapping), user))
+        conn.commit()
+
+
+def _drop_profile(tenant: str, code: str, urn: str) -> None:
+    """Undo `_store_profile` after a failed registration; never raises."""
+    try:
+        if dataloggers.device_link(tenant, urn):
+            logger.warning("instance profile kept, the device is linked: profile=%s", code)
+            return
+        with get_db_connection_with_tenant(tenant) as conn:
+            cur = conn.cursor(cursor_factory=RealDictCursor)
+            cur.execute("DELETE FROM sensor_profiles WHERE code = %s AND tenant_id = %s "
+                        "AND instance_device_urn = %s", (code, tenant, urn))
+            conn.commit()
+    except Exception as exc:
+        logger.critical("INCONSISTENCY: instance profile %s of %s not deleted after a failed "
+                        "registration: %s", code, urn, type(exc).__name__)
+
+
+@dataloggers.in_step("db", "Database error")
+def _connect(tenant: str, dl_id: str, sensor_uid: str, external_id: str, urn: str) -> None:
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'connected', "
+                    "external_id = %s, device_urn = %s "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                    (external_id, urn, dl_id, tenant, sensor_uid))
+        conn.commit()
+
+
+# -- the two operations -----------------------------------------------------
+
+def confirm_sensor(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: str) -> dict:
+    """Place a declared sensor: its Device, its instance profile and its outputs. See the module notes."""
+    from blueprints import sensors  # imports this module
+
+    dl_id, sensor, declared = _logger_and_sensor(tenant, dl_id, sensor_uid)
+    if sensor["state"] not in _PLACEABLE or not sensor["declared"]:
+        raise ApiError(409, "sensor_not_placeable")
+    placement = _placement(body)
+    window = _window(body)
+    specs = _output_specs(tenant, declared, body)
+    profile_name, mapping, link_outputs = _profile_content(tenant, placement["name"], specs, window)
+    maker = _maker_columns(sensor["maker"])
+
+    external_id, profile_code = _reserve(tenant, dl_id, sensor_uid, placement["name"])
+    urn = _urn(tenant, external_id)
+    linked = dataloggers.device_link(tenant, urn)
+    resumed = bool(linked) and str(linked["datalogger_id"]) == dl_id
+    result = {"entity_id": urn, "externalId": external_id}
+
+    if resumed:
+        # The Device was made by an earlier call that stopped before the last step: keep its profile.
+        profile = dataloggers.read_profile(tenant, profile_code)
+        if not profile:
+            _store_profile(tenant, profile_code, urn, profile_name, mapping, link_outputs, maker, user)
+    else:
+        _store_profile(tenant, profile_code, urn, profile_name, mapping, link_outputs, maker, user)
+        try:
+            registered, status = sensors._register_core(tenant, {
+                "external_id": external_id, "name": placement["name"], "profile": profile_code,
+                "location": placement["location"], "controlledAsset": placement["controlledAsset"],
+                "datalogger_id": dl_id})
+            if status != 201:
+                raise ApiError(status, registered.get("error") or "Registration failed", "register")
+        except Exception:
+            _drop_profile(tenant, profile_code, urn)
+            raise
+        if registered.get("needs_rotation"):
+            result["needs_rotation"] = True
+
+    _connect(tenant, dl_id, sensor_uid, external_id, urn)
+    logger.info("sensor placed: datalogger=%s sensor=%s device=%s", dl_id, sensor_uid, urn)
+    return result
+
+
+def change_outputs(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: str) -> dict:
+    """Change the output assignment of a placed sensor: its instance profile, and only that Device.
+
+    The profile is saved with its history row, then pushed through the profile-update path
+    (IoT Agent device and Orion). If the Device could not be updated the answer is 502 and the same
+    call can be repeated: the saved profile is what it applies.
+    """
+    from blueprints import sensors  # imports this module
+
+    dl_id, sensor, declared = _logger_and_sensor(tenant, dl_id, sensor_uid)
+    code, urn = sensor["profile_code"], sensor["device_urn"]
+    if sensor["state"] != "connected" or not code or not urn:
+        raise ApiError(409, "sensor_not_connected")
+    window = _window(body)
+    specs = _output_specs(tenant, declared, body)
+
+    with dataloggers.profile_change_lock(tenant) as lock:
+        profile = dataloggers.read_profile(tenant, code)
+        if not profile or profile.get("instance_device_urn") != urn:
+            raise ApiError(409, "instance_profile_missing")
+        profile_name, mapping, link_outputs = _profile_content(tenant, profile["name"], specs, window)
+        columns = {"mapping": Json(mapping), "metadata": Json({"linkOutputs": link_outputs})}
+        if sensors._update_profile_row(tenant, code, columns, history_user=user) is None:
+            raise ApiError(409, "instance_profile_missing")
+        pushed = sensors._reprovision_profile_devices(tenant, code, mapping, lock)
+    if urn in pushed.get("failed", ()) or pushed.get("error") or pushed.get("refresh_failed"):
+        logger.error("instance profile saved, device not updated: device=%s result=%s", urn, pushed)
+        raise ApiError(502, "Device update failed", "device_update")
+    return {"entity_id": urn, "externalId": sensor["external_id"], "outputs": link_outputs}

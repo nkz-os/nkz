@@ -30,6 +30,7 @@ from helpers import ORION_URL, CONTEXT_URL
 import dataloggers
 import deployments
 import gateways
+import link_confirm
 import link_store
 import device_models
 import device_profile
@@ -206,6 +207,19 @@ def _parcel_links(value) -> list:
         elif isinstance(item, str) and item:
             urns.append(item)
     return list(dict.fromkeys(urns))
+
+
+def _checked_parcels(data: dict) -> list:
+    """The `controlledAsset` URNs of a registration body, owner first; 400 when they are not usable."""
+    parcels = _parcel_links(data.get('controlledAsset'))
+    if (not parcels
+            or not all(u.startswith('urn:ngsi-ld:') for u in parcels)
+            or not any(u.startswith('urn:ngsi-ld:AgriParcel:') for u in parcels)):
+        raise dataloggers.ApiError(
+            400, 'controlledAsset must hold NGSI-LD URNs and at least one AgriParcel.')
+    if not all(_is_entity_id(u) for u in parcels):
+        raise _invalid_id('controlledAsset')
+    return parcels
 
 
 def _coordinate(value, name: str) -> float:
@@ -520,8 +534,16 @@ def register_sensor():
     """
     _require_installer()
     tenant_id = _tenant()
-    data = _body()
+    body, status = _register_core(tenant_id, _body())
+    return jsonify(body), status
 
+
+def _register_core(tenant: str, data: dict) -> tuple:
+    """The registration of `register_sensor` for an already authorised caller: (body, status).
+
+    Shared with `link_confirm`, which places a declared sensor through this one path.
+    """
+    tenant_id = tenant
     external_id = data.get('external_id')
     name = data.get('name')
     profile_code = data.get('profile')
@@ -535,14 +557,7 @@ def register_sensor():
     location = data.get('location') or {}
     lat = _coordinate(location.get('lat'), 'lat')
     lon = _coordinate(location.get('lon'), 'lon')
-    parcels = _parcel_links(data.get('controlledAsset'))
-    if (not parcels
-            or not all(u.startswith('urn:ngsi-ld:') for u in parcels)
-            or not any(u.startswith('urn:ngsi-ld:AgriParcel:') for u in parcels)):
-        raise dataloggers.ApiError(
-            400, 'controlledAsset must hold NGSI-LD URNs and at least one AgriParcel.')
-    if not all(_is_entity_id(u) for u in parcels):
-        raise _invalid_id('controlledAsset')
+    parcels = _checked_parcels(data)
     _check_named_ids(data)
 
     valid_from = _past_instant(data.get('validFrom'), 'validFrom')
@@ -570,18 +585,19 @@ def register_sensor():
     _require_entities_exist(tenant_id, _named_urns(obs))
 
     orion_entity_id = f"urn:ngsi-ld:{sdm_entity_type}:{tenant_id}:{external_id}"
+    dataloggers.refuse_foreign_instance_profile(profile_row, orion_entity_id)
     if dataloggers.device_link(tenant_id, orion_entity_id):
         raise dataloggers.ApiError(409, 'Device is already on a datalogger')
 
     # By id: it carries type, tenant and external id. A failed read is never "not there".
     existing = _orion_get_entity(tenant_id, orion_entity_id)
     if existing is not None:
-        return jsonify({
+        return {
             'error': f'Sensor with external_id "{external_id}" already exists',
             'sensor': {'id': existing.get('id'),
                        'external_id': external_id,
                        'name': _extract_prop_value(existing, 'name')},
-        }), 409
+        }, 409
 
     history = deployments.list_deployments(tenant_id, orion_entity_id)
     if any(d['valid_to'] is None for d in history):
@@ -693,7 +709,7 @@ def register_sensor():
     }
     if isinstance(acl, dict) and acl.get('needs_rotation'):
         body['needs_rotation'] = True
-    return jsonify(body), 201
+    return body, 201
 
 
 # =============================================================================
@@ -773,6 +789,28 @@ def delete_datalogger(datalogger_id):
 @_guard
 def datalogger_link_status(datalogger_id):
     return jsonify(link_store.link_status(_tenant(), datalogger_id)), 200
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/sensors/<sensor_uid>/confirm',
+                  methods=['POST'])
+@require_auth
+@_guard
+def confirm_link_sensor(datalogger_id, sensor_uid):
+    _require_installer()
+    tenant = _tenant()
+    return jsonify(link_confirm.confirm_sensor(
+        tenant, datalogger_id, sensor_uid, _body(), _actor())), 201
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/sensors/<sensor_uid>/outputs',
+                  methods=['PUT'])
+@require_auth
+@_guard
+def change_link_sensor_outputs(datalogger_id, sensor_uid):
+    _require_installer()
+    tenant = _tenant()
+    return jsonify(link_confirm.change_outputs(
+        tenant, datalogger_id, sensor_uid, _body(), _actor())), 200
 
 
 @sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/pairing-code', methods=['POST'])
@@ -1165,7 +1203,7 @@ def _profile_visible(tenant_id: str, code: str):
     with get_db_connection_with_tenant(tenant_id) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("""
-            SELECT tenant_id FROM sensor_profiles
+            SELECT tenant_id, instance_device_urn FROM sensor_profiles
             WHERE code = %s AND (tenant_id IS NULL OR tenant_id = %s)
             ORDER BY tenant_id NULLS LAST
             LIMIT 1
@@ -1226,39 +1264,63 @@ def update_sensor_profile(code):
                **_validated_maker(data)}
     with dataloggers.profile_change_lock(tenant) as lock:
         row = _profile_visible(tenant, code)
-        if not row:
+        # An instance profile is edited only with the outputs of its sensor (`link_confirm`).
+        if not row or row.get('instance_device_urn'):
             raise dataloggers.ApiError(404, 'Profile not found')
         if row.get('tenant_id') is None:
             raise dataloggers.ApiError(403, 'Global profiles are read-only')
-        try:
-            with get_db_connection_with_tenant(tenant) as conn:
-                cur = conn.cursor(cursor_factory=RealDictCursor)
-                assignments = ', '.join(f'{column} = %s' for column in columns)
-                cur.execute(f"""
-                    UPDATE sensor_profiles SET {assignments}
-                    WHERE code = %s AND tenant_id = %s
-                    RETURNING manufacturer_name, brand_name, model_name
-                """, (*columns.values(), code, tenant))
-                maker = cur.fetchone()
-                conn.commit()
-                cur.close()
-        except Exception as exc:
-            logger.error("profile update failed: %s", type(exc).__name__)
-            raise dataloggers.ApiError(502, 'Database error', 'db')
+        maker = _update_profile_row(tenant, code, columns)
         if not maker:
             raise dataloggers.ApiError(404, 'Profile not found')
-        result = {'reprovisioned': [], 'failed': []}
-        try:
-            result = dataloggers.reprovision_profile_devices(
-                tenant, code, mapping.get('measurements') or [], lock)
-        except Exception as exc:
-            # The profile row is saved; the devices keep their old attributes until re-saved.
-            logger.error("profile %s: devices could not be listed for re-provisioning: %s",
-                         code, type(exc).__name__)
-            result['error'] = 'device_listing_failed'
-        result.update(device_models.refresh_profile(tenant, code))
+        result = _reprovision_profile_devices(tenant, code, mapping, lock)
         return jsonify({'code': code, 'name': name, 'mapping': mapping, **_maker_json(maker),
                         **result}), 200
+
+
+def _update_profile_row(tenant: str, code: str, columns: dict, history_user: Optional[str] = None):
+    """Save `columns` on the tenant's profile row; its maker columns, or None when there is no row.
+
+    With `history_user` the new mapping is also written to `sensor_profile_history`, in the same
+    transaction. Column names are constants of the callers.
+    """
+    try:
+        with get_db_connection_with_tenant(tenant) as conn:
+            cur = conn.cursor(cursor_factory=RealDictCursor)
+            assignments = ', '.join(f'{column} = %s' for column in columns)
+            cur.execute(f"""
+                UPDATE sensor_profiles SET {assignments}
+                WHERE code = %s AND tenant_id = %s
+                RETURNING manufacturer_name, brand_name, model_name
+            """, (*columns.values(), code, tenant))
+            maker = cur.fetchone()
+            if maker and history_user is not None:
+                cur.execute("INSERT INTO sensor_profile_history (tenant_id, code, mapping, changed_by) "
+                            "VALUES (%s, %s, %s, %s)",
+                            (tenant, code, columns['mapping'], history_user))
+            conn.commit()
+            cur.close()
+    except Exception as exc:
+        logger.error("profile update failed: %s", type(exc).__name__)
+        raise dataloggers.ApiError(502, 'Database error', 'db')
+    return maker
+
+
+def _reprovision_profile_devices(tenant: str, code: str, mapping: dict, lock) -> dict:
+    """Push a saved profile to the IoT Agent device of every Device on it, then refresh Orion.
+
+    Best effort and never raises: the profile is already saved, the lists say what is left.
+    """
+    result = {'reprovisioned': [], 'failed': []}
+    try:
+        result = dataloggers.reprovision_profile_devices(
+            tenant, code, mapping.get('measurements') or [], lock)
+    except Exception as exc:
+        # The profile row is saved; the devices keep their old attributes until re-saved.
+        logger.error("profile %s: devices could not be listed for re-provisioning: %s",
+                     code, type(exc).__name__)
+        result['error'] = 'device_listing_failed'
+    result.update(device_models.refresh_profile(tenant, code))
+    return result
 
 
 @sensors_bp.route('/api/sensors/profiles', methods=['GET'])
@@ -1275,7 +1337,7 @@ def list_sensor_profiles():
                     SELECT code, name, description, sdm_entity_type, sdm_category, mapping, metadata, health_defaults,
                            manufacturer_name, brand_name, model_name
                     FROM sensor_profiles
-                    WHERE tenant_id IS NULL OR tenant_id = %s
+                    WHERE (tenant_id IS NULL OR tenant_id = %s) AND instance_device_urn IS NULL
                     ORDER BY code
                 """, (tenant_id,))
 

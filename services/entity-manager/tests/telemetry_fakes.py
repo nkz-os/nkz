@@ -35,6 +35,7 @@ class FakeState:
         self.dataloggers = {}
         self.devices = []
         self.profiles = {}
+        self.profile_history = []  # rows of sensor_profile_history, in order
         self.log = _Log(self)
         self.suspended = set()
         self.missing_clients = set()
@@ -243,9 +244,29 @@ class _Cursor:
                 if "RETURNING" in sql:
                     self._rows = [{c.strip(): row.get(c.strip())
                                    for c in sql.split(" RETURNING ")[1].split(",")}]
+        elif sql.startswith("DELETE FROM sensor_profiles"):
+            code, tenant, instance_urn = params  # only an instance profile of that Device
+            row = self.conn.state.profiles.get(code)
+            if row and row.get("tenant_id") == tenant and row.get("instance_device_urn") == instance_urn:
+                del self.conn.state.profiles[code]
+                self._rowcount = 1
+        elif sql.startswith("INSERT INTO sensor_profile_history"):
+            tenant, code, mapping, changed_by = params
+            self.conn.state.profile_history.append(dict(
+                tenant_id=tenant, code=code, mapping=getattr(mapping, "adapted", mapping),
+                changed_by=changed_by))
+            self._rowcount = 1
         elif "FROM sensor_profiles" in sql and "SELECT tenant_id" in sql:
             p = self.conn.state.profiles.get(params[0])
-            self._rows = [{"tenant_id": p.get("tenant_id")}] if p else []
+            self._rows = [{"tenant_id": p.get("tenant_id"),
+                           "instance_device_urn": p.get("instance_device_urn")}] if p else []
+        elif "FROM sensor_profiles" in sql and "WHERE (tenant_id IS NULL OR tenant_id = %s)" in sql:
+            # the profile list: the tenant's and the global ones, instance profiles left out
+            columns = re.search(r"^SELECT (.*?) FROM", sql).group(1).split(", ")
+            self._rows = [{c: (p.get(c) if c != "code" else code) for c in columns}
+                          for code, p in sorted(self.conn.state.profiles.items())
+                          if p.get("tenant_id") in (None, params[0])
+                          and not ("instance_device_urn IS NULL" in sql and p.get("instance_device_urn"))]
         elif "FROM sensor_profiles" in sql:
             if "ANY(%s)" in sql:
                 self._rows = [{"code": c, **self.conn.state.profiles[c]}
@@ -255,6 +276,10 @@ class _Cursor:
                 row = {"code": params[0], **(p or {})}
                 columns = re.search(r"^SELECT (.*?) FROM", sql).group(1).split(", ")
                 self._rows = [{c: row.get(c) for c in columns}] if p else []
+        elif sql.startswith("SELECT routing_state FROM iot_datalogger_links WHERE datalogger_id = %s"):
+            row = w["links"].get(str(params[0]))
+            self._rows = [{"routing_state": row["routing_state"]}] \
+                if row and row["tenant_id"] == params[1] else []
         elif sql.startswith("SELECT mqtt_password_reissue_required FROM iot_datalogger_links WHERE datalogger_id = %s"):
             row = w["links"].get(str(params[0]))
             self._rows = [{"mqtt_password_reissue_required": row["mqtt_password_reissue_required"]}] \
@@ -374,6 +399,12 @@ class _Cursor:
             row = w["declared_sensors"][(str(dl), uid)]
             assert row["tenant_id"] == tenant
             row.update(state="connected", external_id=ext, device_urn=urn)
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET external_id = %s, profile_code = %s"):
+            ext, code, dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row.update(external_id=ext, profile_code=code, state="incomplete")
             self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET declared = false"):
             dl, tenant, uid = params
