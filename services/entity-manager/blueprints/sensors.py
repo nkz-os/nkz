@@ -768,6 +768,13 @@ def delete_datalogger(datalogger_id):
     return '', 204
 
 
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link', methods=['GET'])
+@require_auth
+@_guard
+def datalogger_link_status(datalogger_id):
+    return jsonify(link_store.link_status(_tenant(), datalogger_id)), 200
+
+
 @sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/pairing-code', methods=['POST'])
 @require_auth
 @_guard

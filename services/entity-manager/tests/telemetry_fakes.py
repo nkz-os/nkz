@@ -50,6 +50,9 @@ class FakeState:
         self.credentials = {}  # credential_hash -> row of iot_datalogger_credentials
         self.pairing_codes = {}  # code_hash -> row of iot_datalogger_pairing_codes
         self.links = {}  # datalogger_id -> row of iot_datalogger_links
+        self.declared_sensors = {}  # (datalogger_id, sensor_uid) -> row of iot_datalogger_declared_sensors
+        self.declared_outputs = {}  # (datalogger_id, sensor_uid, output_uid) -> row of ..._declared_outputs
+        self.ticks = 0  # the fake clock: every `now()` is one second later than the last
 
     @staticmethod
     def unique_violation():
@@ -70,6 +73,11 @@ class _Cursor:
 
     def close(self):
         pass
+
+    def _now(self):
+        state = self.conn.state
+        state.ticks += 1
+        return datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=state.ticks)
 
     @property
     def rowcount(self):
@@ -306,6 +314,94 @@ class _Cursor:
             row.update(install_id=install, software=getattr(software, "adapted", software))
             row["mqtt_password_reissue_required"] = row["mqtt_password_reissue_required"] and not issued
             self._rows = [{"routing_state": row["routing_state"]}]
+        elif sql.startswith("SELECT declaration_hash, declaration_error FROM iot_datalogger_links"):
+            row = w["links"].get(str(params[0]))
+            ok = row and row["tenant_id"] == params[1]
+            self._rows = [{"declaration_hash": row.get("declaration_hash"),
+                           "declaration_error": row.get("declaration_error")}] if ok else []
+        elif sql.startswith("SELECT routing_state, last_seen_at, software, declaration_received_at"):
+            row = w["links"].get(str(params[0]))
+            ok = row and row["tenant_id"] == params[1]
+            cols = [c.strip() for c in re.search(r"^SELECT (.*?) FROM", sql).group(1).split(",")]
+            self._rows = [{c: row.get(c) for c in cols}] if ok else []
+        elif sql.startswith("UPDATE iot_datalogger_links SET last_seen_at = now(), declaration_error = NULL"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row.update(last_seen_at=self._now(), declaration_error=None)
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET declaration_error = %s, last_seen_at = now()"):
+            reason, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                row.update(declaration_error=reason, last_seen_at=self._now())
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET declaration = %s, declaration_hash = %s"):
+            doc, digest, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                now = self._now()
+                row.update(declaration=getattr(doc, "adapted", doc), declaration_hash=digest,
+                           declaration_received_at=now, declaration_error=None, last_seen_at=now)
+                self._rowcount = 1
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_sensors" in sql:
+            self._rows = [dict(r) for k, r in w["declared_sensors"].items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_outputs" in sql:
+            self._rows = [dict(r) for k, r in w["declared_outputs"].items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("INSERT INTO iot_datalogger_declared_sensors"):
+            dl, tenant, uid, name, description, active, read_only, poll, maker, legacy = params
+            now = self._now()
+            w["declared_sensors"][(str(dl), uid)] = dict(
+                datalogger_id=str(dl), tenant_id=tenant, sensor_uid=uid, name=name,
+                description=description, active=active, read_only=read_only, poll_seconds=poll,
+                maker=getattr(maker, "adapted", maker), legacy_external_id=legacy, declared=True,
+                first_seen_at=now, last_seen_at=now, resumed_at=None, state="pending",
+                external_id=None, device_urn=None, profile_code=None)
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET name = %s"):
+            name, description, active, read_only, poll, maker, legacy, dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row.update(name=name, description=description, active=active, read_only=read_only,
+                       poll_seconds=poll, maker=getattr(maker, "adapted", maker),
+                       legacy_external_id=legacy, declared=True, last_seen_at=self._now())
+            if "resumed_at = now()" in sql:
+                row["resumed_at"] = self._now()
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET state = 'connected'"):
+            ext, urn, dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row.update(state="connected", external_id=ext, device_urn=urn)
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET declared = false"):
+            dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row["declared"] = False
+            self._rowcount = 1
+        elif sql.startswith("INSERT INTO iot_datalogger_declared_outputs"):
+            dl, tenant, suid, ouid, name, unit, value_type, legacy_key, dup = params
+            now = self._now()
+            w["declared_outputs"][(str(dl), suid, ouid)] = dict(
+                datalogger_id=str(dl), tenant_id=tenant, sensor_uid=suid, output_uid=ouid, name=name,
+                unit=unit, value_type=value_type, legacy_key=legacy_key, declared=True,
+                duplicate_name=dup, first_seen_at=now, last_seen_at=now)
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_outputs SET name = %s"):
+            name, unit, value_type, legacy_key, dup, dl, tenant, suid, ouid = params
+            row = w["declared_outputs"][(str(dl), suid, ouid)]
+            assert row["tenant_id"] == tenant
+            row.update(name=name, unit=unit, value_type=value_type, legacy_key=legacy_key,
+                       duplicate_name=dup, declared=True, last_seen_at=self._now())
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_outputs SET declared = false"):
+            dl, tenant, suid, ouid = params
+            row = w["declared_outputs"][(str(dl), suid, ouid)]
+            assert row["tenant_id"] == tenant
+            row.update(declared=False, duplicate_name=False)
+            self._rowcount = 1
         else:
             raise AssertionError(f"unexpected SQL: {sql}")
 
@@ -320,7 +416,9 @@ class FakeConn:
         s = self.state
         return copy.deepcopy({"dataloggers": s.dataloggers, "devices": s.devices,
                               "credentials": s.credentials, "pairing_codes": s.pairing_codes,
-                              "links": s.links})
+                              "links": s.links,
+                              "declared_sensors": s.declared_sensors,
+                              "declared_outputs": s.declared_outputs})
 
     def cursor(self, *a, **kw):
         return _Cursor(self)
@@ -337,6 +435,8 @@ class FakeConn:
         self.state.credentials = self.working["credentials"]
         self.state.pairing_codes = self.working["pairing_codes"]
         self.state.links = self.working["links"]
+        self.state.declared_sensors = self.working["declared_sensors"]
+        self.state.declared_outputs = self.working["declared_outputs"]
         self.state.log.append(("sql", "commit"))
 
     def rollback(self):

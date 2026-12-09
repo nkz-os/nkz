@@ -39,6 +39,8 @@ COPY .github/scripts/check_sdm_conformance.py /app/sdm-conformance/.github/scrip
 COPY config/sdm/pins.json /app/sdm-conformance/config/sdm/pins.json
 COPY config/ngsi-ld-context.json /app/sdm-conformance/config/ngsi-ld-context.json
 COPY config/sdm/deviations.json /app/sdm-conformance/config/sdm/deviations.json
+# Read by the service to list the context terms an output may be assigned to.
+COPY config/ngsi-ld-context.json /app/config/ngsi-ld-context.json
 # Limpiar archivos compilados de Python para evitar usar código antiguo
 RUN find /app -type d -name __pycache__ -exec rm -r {} + 2>/dev/null || true && \
     find /app -name "*.pyc" -delete 2>/dev/null || true && \

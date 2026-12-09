@@ -23,6 +23,9 @@ runs is the one case that does not give the code back.
 Every failure of a code, whatever the reason, is the same `pairing_failed`. A database error is
 never turned into that answer: it propagates and the route answers 5xx.
 
+A declaration (`save_declaration`) is admin metadata in PostgreSQL only: nothing is written to the
+context broker and no row is ever deleted because a sensor or output left the declaration.
+
 Nothing here logs a code, a credential, a hash or a password.
 """
 import hmac
@@ -35,6 +38,8 @@ from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
 import link_auth
+import link_proposals
+import link_wire
 from dataloggers import ApiError
 from db_helper import get_db_connection_with_tenant
 
@@ -251,3 +256,243 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
             "mqtt": {"host": endpoint["host"], "port": endpoint["port"],
                      "username": username, "password": password},
             "routingState": routing_state}
+
+
+# -- declaration ------------------------------------------------------------
+
+def _text_or_none(value) -> bool:
+    return value is None or isinstance(value, str)
+
+
+def _check_shapes(doc: dict) -> None:
+    """The column types the wire validation leaves open; a wrong one is an invalid declaration."""
+    for sensor in doc["sensors"]:
+        ok = (isinstance(sensor["name"], str) and sensor["name"] != ""
+              and _text_or_none(sensor["description"])
+              and isinstance(sensor["active"], bool) and isinstance(sensor["readOnly"], bool)
+              and (sensor["pollSeconds"] is None or (isinstance(sensor["pollSeconds"], (int, float))
+                                                     and not isinstance(sensor["pollSeconds"], bool)))
+              and isinstance(sensor["maker"], (dict, type(None)))
+              and isinstance(sensor["legacy"], dict) and _text_or_none(sensor["legacy"].get("externalId")))
+        for out in sensor["outputs"] if isinstance(sensor["outputs"], list) else []:
+            ok = ok and (isinstance(out["name"], str) and out["name"] != "" and _text_or_none(out["unit"])
+                         and isinstance(out["legacy"], dict) and _text_or_none(out["legacy"].get("key")))
+        if not ok:
+            raise link_wire.WireError("invalid")
+
+
+@dataloggers.in_step("db", "Database error")
+def record_declaration_error(identity: link_auth.LinkIdentity, reason: str) -> None:
+    """Keep the reason the last declaration was refused; the stored declaration stays as it was."""
+    with get_db_connection_with_tenant(identity.tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("UPDATE iot_datalogger_links SET declaration_error = %s, last_seen_at = now() "
+                    "WHERE datalogger_id = %s AND tenant_id = %s",
+                    (reason, identity.datalogger_id, identity.tenant))
+        conn.commit()
+
+
+def save_declaration(identity: link_auth.LinkIdentity, doc: dict, raw_size: int) -> str:
+    """Store a declaration and return its hash.
+
+    A document that breaks a wire rule is recorded as `declaration_error` and the `WireError` is
+    raised again; the previous declaration stays. Otherwise, in one transaction holding the link
+    row `FOR UPDATE`: the same hash only refreshes `last_seen_at`; a new one upserts the sensors and
+    outputs, marks the missing ones `declared = false` (never deleting them), and binds a sensor to
+    the Device of a legacy `externalId` linked to THIS datalogger.
+    """
+    try:
+        if raw_size > link_wire.MAX_DECLARATION_BYTES:
+            raise link_wire.WireError("too_large")
+        link_wire.validate_declaration(doc)
+        _check_shapes(doc)
+    except link_wire.WireError as exc:
+        record_declaration_error(identity, exc.reason)
+        raise
+    digest = link_wire.canonical_hash(doc)
+    _store_declaration(identity, doc, digest)
+    return digest
+
+
+@dataloggers.in_step("db", "Database error")
+def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str) -> None:
+    tenant, dl = identity.tenant, identity.datalogger_id
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT declaration_hash, declaration_error FROM iot_datalogger_links "
+                    "WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE", (dl, tenant))
+        link = cur.fetchone()
+        if not link:
+            conn.rollback()
+            raise ApiError(409, "not_paired")
+        if link["declaration_hash"] == digest:
+            cur.execute("UPDATE iot_datalogger_links SET last_seen_at = now(), declaration_error = NULL "
+                        "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+            conn.commit()
+            return
+        cur.execute("SELECT sensor_uid, state, declared, external_id FROM iot_datalogger_declared_sensors "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+        known_sensors = {r["sensor_uid"]: r for r in cur.fetchall()}
+        cur.execute("SELECT sensor_uid, output_uid, declared FROM iot_datalogger_declared_outputs "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
+        known_outputs = {(r["sensor_uid"], r["output_uid"]): r for r in cur.fetchall()}
+        cur.execute("SELECT device_urn, external_id FROM iot_datalogger_devices "
+                    "WHERE tenant_id = %s AND datalogger_id = %s", (tenant, dl))
+        devices = {r["external_id"]: r["device_urn"] for r in cur.fetchall()}
+        taken = {r["external_id"] for r in known_sensors.values() if r["external_id"]}
+
+        seen_sensors, seen_outputs = set(), set()
+        for sensor in doc["sensors"]:
+            uid = sensor["sensorUid"]
+            seen_sensors.add(uid)
+            legacy = sensor["legacy"].get("externalId")
+            fields = (sensor["name"], sensor["description"], sensor["active"], sensor["readOnly"],
+                      sensor["pollSeconds"], None if sensor["maker"] is None else Json(sensor["maker"]), legacy)
+            old = known_sensors.get(uid)
+            if old is None:
+                cur.execute("INSERT INTO iot_datalogger_declared_sensors (datalogger_id, tenant_id, "
+                            "sensor_uid, name, description, active, read_only, poll_seconds, maker, "
+                            "legacy_external_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                            (dl, tenant, uid) + fields)
+            else:
+                resumed = "" if old["declared"] else ", resumed_at = now()"
+                cur.execute("UPDATE iot_datalogger_declared_sensors SET name = %s, description = %s, "
+                            "active = %s, read_only = %s, poll_seconds = %s, maker = %s, "
+                            "legacy_external_id = %s, declared = true, last_seen_at = now()" + resumed +
+                            " WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                            fields + (dl, tenant, uid))
+            state = old["state"] if old else "pending"
+            if state == "pending" and legacy in devices and legacy not in taken:
+                cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'connected', "
+                            "external_id = %s, device_urn = %s "
+                            "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                            (legacy, devices[legacy], dl, tenant, uid))
+                taken.add(legacy)
+            names = [o["name"] for o in sensor["outputs"]]
+            for out in sensor["outputs"]:
+                ouid = out["outputUid"]
+                seen_outputs.add((uid, ouid))
+                values = (out["name"], out["unit"], out["valueType"], out["legacy"].get("key"),
+                          names.count(out["name"]) > 1)
+                if (uid, ouid) in known_outputs:
+                    cur.execute("UPDATE iot_datalogger_declared_outputs SET name = %s, unit = %s, "
+                                "value_type = %s, legacy_key = %s, duplicate_name = %s, declared = true, "
+                                "last_seen_at = now() WHERE datalogger_id = %s AND tenant_id = %s "
+                                "AND sensor_uid = %s AND output_uid = %s", values + (dl, tenant, uid, ouid))
+                else:
+                    cur.execute("INSERT INTO iot_datalogger_declared_outputs (datalogger_id, tenant_id, "
+                                "sensor_uid, output_uid, name, unit, value_type, legacy_key, duplicate_name) "
+                                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)", (dl, tenant, uid, ouid) + values)
+        for uid, row in known_sensors.items():
+            if uid not in seen_sensors and row["declared"]:
+                cur.execute("UPDATE iot_datalogger_declared_sensors SET declared = false "
+                            "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                            (dl, tenant, uid))
+        for (suid, ouid), row in known_outputs.items():
+            if (suid, ouid) not in seen_outputs and row["declared"]:
+                cur.execute("UPDATE iot_datalogger_declared_outputs SET declared = false, "
+                            "duplicate_name = false WHERE datalogger_id = %s AND tenant_id = %s "
+                            "AND sensor_uid = %s AND output_uid = %s", (dl, tenant, suid, ouid))
+        cur.execute("UPDATE iot_datalogger_links SET declaration = %s, declaration_hash = %s, "
+                    "declaration_received_at = now(), declaration_error = NULL, last_seen_at = now() "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (Json(doc), digest, dl, tenant))
+        conn.commit()
+
+
+# -- status -----------------------------------------------------------------
+
+def _iso(value):
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def _problem(out: dict, proposal, unit_problem: Optional[str]) -> Optional[str]:
+    """duplicate_name, then unit_unknown, then no_parameter, then unit_mismatch."""
+    if out["duplicate_name"]:
+        return "duplicate_name"
+    if unit_problem == "unit_unknown":
+        return "unit_unknown"
+    if proposal is None:
+        return "no_parameter"
+    return unit_problem
+
+
+def _assigned(profiles: dict, sensor: dict, output_uid: str) -> Optional[dict]:
+    """What a connected sensor's instance profile publishes for an output, from `metadata.linkOutputs`."""
+    profile = profiles.get(sensor.get("profile_code"))
+    if not profile:
+        return None
+    attribute = ((profile.get("metadata") or {}).get("linkOutputs") or {}).get(output_uid)
+    if not attribute:
+        return None
+    for m in (profile.get("mapping") or {}).get("measurements") or []:
+        if isinstance(m, dict) and m.get("sdmAttribute") == attribute:
+            return {"sdmAttribute": attribute, "statistics": list(m.get("statistics") or [])}
+    return None
+
+
+@dataloggers.in_step("db", "Database error")
+def link_status(tenant: str, dl_id: str) -> dict:
+    """What the link screen renders for one datalogger of `tenant`; never a secret or a hash."""
+    dl_id = _uuid(dl_id)
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT id FROM iot_dataloggers WHERE id = %s AND tenant_id = %s", (dl_id, tenant))
+        if not cur.fetchone():
+            raise ApiError(404, "Datalogger not found")
+        cur.execute("SELECT routing_state, last_seen_at, software, declaration_received_at, "
+                    "declaration_error, routing_version, applied_version, applied_result, applied_at, "
+                    "applied_report FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s",
+                    (dl_id, tenant))
+        link = cur.fetchone()
+        cur.execute("SELECT sensor_uid, name, description, state, declared, active, read_only, resumed_at, "
+                    "external_id, device_urn, profile_code FROM iot_datalogger_declared_sensors "
+                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+        sensors = sorted(cur.fetchall(), key=lambda r: (r["name"], r["sensor_uid"]))
+        cur.execute("SELECT sensor_uid, output_uid, name, unit, value_type, declared, duplicate_name "
+                    "FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s AND tenant_id = %s",
+                    (dl_id, tenant))
+        outputs = sorted(cur.fetchall(), key=lambda r: (r["name"], r["output_uid"]))
+        codes = sorted({s["profile_code"] for s in sensors if s["profile_code"]})
+        profiles = {}
+        if codes:
+            cur.execute("SELECT code, mapping, metadata FROM sensor_profiles "
+                        "WHERE code = ANY(%s) AND tenant_id = %s", (codes, tenant))
+            profiles = {r["code"]: r for r in cur.fetchall()}
+        conn.rollback()
+
+    records = link_proposals.catalogue(tenant)
+    by_sensor = {}
+    for out in outputs:
+        by_sensor.setdefault(out["sensor_uid"], []).append(out)
+    rendered = []
+    for sensor in sensors:
+        items = []
+        for out in by_sensor.get(sensor["sensor_uid"], []):
+            unit_problem = "unit_unknown" if link_proposals.unit_unknown(out["unit"]) else None
+            proposal = None if out["duplicate_name"] else link_proposals.propose(
+                tenant, out["name"], out["unit"], records)
+            if proposal is not None and unit_problem is None:
+                unit_problem = link_proposals.check_unit(tenant, proposal["sdmAttribute"], out["unit"], records)
+            problem = _problem(out, proposal, unit_problem)
+            if problem in ("duplicate_name", "no_parameter"):
+                proposal = None
+            items.append({"outputUid": out["output_uid"], "name": out["name"], "unit": out["unit"],
+                          "valueType": out["value_type"], "declared": out["declared"],
+                          "duplicateName": out["duplicate_name"], "proposal": proposal, "problem": problem,
+                          "assigned": _assigned(profiles, sensor, out["output_uid"])})
+        rendered.append({"sensorUid": sensor["sensor_uid"], "name": sensor["name"],
+                         "description": sensor["description"], "state": sensor["state"],
+                         "declared": sensor["declared"], "active": sensor["active"],
+                         "readOnly": sensor["read_only"], "resumedAt": _iso(sensor["resumed_at"]),
+                         "externalId": sensor["external_id"], "deviceUrn": sensor["device_urn"],
+                         "outputs": items})
+    link = link or {}
+    return {"paired": bool(link), "routingState": link.get("routing_state"),
+            "lastSeenAt": _iso(link.get("last_seen_at")), "software": link.get("software"),
+            "declaration": {"receivedAt": _iso(link.get("declaration_received_at")),
+                            "error": link.get("declaration_error")},
+            "routing": {"version": link.get("routing_version"),
+                        "appliedVersion": link.get("applied_version"),
+                        "appliedResult": link.get("applied_result"),
+                        "appliedAt": _iso(link.get("applied_at")), "report": link.get("applied_report")},
+            "parameters": link_proposals.parameters(tenant, records), "sensors": rendered}

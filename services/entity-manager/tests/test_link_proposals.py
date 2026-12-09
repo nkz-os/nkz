@@ -1,0 +1,129 @@
+"""Datalogger link proposals: which platform parameter an output may be assigned to, and its unit check."""
+import json
+import logging
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from tests.telemetry_fakes import TENANT as _FAKES_TENANT  # noqa: F401  (loads the shared fakes first)
+
+import dataloggers
+import link_proposals
+import observation_catalogue
+from common.entity_type_guard import context_terms
+from common.controlled_property import MAPPING
+
+TENANT = "tenant-a"
+# Rows mirroring migration 113 (the catalogue the platform maintains); no wind rows on purpose.
+CATALOGUE = {
+    "airTemperature": {"unit": "°C", "temporal_semantics": "instant"},
+    "relativeHumidity": {"unit": "%", "temporal_semantics": "instant"},
+    "precipitation": {"unit": "mm", "temporal_semantics": "cumulative"},
+}
+DOCKERFILE = Path(__file__).resolve().parent.parent / "Dockerfile"
+CONTEXT_COPY = "COPY config/ngsi-ld-context.json /app/config/ngsi-ld-context.json"
+
+
+@pytest.fixture(autouse=True)
+def catalogue():
+    def get_property(tenant, name):
+        assert tenant == TENANT
+        return CATALOGUE.get(name)
+
+    link_proposals.reset_cache()
+    with patch.object(observation_catalogue, "get_property", get_property):
+        yield
+    link_proposals.reset_cache()
+
+
+def test_propose_wind():
+    assert link_proposals.propose(TENANT, "windSpeed", "m/s")["sdmAttribute"] == "windSpeed"
+    assert link_proposals.propose(TENANT, "windSpeed", "m/s") == {
+        "sdmAttribute": "windSpeed", "unitCode": "MTS", "statistics": ["mean"]}
+
+
+def test_name_match_ignores_case_and_separators():
+    for declared in ("wind_speed", "Wind Speed", "WIND-SPEED", "wind.speed"):
+        assert link_proposals.propose(TENANT, declared, None)["sdmAttribute"] == "windSpeed"
+
+
+def test_propose_direction_defaults_to_last():
+    got = link_proposals.propose(TENANT, "windDirection", "deg")
+    assert got["statistics"] == ["last"] and got["unitCode"] == "DD"
+
+
+def test_cumulative_attribute_defaults_to_last():
+    assert link_proposals.propose(TENANT, "precipitation", "mm")["statistics"] == ["last"]
+
+
+def test_unknown_name_has_no_proposal():
+    assert link_proposals.propose(TENANT, "xq_17", None) is None
+
+
+def test_unknown_name_with_unit_matching_exactly_one_catalogue_attribute():
+    got = link_proposals.propose(TENANT, "xq_17", "%")
+    assert got["sdmAttribute"] == "relativeHumidity" and got["unitCode"] == "P1"
+
+
+def test_unit_shared_by_two_attributes_gives_no_proposal():
+    with patch.dict(CATALOGUE, {"soilTemperature": {"unit": "°C", "temporal_semantics": "instant"}}):
+        assert link_proposals.propose(TENANT, "xq_17", "°C") is None
+
+
+def test_unknown_unit_never_proposes_by_unit():
+    assert link_proposals.propose(TENANT, "xq_17", "furlongs") is None
+
+
+def test_check_unit():
+    assert link_proposals.check_unit(TENANT, "airTemperature", "°C") is None
+    assert link_proposals.check_unit(TENANT, "airTemperature", "m/s") == "unit_mismatch"
+    assert link_proposals.check_unit(TENANT, "airTemperature", "furlongs") == "unit_unknown"
+    # no unit of record for windSpeed: nothing to compare against
+    assert link_proposals.check_unit(TENANT, "windSpeed", "m/s") is None
+    assert link_proposals.check_unit(TENANT, "airTemperature", None) is None
+    assert link_proposals.check_unit(TENANT, "airTemperature", "") is None
+
+
+def test_candidates_are_context_terms_that_pass_the_profile_validation():
+    terms = context_terms(json.loads(
+        (Path(__file__).resolve().parents[3] / "config" / "ngsi-ld-context.json").read_text("utf-8")))
+    names = link_proposals.candidates()
+    assert names == tuple(sorted(names)) and names
+    assert {"windSpeed", "windDirection", "airTemperature"} <= set(names)
+    for name in names:
+        assert name in MAPPING and name in terms
+        dataloggers.validate_profile_mappings([{"type": name, "incomingKey": name, "sdmAttribute": name}])
+    assert "equipmentTemperature" not in names  # in MAPPING, not a term of the platform context
+
+
+def test_missing_context_file_offers_nothing_and_logs_once(caplog):
+    link_proposals.reset_cache()
+    with patch.object(link_proposals, "_locate", lambda: None), caplog.at_level(logging.DEBUG):
+        assert link_proposals.candidates() == ()
+        assert link_proposals.candidates() == ()
+        assert link_proposals.propose(TENANT, "windSpeed", "m/s") is None
+        assert link_proposals.parameters(TENANT) == []
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1
+
+
+def test_unreadable_context_file_offers_nothing(tmp_path, caplog):
+    bad = tmp_path / "ngsi-ld-context.json"
+    bad.write_text("{not json", encoding="utf-8")
+    link_proposals.reset_cache()
+    with patch.object(link_proposals, "_locate", lambda: bad), caplog.at_level(logging.DEBUG):
+        assert link_proposals.candidates() == ()
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1 and "{not json" not in caplog.text
+
+
+def test_parameters_carry_the_catalogue_unit_code():
+    got = {p["sdmAttribute"]: p["unitCode"] for p in link_proposals.parameters(TENANT)}
+    assert got["airTemperature"] == "CEL" and got["precipitation"] == "MMT" and got["windSpeed"] is None
+
+
+def test_image_copies_the_context_where_the_locator_looks():
+    lines = [line.strip() for line in DOCKERFILE.read_text(encoding="utf-8").splitlines()]
+    assert CONTEXT_COPY in lines
+    assert link_proposals.IMAGE_CONTEXT == Path("config") / "ngsi-ld-context.json"

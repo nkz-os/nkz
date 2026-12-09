@@ -139,6 +139,14 @@ def _context_terms(context: object) -> dict:
     return terms
 
 
+def context_terms(context: object) -> dict:
+    """The term table of a parsed platform context (public form of `_context_terms`).
+
+    Raises GuardUnavailable when the context has no usable terms.
+    """
+    return _context_terms(context)
+
+
 def _expand(terms: dict, name: str, depth: int = 0) -> str | None:
     """The IRI a short name expands to in the context, or None if it has no term."""
     value = terms.get(name)
