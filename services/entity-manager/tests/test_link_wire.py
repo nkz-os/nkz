@@ -309,3 +309,12 @@ def test_check_routing_reports_collision_as_malformed():
     doc = _routing()
     doc["devices"][0]["outputs"][1]["key"] = "tMax"
     assert link_wire.check_routing(doc, _known(), set()) == ("malformed", [])
+
+
+def test_routing_two_entries_of_one_device_with_the_same_key_are_malformed():
+    doc = _routing()
+    doc["devices"][0]["outputs"][0]["key"] = "t"
+    doc["devices"][0]["outputs"][0]["statistics"] = {"mean": "tA"}
+    doc["devices"][0]["outputs"][1]["key"] = "t"
+    doc["devices"][0]["outputs"][1]["statistics"] = {"mean": "tB"}
+    assert _reason(link_wire.validate_routing, doc) == "malformed"

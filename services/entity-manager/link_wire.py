@@ -1,6 +1,6 @@
 """Datalogger link wire rules (v1): hashing and validation of the declaration and routing documents.
 
-Pure functions, standard library only. The same rules are implemented by the logger
+Pure functions (standard library plus the statistic names of `common.window_statistics`). The same rules are implemented by the logger
 against the same golden vectors, so the hash rule and the reason strings are exact.
 """
 import hashlib
@@ -93,9 +93,12 @@ def _check_device_rules(device: dict) -> None:
         _require(isinstance(window, int) and not isinstance(window, bool)
                  and MIN_WINDOW_SECONDS <= window <= MAX_WINDOW_SECONDS, "malformed")
     seen: Set[str] = set()
+    entry_keys: Set[str] = set()
     for entry in device["outputs"]:
         key = entry.get("key")
         _require(isinstance(key, str) and key != "", "malformed")
+        _require(key not in entry_keys, "malformed")      # the logger aggregates one window per entry key
+        entry_keys.add(key)
         statistics = entry.get("statistics")
         if statistics is not None:
             _require(isinstance(statistics, dict)
