@@ -5,7 +5,7 @@ import { Model3DUploader } from '@/components/EntityWizard/Model3DUploader';
 import { useEntityEditor } from '../EntityEditorContext';
 import { AttributeField } from '../AttributeField';
 import { getSchemasForType } from '../attributeSchemas';
-import { rotationOf } from './modelRotation';
+import { rotationOf } from '@/utils/modelRotation';
 
 /** The model, its scale and its rotation are edited together, as the wizard does. */
 const MODEL_KEYS = ['ref3DModel', 'modelScale', 'modelRotation'];

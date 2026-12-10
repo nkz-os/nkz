@@ -232,7 +232,9 @@ const UnifiedViewerInner: React.FC = () => {
             const allSensors = [...pgSensors, ...ngsiSensors];
             setSensors(allSensors);
             logger.debug('[UnifiedViewer] Sensors loaded:', allSensors.length, '(PG:', pgSensors.length, 'NGSI:', ngsiSensors.length, ')');
-            setMachines(machinesRes.status === 'fulfilled' ? machinesRes.value : []);
+            // getMachines() lists the robots too; the robots layer already draws them.
+            const robotIds = new Set((robotsRes.status === 'fulfilled' ? robotsRes.value : []).map(r => r.id));
+            setMachines((machinesRes.status === 'fulfilled' ? machinesRes.value : []).filter(m => !robotIds.has(m.id)));
             setLivestock(livestockRes.status === 'fulfilled' ? livestockRes.value : []);
             setWeatherStations(weatherRes.status === 'fulfilled' ? weatherRes.value : []);
             setParcels(parcelsRes.status === 'fulfilled' ? parcelsRes.value : []);
