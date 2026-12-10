@@ -128,7 +128,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
         api.getRobots().catch(() => []),
         api.getSDMEntityInstances('AgriSensor').catch(() => []), // Changed from getSensors() to use SDM like /sensors page
         // SDM entities, not the map projections: those use display types, drop the
-        // parcel relationships and getMachines() repeats the robots.
+        // parcel relationships and leave out the robots.
         api.getSDMEntityInstances('ManufacturingMachine').catch(() => []),
         api.getSDMEntityInstances('LivestockAnimal').catch(() => []),
         api.getWeatherStations().catch(() => []),
@@ -180,6 +180,8 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
           result.value.forEach(entity => {
             // A gateway is network equipment, not a sensor or a map asset.
             if (isGatewayDevice({ ...entity, type: entity.type || type })) return;
+            // A robot machine comes with the robots and with the machines.
+            if (type === 'ManufacturingMachine' && allAssets.some(a => a.id === entity.id)) return;
             try {
               allAssets.push(normalizeToAsset({ ...entity, type: entity.type || type }));
             } catch (e) {

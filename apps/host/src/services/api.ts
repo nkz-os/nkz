@@ -20,7 +20,7 @@ import { notifySessionExpired } from './sessionExpiry';
 import { fetchAllPages } from './ngsiPaging';
 import { pickParentRelationships } from '@/utils/entityRelations';
 import { pickVisual } from '@/utils/entityVisual';
-import { isRegisteredDeviceUrn } from '@/utils/deviceIds';
+import { isGatewayDevice, isRegisteredDeviceUrn, isRobotMachine } from '@/utils/deviceIds';
 
 const config = getConfig();
 const API_BASE_URL = config.api.baseUrl;
@@ -491,48 +491,50 @@ class ApiService {
     return response.data;
   }
 
-  // Entities - Robots
-  async getRobots(): Promise<Robot[]> {
+  /** Every entity of a type, normalized or keyValues; a failed read is logged and gives none. */
+  private async listType(type: string, caller: string, options?: 'keyValues'): Promise<any[]> {
     try {
-      return await fetchAllPages<Robot>(
+      return await fetchAllPages<any>(
         async (offset, limit) => {
           const response = await this.client.get('/ngsi-ld/v1/entities', {
-            params: { type: 'AutonomousMobileRobot', limit, offset },
+            params: { type, ...(options ? { options } : {}), limit, offset },
             headers: { 'Accept': 'application/ld+json' },
           });
           return Array.isArray(response.data) ? response.data : [];
         },
-        { label: 'AutonomousMobileRobot' },
+        { label: type },
       );
-    } catch (error) {
-      logger.warn('Error fetching robots:', error);
+    } catch (e) {
+      logger.warn(`[api] ${caller}: failed to load ${type}`, e);
       return [];
     }
+  }
+
+  // Entities - Robots: a ManufacturingMachine with category "robot", plus the older own type.
+  async getRobots(): Promise<Robot[]> {
+    const [legacy, machines] = await Promise.all([
+      this.listType('AutonomousMobileRobot', 'getRobots'),
+      this.listType('ManufacturingMachine', 'getRobots'),
+    ]);
+    return [...legacy, ...machines.filter(isRobotMachine)];
   }
 
   // =============================================================================
   // Sensor Management Methods - Using new API endpoints
   // =============================================================================
 
+  /** Registered sensors (Device and the older sensor types), as the broker holds them; gateways left out. */
   async getSensors(): Promise<Sensor[]> {
     try {
-      // Fetch sensors from PostgreSQL API only (NGSI-LD sensors are loaded
-      // separately via getSDMEntityInstances('AgriSensor') in the viewer)
-      const response = await this.client.get('/api/sensors');
-      if (response.data?.sensors) {
-        return response.data.sensors.map((s: any) => ({
-          id: s.id,
-          type: 'AgriSensor',
-          name: {
-            type: 'Property',
-            value: s.name || s.external_id
-          },
-          location: s.location?.value || s.location,
-          external_id: s.external_id,
-          profile: s.profile
-        }));
-      }
-      return [];
+      const entities = await fetchAllPages<any>(
+        async (offset, limit) => {
+          const response = await this.client.get('/api/sensors', { params: { limit, offset } });
+          if (!Array.isArray(response.data)) throw new Error('/api/sensors did not answer a list');
+          return response.data;
+        },
+        { label: 'sensors' },
+      );
+      return entities.filter((e) => !isGatewayDevice(e));
     } catch (error) {
       logger.warn('Error fetching sensors:', error);
       return [];
@@ -806,34 +808,12 @@ class ApiService {
   // Entities - Parcels
   async getMachines(): Promise<AgriculturalMachine[]> {
     try {
-      // Query for AutonomousMobileRobot and ManufacturingMachine
-      const listType = (type: string): Promise<any[]> =>
-        fetchAllPages<any>(
-          async (offset, limit) => {
-            const response = await this.client.get('/ngsi-ld/v1/entities', {
-              params: { type, options: 'keyValues', limit, offset },
-              headers: { 'Accept': 'application/ld+json' }
-            });
-            return Array.isArray(response.data) ? response.data : [];
-          },
-          { label: type },
-        ).catch((e) => {
-          logger.warn(`[api] getMachines: failed to load ${type}`, e);
-          return [];
-        });
-      const [robots, machines] = await Promise.all([
-        listType('AutonomousMobileRobot'),
-        listType('ManufacturingMachine'),
-      ]);
+      const machines = await this.listType('ManufacturingMachine', 'getMachines', 'keyValues');
 
-      return [...robots, ...machines].map((m: any) => {
-        // Determine type description based on entity type
-        let typeDesc = 'Machinery';
-        if (m.type === 'AutonomousMobileRobot') typeDesc = 'Autonomous Robot';
-        else if (m.type === 'ManufacturingMachine') {
-          const category = m.category?.value || m.category;
-          typeDesc = category === 'implement' ? 'Implement' : 'Tractor';
-        }
+      // Robots are machines too: getRobots() lists them.
+      return machines.filter((m) => !isRobotMachine(m)).map((m: any) => {
+        const category = m.category?.value || m.category;
+        const typeDesc = category === 'implement' ? 'Implement' : 'Tractor';
 
         return {
           id: m.id,

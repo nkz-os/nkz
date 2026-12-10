@@ -45,8 +45,8 @@ describe('entity lists keep the assigned 3D model', () => {
       ManufacturingMachine: [{ id: 'urn:ngsi-ld:ManufacturingMachine:acme:m1', type: 'ManufacturingMachine', ref3DModel: GLB }],
       AutonomousMobileRobot: [{ id: 'urn:ngsi-ld:AutonomousMobileRobot:acme:r1', type: 'AutonomousMobileRobot', ref3DModel: GLB }],
     });
-    const out = await api.getMachines();
-    expect(out.map((m) => m.ref3DModel)).toEqual([GLB, GLB]);
+    const out = [...await api.getMachines(), ...await api.getRobots()];
+    expect(out.map((m) => (m as { ref3DModel?: string }).ref3DModel)).toEqual([GLB, GLB]);
   });
 
   it('livestock', async () => {

@@ -205,8 +205,6 @@ const UnifiedViewerInner: React.FC = () => {
                 api.getSDMEntityInstances('AgriTree').catch(() => []),
                 api.getSDMEntityInstances('FruitTree').catch(() => []),
                 api.getSDMEntityInstances('Vine').catch(() => []),
-                // Fetch sensors from NGSI-LD (created via EntityWizard)
-                api.getSDMEntityInstances('AgriSensor').catch(() => []),
                 // Energy: SolarTracker and PhotovoltaicDevice (official), plus the old AgriEnergyTracker
                 // and PhotovoltaicInstallation while their data exists
                 api.getSDMEntityInstances('AgriEnergyTracker').catch(() => []),
@@ -222,19 +220,12 @@ const UnifiedViewerInner: React.FC = () => {
             ]);
 
             const [robotsRes, sensorsRes, machinesRes, livestockRes, weatherRes, parcelsRes, cropsRes, buildingsRes,
-                oliveTreeRes, agriTreeRes, fruitTreeRes, vineRes, agriSensorRes, energyTrackersRes, pvInstallationsRes,
+                oliveTreeRes, agriTreeRes, fruitTreeRes, vineRes, energyTrackersRes, pvInstallationsRes,
                 agriParcelRecordRes, agriFarmRes, agriPlantRes, solarTrackerRes, pvDeviceRes] = results;
 
             setRobots(robotsRes.status === 'fulfilled' ? robotsRes.value : []);
-            // Combine sensors from PostgreSQL API and NGSI-LD (SDM)
-            const pgSensors = sensorsRes.status === 'fulfilled' ? sensorsRes.value : [];
-            const ngsiSensors = agriSensorRes.status === 'fulfilled' ? agriSensorRes.value : [];
-            const allSensors = [...pgSensors, ...ngsiSensors];
-            setSensors(allSensors);
-            logger.debug('[UnifiedViewer] Sensors loaded:', allSensors.length, '(PG:', pgSensors.length, 'NGSI:', ngsiSensors.length, ')');
-            // getMachines() lists the robots too; the robots layer already draws them.
-            const robotIds = new Set((robotsRes.status === 'fulfilled' ? robotsRes.value : []).map(r => r.id));
-            setMachines((machinesRes.status === 'fulfilled' ? machinesRes.value : []).filter(m => !robotIds.has(m.id)));
+            setSensors(sensorsRes.status === 'fulfilled' ? sensorsRes.value : []);
+            setMachines(machinesRes.status === 'fulfilled' ? machinesRes.value : []);
             setLivestock(livestockRes.status === 'fulfilled' ? livestockRes.value : []);
             setWeatherStations(weatherRes.status === 'fulfilled' ? weatherRes.value : []);
             setParcels(parcelsRes.status === 'fulfilled' ? parcelsRes.value : []);

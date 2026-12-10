@@ -35,3 +35,9 @@ export function isGatewayDevice(entity: any): boolean {
   const value = raw && typeof raw === 'object' && !Array.isArray(raw) && 'value' in raw ? raw.value : raw;
   return (Array.isArray(value) ? value : [value]).includes('network');
 }
+
+/** A robot is a ManufacturingMachine whose `category` is `robot` (normalized or keyValues read). */
+export function isRobotMachine(entity: any): boolean {
+  if (entity?.type !== 'ManufacturingMachine') return false;
+  return (entity.category?.value ?? entity.category) === 'robot';
+}

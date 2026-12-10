@@ -28,13 +28,15 @@ export function useEntitySelection(
         const entityId: string = entity.id;
 
         logger.log('[CesiumMap] Clicked entity:', entityId);
+        // The broker's type, when the map draws several types in one layer.
+        const drawnType: string | undefined = entity.properties?.entityType?.getValue();
 
         if (entityId.startsWith('sensor-')) {
-          onEntitySelect({ id: entityId.replace('sensor-', ''), type: 'AgriSensor' });
+          onEntitySelect({ id: entityId.replace('sensor-', ''), type: drawnType ?? 'AgriSensor' });
         } else if (entityId.startsWith('parcel-')) {
           onEntitySelect({ id: entityId.replace('parcel-', ''), type: 'AgriParcel' });
         } else if (entityId.startsWith('robot-')) {
-          onEntitySelect({ id: entityId.replace('robot-', ''), type: 'AutonomousMobileRobot' });
+          onEntitySelect({ id: entityId.replace('robot-', ''), type: drawnType ?? 'AutonomousMobileRobot' });
         } else if (entityId.startsWith('machine-')) {
           onEntitySelect({ id: entityId.replace('machine-', ''), type: 'ManufacturingMachine' });
         } else if (entityId.startsWith('fieldphoto-')) {
