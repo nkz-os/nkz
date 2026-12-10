@@ -2564,6 +2564,7 @@
       },
       "device_update_pending": "The change was saved but the device has not confirmed it.",
       "device_update_pending_legacy": "Save its sensor profile again in Sensor profiles.",
+      "device_update_cannot_repeat": "This update cannot be repeated as it is: use \"Change outputs\" on this sensor.",
       "device_update_blocked": "Changes to this datalogger wait for {{names}}.",
       "unpair": {
         "action": "Unpair",
@@ -2580,6 +2581,7 @@
         "not_paired": "The datalogger is not paired. Pair it first.",
         "routing": "The platform could not send the change to the datalogger. Try again.",
         "device_update": "The device update was not confirmed. Try again.",
+        "output_invalid": "The change cannot be sent again: output {{name}} is no longer valid. Use \"Change outputs\" on that sensor.",
         "output_assigned": "That output is assigned to a sensor: change the sensor's outputs instead."
       },
       "sensor": {

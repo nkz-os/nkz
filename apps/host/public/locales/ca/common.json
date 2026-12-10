@@ -2564,6 +2564,7 @@
       },
       "device_update_pending": "El canvi s'ha desat, però el dispositiu no l'ha confirmat.",
       "device_update_pending_legacy": "Desa de nou el seu perfil a Perfils de sensor.",
+      "device_update_cannot_repeat": "Aquest canvi no es pot repetir tal qual: fes servir «Canviar sortides» en aquest sensor.",
       "device_update_blocked": "Els canvis d'aquest datalogger esperen {{names}}.",
       "unpair": {
         "action": "Desaparellar",
@@ -2580,6 +2581,7 @@
         "not_paired": "El datalogger no està aparellat. Aparella'l primer.",
         "routing": "La plataforma no ha pogut enviar el canvi al datalogger. Torna-ho a provar.",
         "device_update": "No s'ha confirmat l'actualització del dispositiu. Torna-ho a provar.",
+        "output_invalid": "No es pot tornar a enviar el canvi: la sortida {{name}} ja no és vàlida. Fes servir «Canviar sortides» en aquest sensor.",
         "output_assigned": "Aquesta sortida està assignada a un sensor: canvia les sortides del sensor."
       },
       "sensor": {

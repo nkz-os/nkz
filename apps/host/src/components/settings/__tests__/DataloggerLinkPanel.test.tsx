@@ -473,6 +473,50 @@ describe('DataloggerLinkPanel: pending device update', () => {
     await waitFor(() => expect(api.getLinkStatus).toHaveBeenCalledTimes(2));
   });
 
+  it('a retry refused with output_invalid names the output and points to Change outputs, never "try again" (R56)', async () => {
+    await mountPanel(makeStatus({ sensors: [pending({})] }));
+    api.changeSensorOutputs.mockRejectedValue(httpError(422, { error: 'output_invalid', outputUid: WIND_SPEED, problem: 'unit_mismatch' }));
+    fireEvent.click(await screen.findByRole('button', { name: `${K}.retry` }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${K}.error.output_invalid {"name":"windSpeed"}`));
+    await waitFor(() => expect(api.getLinkStatus).toHaveBeenCalledTimes(2));
+  });
+
+  it('an output_invalid for an output the status does not list falls back to its uid', async () => {
+    await mountPanel(makeStatus({ sensors: [pending({})] }));
+    api.changeSensorOutputs.mockRejectedValue(httpError(422, { error: 'output_invalid', outputUid: 'gone-uid', problem: 'unit_mismatch' }));
+    fireEvent.click(await screen.findByRole('button', { name: `${K}.retry` }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${K}.error.output_invalid {"name":"gone-uid"}`));
+  });
+
+  it('offers no retry when an assigned output is no longer declared: a hint to Change outputs instead', async () => {
+    const s = pending({
+      outputs: [
+        output({ outputUid: WIND_SPEED, name: 'windSpeed', declared: false, assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] } }),
+        output({ outputUid: WIND_DIR, name: 'windDirection', assigned: { sdmAttribute: 'windDirection', statistics: ['last'] } }),
+      ],
+    });
+    await mountPanel(makeStatus({ sensors: [s] }));
+    const row = await screen.findByTestId(`link-sensor-${s.sensorUid}`);
+    expect(row).toHaveTextContent(`${K}.device_update_pending`);
+    expect(within(row).queryByRole('button', { name: `${K}.retry` })).toBeNull();
+    expect(row).toHaveTextContent(`${K}.device_update_cannot_repeat`);
+    expect(within(row).getByRole('button', { name: `${K}.edit.action` })).toBeInTheDocument();
+  });
+
+  it('keeps Retry when every assigned output is still declared (negative control)', async () => {
+    const s = pending({
+      outputs: [
+        output({ outputUid: WIND_SPEED, name: 'windSpeed', assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] } }),
+        // An undeclared output that is NOT assigned is not sent, so it does not block the retry.
+        output({ outputUid: WIND_DIR, name: 'windDirection', declared: false }),
+      ],
+    });
+    await mountPanel(makeStatus({ sensors: [s] }));
+    const row = await screen.findByTestId(`link-sensor-${s.sensorUid}`);
+    expect(within(row).getByRole('button', { name: `${K}.retry` })).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('device_update_cannot_repeat');
+  });
+
   it('a non-editable sensor shows the hint and no retry', async () => {
     const s = pending({ outputsEditable: false, windowSeconds: null });
     await mountPanel(makeStatus({ sensors: [s] }));

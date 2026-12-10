@@ -2564,6 +2564,7 @@
       },
       "device_update_pending": "A alteração foi guardada, mas o dispositivo não a confirmou.",
       "device_update_pending_legacy": "Guarde de novo o seu perfil em Perfis de sensor.",
+      "device_update_cannot_repeat": "Esta alteração não pode ser repetida tal como está: use «Alterar saídas» neste sensor.",
       "device_update_blocked": "As alterações deste datalogger aguardam por {{names}}.",
       "unpair": {
         "action": "Desemparelhar",
@@ -2580,6 +2581,7 @@
         "not_paired": "O datalogger não está emparelhado. Emparelhe primeiro.",
         "routing": "A plataforma não conseguiu enviar a alteração ao datalogger. Tente novamente.",
         "device_update": "A atualização do dispositivo não foi confirmada. Tente novamente.",
+        "output_invalid": "Não é possível reenviar a alteração: a saída {{name}} já não é válida. Use «Alterar saídas» nesse sensor.",
         "output_assigned": "Essa saída está atribuída a um sensor: altere antes as saídas do sensor."
       },
       "sensor": {

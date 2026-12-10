@@ -37,6 +37,8 @@ export function SensorRow({
   const countUnknown = assignedUnavailable && !sensor.outputsEditable;
   const problems = sensor.outputs.filter((o) => o.assignedProblem !== null);
 
+  // The retry resends every assigned output: one the logger no longer declares makes the server refuse it.
+  const unrepeatable = sensor.outputs.some((o) => o.assigned !== null && !o.declared);
   const problemText = (o: LinkSensor['outputs'][number]): string => {
     if (o.assignedProblem === 'unit_mismatch') {
       const { key, params } = unitMismatchText('assigned_problem', o.assigned?.sdmAttribute ?? '', o.unit, parameters);
@@ -104,10 +106,14 @@ export function SensorRow({
         <div className="flex flex-wrap items-center gap-2 text-sm text-nkz-warning-strong">
           <span>{t(`${LINK_KEY}.device_update_pending`)}</span>
           {sensor.outputsEditable ? (
-            canAct && (
-              <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onRetryUpdate(sensor)}>
-                {t(`${LINK_KEY}.retry`)}
-              </Button>
+            unrepeatable ? (
+              <span>{t(`${LINK_KEY}.device_update_cannot_repeat`)}</span>
+            ) : (
+              canAct && (
+                <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onRetryUpdate(sensor)}>
+                  {t(`${LINK_KEY}.retry`)}
+                </Button>
+              )
             )
           ) : (
             <span>{t(`${LINK_KEY}.device_update_pending_legacy`)}</span>

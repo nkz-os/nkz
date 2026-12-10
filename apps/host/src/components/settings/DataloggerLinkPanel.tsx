@@ -117,7 +117,11 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
   }, [reloadToken, refresh, gone]);
 
   const failureText = (err: unknown): string => {
-    const { status: code, error, step } = apiErrorBody(err);
+    const { status: code, error, step, outputUid } = apiErrorBody(err);
+    if (code === 422 && error === 'output_invalid') {
+      const found = outputUid ? status?.sensors.flatMap((s) => s.outputs).find((o) => o.outputUid === outputUid) : undefined;
+      return t(`${LINK_KEY}.error.output_invalid`, { name: found?.name ?? outputUid ?? '' });
+    }
     if (code === 409 && error === 'not_paired') return t(`${LINK_KEY}.error.not_paired`);
     if (error === 'output_is_assigned') return t(`${LINK_KEY}.error.output_assigned`);
     if (step === 'routing') return t(`${LINK_KEY}.error.routing`);

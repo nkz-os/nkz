@@ -2564,6 +2564,7 @@
       },
       "device_update_pending": "Aldaketa gorde da, baina gailuak ez du berretsi.",
       "device_update_pending_legacy": "Gorde berriro bere profila Sentsore-profiletan.",
+      "device_update_cannot_repeat": "Aldaketa hau ezin da hala-hala errepikatu: erabili sentsore honetako «Irteerak aldatu».",
       "device_update_blocked": "Datalogger honen aldaketek {{names}} itxaroten dute.",
       "unpair": {
         "action": "Parekatzea desegin",
@@ -2580,6 +2581,7 @@
         "not_paired": "Datalogger-a ez dago parekatuta. Parekatu aurrena.",
         "routing": "Plataformak ezin izan dio aldaketa datalogger-ari bidali. Saiatu berriro.",
         "device_update": "Gailuaren eguneratzea ez da berretsi. Saiatu berriro.",
+        "output_invalid": "Aldaketa ezin da berriro bidali: {{name}} irteera ez da baliozkoa jada. Erabili sentsore horretako «Irteerak aldatu».",
         "output_assigned": "Irteera hori sentsore bati esleituta dago: aldatu sentsorearen irteerak."
       },
       "sensor": {

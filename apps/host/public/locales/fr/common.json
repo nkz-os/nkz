@@ -2564,6 +2564,7 @@
       },
       "device_update_pending": "Le changement a été enregistré, mais l'appareil ne l'a pas confirmé.",
       "device_update_pending_legacy": "Enregistrez de nouveau son profil dans Profils de capteur.",
+      "device_update_cannot_repeat": "Ce changement ne peut pas être répété tel quel : utilisez « Modifier les sorties » sur ce capteur.",
       "device_update_blocked": "Les changements de ce datalogger attendent {{names}}.",
       "unpair": {
         "action": "Désappairer",
@@ -2580,6 +2581,7 @@
         "not_paired": "Le datalogger n'est pas appairé. Appairez-le d'abord.",
         "routing": "La plateforme n'a pas pu envoyer le changement au datalogger. Réessayez.",
         "device_update": "La mise à jour de l'appareil n'a pas été confirmée. Réessayez.",
+        "output_invalid": "Le changement ne peut pas être renvoyé : la sortie {{name}} n'est plus valide. Utilisez « Modifier les sorties » sur ce capteur.",
         "output_assigned": "Cette sortie est affectée à un capteur : modifiez plutôt les sorties du capteur."
       },
       "sensor": {
