@@ -169,9 +169,10 @@ describe('DataloggerLinkPanel: when it shows', () => {
     await mountPanel(makeStatus({ sensors: [SOIL, half, WIND] }));
     await screen.findByText('Soil probe');
     fireEvent.click(within(screen.getByTestId(`link-sensor-${SOIL.sensorUid}`)).getByRole('button', { name: `${K}.place.action` }));
-    expect(onPlace).toHaveBeenCalledWith(SOIL);
+    // The dialog needs the parameters the status offers: they travel with the sensor.
+    expect(onPlace).toHaveBeenCalledWith(SOIL, makeStatus().parameters);
     fireEvent.click(within(screen.getByTestId('link-sensor-half-1')).getByRole('button', { name: `${K}.place.finish` }));
-    expect(onPlace).toHaveBeenLastCalledWith(expect.objectContaining({ sensorUid: 'half-1' }));
+    expect(onPlace).toHaveBeenLastCalledWith(expect.objectContaining({ sensorUid: 'half-1' }), makeStatus().parameters);
     fireEvent.click(button(`${K}.edit.action`));
     expect(onEdit).toHaveBeenCalledWith(WIND);
   });
@@ -565,6 +566,39 @@ describe('DataloggerLinkPanel: unpair', () => {
     fireEvent.click(await screen.findByRole('button', { name: `${K}.unpair.action` }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(api.unpairDatalogger).not.toHaveBeenCalled();
+  });
+});
+
+describe('DataloggerLinkPanel: reload after a dialog saved', () => {
+  it('reads the status again as soon as reloadToken changes, not on the next poll', async () => {
+    api.getLinkStatus.mockResolvedValue(makeStatus());
+    const view = render(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={0} />);
+    await screen.findByText('Soil probe');
+    expect(api.getLinkStatus).toHaveBeenCalledTimes(1);
+    api.getLinkStatus.mockResolvedValue(makeStatus({ sensors: [WIND] }));
+    view.rerender(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={1} />);
+    await waitFor(() => expect(api.getLinkStatus).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('Soil probe')).toBeNull());
+  });
+
+  it('does not read again when it re-renders with the same token', async () => {
+    api.getLinkStatus.mockResolvedValue(makeStatus());
+    const view = render(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={3} />);
+    await screen.findByText('Soil probe');
+    view.rerender(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={3} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getLinkStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reload asked while a read is in flight is followed by another read', async () => {
+    let release: (s: LinkStatus) => void = () => undefined;
+    api.getLinkStatus.mockImplementationOnce(() => new Promise<LinkStatus>((r) => { release = r; }));
+    const view = render(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={0} />);
+    await waitFor(() => expect(api.getLinkStatus).toHaveBeenCalledTimes(1));
+    api.getLinkStatus.mockResolvedValue(makeStatus({ sensors: [WIND] }));
+    view.rerender(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={1} />);
+    await act(async () => { release(makeStatus()); });
+    await waitFor(() => expect(api.getLinkStatus).toHaveBeenCalledTimes(2));
   });
 });
 

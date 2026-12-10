@@ -14,6 +14,7 @@ import { useToastContext } from '@/context/ToastContext';
 import { BeaconInstructions } from '@/components/settings/BeaconInstructions';
 import { DataloggerLinkPanel } from '@/components/settings/DataloggerLinkPanel';
 import { PairingCodeModal } from '@/components/settings/PairingCodeModal';
+import { PlaceSensorDialog } from '@/components/settings/PlaceSensorDialog';
 import { relativeTime } from '@/components/settings/link/relativeTime';
 import { DataloggerCredentialsModal } from '@/components/EntityWizard/DataloggerCredentialsModal';
 import {
@@ -28,6 +29,7 @@ import {
   type Datalogger,
   type DataloggerBeacon,
   type LinkSensor,
+  type LinkStatus,
   type MqttEndpoint,
 } from '@/services/dataloggersApi';
 
@@ -54,9 +56,15 @@ export function DataloggersSettings() {
   const [oneTime, setOneTime] = useState<OneTimeCredentials | null>(null);
   // The datalogger whose pairing dialog is open; the code itself lives only in that dialog.
   const [pairing, setPairing] = useState<Datalogger | null>(null);
-  // The sensor an installer chose in a datalogger's link panel. The dialogs that place it or change its
-  // outputs render from these; only the setters are used until they exist.
-  const [, setPlacing] = useState<{ dataloggerId: string; sensor: LinkSensor } | null>(null);
+  // The sensor an installer chose in a datalogger's link panel, with the parameters its status offered.
+  // The dialog that changes outputs renders from `editing`; only its setter is used until that dialog exists.
+  const [placing, setPlacing] = useState<{
+    dataloggerId: string;
+    sensor: LinkSensor;
+    parameters: LinkStatus['parameters'];
+  } | null>(null);
+  // Bumped per datalogger after a dialog saved: its panel reads the status again at once.
+  const [linkReload, setLinkReload] = useState<Record<string, number>>({});
   const [, setEditing] = useState<{ dataloggerId: string; sensor: LinkSensor } | null>(null);
   // Relative times are re-read every minute while the page is open.
   const [, setTick] = useState(0);
@@ -271,7 +279,8 @@ export function DataloggersSettings() {
               {isInstaller && d.kind === 'datak' && (
                 <DataloggerLinkPanel
                   dataloggerId={d.id}
-                  onPlace={(sensor) => setPlacing({ dataloggerId: d.id, sensor })}
+                  reloadToken={linkReload[d.id] ?? 0}
+                  onPlace={(sensor, parameters) => setPlacing({ dataloggerId: d.id, sensor, parameters })}
                   onEdit={(sensor) => setEditing({ dataloggerId: d.id, sensor })}
                 />
               )}
@@ -279,6 +288,17 @@ export function DataloggersSettings() {
           );
         })}
       </ul>
+
+      {placing && (
+        <PlaceSensorDialog
+          key={`${placing.dataloggerId}/${placing.sensor.sensorUid}`}
+          dataloggerId={placing.dataloggerId}
+          sensor={placing.sensor}
+          parameters={placing.parameters}
+          onClose={() => setPlacing(null)}
+          onSaved={() => setLinkReload((m) => ({ ...m, [placing.dataloggerId]: (m[placing.dataloggerId] ?? 0) + 1 }))}
+        />
+      )}
 
       {pairing && <PairingCodeModal datalogger={pairing} onClose={() => setPairing(null)} />}
 

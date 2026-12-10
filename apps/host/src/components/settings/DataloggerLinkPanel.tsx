@@ -33,17 +33,19 @@ import { SensorRow } from './link/SensorRow';
 
 export interface DataloggerLinkPanelProps {
   dataloggerId: string;
-  /** Open the dialog that places (or finishes placing) a sensor. */
-  onPlace: (sensor: LinkSensor) => void;
+  /** Open the dialog that places (or finishes placing) a sensor, with the parameters this status offers. */
+  onPlace: (sensor: LinkSensor, parameters: LinkStatus['parameters']) => void;
   /** Open the dialog that changes the outputs of a connected sensor. */
   onEdit: (sensor: LinkSensor) => void;
+  /** A dialog of the parent changed something: when this number changes the status is read again at once. */
+  reloadToken?: number;
 }
 
 const POLL_MS = 15_000;
 /** Lists longer than this show their first rows and a «show all» button. */
 const COLLAPSED_ROWS = 10;
 
-export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit }: DataloggerLinkPanelProps) {
+export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken }: DataloggerLinkPanelProps) {
   const { t, i18n } = useTranslation();
   const confirm = useConfirm();
   const toast = useToastContext();
@@ -101,6 +103,14 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit }: Datalogge
     const timer = setInterval(() => void refresh(false), POLL_MS);
     return () => clearInterval(timer);
   }, [refresh, gone]);
+
+  // A dialog saved: read the status now (queued behind a read in flight), not at the next poll.
+  const lastToken = useRef(reloadToken);
+  useEffect(() => {
+    if (lastToken.current === reloadToken) return;
+    lastToken.current = reloadToken;
+    void refresh(true);
+  }, [reloadToken, refresh]);
 
   const failureText = (err: unknown): string => {
     const { status: code, error, step } = apiErrorBody(err);
@@ -195,7 +205,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit }: Datalogge
               busy={busy}
               assignedUnavailable={status.assignedUnavailable}
               placeDisabled={declaredOnly}
-              onPlace={onPlace}
+              onPlace={(sensor) => onPlace(sensor, status.parameters)}
               onEdit={onEdit}
               onRetryUpdate={(sensor) => void onRetryUpdate(sensor)}
             />

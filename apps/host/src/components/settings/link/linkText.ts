@@ -17,3 +17,15 @@ export const ASSIGNED_PROBLEMS = ['unit_unknown', 'unit_mismatch'] as const;
 export function enumKey(family: string, value: string | null | undefined, known: readonly string[]): string {
   return `${LINK_KEY}.${family}.${value && known.includes(value) ? value : 'unknown'}`;
 }
+
+/** `place.problem.*`: the output problems the server can name (api-as-built 2.3). */
+export const PLACE_PROBLEMS = [
+  'duplicate_name',
+  'unit_unknown',
+  'no_parameter',
+  'unit_mismatch',
+  'undeclared',
+  'duplicate_output',
+  'duplicate_parameter',
+  'statistics_invalid',
+] as const;

@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   enableDatalogger: vi.fn(),
   deleteDatalogger: vi.fn(),
   getLinkStatus: vi.fn(),
+  placeSensor: vi.fn(),
 }));
 const confirm = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -22,6 +23,14 @@ vi.mock('@/context/ToastContext', () => ({ useToastContext: () => toast }));
 const auth = vi.hoisted(() => ({ roles: ['TenantAdmin'] as string[] }));
 vi.mock('@/context/KeycloakAuthContext', () => ({
   useAuth: () => ({ hasAnyRole: (r: string[]) => r.some(x => auth.roles.includes(x)) }),
+}));
+vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k }) }));
+vi.mock('@/components/EntityWizard/ParentEntitySelector', () => ({
+  ParentEntitySelector: ({ onSelectMany }: { onSelectMany: (p: unknown[]) => void }) => (
+    <button onClick={() => onSelectMany([{ id: 'urn:ngsi-ld:AgriParcel:acme:p1', type: 'AgriParcel', name: 'P1', geometry: null }])}>
+      pick-parcel
+    </button>
+  ),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
@@ -160,5 +169,42 @@ describe('DataloggersSettings', () => {
     await new Promise(r => setTimeout(r, 20));
     expect(api.getLinkStatus).not.toHaveBeenCalled();
     expect(screen.queryByTestId('link-panel-dl-1')).toBeNull();
+  });
+
+  it('places a sensor from the panel: the dialog gets the status parameters, and a save reads the status again', async () => {
+    const WS = 'uid-ws';
+    const pending = {
+      sensorUid: 'uid-s', name: 'Wind station', description: null, state: 'pending', declared: true, active: true,
+      readOnly: false, resumedAt: null, externalId: null, deviceUrn: null, deviceUpdatePending: false,
+      windowSeconds: null, outputsEditable: false,
+      outputs: [{
+        outputUid: WS, name: 'windSpeed', unit: 'm/s', valueType: 'Number', declared: true, duplicateName: false,
+        proposal: { sdmAttribute: 'windSpeed', unitCode: 'MTS', statistics: ['mean'] }, problem: null, assigned: null, assignedProblem: null,
+      }],
+    };
+    const status = {
+      ...NEVER_PAIRED, paired: true, routingState: 'platform',
+      routing: { version: 1, appliedVersion: 1, appliedResult: 'applied', appliedAt: null, report: null },
+      parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS' }], sensors: [pending],
+    };
+    api.getLinkStatus.mockResolvedValue(status);
+    api.placeSensor.mockResolvedValue({ entity_id: 'urn:ngsi-ld:Device:tenant-a:x', externalId: 'x' });
+    render(<DataloggersSettings />);
+    const sensorRow = await screen.findByTestId('link-sensor-uid-s');
+    fireEvent.click(Array.from(sensorRow.querySelectorAll('button')).find(b => b.textContent === 'dataloggers.link.place.action')!);
+    const dialog = await screen.findByRole('dialog', { name: 'dataloggers.link.place.title' });
+    // The status offered a parameter, so the dialog has something to assign.
+    expect(dialog.querySelector('[data-testid="place-no-parameters"]')).toBeNull();
+    expect(dialog.querySelector(`[data-testid="param-${WS}"]`)).not.toBeNull();
+    fireEvent.change(screen.getByLabelText('wizard.geometry.latitude'), { target: { value: '42.5' } });
+    fireEvent.change(screen.getByLabelText('wizard.geometry.longitude'), { target: { value: '-1.6' } });
+    fireEvent.click(screen.getByText('pick-parcel'));
+    const reads = api.getLinkStatus.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'dataloggers.link.place.save' }));
+    await waitFor(() => expect(api.placeSensor).toHaveBeenCalledWith('dl-1', 'uid-s', expect.objectContaining({
+      outputs: [{ outputUid: WS, sdmAttribute: 'windSpeed', statistics: ['mean'] }],
+    })));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(api.getLinkStatus.mock.calls.length).toBeGreaterThan(reads));
   });
 });
