@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import ExitStack, contextmanager
 from functools import wraps
-from typing import Callable, List, Optional
+from typing import Callable, Iterable, List, Optional
 
 import requests
 from psycopg2.extras import RealDictCursor
@@ -666,6 +666,9 @@ def set_datalogger_status(tenant: str, dl_id: str, revoke: bool) -> None:
         row = _row(cur, tenant, dl_id, lock=True)
         username = row['mqtt_username']
         cur.execute(sql, (dl_id, tenant))
+        if revoke:
+            import link_store  # lazy: link_store imports this module
+            link_store.drop_credential(cur, tenant, dl_id, revoked=True)
         try:
             do(client, username)
         except Exception as exc:
@@ -706,6 +709,8 @@ def delete_datalogger(tenant: str, dl_id: str) -> None:
                 cur.execute("ROLLBACK TO SAVEPOINT gateway_columns")
                 logger.warning("gateway columns not read on delete: datalogger=%s error=%s",
                                dl_id, type(exc).__name__)
+        import link_store  # lazy: link_store imports this module
+        link_store.drop_credential(cur, tenant, dl_id)
         cur.execute("DELETE FROM iot_dataloggers WHERE id = %s AND tenant_id = %s", (dl_id, tenant))
         try:
             mqtt_dynsec.delete_account(client, row['mqtt_username'])
@@ -741,6 +746,56 @@ def require_usable_datalogger(tenant: str, dl_id) -> dict:
 def device_link(tenant: str, urn: str) -> Optional[dict]:
     with get_db_connection_with_tenant(tenant) as conn:
         return _link_row(conn.cursor(cursor_factory=RealDictCursor), tenant, urn)
+
+
+@in_step('link', 'Database error')
+def platform_loggers_of_devices(tenant: str, urns: Iterable[str]) -> list:
+    """Ids of the tenant's dataloggers in `platform` routing state with a `connected` declared sensor
+    on one of `urns`. A read; no urn, or none declared on a logger, is `[]`."""
+    wanted = sorted(set(urns))
+    if not wanted:
+        return []
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT DISTINCT s.datalogger_id FROM iot_datalogger_declared_sensors s "
+                    "JOIN iot_datalogger_links l ON l.datalogger_id = s.datalogger_id "
+                    "AND l.tenant_id = s.tenant_id "
+                    "WHERE s.tenant_id = %s AND s.state = 'connected' AND s.device_urn = ANY(%s) "
+                    "AND l.routing_state = 'platform' ORDER BY s.datalogger_id", (tenant, wanted))
+        return [str(r['datalogger_id']) for r in cur.fetchall()]
+
+
+@in_step('link', 'Database error')
+def platform_loggers(tenant: str) -> list:
+    """Ids of every dataloggers of the tenant whose link is in `platform` routing state. A read."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT datalogger_id FROM iot_datalogger_links "
+                    "WHERE tenant_id = %s AND routing_state = 'platform' ORDER BY datalogger_id", (tenant,))
+        return [str(r['datalogger_id']) for r in cur.fetchall()]
+
+
+@in_step('link', 'Database error')
+def declared_sensors_on_device(tenant: str, urn: str, placed_only: bool = False,
+                               external_id: Optional[str] = None) -> list:
+    """`[(datalogger id, sensor uid)]` of the declared sensors (any state) whose Device is `urn`.
+
+    With `placed_only`, only those placed through the link (they have an instance profile); a legacy
+    sensor, bound to a Device that existed before pairing, is left out. A sensor that is still
+    `incomplete` has its Device but no `device_urn` yet, so with `external_id` a sensor reserved for
+    that external id counts as placed too.
+    """
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        if placed_only and external_id:
+            cur.execute("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors "
+                        "WHERE tenant_id = %s AND (device_urn = %s OR external_id = %s) "
+                        "AND profile_code IS NOT NULL", (tenant, urn, external_id))
+        else:
+            cur.execute("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors "
+                        "WHERE tenant_id = %s AND device_urn = %s"
+                        + (" AND profile_code IS NOT NULL" if placed_only else ""), (tenant, urn))
+        return [(str(r['datalogger_id']), r['sensor_uid']) for r in cur.fetchall()]
 
 
 @in_step('link', 'Could not link the device to the datalogger')
@@ -992,6 +1047,9 @@ def delete_device(tenant: str, urn: str) -> None:
 
 def move_device(tenant: str, urn: str, new_dl_id) -> None:
     parse_device_urn(tenant, urn)
+    if declared_sensors_on_device(tenant, urn):
+        # The declaration binds the Device to the logger that declared it.
+        raise ApiError(409, 'Device is declared by its datalogger; delete it and place it again', 'link')
     target = require_usable_datalogger(tenant, new_dl_id)
     link = device_link(tenant, urn)
     if not link:
@@ -1031,11 +1089,18 @@ def read_profile(tenant: str, code: str) -> Optional[dict]:
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT id, code, name, sdm_entity_type, sdm_device_category, mapping, "
-                    "manufacturer_name, brand_name, model_name "
+                    "manufacturer_name, brand_name, model_name, instance_device_urn, metadata "
                     "FROM sensor_profiles WHERE code = %s "
                     "AND (tenant_id IS NULL OR tenant_id = %s) ORDER BY tenant_id NULLS LAST LIMIT 1",
                     (code, tenant))
         return cur.fetchone()
+
+
+def refuse_foreign_instance_profile(profile: Optional[dict], urn: str) -> None:
+    """409 when `profile` is the instance profile of another Device; shared profiles pass."""
+    owner = (profile or {}).get('instance_device_urn')
+    if owner and owner != urn:
+        raise ApiError(409, 'Profile belongs to another device', 'profile')
 
 
 def _measurements_of(profile: Optional[dict]) -> Optional[list]:
@@ -1132,11 +1197,16 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
                                   lock) -> None:
     import device_models  # it imports this module
 
+    if declared_sensors_on_device(tenant, urn, placed_only=True, external_id=external_id):
+        # Its outputs belong to the instance profile the logger was told about: twin of `move_device`.
+        raise ApiError(409, 'Device is declared by its datalogger; change its outputs through the datalogger link',
+                       'link')
     guard = _guard(lock)
     profile = read_profile(tenant, code)
     new_ms = _measurements_of(profile)
     if new_ms is None:
         raise ApiError(404, f'Profile "{code}" not found')
+    refuse_foreign_instance_profile(profile, urn)
     entity = _orion_devices(tenant, [urn]).get(urn)
     if not entity:
         raise ApiError(404, 'Device not found')

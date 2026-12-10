@@ -30,6 +30,9 @@ from helpers import ORION_URL, CONTEXT_URL
 import dataloggers
 import deployments
 import gateways
+import link_confirm
+import link_routing
+import link_store
 import device_models
 import device_profile
 import observation_catalogue
@@ -205,6 +208,19 @@ def _parcel_links(value) -> list:
         elif isinstance(item, str) and item:
             urns.append(item)
     return list(dict.fromkeys(urns))
+
+
+def _checked_parcels(data: dict) -> list:
+    """The `controlledAsset` URNs of a registration body, owner first; 400 when they are not usable."""
+    parcels = _parcel_links(data.get('controlledAsset'))
+    if (not parcels
+            or not all(u.startswith('urn:ngsi-ld:') for u in parcels)
+            or not any(u.startswith('urn:ngsi-ld:AgriParcel:') for u in parcels)):
+        raise dataloggers.ApiError(
+            400, 'controlledAsset must hold NGSI-LD URNs and at least one AgriParcel.')
+    if not all(_is_entity_id(u) for u in parcels):
+        raise _invalid_id('controlledAsset')
+    return parcels
 
 
 def _coordinate(value, name: str) -> float:
@@ -519,8 +535,16 @@ def register_sensor():
     """
     _require_installer()
     tenant_id = _tenant()
-    data = _body()
+    body, status = _register_core(tenant_id, _body())
+    return jsonify(body), status
 
+
+def _register_core(tenant: str, data: dict) -> tuple:
+    """The registration of `register_sensor` for an already authorised caller: (body, status).
+
+    Shared with `link_confirm`, which places a declared sensor through this one path.
+    """
+    tenant_id = tenant
     external_id = data.get('external_id')
     name = data.get('name')
     profile_code = data.get('profile')
@@ -534,14 +558,7 @@ def register_sensor():
     location = data.get('location') or {}
     lat = _coordinate(location.get('lat'), 'lat')
     lon = _coordinate(location.get('lon'), 'lon')
-    parcels = _parcel_links(data.get('controlledAsset'))
-    if (not parcels
-            or not all(u.startswith('urn:ngsi-ld:') for u in parcels)
-            or not any(u.startswith('urn:ngsi-ld:AgriParcel:') for u in parcels)):
-        raise dataloggers.ApiError(
-            400, 'controlledAsset must hold NGSI-LD URNs and at least one AgriParcel.')
-    if not all(_is_entity_id(u) for u in parcels):
-        raise _invalid_id('controlledAsset')
+    parcels = _checked_parcels(data)
     _check_named_ids(data)
 
     valid_from = _past_instant(data.get('validFrom'), 'validFrom')
@@ -569,18 +586,19 @@ def register_sensor():
     _require_entities_exist(tenant_id, _named_urns(obs))
 
     orion_entity_id = f"urn:ngsi-ld:{sdm_entity_type}:{tenant_id}:{external_id}"
+    dataloggers.refuse_foreign_instance_profile(profile_row, orion_entity_id)
     if dataloggers.device_link(tenant_id, orion_entity_id):
         raise dataloggers.ApiError(409, 'Device is already on a datalogger')
 
     # By id: it carries type, tenant and external id. A failed read is never "not there".
     existing = _orion_get_entity(tenant_id, orion_entity_id)
     if existing is not None:
-        return jsonify({
+        return {
             'error': f'Sensor with external_id "{external_id}" already exists',
             'sensor': {'id': existing.get('id'),
                        'external_id': external_id,
                        'name': _extract_prop_value(existing, 'name')},
-        }), 409
+        }, 409
 
     history = deployments.list_deployments(tenant_id, orion_entity_id)
     if any(d['valid_to'] is None for d in history):
@@ -692,7 +710,7 @@ def register_sensor():
     }
     if isinstance(acl, dict) and acl.get('needs_rotation'):
         body['needs_rotation'] = True
-    return jsonify(body), 201
+    return body, 201
 
 
 # =============================================================================
@@ -767,6 +785,81 @@ def delete_datalogger(datalogger_id):
     return '', 204
 
 
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link', methods=['GET'])
+@require_auth
+@_guard
+def datalogger_link_status(datalogger_id):
+    _require_installer()
+    return jsonify(link_store.link_status(_tenant(), datalogger_id)), 200
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/sensors/<sensor_uid>/confirm',
+                  methods=['POST'])
+@require_auth
+@_guard
+def confirm_link_sensor(datalogger_id, sensor_uid):
+    """201 for a new placement; 200 with `resumed` when an earlier attempt had made the Device
+    (name and location are that attempt's); 409 `placed_with_earlier_values` when its outputs differ."""
+    _require_installer()
+    tenant = _tenant()
+    placed = link_confirm.confirm_sensor(tenant, datalogger_id, sensor_uid, _body(), _actor())
+    return jsonify(placed), 200 if placed.get('resumed') else 201
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/sensors/<sensor_uid>/outputs',
+                  methods=['PUT'])
+@require_auth
+@_guard
+def change_link_sensor_outputs(datalogger_id, sensor_uid):
+    _require_installer()
+    tenant = _tenant()
+    return jsonify(link_confirm.change_outputs(
+        tenant, datalogger_id, sensor_uid, _body(), _actor())), 200
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/activate', methods=['POST'])
+@require_auth
+@_guard
+def activate_datalogger_link(datalogger_id):
+    _require_installer()
+    return jsonify(link_store.activate(_tenant(), datalogger_id, _actor())), 200
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/outputs/<output_uid>/stop', methods=['POST'])
+@require_auth
+@_guard
+def stop_datalogger_output(datalogger_id, output_uid):
+    _require_installer()
+    link_store.stop_output(_tenant(), datalogger_id, output_uid, _actor())
+    return '', 204
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link', methods=['DELETE'])
+@require_auth
+@_guard
+def unpair_datalogger(datalogger_id):
+    _require_installer()
+    link_store.unpair(_tenant(), datalogger_id)
+    return '', 204
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/pairing-code', methods=['POST'])
+@require_auth
+@_guard
+def create_pairing_code(datalogger_id):
+    _require_installer()
+    tenant = _tenant()
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        raise dataloggers.ApiError(400, 'No data provided')
+    issue = data.get('issueMqttPassword')
+    if issue is not None and not isinstance(issue, bool):
+        raise dataloggers.ApiError(400, 'issueMqttPassword must be true or false')
+    return jsonify(link_store.create_pairing_code(tenant, datalogger_id, issue, _actor())), 201
+
+
 @sensors_bp.route('/api/sensors/devices/<path:device_urn>/datalogger', methods=['PUT'])
 @require_auth
 @_guard
@@ -789,7 +882,9 @@ def change_device_profile(device_urn):
     code = _body().get('profile')
     if not isinstance(code, str) or not code:
         raise dataloggers.ApiError(400, 'profile is required')
-    dataloggers.change_device_profile(_tenant(), device_urn, code)
+    tenant = _tenant()
+    dataloggers.change_device_profile(tenant, device_urn, code)
+    link_routing.rebuild_for_devices(tenant, [device_urn], _actor())   # after its lock was released
     return jsonify({'entity_id': device_urn, 'profile': code}), 200
 
 
@@ -808,6 +903,7 @@ def delete_sensor_device(device_urn):
         logger.error("device deleted but its open deployment was not closed tenant=%s device=%s "
                      "error=%s", tenant_id, device_urn, type(exc).__name__)
         raise
+    link_confirm.device_removed(tenant_id, device_urn, _actor())   # its sensor is placeable again
     return '', 204
 
 
@@ -1000,6 +1096,15 @@ def _check_profile_mappings(measurements: list) -> None:
         raise dataloggers.ApiError(400, str(exc))
 
 
+def check_window_seconds(window) -> None:
+    """The one rule for a profile's `windowSeconds`: a whole number of seconds from 60 to 86400 that divides a day."""
+    if (isinstance(window, bool) or not isinstance(window, int)
+            or not 60 <= window <= 86400 or 86400 % window):
+        raise dataloggers.ApiError(
+            400, 'windowSeconds must be a whole number of seconds between 60 and 86400 '
+                 'that divides a day')
+
+
 def _validated_profile(data: dict, tenant_id: str) -> tuple:
     """(name, description, mapping) of a profile body, with `sdmAttribute` canonicalized."""
     name = data.get('name')
@@ -1104,12 +1209,7 @@ def _validated_profile(data: dict, tenant_id: str) -> tuple:
                      '(a statistic key collides with another measurement)')
         incoming.add(key)
     if 'windowSeconds' in mapping:
-        window = mapping['windowSeconds']
-        if (isinstance(window, bool) or not isinstance(window, int)
-                or not 60 <= window <= 86400 or 86400 % window):
-            raise dataloggers.ApiError(
-                400, 'windowSeconds must be a whole number of seconds between 60 and 86400 '
-                     'that divides a day')
+        check_window_seconds(mapping['windowSeconds'])
     _check_profile_mappings(measurements)
     return name.strip(), description, {**mapping, 'measurements': measurements}
 
@@ -1140,7 +1240,7 @@ def _profile_visible(tenant_id: str, code: str):
     with get_db_connection_with_tenant(tenant_id) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("""
-            SELECT tenant_id FROM sensor_profiles
+            SELECT tenant_id, instance_device_urn FROM sensor_profiles
             WHERE code = %s AND (tenant_id IS NULL OR tenant_id = %s)
             ORDER BY tenant_id NULLS LAST
             LIMIT 1
@@ -1154,6 +1254,7 @@ def _profile_visible(tenant_id: str, code: str):
 @require_auth
 @_guard
 def create_sensor_profile():
+    _require_installer()
     tenant = _tenant()
     data = _body()
     code = data.get('code')
@@ -1188,6 +1289,7 @@ def create_sensor_profile():
 @require_auth
 @_guard
 def update_sensor_profile(code):
+    _require_installer()
     tenant = _tenant()
     data = _body()
     if data.get('code', code) != code:
@@ -1199,39 +1301,75 @@ def update_sensor_profile(code):
                **_validated_maker(data)}
     with dataloggers.profile_change_lock(tenant) as lock:
         row = _profile_visible(tenant, code)
-        if not row:
+        # An instance profile is edited only with the outputs of its sensor (`link_confirm`).
+        if not row or row.get('instance_device_urn'):
             raise dataloggers.ApiError(404, 'Profile not found')
         if row.get('tenant_id') is None:
             raise dataloggers.ApiError(403, 'Global profiles are read-only')
-        try:
-            with get_db_connection_with_tenant(tenant) as conn:
-                cur = conn.cursor(cursor_factory=RealDictCursor)
-                assignments = ', '.join(f'{column} = %s' for column in columns)
-                cur.execute(f"""
-                    UPDATE sensor_profiles SET {assignments}
-                    WHERE code = %s AND tenant_id = %s
-                    RETURNING manufacturer_name, brand_name, model_name
-                """, (*columns.values(), code, tenant))
-                maker = cur.fetchone()
-                conn.commit()
-                cur.close()
-        except Exception as exc:
-            logger.error("profile update failed: %s", type(exc).__name__)
-            raise dataloggers.ApiError(502, 'Database error', 'db')
+        maker = _update_profile_row(tenant, code, columns)
         if not maker:
             raise dataloggers.ApiError(404, 'Profile not found')
-        result = {'reprovisioned': [], 'failed': []}
-        try:
-            result = dataloggers.reprovision_profile_devices(
-                tenant, code, mapping.get('measurements') or [], lock)
-        except Exception as exc:
-            # The profile row is saved; the devices keep their old attributes until re-saved.
-            logger.error("profile %s: devices could not be listed for re-provisioning: %s",
-                         code, type(exc).__name__)
-            result['error'] = 'device_listing_failed'
-        result.update(device_models.refresh_profile(tenant, code))
-        return jsonify({'code': code, 'name': name, 'mapping': mapping, **_maker_json(maker),
-                        **result}), 200
+        result = _reprovision_profile_devices(tenant, code, mapping, lock)
+    # The profile is saved and pushed. Only now, with the lock released, the routing document of the
+    # loggers whose placed sensors use it follows (a failure is the answer; the edit stands). A shared
+    # profile only: `link_confirm.change_outputs` edits instance profiles and rebuilds by itself.
+    if result.get('error') == 'device_listing_failed':
+        link_routing.rebuild_all_platform(tenant, _actor())     # the Devices are unknown
+    else:
+        link_routing.rebuild_for_devices(
+            tenant, [*result.get('reprovisioned', ()), *result.get('failed', ())], _actor())
+    return jsonify({'code': code, 'name': name, 'mapping': mapping, **_maker_json(maker),
+                    **result}), 200
+
+
+def _update_profile_row(tenant: str, code: str, columns: dict, history_user: Optional[str] = None,
+                        also=None):
+    """Save `columns` on the tenant's profile row; its maker columns, or None when there is no row.
+
+    With `history_user` the new mapping is also written to `sensor_profile_history`, in the same
+    transaction. With `also(cur)` that callable runs in the same transaction when the row exists
+    (the datalogger link marks its sensor there). Column names are constants of the callers.
+    """
+    try:
+        with get_db_connection_with_tenant(tenant) as conn:
+            cur = conn.cursor(cursor_factory=RealDictCursor)
+            assignments = ', '.join(f'{column} = %s' for column in columns)
+            cur.execute(f"""
+                UPDATE sensor_profiles SET {assignments}
+                WHERE code = %s AND tenant_id = %s
+                RETURNING manufacturer_name, brand_name, model_name
+            """, (*columns.values(), code, tenant))
+            maker = cur.fetchone()
+            if maker and history_user is not None:
+                cur.execute("INSERT INTO sensor_profile_history (tenant_id, code, mapping, changed_by) "
+                            "VALUES (%s, %s, %s, %s)",
+                            (tenant, code, columns['mapping'], history_user))
+            if maker and also is not None:
+                also(cur)
+            conn.commit()
+            cur.close()
+    except Exception as exc:
+        logger.error("profile update failed: %s", type(exc).__name__)
+        raise dataloggers.ApiError(502, 'Database error', 'db')
+    return maker
+
+
+def _reprovision_profile_devices(tenant: str, code: str, mapping: dict, lock) -> dict:
+    """Push a saved profile to the IoT Agent device of every Device on it, then refresh Orion.
+
+    Best effort and never raises: the profile is already saved, the lists say what is left.
+    """
+    result = {'reprovisioned': [], 'failed': []}
+    try:
+        result = dataloggers.reprovision_profile_devices(
+            tenant, code, mapping.get('measurements') or [], lock)
+    except Exception as exc:
+        # The profile row is saved; the devices keep their old attributes until re-saved.
+        logger.error("profile %s: devices could not be listed for re-provisioning: %s",
+                     code, type(exc).__name__)
+        result['error'] = 'device_listing_failed'
+    result.update(device_models.refresh_profile(tenant, code))
+    return result
 
 
 @sensors_bp.route('/api/sensors/profiles', methods=['GET'])
@@ -1248,7 +1386,7 @@ def list_sensor_profiles():
                     SELECT code, name, description, sdm_entity_type, sdm_category, mapping, metadata, health_defaults,
                            manufacturer_name, brand_name, model_name
                     FROM sensor_profiles
-                    WHERE tenant_id IS NULL OR tenant_id = %s
+                    WHERE (tenant_id IS NULL OR tenant_id = %s) AND instance_device_urn IS NULL
                     ORDER BY code
                 """, (tenant_id,))
 

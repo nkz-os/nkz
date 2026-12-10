@@ -5,8 +5,10 @@ The fake connection keeps a working copy per connection: `commit()` publishes it
 survives a failure. Every observable step also lands in `state.log`, in order.
 """
 import copy
+import logging
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -34,6 +36,7 @@ class FakeState:
         self.dataloggers = {}
         self.devices = []
         self.profiles = {}
+        self.profile_history = []  # rows of sensor_profile_history, in order
         self.log = _Log(self)
         self.suspended = set()
         self.missing_clients = set()
@@ -46,6 +49,14 @@ class FakeState:
         self.iota_devices = {}  # device_id -> the agent's document (gateway projection tests)
         self.no_gateway_columns = False  # a schema before migration 123
         self.iota_strict = False  # True: provisioning an existing device answers 409
+        self.credentials = {}  # credential_hash -> row of iot_datalogger_credentials
+        self.pairing_codes = {}  # code_hash -> row of iot_datalogger_pairing_codes
+        self.links = {}  # datalogger_id -> row of iot_datalogger_links
+        self.declared_sensors = {}  # (datalogger_id, sensor_uid) -> row of iot_datalogger_declared_sensors
+        self.declared_outputs = {}  # (datalogger_id, sensor_uid, output_uid) -> row of ..._declared_outputs
+        self.routed_outputs = {}  # (datalogger_id, output_uid) -> row of iot_datalogger_routed_outputs
+        self.routing_history = []  # rows of iot_datalogger_routing_history, in order
+        self.ticks = 0  # the fake clock: every `now()` is one second later than the last
 
     @staticmethod
     def unique_violation():
@@ -67,6 +78,11 @@ class _Cursor:
     def close(self):
         pass
 
+    def _now(self):
+        state = self.conn.state
+        state.ticks += 1
+        return datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=state.ticks)
+
     @property
     def rowcount(self):
         return self._rowcount
@@ -87,13 +103,15 @@ class _Cursor:
             return
         if "FOR UPDATE" in sql:
             log.append(("sql", "FOR UPDATE"))
+        elif "FOR NO KEY UPDATE" in sql:
+            log.append(("sql", "FOR NO KEY UPDATE"))
         if "gateway_" in sql and not sql.startswith("UPDATE") and "information_schema" not in sql:
             log.append(("db", "gateway_read"))
             if self.conn.state.no_gateway_columns:
                 import psycopg2.errors
                 raise psycopg2.errors.UndefinedColumn("no such column")
         held = self.conn.state.held.setdefault(id(self.conn), set())
-        if "FOR UPDATE" in sql:
+        if "FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql:
             held.add("row")
         if "pg_advisory_xact_lock" in sql:
             log.append(("sql", "lock", params[0]))
@@ -104,6 +122,19 @@ class _Cursor:
             held.add(kind)
         elif sql.startswith("SELECT set_config('lock_timeout'"):
             log.append(("sql", "lock_timeout", params[0]))
+        elif sql.startswith("SELECT set_config('app."):
+            name = re.match(r"SELECT set_config\('(app\.[a-z_]+)'", sql).group(1)
+            local = sql.rstrip(")").endswith("true")
+            log.append(("sql", "set_config", name, params[0] if params else None, local))
+            self.conn.gucs[name] = params[0] if params else None
+        elif sql.startswith("SELECT * FROM iot_datalogger_credentials WHERE credential_hash = %s") or \
+                sql.startswith("SELECT * FROM iot_datalogger_pairing_codes WHERE code_hash = %s"):
+            # The hash-lookup policy: the row is visible only to a session presenting its hash.
+            store = (self.conn.state.credentials if "credentials" in sql
+                     else self.conn.state.pairing_codes)
+            row = store.get(params[0])
+            visible = row is not None and self.conn.gucs.get("app.datalogger_lookup_hash") == params[0]
+            self._rows = [dict(row)] if visible else []
         elif sql.startswith("SELECT column_name FROM information_schema.columns"):
             log.append(("db", "gateway_schema"))
             self._rows = [] if self.conn.state.no_gateway_columns else [
@@ -218,18 +249,348 @@ class _Cursor:
                 if "RETURNING" in sql:
                     self._rows = [{c.strip(): row.get(c.strip())
                                    for c in sql.split(" RETURNING ")[1].split(",")}]
+        elif sql.startswith("DELETE FROM sensor_profiles"):
+            code, tenant, instance_urn = params  # only an instance profile of that Device
+            row = self.conn.state.profiles.get(code)
+            if row and row.get("tenant_id") == tenant and row.get("instance_device_urn") == instance_urn:
+                del self.conn.state.profiles[code]
+                self._rowcount = 1
+        elif sql.startswith("INSERT INTO sensor_profile_history"):
+            tenant, code, mapping, changed_by = params
+            self.conn.state.profile_history.append(dict(
+                tenant_id=tenant, code=code, mapping=getattr(mapping, "adapted", mapping),
+                changed_by=changed_by))
+            self._rowcount = 1
         elif "FROM sensor_profiles" in sql and "SELECT tenant_id" in sql:
             p = self.conn.state.profiles.get(params[0])
-            self._rows = [{"tenant_id": p.get("tenant_id")}] if p else []
+            self._rows = [{"tenant_id": p.get("tenant_id"),
+                           "instance_device_urn": p.get("instance_device_urn")}] if p else []
+        elif "FROM sensor_profiles" in sql and "WHERE (tenant_id IS NULL OR tenant_id = %s)" in sql:
+            # the profile list: the tenant's and the global ones, instance profiles left out
+            columns = re.search(r"^SELECT (.*?) FROM", sql).group(1).split(", ")
+            self._rows = [{c: (p.get(c) if c != "code" else code) for c in columns}
+                          for code, p in sorted(self.conn.state.profiles.items())
+                          if p.get("tenant_id") in (None, params[0])
+                          and not ("instance_device_urn IS NULL" in sql and p.get("instance_device_urn"))]
         elif "FROM sensor_profiles" in sql:
             if "ANY(%s)" in sql:
+                own = "AND tenant_id = %s" in sql and "IS NULL" not in sql     # the link status: this tenant's only
                 self._rows = [{"code": c, **self.conn.state.profiles[c]}
-                              for c in params[0] if c in self.conn.state.profiles]
+                              for c in params[0] if c in self.conn.state.profiles
+                              and (not own or self.conn.state.profiles[c].get("tenant_id") == params[1])]
             else:
                 p = self.conn.state.profiles.get(params[0])
                 row = {"code": params[0], **(p or {})}
                 columns = re.search(r"^SELECT (.*?) FROM", sql).group(1).split(", ")
                 self._rows = [{c: row.get(c) for c in columns}] if p else []
+        elif sql.startswith("SELECT routing_state FROM iot_datalogger_links WHERE datalogger_id = %s"):
+            row = w["links"].get(str(params[0]))
+            self._rows = [{"routing_state": row["routing_state"]}] \
+                if row and row["tenant_id"] == params[1] else []
+        elif sql.startswith("SELECT mqtt_password_reissue_required FROM iot_datalogger_links WHERE datalogger_id = %s"):
+            row = w["links"].get(str(params[0]))
+            self._rows = [{"mqtt_password_reissue_required": row["mqtt_password_reissue_required"]}] \
+                if row and row["tenant_id"] == params[1] else []
+        elif sql.startswith("UPDATE iot_datalogger_links SET mqtt_password_reissue_required = true WHERE datalogger_id = %s"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row["mqtt_password_reissue_required"] = True
+                self._rowcount = 1
+        elif sql.startswith("DELETE FROM iot_datalogger_pairing_codes WHERE datalogger_id = %s"):
+            assert "used_at IS NULL" in sql
+            for h, r in list(w["pairing_codes"].items()):
+                if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1] \
+                        and r["used_at"] is None:
+                    del w["pairing_codes"][h]
+                    self._rowcount += 1
+        elif sql.startswith("INSERT INTO iot_datalogger_pairing_codes"):
+            dl, tenant, code_hash, issue, created_by, ttl = params
+            expires = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+            w["pairing_codes"][code_hash] = dict(
+                id=str(uuid.uuid4()), datalogger_id=str(dl), tenant_id=tenant, code_hash=code_hash,
+                issue_mqtt_password=issue, created_by=created_by, expires_at=expires, used_at=None)
+            self._rows = [{"expires_at": expires}]
+        elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET used_at = now()"):
+            assert "used_at IS NULL AND expires_at > now()" in sql and "RETURNING" in sql
+            for r in w["pairing_codes"].values():
+                if r["id"] == str(params[0]) and r["tenant_id"] == params[1] and r["used_at"] is None \
+                        and r["expires_at"] > datetime.now(timezone.utc):
+                    r["used_at"] = datetime.now(timezone.utc)
+                    self._rows = [{"issue_mqtt_password": r["issue_mqtt_password"]}]
+                    self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET used_at = NULL"):
+            assert sql.endswith("AND expires_at > clock_timestamp()")
+            log.append(("sql", "give_back_update"))
+            for r in w["pairing_codes"].values():
+                if r["id"] == str(params[0]) and r["tenant_id"] == params[1] \
+                        and r["expires_at"] > datetime.now(timezone.utc):
+                    r["used_at"] = None
+                    self._rowcount += 1
+        elif sql.startswith("SELECT 1 FROM iot_datalogger_pairing_codes WHERE id = %s"):
+            assert "used_at IS NOT NULL AND expires_at = %s AND expires_at > clock_timestamp()" in sql
+            now = datetime.now(timezone.utc)
+            self._rows = [{"?column?": 1} for r in w["pairing_codes"].values()
+                          if r["id"] == str(params[0]) and r["tenant_id"] == params[1]
+                          and r["used_at"] is not None and r["expires_at"] == params[2] and r["expires_at"] > now]
+        elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET expires_at = now()"):
+            assert "used_at IS NOT NULL AND expires_at > now()" in sql
+            now = datetime.now(timezone.utc)
+            for r in w["pairing_codes"].values():
+                if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1] \
+                        and r["used_at"] is not None and r["expires_at"] > now:
+                    r["expires_at"] = now
+                    self._rowcount += 1
+        elif sql.startswith("SELECT datalogger_id FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
+            self._rows = [{"datalogger_id": r["datalogger_id"]} for r in w["credentials"].values()
+                          if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("DELETE FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
+            for h, r in list(w["credentials"].items()):
+                if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1]:
+                    del w["credentials"][h]
+                    self._rowcount += 1
+        elif sql.startswith("INSERT INTO iot_datalogger_credentials"):
+            dl, tenant, cred_hash = params
+            for h, r in list(w["credentials"].items()):
+                if str(r["datalogger_id"]) == str(dl):
+                    del w["credentials"][h]
+            w["credentials"][cred_hash] = dict(datalogger_id=str(dl), tenant_id=tenant,
+                                               credential_hash=cred_hash)
+        elif sql.startswith("INSERT INTO iot_datalogger_links"):
+            assert "routing_state = EXCLUDED" not in sql  # re-pairing keeps the routing state
+            dl, tenant, install, software, state, issued = params
+            row = w["links"].get(str(dl))
+            if row is None:
+                row = w["links"][str(dl)] = dict(datalogger_id=str(dl), tenant_id=tenant,
+                                                 routing_state=state,
+                                                 mqtt_password_reissue_required=False)
+            row.update(install_id=install, software=getattr(software, "adapted", software))
+            row["mqtt_password_reissue_required"] = row["mqtt_password_reissue_required"] and not issued
+            self._rows = [{"routing_state": row["routing_state"]}]
+        elif sql.startswith("SELECT declaration_hash, declaration_error FROM iot_datalogger_links"):
+            row = w["links"].get(str(params[0]))
+            ok = row and row["tenant_id"] == params[1]
+            self._rows = [{"declaration_hash": row.get("declaration_hash"),
+                           "declaration_error": row.get("declaration_error")}] if ok else []
+        elif sql.startswith("SELECT routing_state, last_seen_at, software, declaration_received_at"):
+            row = w["links"].get(str(params[0]))
+            ok = row and row["tenant_id"] == params[1]
+            cols = [c.strip() for c in re.search(r"^SELECT (.*?) FROM", sql).group(1).split(",")]
+            self._rows = [{c: row.get(c) for c in cols}] if ok else []
+        elif sql.startswith("UPDATE iot_datalogger_links SET last_seen_at = now(), declaration_error = NULL"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row.update(last_seen_at=self._now(), declaration_error=None)
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET declaration_error = %s, last_seen_at = now()"):
+            reason, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                row.update(declaration_error=reason, last_seen_at=self._now())
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET declaration = %s, declaration_hash = %s"):
+            doc, digest, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                now = self._now()
+                row.update(declaration=getattr(doc, "adapted", doc), declaration_hash=digest,
+                           declaration_received_at=now, declaration_error=None, last_seen_at=now)
+                self._rowcount = 1
+        elif sql.startswith("SELECT DISTINCT s.datalogger_id FROM iot_datalogger_declared_sensors"):
+            # the platform loggers with a connected sensor on one of the Devices (no log entry: a probe)
+            tenant, urns = params
+            self._rows = [{"datalogger_id": dl} for dl in sorted({
+                r["datalogger_id"] for r in w["declared_sensors"].values()
+                if r["tenant_id"] == tenant and r["state"] == "connected" and r["device_urn"] in urns
+                and (w["links"].get(str(r["datalogger_id"])) or {}).get("tenant_id") == tenant
+                and w["links"][str(r["datalogger_id"])]["routing_state"] == "platform"})]
+        elif sql.startswith("SELECT datalogger_id FROM iot_datalogger_links WHERE tenant_id = %s"):
+            self._rows = [{"datalogger_id": k} for k, r in sorted(w["links"].items())
+                          if r["tenant_id"] == params[0] and r["routing_state"] == "platform"]
+        elif sql.startswith("UPDATE iot_datalogger_links SET routing_stale"):
+            if self.conn.state.fail.get("stale_marker"):
+                raise RuntimeError("marker write failed")
+            value = "= true" in sql
+            dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant and (not value or row["routing_state"] == "platform"):
+                row["routing_stale"] = value
+                self._rowcount = 1
+        elif sql.startswith("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors"):
+            tenant, urn = params[0], params[1]
+            ext = params[2] if "external_id = %s" in sql else None
+            only_placed = "profile_code IS NOT NULL" in sql
+            self._rows = [{"datalogger_id": r["datalogger_id"], "sensor_uid": r["sensor_uid"]}
+                          for r in w["declared_sensors"].values()
+                          if r["tenant_id"] == tenant
+                          and (r["device_urn"] == urn or (ext is not None and r["external_id"] == ext))
+                          and (not only_placed or r["profile_code"] is not None)]
+        elif sql.startswith("SELECT sensor_uid, device_update_pending FROM iot_datalogger_declared_sensors"):
+            # READ COMMITTED: this statement sees what was committed meanwhile, not the transaction's start
+            self._rows = [dict(r) for k, r in self.conn.state.declared_sensors.items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]
+                          and r.get("device_update_pending")]
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_sensors" in sql:
+            log.append(("db", "read", "declared_sensors"))
+            self._rows = [dict(r) for k, r in w["declared_sensors"].items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_outputs" in sql:
+            log.append(("db", "read", "declared_outputs"))
+            self._rows = [dict(r) for k, r in w["declared_outputs"].items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("INSERT INTO iot_datalogger_declared_sensors"):
+            dl, tenant, uid, name, description, active, read_only, poll, maker, legacy = params
+            now = self._now()
+            w["declared_sensors"][(str(dl), uid)] = dict(
+                datalogger_id=str(dl), tenant_id=tenant, sensor_uid=uid, name=name,
+                description=description, active=active, read_only=read_only, poll_seconds=poll,
+                maker=getattr(maker, "adapted", maker), legacy_external_id=legacy, declared=True,
+                first_seen_at=now, last_seen_at=now, resumed_at=None, state="pending",
+                external_id=None, device_urn=None, profile_code=None, device_update_pending=False)
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET device_update_pending = "):
+            dl, tenant, uid = params
+            row = w["declared_sensors"].get((str(dl), uid))
+            if row is not None and row["tenant_id"] == tenant:
+                row["device_update_pending"] = "= true" in sql
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET name = %s"):
+            name, description, active, read_only, poll, maker, legacy, dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row.update(name=name, description=description, active=active, read_only=read_only,
+                       poll_seconds=poll, maker=getattr(maker, "adapted", maker),
+                       legacy_external_id=legacy, declared=True, last_seen_at=self._now())
+            if "resumed_at = now()" in sql:
+                row["resumed_at"] = self._now()
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET state = 'connected'"):
+            ext, urn, dl, tenant, uid = params
+            row = w["declared_sensors"].get((str(dl), uid))
+            if row is not None:     # a vanished row is a zero rowcount, as in PostgreSQL
+                assert row["tenant_id"] == tenant
+                row.update(state="connected", external_id=ext, device_urn=urn)
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET state = 'pending'"):
+            dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row.update(state="pending", external_id=None, device_urn=None, profile_code=None)
+            if "device_update_pending = false" in sql:
+                row["device_update_pending"] = False
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET external_id = %s, profile_code = %s"):
+            ext, code, dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row.update(external_id=ext, profile_code=code, state="incomplete")
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET declared = false"):
+            dl, tenant, uid = params
+            row = w["declared_sensors"][(str(dl), uid)]
+            assert row["tenant_id"] == tenant
+            row["declared"] = False
+            self._rowcount = 1
+        elif sql.startswith("DELETE FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s AND tenant_id = %s "
+                            "AND sensor_uid = %s AND output_uid = %s"):
+            dl, tenant, suid, ouid = params
+            row = w["declared_outputs"].get((str(dl), suid, ouid))
+            if row is not None and row["tenant_id"] == tenant:
+                del w["declared_outputs"][(str(dl), suid, ouid)]
+                self._rowcount = 1
+        elif sql.startswith("DELETE FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s "
+                            "AND sensor_uid = %s AND state = 'pending' AND device_urn IS NULL "
+                            "AND external_id IS NULL AND profile_code IS NULL"):
+            dl, tenant, uid = params
+            row = w["declared_sensors"].get((str(dl), uid))
+            if row is not None and row["tenant_id"] == tenant and row["state"] == "pending" \
+                    and row["device_urn"] is None and row["external_id"] is None and row["profile_code"] is None:
+                del w["declared_sensors"][(str(dl), uid)]
+                self._rowcount = 1
+                if "RETURNING sensor_uid" in sql:
+                    self._rows = [{"sensor_uid": uid}]
+        elif sql.startswith("INSERT INTO iot_datalogger_declared_outputs"):
+            dl, tenant, suid, ouid, name, unit, value_type, legacy_key, dup = params
+            now = self._now()
+            w["declared_outputs"][(str(dl), suid, ouid)] = dict(
+                datalogger_id=str(dl), tenant_id=tenant, sensor_uid=suid, output_uid=ouid, name=name,
+                unit=unit, value_type=value_type, legacy_key=legacy_key, declared=True,
+                duplicate_name=dup, first_seen_at=now, last_seen_at=now)
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_outputs SET name = %s"):
+            name, unit, value_type, legacy_key, dup, dl, tenant, suid, ouid = params
+            row = w["declared_outputs"][(str(dl), suid, ouid)]
+            assert row["tenant_id"] == tenant
+            row.update(name=name, unit=unit, value_type=value_type, legacy_key=legacy_key,
+                       duplicate_name=dup, declared=True, last_seen_at=self._now())
+            self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_outputs SET declared = false"):
+            dl, tenant, suid, ouid = params
+            row = w["declared_outputs"][(str(dl), suid, ouid)]
+            assert row["tenant_id"] == tenant
+            row.update(declared=False, duplicate_name=False)
+            self._rowcount = 1
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_links" in sql:
+            # any other column list (routing and applied state), with or without FOR UPDATE
+            row = w["links"].get(str(params[0]))
+            ok = row and row["tenant_id"] == params[1]
+            cols = [c.strip() for c in re.search(r"^SELECT (.*?) FROM", sql).group(1).split(",")]
+            self._rows = [{c: row.get(c) for c in cols}] if ok else []
+        elif sql.startswith("UPDATE iot_datalogger_links SET routing_state = 'platform' WHERE"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row["routing_state"] = "platform"
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET routing_version = %s, routing_document = %s"):
+            version, doc, digest, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                row.update(routing_version=version, routing_document=getattr(doc, "adapted", doc),
+                           routing_hash=digest)
+                if "routing_stale = false" in sql:
+                    row["routing_stale"] = False
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET last_seen_at = now() WHERE"):
+            row = w["links"].get(str(params[0]))
+            if row and row["tenant_id"] == params[1]:
+                row["last_seen_at"] = self._now()
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET applied_version = %s"):
+            version, digest, result, report, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                now = self._now()
+                row.update(applied_version=version, applied_hash=digest, applied_result=result,
+                           applied_report=getattr(report, "adapted", report), applied_at=now,
+                           last_seen_at=now)
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_links SET applied_report = %s"):
+            report, dl, tenant = params
+            row = w["links"].get(str(dl))
+            if row and row["tenant_id"] == tenant:
+                row.update(applied_report=getattr(report, "adapted", report), last_seen_at=self._now())
+                self._rowcount = 1
+        elif sql.startswith("SELECT") and "FROM iot_datalogger_routed_outputs" in sql:
+            self._rows = [dict(r) for k, r in w["routed_outputs"].items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]]
+        elif sql.startswith("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, output_uid) "):
+            assert "ON CONFLICT (datalogger_id, output_uid) DO NOTHING" in sql
+            dl, tenant, ouid = params
+            w["routed_outputs"].setdefault((str(dl), ouid), dict(
+                datalogger_id=str(dl), tenant_id=tenant, output_uid=ouid, first_routed_at=self._now(),
+                stopped_at=None, stopped_by=None))
+        elif sql.startswith("INSERT INTO iot_datalogger_routed_outputs (datalogger_id, tenant_id, output_uid, "
+                            "stopped_at, stopped_by)"):
+            assert "ON CONFLICT (datalogger_id, output_uid) DO UPDATE" in sql
+            dl, tenant, ouid, user = params
+            now = self._now()
+            row = w["routed_outputs"].setdefault((str(dl), ouid), dict(
+                datalogger_id=str(dl), tenant_id=tenant, output_uid=ouid, first_routed_at=now))
+            row.update(stopped_at=now, stopped_by=user)
+        elif sql.startswith("INSERT INTO iot_datalogger_routing_history"):
+            dl, tenant, version, digest, doc, user = params
+            w["routing_history"].append(dict(
+                datalogger_id=str(dl), tenant_id=tenant, version=version, hash=digest,
+                document=getattr(doc, "adapted", doc), created_by=user, created_at=self._now()))
         else:
             raise AssertionError(f"unexpected SQL: {sql}")
 
@@ -237,7 +598,18 @@ class _Cursor:
 class FakeConn:
     def __init__(self, state):
         self.state = state
-        self.working = copy.deepcopy({"dataloggers": state.dataloggers, "devices": state.devices})
+        self.gucs = {}  # transaction-local settings; gone at commit / rollback
+        self.working = self._snapshot()
+
+    def _snapshot(self):
+        s = self.state
+        return copy.deepcopy({"dataloggers": s.dataloggers, "devices": s.devices,
+                              "credentials": s.credentials, "pairing_codes": s.pairing_codes,
+                              "links": s.links,
+                              "declared_sensors": s.declared_sensors,
+                              "declared_outputs": s.declared_outputs,
+                              "routed_outputs": s.routed_outputs,
+                              "routing_history": s.routing_history})
 
     def cursor(self, *a, **kw):
         return _Cursor(self)
@@ -248,15 +620,23 @@ class FakeConn:
         if self.state.fail.get("commit_of_marker") and self.state.log and self.state.log[-1] == ("db", "gateway_marker"):
             raise RuntimeError("commit failed")
         self.state.held.pop(id(self), None)
+        self.gucs = {}
         self.state.dataloggers = self.working["dataloggers"]
         self.state.devices = self.working["devices"]
+        self.state.credentials = self.working["credentials"]
+        self.state.pairing_codes = self.working["pairing_codes"]
+        self.state.links = self.working["links"]
+        self.state.declared_sensors = self.working["declared_sensors"]
+        self.state.declared_outputs = self.working["declared_outputs"]
+        self.state.routed_outputs = self.working["routed_outputs"]
+        self.state.routing_history = self.working["routing_history"]
         self.state.log.append(("sql", "commit"))
 
     def rollback(self):
         self.state.held.pop(id(self), None)
         self.state.log.append(("sql", "rollback"))
-        self.working = copy.deepcopy({"dataloggers": self.state.dataloggers,
-                                      "devices": self.state.devices})
+        self.gucs = {}
+        self.working = self._snapshot()
 
 
 def fake_db(state):
@@ -265,6 +645,10 @@ def fake_db(state):
         conn = FakeConn(state)
         try:
             yield conn
+        except Exception as exc:
+            # what the real helper does with every exception raised inside its block
+            logging.getLogger("db_helper").error("Database error with tenant context: %s", exc)
+            raise
         finally:
             state.held.pop(id(conn), None)
 
