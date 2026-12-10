@@ -2412,6 +2412,114 @@
           "not_found": "Datalogger no trobat. Recarrega la pàgina.",
           "generic": "No s'ha pogut crear el codi. Torna-ho a provar"
         }
+      },
+      "state": {
+        "declared_only": "Només declarat",
+        "platform": "Configurat des de la plataforma",
+        "not_paired": "Sense aparellar"
+      },
+      "seen": "Vist {{time}}",
+      "never_seen": "Encara no vist",
+      "software": "Programari {{name}} {{version}}",
+      "refresh_failed": "No s'ha pogut actualitzar. Es mostra l'últim estat conegut.",
+      "not_paired_note": "Aquest datalogger no està aparellat. Els seus sensors conserven els dispositius; en aparellar-lo de nou es reprèn l'enllaç.",
+      "declaration_rejected": {
+        "invalid": "El datalogger ha enviat una llista de sensors que la plataforma no pot llegir.",
+        "too_large": "La llista de sensors del datalogger és massa gran.",
+        "too_many_sensors": "El datalogger declara massa sensors.",
+        "too_many_outputs": "El datalogger declara massa sortides.",
+        "unknown": "La plataforma ha rebutjat l'última llista de sensors del datalogger."
+      },
+      "declaration_fix": "L'arranjament és al datalogger: corregeix-ne la llista de sensors i la tornarà a enviar. Mentrestant s'usa la llista anterior.",
+      "declared_only_intro": "El datalogger ens ha dit quins sensors té, però la plataforma encara no el configura. Configura'l des de la plataforma per col·locar sensors.",
+      "activate": {
+        "action": "Configurar des de la plataforma",
+        "title": "Configurar des de la plataforma",
+        "confirm": "A partir d'ara la plataforma indicarà al datalogger quines sortides ha de publicar. Vols continuar?",
+        "success": "El datalogger es configurarà ara des de la plataforma."
+      },
+      "routing": {
+        "stale": "El datalogger no ha rebut l'últim canvi.",
+        "applied": "Configuració aplicada al datalogger",
+        "pending": "Esperant que el datalogger apliqui la configuració"
+      },
+      "rejected": {
+        "title": "El datalogger ha rebutjat la configuració",
+        "malformed": "El datalogger no ha pogut llegir la configuració.",
+        "duplicate_output": "La configuració repeteix una sortida.",
+        "unknown_id": "La configuració anomena un sensor o una sortida que el datalogger no té.",
+        "bad_external_id": "La configuració té un identificador de sensor no vàlid.",
+        "omits_published": "La configuració omet una sortida que el datalogger ja publica.",
+        "cutover_mismatch": "El datalogger no ha pogut passar a la configuració nova.",
+        "unknown": "El datalogger ha rebutjat la configuració.",
+        "legacy_hint": "L'assignació és al perfil del sensor: canvia-la a Perfils de sensor o elimina el dispositiu.",
+        "item": "{{name}}: {{problem}}"
+      },
+      "retry": "Torna-ho a provar",
+      "retry_success": "Enviat de nou.",
+      "edit": {
+        "action": "Canviar sortides"
+      },
+      "stop": {
+        "action": "Deixar de publicar",
+        "title": "Deixar de publicar",
+        "confirm": "Vols indicar al datalogger que deixi de publicar «{{name}}»?",
+        "success": "El datalogger deixarà de publicar-la."
+      },
+      "new_sensors": "Sensors nous ({{count}})",
+      "connected_sensors": "Connectats ({{count}})",
+      "output_count_one": "{{count}} sortida",
+      "output_count_other": "{{count}} sortides",
+      "published_count_one": "{{count}} sortida publicada",
+      "published_count_other": "{{count}} sortides publicades",
+      "assigned_unknown": "Sortides publicades desconegudes",
+      "badge": {
+        "read_only": "Només lectura",
+        "not_declared": "El datalogger ja no el declara",
+        "disabled": "Desactivat al datalogger",
+        "resumed": "Represa {{time}}"
+      },
+      "place": {
+        "action": "Col·locar",
+        "finish": "Acabar de col·locar",
+        "needs_activation": "Configura abans el datalogger des de la plataforma.",
+        "problem": {
+          "duplicate_name": "Dues sortides tenen aquest nom.",
+          "unit_unknown": "No es reconeix la unitat.",
+          "no_parameter": "Cap paràmetre de la plataforma coincideix amb aquesta sortida.",
+          "unit_mismatch": "La unitat no coincideix amb el paràmetre.",
+          "undeclared": "El datalogger ja no declara aquesta sortida.",
+          "duplicate_output": "Aquesta sortida està repetida.",
+          "duplicate_parameter": "Dues sortides usen el mateix paràmetre.",
+          "statistics_invalid": "Les estadístiques triades no són vàlides.",
+          "unknown": "Aquesta sortida no es pot col·locar."
+        }
+      },
+      "assigned_problem": {
+        "unit_unknown": "unitat no reconeguda",
+        "unit_mismatch": "la unitat no coincideix amb el seu paràmetre",
+        "unknown": "problema d'unitat",
+        "item": "{{name}}: {{problem}}"
+      },
+      "device_update_pending": "El canvi s'ha desat, però el dispositiu no l'ha confirmat.",
+      "device_update_pending_legacy": "Desa de nou el seu perfil a Perfils de sensor.",
+      "device_update_blocked": "Els canvis d'aquest datalogger esperen {{names}}.",
+      "unpair": {
+        "action": "Desaparellar",
+        "title": "Desaparellar datalogger",
+        "confirm": "Vols desaparellar aquest datalogger? Els seus sensors conserven els dispositius; en aparellar-lo de nou es reprèn l'enllaç.",
+        "success": "Datalogger desaparellat."
+      },
+      "list": {
+        "show_all": "Mostrar-los tots ({{count}})",
+        "show_less": "Mostrar-ne menys"
+      },
+      "error": {
+        "generic": "L'acció ha fallat. Torna-ho a provar",
+        "not_paired": "El datalogger no està aparellat. Aparella'l primer.",
+        "routing": "La plataforma no ha pogut enviar el canvi al datalogger. Torna-ho a provar.",
+        "device_update": "No s'ha confirmat l'actualització del dispositiu. Torna-ho a provar.",
+        "output_assigned": "Aquesta sortida està assignada a un sensor: canvia les sortides del sensor."
       }
     }
   }

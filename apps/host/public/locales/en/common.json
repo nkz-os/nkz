@@ -2412,6 +2412,114 @@
           "not_found": "Datalogger not found. Reload the page.",
           "generic": "The code could not be created. Try again"
         }
+      },
+      "state": {
+        "declared_only": "Declared only",
+        "platform": "Configured from the platform",
+        "not_paired": "Not paired"
+      },
+      "seen": "Seen {{time}}",
+      "never_seen": "Not seen yet",
+      "software": "Software {{name}} {{version}}",
+      "refresh_failed": "Could not refresh. Showing the last known state.",
+      "not_paired_note": "This datalogger is not paired. Its sensors keep their devices; pairing it again resumes the link.",
+      "declaration_rejected": {
+        "invalid": "The datalogger sent a sensor list the platform cannot read.",
+        "too_large": "The datalogger's sensor list is too large.",
+        "too_many_sensors": "The datalogger declares too many sensors.",
+        "too_many_outputs": "The datalogger declares too many outputs.",
+        "unknown": "The platform refused the datalogger's last sensor list."
+      },
+      "declaration_fix": "The fix is in the datalogger: correct its sensor list and it will send it again. The previous list stays in use.",
+      "declared_only_intro": "The datalogger has told us its sensors, but the platform does not configure it yet. Configure it from the platform to place sensors.",
+      "activate": {
+        "action": "Configure from the platform",
+        "title": "Configure from the platform",
+        "confirm": "From now on the platform will tell the datalogger which outputs to publish. Continue?",
+        "success": "The datalogger will now be configured from the platform."
+      },
+      "routing": {
+        "stale": "The datalogger has not received the last change.",
+        "applied": "Configuration applied in the datalogger",
+        "pending": "Waiting for the datalogger to apply the configuration"
+      },
+      "rejected": {
+        "title": "The datalogger rejected the configuration",
+        "malformed": "The datalogger could not read the configuration.",
+        "duplicate_output": "The configuration repeats an output.",
+        "unknown_id": "The configuration names a sensor or output the datalogger does not have.",
+        "bad_external_id": "The configuration has an invalid sensor id.",
+        "omits_published": "The configuration leaves out an output the datalogger already publishes.",
+        "cutover_mismatch": "The datalogger could not switch to the new configuration.",
+        "unknown": "The datalogger rejected the configuration.",
+        "legacy_hint": "Its assignment is in the sensor profile: change it in Sensor profiles, or delete the device.",
+        "item": "{{name}}: {{problem}}"
+      },
+      "retry": "Retry",
+      "retry_success": "Sent again.",
+      "edit": {
+        "action": "Change outputs"
+      },
+      "stop": {
+        "action": "Stop publishing",
+        "title": "Stop publishing",
+        "confirm": "Tell the datalogger to stop publishing \"{{name}}\"?",
+        "success": "The datalogger will stop publishing it."
+      },
+      "new_sensors": "New sensors ({{count}})",
+      "connected_sensors": "Connected ({{count}})",
+      "output_count_one": "{{count}} output",
+      "output_count_other": "{{count}} outputs",
+      "published_count_one": "{{count}} output published",
+      "published_count_other": "{{count}} outputs published",
+      "assigned_unknown": "Published outputs unknown",
+      "badge": {
+        "read_only": "Read only",
+        "not_declared": "No longer declared by the datalogger",
+        "disabled": "Disabled in the datalogger",
+        "resumed": "Back {{time}}"
+      },
+      "place": {
+        "action": "Place",
+        "finish": "Finish placing",
+        "needs_activation": "Configure the datalogger from the platform first.",
+        "problem": {
+          "duplicate_name": "Two outputs share this name.",
+          "unit_unknown": "The unit is not recognised.",
+          "no_parameter": "No platform parameter matches this output.",
+          "unit_mismatch": "The unit does not match the parameter.",
+          "undeclared": "The datalogger no longer declares this output.",
+          "duplicate_output": "This output is repeated.",
+          "duplicate_parameter": "Two outputs use the same parameter.",
+          "statistics_invalid": "The statistics chosen are not valid.",
+          "unknown": "This output cannot be placed."
+        }
+      },
+      "assigned_problem": {
+        "unit_unknown": "unit not recognised",
+        "unit_mismatch": "unit does not match its parameter",
+        "unknown": "unit problem",
+        "item": "{{name}}: {{problem}}"
+      },
+      "device_update_pending": "The change was saved but the device has not confirmed it.",
+      "device_update_pending_legacy": "Save its sensor profile again in Sensor profiles.",
+      "device_update_blocked": "Changes to this datalogger wait for {{names}}.",
+      "unpair": {
+        "action": "Unpair",
+        "title": "Unpair datalogger",
+        "confirm": "Unpair this datalogger? Its sensors keep their devices; pairing it again resumes the link.",
+        "success": "Datalogger unpaired."
+      },
+      "list": {
+        "show_all": "Show all ({{count}})",
+        "show_less": "Show fewer"
+      },
+      "error": {
+        "generic": "The action failed. Try again",
+        "not_paired": "The datalogger is not paired. Pair it first.",
+        "routing": "The platform could not send the change to the datalogger. Try again.",
+        "device_update": "The device update was not confirmed. Try again.",
+        "output_assigned": "That output is assigned to a sensor: change the sensor's outputs instead."
       }
     }
   }

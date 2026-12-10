@@ -2412,6 +2412,114 @@
           "not_found": "Datalogger introuvable. Rechargez la page.",
           "generic": "Le code n'a pas pu être créé. Réessayez"
         }
+      },
+      "state": {
+        "declared_only": "Déclaré seulement",
+        "platform": "Configuré depuis la plateforme",
+        "not_paired": "Non appairé"
+      },
+      "seen": "Vu {{time}}",
+      "never_seen": "Pas encore vu",
+      "software": "Logiciel {{name}} {{version}}",
+      "refresh_failed": "Actualisation impossible. Dernier état connu affiché.",
+      "not_paired_note": "Ce datalogger n'est pas appairé. Ses capteurs gardent leurs appareils ; l'appairer de nouveau reprend la liaison.",
+      "declaration_rejected": {
+        "invalid": "Le datalogger a envoyé une liste de capteurs que la plateforme ne peut pas lire.",
+        "too_large": "La liste de capteurs du datalogger est trop grande.",
+        "too_many_sensors": "Le datalogger déclare trop de capteurs.",
+        "too_many_outputs": "Le datalogger déclare trop de sorties.",
+        "unknown": "La plateforme a refusé la dernière liste de capteurs du datalogger."
+      },
+      "declaration_fix": "La correction se fait dans le datalogger : corrigez sa liste de capteurs et il l'enverra de nouveau. La liste précédente reste utilisée.",
+      "declared_only_intro": "Le datalogger nous a indiqué ses capteurs, mais la plateforme ne le configure pas encore. Configurez-le depuis la plateforme pour placer des capteurs.",
+      "activate": {
+        "action": "Configurer depuis la plateforme",
+        "title": "Configurer depuis la plateforme",
+        "confirm": "À partir de maintenant, la plateforme indiquera au datalogger quelles sorties publier. Continuer ?",
+        "success": "Le datalogger sera désormais configuré depuis la plateforme."
+      },
+      "routing": {
+        "stale": "Le datalogger n'a pas reçu le dernier changement.",
+        "applied": "Configuration appliquée dans le datalogger",
+        "pending": "En attente de l'application de la configuration par le datalogger"
+      },
+      "rejected": {
+        "title": "Le datalogger a rejeté la configuration",
+        "malformed": "Le datalogger n'a pas pu lire la configuration.",
+        "duplicate_output": "La configuration répète une sortie.",
+        "unknown_id": "La configuration cite un capteur ou une sortie que le datalogger n'a pas.",
+        "bad_external_id": "La configuration contient un identifiant de capteur non valide.",
+        "omits_published": "La configuration omet une sortie que le datalogger publie déjà.",
+        "cutover_mismatch": "Le datalogger n'a pas pu passer à la nouvelle configuration.",
+        "unknown": "Le datalogger a rejeté la configuration.",
+        "legacy_hint": "Son affectation est dans le profil du capteur : modifiez-la dans Profils de capteur ou supprimez l'appareil.",
+        "item": "{{name}} : {{problem}}"
+      },
+      "retry": "Réessayer",
+      "retry_success": "Renvoyé.",
+      "edit": {
+        "action": "Modifier les sorties"
+      },
+      "stop": {
+        "action": "Arrêter la publication",
+        "title": "Arrêter la publication",
+        "confirm": "Indiquer au datalogger d'arrêter de publier « {{name}} » ?",
+        "success": "Le datalogger arrêtera de la publier."
+      },
+      "new_sensors": "Nouveaux capteurs ({{count}})",
+      "connected_sensors": "Connectés ({{count}})",
+      "output_count_one": "{{count}} sortie",
+      "output_count_other": "{{count}} sorties",
+      "published_count_one": "{{count}} sortie publiée",
+      "published_count_other": "{{count}} sorties publiées",
+      "assigned_unknown": "Sorties publiées inconnues",
+      "badge": {
+        "read_only": "Lecture seule",
+        "not_declared": "Plus déclaré par le datalogger",
+        "disabled": "Désactivé dans le datalogger",
+        "resumed": "Repris {{time}}"
+      },
+      "place": {
+        "action": "Placer",
+        "finish": "Terminer le placement",
+        "needs_activation": "Configurez d'abord le datalogger depuis la plateforme.",
+        "problem": {
+          "duplicate_name": "Deux sorties portent ce nom.",
+          "unit_unknown": "L'unité n'est pas reconnue.",
+          "no_parameter": "Aucun paramètre de la plateforme ne correspond à cette sortie.",
+          "unit_mismatch": "L'unité ne correspond pas au paramètre.",
+          "undeclared": "Le datalogger ne déclare plus cette sortie.",
+          "duplicate_output": "Cette sortie est répétée.",
+          "duplicate_parameter": "Deux sorties utilisent le même paramètre.",
+          "statistics_invalid": "Les statistiques choisies ne sont pas valides.",
+          "unknown": "Cette sortie ne peut pas être placée."
+        }
+      },
+      "assigned_problem": {
+        "unit_unknown": "unité non reconnue",
+        "unit_mismatch": "l'unité ne correspond pas à son paramètre",
+        "unknown": "problème d'unité",
+        "item": "{{name}} : {{problem}}"
+      },
+      "device_update_pending": "Le changement a été enregistré, mais l'appareil ne l'a pas confirmé.",
+      "device_update_pending_legacy": "Enregistrez de nouveau son profil dans Profils de capteur.",
+      "device_update_blocked": "Les changements de ce datalogger attendent {{names}}.",
+      "unpair": {
+        "action": "Désappairer",
+        "title": "Désappairer le datalogger",
+        "confirm": "Désappairer ce datalogger ? Ses capteurs gardent leurs appareils ; l'appairer de nouveau reprend la liaison.",
+        "success": "Datalogger désappairé."
+      },
+      "list": {
+        "show_all": "Tout afficher ({{count}})",
+        "show_less": "Afficher moins"
+      },
+      "error": {
+        "generic": "L'action a échoué. Réessayez",
+        "not_paired": "Le datalogger n'est pas appairé. Appairez-le d'abord.",
+        "routing": "La plateforme n'a pas pu envoyer le changement au datalogger. Réessayez.",
+        "device_update": "La mise à jour de l'appareil n'a pas été confirmée. Réessayez.",
+        "output_assigned": "Cette sortie est affectée à un capteur : modifiez plutôt les sorties du capteur."
       }
     }
   }
