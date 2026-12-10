@@ -42,6 +42,7 @@ from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
 import link_auth
+import link_db
 import link_proposals
 import link_routing
 import link_wire
@@ -65,8 +66,10 @@ def _uuid(value) -> str:
 
 
 def _datalogger(cur, tenant: str, dl_id: str) -> Optional[dict]:
+    """The datalogger row, locked. `FOR NO KEY UPDATE`: no key column changes here, and the foreign-key
+    checks of the link tables (`FOR KEY SHARE` on this row) do not wait for it."""
     cur.execute("SELECT id, mqtt_username, status FROM iot_dataloggers "
-                "WHERE id = %s AND tenant_id = %s FOR UPDATE", (dl_id, tenant))
+                "WHERE id = %s AND tenant_id = %s FOR NO KEY UPDATE", (dl_id, tenant))
     return cur.fetchone()
 
 
@@ -89,7 +92,7 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
     """
     dl_id = _uuid(dl_id)
     code, code_hash = link_auth.new_pairing_code()
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         dataloggers.require_active_tenant(cur, tenant)
         row = _datalogger(cur, tenant, dl_id)
@@ -197,7 +200,7 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     apikey = dataloggers.get_apikey(tenant)
 
     # Step 2: consume the code.
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         dl = _datalogger(cur, tenant, dl_id)
         if not dl or dl["status"] != "active":
@@ -425,7 +428,7 @@ def _prune_and_mark(cur, tenant: str, dl: str, known_sensors: dict, known_output
 @dataloggers.in_step("db", "Database error")
 def _store_declaration(identity: link_auth.LinkIdentity, doc: dict, digest: str) -> None:
     tenant, dl = identity.tenant, identity.datalogger_id
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT declaration_hash, declaration_error FROM iot_datalogger_links "
                     "WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE", (dl, tenant))
@@ -533,7 +536,7 @@ def routing_poll(identity: link_auth.LinkIdentity, version: Optional[int], doc_h
     document yet), `unchanged` (version AND hash match), else the document.
     """
     tenant, dl = identity.tenant, identity.datalogger_id
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT routing_state, declaration_hash, routing_version, routing_hash, routing_document "
                     "FROM iot_datalogger_links WHERE datalogger_id = %s AND tenant_id = %s", (dl, tenant))
@@ -563,7 +566,7 @@ def record_applied(identity: link_auth.LinkIdentity, report: dict) -> None:
     """
     report = link_routing.checked_report(report)
     tenant, dl = identity.tenant, identity.datalogger_id
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT routing_version, routing_hash, applied_report FROM iot_datalogger_links "
                     "WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE", (dl, tenant))
@@ -624,7 +627,7 @@ def unpair(tenant: str, dl_id: str) -> None:
     Not a revoke: `mqtt_password_reissue_required` is left as it is.
     """
     dl_id = _uuid(dl_id)
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         if not _datalogger(cur, tenant, dl_id):
             conn.rollback()
@@ -687,7 +690,7 @@ def _legacy_profiles(tenant: str, sensors: list) -> tuple:
 def link_status(tenant: str, dl_id: str) -> dict:
     """What the link screen renders for one datalogger of `tenant`; never a secret or a hash."""
     dl_id = _uuid(dl_id)
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT id FROM iot_dataloggers WHERE id = %s AND tenant_id = %s", (dl_id, tenant))
         if not cur.fetchone():

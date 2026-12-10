@@ -50,6 +50,7 @@ import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
+import link_db
 import link_proposals
 import link_routing
 import writer_move_lock
@@ -275,7 +276,7 @@ def _placement(body: dict) -> dict:
 @dataloggers.in_step("db", "Database error")
 def _reserve(tenant: str, dl_id: str, sensor_uid: str, name: str) -> tuple:
     """(external_id, profile_code) of the sensor, reserved on first use and reused afterwards."""
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT sensor_uid, state, declared, external_id, profile_code "
                     "FROM iot_datalogger_declared_sensors "

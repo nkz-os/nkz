@@ -5,6 +5,7 @@ The fake connection keeps a working copy per connection: `commit()` publishes it
 survives a failure. Every observable step also lands in `state.log`, in order.
 """
 import copy
+import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -102,13 +103,15 @@ class _Cursor:
             return
         if "FOR UPDATE" in sql:
             log.append(("sql", "FOR UPDATE"))
+        elif "FOR NO KEY UPDATE" in sql:
+            log.append(("sql", "FOR NO KEY UPDATE"))
         if "gateway_" in sql and not sql.startswith("UPDATE") and "information_schema" not in sql:
             log.append(("db", "gateway_read"))
             if self.conn.state.no_gateway_columns:
                 import psycopg2.errors
                 raise psycopg2.errors.UndefinedColumn("no such column")
         held = self.conn.state.held.setdefault(id(self.conn), set())
-        if "FOR UPDATE" in sql:
+        if "FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql:
             held.add("row")
         if "pg_advisory_xact_lock" in sql:
             log.append(("sql", "lock", params[0]))
@@ -606,6 +609,10 @@ def fake_db(state):
         conn = FakeConn(state)
         try:
             yield conn
+        except Exception as exc:
+            # what the real helper does with every exception raised inside its block
+            logging.getLogger("db_helper").error("Database error with tenant context: %s", exc)
+            raise
         finally:
             state.held.pop(id(conn), None)
 

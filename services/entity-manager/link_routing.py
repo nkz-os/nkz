@@ -33,6 +33,7 @@ from typing import Callable, Dict, Iterable, Optional
 from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
+import link_db
 import link_wire
 from dataloggers import ApiError
 from db_helper import get_db_connection_with_tenant
@@ -203,7 +204,7 @@ def _lock_link(cur, tenant: str, dl_id: str) -> Optional[dict]:
 
 def _rebuild_once(tenant: str, dl_id: str, user: str, codes: dict,
                   before: Optional[Callable]) -> Optional[dict]:
-    with get_db_connection_with_tenant(tenant) as conn:
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         try:
             link = _lock_link(cur, tenant, dl_id)
@@ -291,6 +292,8 @@ def rebuild(tenant: str, dl_id: str, user: str, before: Optional[Callable] = Non
 
 
 def _rebuild_attempts(tenant: str, dl_id: str, user: str, before: Optional[Callable]) -> Optional[dict]:
+    if before is None and _routing_state(tenant, dl_id) != "platform":
+        return None          # `declared_only` or not paired: nothing to build, so the broker is not read
     urns = None
     for _ in range(_MAX_ATTEMPTS):
         if urns is None:
