@@ -118,7 +118,17 @@ export interface Sensor {
   [key: string]: unknown;
 }
 
-export interface AgriculturalMachine {
+/** What the wizard and the editor assign to draw an entity: plain, or the Property when read normalized. */
+export interface EntityVisualAttributes {
+  ref3DModel?: string | { value?: string };
+  modelScale?: number | { value?: number };
+  /** [heading, pitch, roll] in degrees; an old single number is the heading. */
+  modelRotation?: number[] | number | { value?: number[] | number };
+  icon2d?: string | { value?: string };
+  icon?: string | { value?: string };
+}
+
+export interface AgriculturalMachine extends EntityVisualAttributes {
   id: string;
   type: string;
   name: {
@@ -141,13 +151,10 @@ export interface AgriculturalMachine {
     value: 'seeding' | 'fertilization' | 'spraying' | 'harvesting' | 'tillage' | 'irrigation';
   };
   external_id?: string;
-  icon2d?: string;
   model3d?: string;
-  /** The assigned 3D model (nkz:ref3DModel): a URL, or the Property when read normalized. */
-  ref3DModel?: string | { value?: string };
 }
 
-export interface LivestockAnimal {
+export interface LivestockAnimal extends EntityVisualAttributes {
   id: string;
   type: string;
   name: {
@@ -170,13 +177,10 @@ export interface LivestockAnimal {
     value: string;
   };
   external_id?: string;
-  icon2d?: string;
   model3d?: string;
-  /** The assigned 3D model (nkz:ref3DModel): a URL, or the Property when read normalized. */
-  ref3DModel?: string | { value?: string };
 }
 
-export interface WeatherStation {
+export interface WeatherStation extends EntityVisualAttributes {
   id: string;
   type: string;
   name: {
@@ -203,10 +207,7 @@ export interface WeatherStation {
     value: number;
   };
   external_id?: string;
-  icon2d?: string;
   model3d?: string;
-  /** The assigned 3D model (nkz:ref3DModel): a URL, or the Property when read normalized. */
-  ref3DModel?: string | { value?: string };
 }
 
 export interface SimulationCapability {

@@ -67,4 +67,16 @@ describe('entity lists keep the assigned 3D model', () => {
     const out = await api.getMachines();
     expect(out[0].ref3DModel).toBeUndefined();
   });
+
+  it('the icon, the scale and the rotation travel with it', async () => {
+    const visual = { ref3DModel: GLB, modelScale: 2, modelRotation: [90, 0, 0], icon2d: 'icon:sun' };
+    serve({
+      ManufacturingMachine: [{ id: 'urn:ngsi-ld:ManufacturingMachine:acme:m1', type: 'ManufacturingMachine', ...visual }],
+      Animal: [{ id: 'urn:ngsi-ld:Animal:acme:a1', type: 'Animal', ...visual }],
+      WeatherObserved: [{ id: 'urn:ngsi-ld:WeatherObserved:acme:w1', type: 'WeatherObserved', ...visual }],
+    });
+    expect((await api.getMachines())[0]).toMatchObject(visual);
+    expect((await api.getLivestock())[0]).toMatchObject(visual);
+    expect((await api.getWeatherStations())[0]).toMatchObject(visual);
+  });
 });

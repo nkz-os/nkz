@@ -26,7 +26,9 @@ import { useEntitySelection } from '@/hooks/cesium/useEntitySelection';
 import { useFlyToEntity } from '@/hooks/cesium/useFlyToEntity';
 import { useModelPreview } from '@/hooks/cesium/useModelPreview';
 import { logger } from '@/utils/logger';
-import { normalizeAssetUrl } from '@/utils/urlNormalizer';
+import { applyEntityVisual } from '@/utils/entityVisual';
+import { getIconDataUri } from '@/utils/mapIcons';
+import { rotationOf } from '@/utils/modelRotation';
 import { getEntityCoordinates, getEntityGeometryType } from '@/utils/ngsiEntityCoordinates';
 import { MapSearchLupa } from '@/components/MapSearchLupa';
 import { EU_RECTANGLE, flyToForResult } from '@/utils/cameraFraming';
@@ -74,62 +76,6 @@ interface CesiumMapProps {
   // Module layer configurations (extensible for future modules)
   // Removed vegetationLayerConfig - modules should register layers via slot system
 }
-
-// Map icon keys to SVG data URIs for Cesium billboards
-// These are simplified versions of Lucide icons optimized for map display
-const ICON_KEY_TO_SVG: Record<string, string> = {
-  // Sensors
-  'thermometer': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>`,
-  'gauge': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>`,
-  'activity': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
-  'radio': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>`,
-  'wifi': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a10 10 0 0 1 14 0"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>`,
-  'camera': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`,
-  // Agriculture  
-  'leaf': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`,
-  'sprout': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg>`,
-  'trees': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 10v.2A3 3 0 0 1 8.9 16v0H5v0h0a3 3 0 0 1-1-5.8V10a3 3 0 0 1 6 0Z"/><path d="M7 16v6"/><path d="M13 19v3"/><path d="M12 19h8.3a1 1 0 0 0 .7-1.7L18 14h.3a1 1 0 0 0 .7-1.7L16 9h.2a1 1 0 0 0 .8-1.7L13 3l-1.4 1.5"/></svg>`,
-  // Weather
-  'sun': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`,
-  'wind': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>`,
-  'cloudrain': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/></svg>`,
-  // Infrastructure
-  'building': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>`,
-  'warehouse': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/></svg>`,
-  // Fleet
-  'bot': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`,
-  'tractor': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h9l1 7"/><path d="M4 11V4"/><path d="M8 10V4"/><path d="M18 5c-.6 0-1 .4-1 1v5.6"/><path d="m10 11 11 .9c.6 0 .9.5.8 1.1l-.8 5h-1"/><circle cx="7" cy="15" r="3"/><circle cx="17" cy="18" r="3"/></svg>`,
-  // Energy
-  'zap': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-  // Water
-  'droplets': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/></svg>`,
-  // Generic
-  'circledot': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/></svg>`,
-  'mappin': `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
-};
-
-// Convert icon key (like 'icon:thermometer') to data URI
-const getIconDataUri = (iconKeyOrUrl: string): string | null => {
-  if (!iconKeyOrUrl) return null;
-
-  // If it's already a valid URL, return as-is
-  if (iconKeyOrUrl.startsWith('http') || iconKeyOrUrl.startsWith('data:') || iconKeyOrUrl.startsWith('/')) {
-    return iconKeyOrUrl;
-  }
-
-  // Handle icon key format (e.g., 'icon:thermometer')
-  if (iconKeyOrUrl.startsWith('icon:')) {
-    const key = iconKeyOrUrl.replace('icon:', '');
-    const svg = ICON_KEY_TO_SVG[key];
-    if (svg) {
-      // Convert SVG to data URI with colored background circle
-      const wrappedSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#0891b2"/><g transform="translate(4,4)">${svg.replace(/<svg[^>]*>/, '').replace('</svg>', '')}</g></svg>`;
-      return `data:image/svg+xml;base64,${btoa(wrappedSvg)}`;
-    }
-  }
-
-  return null;
-};
 
 // Far/near zoom swap distance for parcel locator pins. Derived from the
 // tenant's parcel spread (max ground distance from the mean centroid, floored)
@@ -184,28 +130,6 @@ const getLivestockColor = (Cesium: any, activity?: string): any => {
     case 'feeding': return Cesium.Color.YELLOW;
     default:        return Cesium.Color.WHITE;
   }
-};
-
-const getEntityModelUrl = (entity: any, defaultModel?: string): string | undefined => {
-  if (entity.ref3DModel?.value) return entity.ref3DModel.value;
-  if (entity.ref3DModel && typeof entity.ref3DModel === 'string') return entity.ref3DModel;
-  if (entity.model3d) return entity.model3d;
-  if (entity.model3DUrl) return entity.model3DUrl;
-  return defaultModel;
-};
-
-const resolveEntityIconUrl = (entity: any, defaultIcon: string): string | null => {
-  let iconValue: string | null = null;
-  if (entity.icon2d?.value) {
-    iconValue = entity.icon2d.value;
-  } else if (typeof entity.icon2d === 'string') {
-    iconValue = entity.icon2d;
-  }
-  if (iconValue) {
-    const dataUri = getIconDataUri(iconValue);
-    if (dataUri) return dataUri;
-  }
-  return getIconDataUri(defaultIcon);
 };
 
 /** Fallback UI shown when the browser cannot create a WebGL context */
@@ -937,9 +861,10 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
         const robotStatus = typeof robot.status === 'string' ? robot.status : robot.status?.value;
         const robotPointColor = getRobotColor(Cesium, robotStatus);
 
-        const entity = viewer.entities.add({
+        const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
+        const entityOptions: any = {
           id: `robot-${robot.id}`,
-          position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
+          position,
           name: robotName,
           point: {
             pixelSize: 15,
@@ -958,7 +883,9 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
             style: Cesium.LabelStyle.FILL_AND_OUTLINE,
             heightReference: hr,
           },
-        });
+        };
+        applyEntityVisual(Cesium, entityOptions, robot, { position, heightReference: hr });
+        const entity = viewer.entities.add(entityOptions);
         entityRefs.current.robot.set(robot.id, entity);
       } catch (e) {
         logger.warn('[CesiumMap] Error adding robot:', robot, e);
@@ -1007,10 +934,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           }
         }
 
-        const modelUrl = getEntityModelUrl(sensor);
-        const iconUrl = resolveEntityIconUrl(sensor, '/assets/icons/sensor-default.png');
-        const sensorPointColor = Cesium.Color.CYAN;
-
+        const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
         const entityOptions: any = {
           id: `sensor-${sensor.id}`,
           position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
@@ -1026,62 +950,10 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           },
         };
 
-        if (modelUrl) {
-          const fixedModelUrl = normalizeAssetUrl(modelUrl);
-          entityOptions.model = {
-            uri: fixedModelUrl,
-            minimumPixelSize: 64,
-            maximumScale: 20000,
-            scale: (sensor.modelScale?.value || 1.0),
-            heightReference: hr,
-          };
-
-          if (sensor.modelRotation?.value) {
-            const [rX, rY, rZ] = sensor.modelRotation.value;
-            const hpr = new Cesium.HeadingPitchRoll(
-              Cesium.Math.toRadians(rZ),
-              Cesium.Math.toRadians(rX),
-              Cesium.Math.toRadians(rY)
-            );
-            const orientation = Cesium.Transforms.headingPitchRollQuaternion(
-              Cesium.Cartesian3.fromDegrees(lon, lat, 0),
-              hpr
-            );
-            entityOptions.orientation = orientation;
-          }
-        } else if (iconUrl && iconUrl !== '/assets/icons/sensor-default.png') {
-          let processedIconUrl = iconUrl;
-          if (iconUrl.startsWith('/') && !iconUrl.startsWith('//')) {
-            processedIconUrl = `${window.location.origin}${iconUrl}`;
-          }
-
-          logger.debug(`[CesiumMapDebug] Sensor ${sensor.id} using icon: ${processedIconUrl} (Original: ${iconUrl})`);
-
-          const validIcon = processedIconUrl.startsWith('http') || processedIconUrl.startsWith('data:');
-
-          if (validIcon) {
-            const fixedIconUrl = normalizeAssetUrl(processedIconUrl);
-            entityOptions.billboard = {
-              image: fixedIconUrl,
-              width: 32,
-              height: 32,
-              heightReference: hr,
-              disableDepthTestDistance: Number.POSITIVE_INFINITY,
-              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-            };
-          } else {
-            entityOptions.point = {
-              pixelSize: 10,
-              color: sensorPointColor,
-              outlineColor: Cesium.Color.WHITE,
-              outlineWidth: 1,
-              heightReference: hr,
-            };
-          }
-        } else {
+        if (applyEntityVisual(Cesium, entityOptions, sensor, { position, heightReference: hr }) === 'none') {
           entityOptions.point = {
             pixelSize: 10,
-            color: sensorPointColor,
+            color: Cesium.Color.CYAN,
             outlineColor: Cesium.Color.WHITE,
             outlineWidth: 1,
             heightReference: hr,
@@ -1176,9 +1048,10 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           ? farm.name
           : (farm.name?.value || farm.id);
 
-        const entity = viewer.entities.add({
+        const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
+        const entityOptions: any = {
           id: `farm-${farm.id}`,
-          position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
+          position,
           name: farmName,
           billboard: {
             image: pinIcon,
@@ -1201,7 +1074,9 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
             heightReference: hr,
             disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },
-        });
+        };
+        applyEntityVisual(Cesium, entityOptions, farm, { position, heightReference: hr, iconSize: 36 });
+        const entity = viewer.entities.add(entityOptions);
         entityRefs.current.farm.set(farm.id, entity);
       } catch (e) {
         logger.warn('[CesiumMap] Error adding farm:', farm.id, e);
@@ -1260,28 +1135,9 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           },
         };
 
-        const modelUrl = getEntityModelUrl(machine, '/icons/machines/tractor.glb');
-        if (modelUrl) {
-          entityOptions.model = {
-            uri: normalizeAssetUrl(modelUrl),
-            minimumPixelSize: 64,
-            maximumScale: 20000,
-            heightReference: hr,
-          };
-        }
-
-        if (!modelUrl) {
-          const iconUrl = resolveEntityIconUrl(machine, '/icons/machines/tractor.png');
-          if (iconUrl) {
-            entityOptions.billboard = {
-              image: normalizeAssetUrl(iconUrl),
-              width: 48,
-              height: 48,
-              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-            };
-            delete entityOptions.point;
-          }
-        }
+        applyEntityVisual(Cesium, entityOptions, machine, {
+          position: entityOptions.position, heightReference: hr, minimumPixelSize: 64, iconSize: 48,
+        });
 
         const entity = viewer.entities.add(entityOptions);
         entityRefs.current.machine.set(machine.id, entity);
@@ -1316,7 +1172,6 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
 
         const animalName = typeof animal.name === 'string' ? animal.name : animal.name.value;
         const activity = typeof animal.activity === 'string' ? animal.activity : animal.activity?.value;
-        const species = typeof animal.species === 'string' ? animal.species : animal.species?.value;
 
         const entityOptions: any = {
           id: `livestock-${animal.id}`,
@@ -1340,28 +1195,9 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           },
         };
 
-        const modelUrl = getEntityModelUrl(animal, species === 'Bos taurus' ? '/icons/livestock/cow.glb' : '/icons/livestock/animal.glb');
-        if (modelUrl) {
-          entityOptions.model = {
-            uri: normalizeAssetUrl(modelUrl),
-            minimumPixelSize: 32,
-            maximumScale: 20000,
-            heightReference: hr,
-          };
-        }
-
-        if (!modelUrl) {
-          const iconUrl = resolveEntityIconUrl(animal, species === 'Bos taurus' ? '/icons/livestock/cow.png' : '/icons/livestock/animal.png');
-          if (iconUrl) {
-            entityOptions.billboard = {
-              image: normalizeAssetUrl(iconUrl),
-              width: 32,
-              height: 32,
-              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-            };
-            delete entityOptions.point;
-          }
-        }
+        applyEntityVisual(Cesium, entityOptions, animal, {
+          position: entityOptions.position, heightReference: hr, minimumPixelSize: 32, iconSize: 32,
+        });
 
         const entity = viewer.entities.add(entityOptions);
         entityRefs.current.livestock.set(animal.id, entity);
@@ -1418,28 +1254,9 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           },
         };
 
-        const modelUrl = getEntityModelUrl(station, '/icons/weather/station.glb');
-        if (modelUrl) {
-          entityOptions.model = {
-            uri: normalizeAssetUrl(modelUrl),
-            minimumPixelSize: 48,
-            maximumScale: 20000,
-            heightReference: hr,
-          };
-        }
-
-        if (!modelUrl) {
-          const iconUrl = resolveEntityIconUrl(station, '/icons/weather/station.png');
-          if (iconUrl) {
-            entityOptions.billboard = {
-              image: normalizeAssetUrl(iconUrl),
-              width: 40,
-              height: 40,
-              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-            };
-            delete entityOptions.point;
-          }
-        }
+        applyEntityVisual(Cesium, entityOptions, station, {
+          position: entityOptions.position, heightReference: hr, minimumPixelSize: 48, iconSize: 40,
+        });
 
         const entity = viewer.entities.add(entityOptions);
         entityRefs.current.weather.set(station.id, entity);
@@ -1560,8 +1377,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
             : (coordinates as any[])[0];
           if (!Array.isArray(ring) || ring.length < 3) return;
           const hierarchy = (ring as any[]).map((c: any) => Cesium.Cartesian3.fromDegrees(c[0], c[1]));
-
-          const entity = viewer.entities.add({
+          const entityOptions: any = {
             id: `building-${building.id}`,
             name: buildingName,
             polygon: {
@@ -1573,20 +1389,29 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
               heightReference: hr,
             },
             description: `Category: ${category}`
-          });
+          };
+          const center = parcelCentroid({ geometry: { type: 'Polygon', coordinates: [ring] } } as any);
+          if (center) {
+            const drawn = applyEntityVisual(Cesium, entityOptions, building, {
+              position: Cesium.Cartesian3.fromDegrees(center[0], center[1], 0),
+              heightReference: hr,
+            });
+            // The model stands for the building: keep the footprint, drop the block that would hide it.
+            if (drawn === 'model') {
+              entityOptions.polygon = { hierarchy, material: Cesium.Color.GRAY.withAlpha(0.4) };
+            }
+          }
+
+          const entity = viewer.entities.add(entityOptions);
           entityRefs.current.building.set(building.id, entity);
         } else {
           const [lon, lat] = coordinates as [number, number];
 
-          const entity = viewer.entities.add({
+          const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
+          const entityOptions: any = {
             id: `building-${building.id}`,
-            position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
+            position,
             name: buildingName,
-            model: {
-              uri: '/icons/infrastructure/building.glb',
-              minimumPixelSize: 64,
-              heightReference: hr,
-            },
             label: {
               text: buildingName,
               font: '12px sans-serif',
@@ -1596,7 +1421,11 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
               pixelOffset: new Cesium.Cartesian2(0, -40),
               heightReference: hr,
             }
+          };
+          applyEntityVisual(Cesium, entityOptions, building, {
+            position, heightReference: hr, fallbackIcon: 'icon:building',
           });
+          const entity = viewer.entities.add(entityOptions);
           entityRefs.current.building.set(building.id, entity);
         }
       } catch (e) {
@@ -1693,70 +1522,27 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
         const plantCode = typeof tree.plantCode === 'string' ? tree.plantCode : tree.plantCode?.value;
         const treeName = typeof tree.name === 'string' ? tree.name : tree.name?.value || plantCode || 'Unknown Tree';
         const treeType = tree.type || 'AgriTree';
-        const modelUrl = getEntityModelUrl(tree, undefined);
-        const modelScale = tree.modelScale?.value || tree.modelScale || 1;
-
-        if (modelUrl) {
-          logger.debug('[CesiumMap] Adding tree with model:', tree.id, modelUrl);
-
-          const modelRotation = tree.modelRotation?.value || tree.modelRotation || [0, 0, 0];
-          const heading = Cesium.Math.toRadians(modelRotation[0] || 0);
-          const pitch = Cesium.Math.toRadians(modelRotation[1] || 0);
-          const roll = Cesium.Math.toRadians(modelRotation[2] || 0);
-
-          const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
-          const hpr = new Cesium.HeadingPitchRoll(heading, pitch, roll);
-          const orientation = Cesium.Transforms.headingPitchRollQuaternion(position, hpr);
-
-          const entity = viewer.entities.add({
-            id: `tree-${tree.id}`,
-            position: position,
-            orientation: orientation,
-            name: treeName,
-            model: {
-              uri: normalizeAssetUrl(modelUrl),
-              scale: modelScale,
-              minimumPixelSize: 32,
-              maximumScale: 20000,
-              heightReference: hr,
-            },
-            label: {
-              text: treeName,
-              font: '12px sans-serif',
-              fillColor: Cesium.Color.GREEN,
-              outlineColor: Cesium.Color.BLACK,
-              outlineWidth: 2,
-              pixelOffset: new Cesium.Cartesian2(0, -40),
-              heightReference: hr,
-              show: false,
-            },
-            description: `Type: ${treeType}`,
-          });
-          entityRefs.current.tree.set(tree.id, entity);
-        } else {
-          const entity = viewer.entities.add({
-            id: `tree-${tree.id}`,
-            position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
-            name: treeName,
-            billboard: {
-              image: '/icons/trees/olive-tree.svg',
-              width: 24,
-              height: 24,
-              heightReference: hr,
-            },
-            label: {
-              text: treeName,
-              font: '11px sans-serif',
-              fillColor: Cesium.Color.FORESTGREEN,
-              outlineColor: Cesium.Color.BLACK,
-              outlineWidth: 2,
-              pixelOffset: new Cesium.Cartesian2(0, -20),
-              heightReference: hr,
-            },
-            description: `Type: ${treeType}`,
-          });
-          entityRefs.current.tree.set(tree.id, entity);
-        }
+        const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
+        const entityOptions: any = {
+          id: `tree-${tree.id}`,
+          position,
+          name: treeName,
+          label: {
+            text: treeName,
+            font: '11px sans-serif',
+            fillColor: Cesium.Color.FORESTGREEN,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 2,
+            heightReference: hr,
+          },
+          description: `Type: ${treeType}`,
+        };
+        const drawn = applyEntityVisual(Cesium, entityOptions, tree, {
+          position, heightReference: hr, minimumPixelSize: 32, iconSize: 24, fallbackIcon: 'icon:trees',
+        });
+        if (drawn === 'model') entityOptions.label.show = false;
+        const entity = viewer.entities.add(entityOptions);
+        entityRefs.current.tree.set(tree.id, entity);
       } catch (e) {
         logger.warn('[CesiumMap] Error adding tree:', tree, e);
       }
@@ -1783,16 +1569,14 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
     energyTrackers.forEach((tracker) => {
       try {
         const trackerName = typeof tracker.name === 'string' ? tracker.name : tracker.name?.value || 'Solar Tracker';
-        const modelUrl = getEntityModelUrl(tracker);
-        const modelScale = tracker.modelScale?.value ?? tracker.modelScale ?? 1;
         // SolarTracker (official) stores no angle: horizontal, heading from axisAzimuth.
         // The old AgriEnergyTracker keeps its stored tilt/azimuth/modelRotation.
         const isSolarTracker = tracker.type === 'SolarTracker';
         const tilt = isSolarTracker ? 0 : (tracker.tilt?.value ?? 0);
         const azimuth = isSolarTracker ? (readAxisAzimuth(tracker) ?? 0) : (tracker.azimuth?.value ?? 0);
-        const modelRotation = isSolarTracker
+        const modelRotation: [number, number, number] = isSolarTracker
           ? solarTrackerModelRotation(tracker)
-          : (tracker.modelRotation?.value || [azimuth, -tilt, 0]);
+          : (tracker.modelRotation?.value ? rotationOf(tracker.modelRotation.value) : [azimuth, -tilt, 0]);
 
         // Extract all coordinates — supports both Point and MultiPoint
         const location = tracker.location?.value || tracker.location;
@@ -1814,67 +1598,41 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           const [lon, lat] = coord;
           const entityId = `tracker-${tracker.id}-${idx}`;
 
-          if (modelUrl) {
-            const heading = Cesium.Math.toRadians(modelRotation[0] || 0);
-            const pitch = Cesium.Math.toRadians(modelRotation[1] || 0);
-            const roll = Cesium.Math.toRadians(modelRotation[2] || 0);
+          const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
+          const entityOptions: any = {
+            id: entityId,
+            position,
+            name: `${trackerName} [${idx + 1}]`,
+            label: idx === 0 ? {
+              text: trackerName,
+              font: '12px sans-serif',
+              fillColor: Cesium.Color.YELLOW,
+              outlineColor: Cesium.Color.BLACK,
+              outlineWidth: 2,
+              pixelOffset: new Cesium.Cartesian2(0, -20),
+              heightReference: hr,
+            } : undefined,
+          };
+          const drawn = applyEntityVisual(Cesium, entityOptions, tracker, {
+            position, heightReference: hr, minimumPixelSize: 32, rotation: modelRotation,
+          });
 
-            const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
-            const hpr = new Cesium.HeadingPitchRoll(heading, pitch, roll);
-            const orientation = Cesium.Transforms.headingPitchRollQuaternion(position, hpr);
-
-            const entity = viewer.entities.add({
-              id: entityId,
-              position,
-              orientation,
-              name: `${trackerName} [${idx + 1}]`,
-              model: {
-                uri: normalizeAssetUrl(modelUrl),
-                scale: modelScale,
-                minimumPixelSize: 32,
-                maximumScale: 20000,
-                heightReference: hr,
-              },
-              label: {
-                text: idx === 0 ? trackerName : undefined,
-                font: '12px sans-serif',
-                fillColor: Cesium.Color.YELLOW,
-                outlineColor: Cesium.Color.BLACK,
-                outlineWidth: 2,
-                pixelOffset: new Cesium.Cartesian2(0, -40),
-                heightReference: hr,
-                show: idx === 0,
-              },
-              description: isSolarTracker
-                ? ['Type: SolarTracker', 'Axis azimuth: ' + azimuth + '°', 'Instance: ' + (idx + 1) + '/' + coordsList.length].join('\n')
-                : ['Type: ' + (tracker.type || 'AgriEnergyTracker'), 'Tilt: ' + tilt + '°', 'Azimuth: ' + azimuth + '°', 'Instance: ' + (idx + 1) + '/' + coordsList.length].join('\n'),
-            });
-            entityRefs.current.tracker.set(`${tracker.id}-${idx}`, entity);
-          } else {
-            // Fallback: yellow point marker
-            const entity = viewer.entities.add({
-              id: entityId,
-              position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
-              name: `${trackerName} [${idx + 1}]`,
-              point: {
-                pixelSize: 10,
-                color: Cesium.Color.YELLOW.withAlpha(0.9),
-                outlineColor: Cesium.Color.WHITE,
-                outlineWidth: 2,
-                heightReference: hr,
-              },
-              label: idx === 0 ? {
-                text: trackerName,
-                font: '12px sans-serif',
-                fillColor: Cesium.Color.YELLOW,
-                outlineColor: Cesium.Color.BLACK,
-                outlineWidth: 2,
-                pixelOffset: new Cesium.Cartesian2(0, -20),
-                heightReference: hr,
-              } : undefined,
-            });
-            entityRefs.current.tracker.set(`${tracker.id}-${idx}`, entity);
+          if (drawn === 'model') {
+            if (entityOptions.label) entityOptions.label.pixelOffset = new Cesium.Cartesian2(0, -40);
+            entityOptions.description = isSolarTracker
+              ? ['Type: SolarTracker', 'Axis azimuth: ' + azimuth + '°', 'Instance: ' + (idx + 1) + '/' + coordsList.length].join('\n')
+              : ['Type: ' + (tracker.type || 'AgriEnergyTracker'), 'Tilt: ' + tilt + '°', 'Azimuth: ' + azimuth + '°', 'Instance: ' + (idx + 1) + '/' + coordsList.length].join('\n');
+          } else if (drawn === 'none') {
+            entityOptions.point = {
+              pixelSize: 10,
+              color: Cesium.Color.YELLOW.withAlpha(0.9),
+              outlineColor: Cesium.Color.WHITE,
+              outlineWidth: 2,
+              heightReference: hr,
+            };
           }
+          const entity = viewer.entities.add(entityOptions);
+          entityRefs.current.tracker.set(`${tracker.id}-${idx}`, entity);
         });
       } catch (e) {
         logger.warn('[CesiumMap] Error adding energy tracker:', tracker.id, e);

@@ -30,7 +30,7 @@ vi.mock('@/utils/minioAssets', () => ({
 }));
 
 import { EntityEditorModal } from '../index';
-import { rotationOf } from '../sections/modelRotation';
+import { rotationOf } from '@/utils/modelRotation';
 
 function openEditor(entity: Record<string, unknown>) {
   const onSuccess = vi.fn();
