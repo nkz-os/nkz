@@ -60,3 +60,73 @@ def test_an_unassigned_output_has_no_assigned_problem(monkeypatch):
         put(c)
         assert all(o["assigned"] is None and o["assignedProblem"] is None
                    for o in outputs_of(status(c)).values())
+
+
+# -- round 2: F5 and F7 ------------------------------------------------------------------------------
+
+def test_assigned_problem_for_an_attribute_outside_the_candidates(monkeypatch):
+    # F5: the legacy sensor's profile publishes an attribute that is not a candidate; its catalogue row
+    # is read on its own.
+    import observation_catalogue
+    from unittest.mock import patch
+    st = world()
+    st.profiles["p"]["mapping"]["measurements"][0].update(sdmAttribute="customAttribute", incomingKey="c")
+    with env(st, monkeypatch) as (c, w):
+        doc = decl_for_legacy()
+        doc["sensors"][0]["outputs"][0]["legacy"]["key"] = "customAttribute"
+        put(c, doc)
+        real = observation_catalogue.get_property
+        rows = {"customAttribute": {"unit": "%", "temporal_semantics": "instant"}}
+        with patch.object(observation_catalogue, "get_property",
+                          lambda t, n: rows.get(n) or real(t, n)):
+            shown = outputs_of(status(c))
+        assert shown[TEMP]["assigned"]["sdmAttribute"] == "customAttribute"
+        assert shown[TEMP]["assignedProblem"] == "unit_mismatch"          # declared in degrees C, recorded in %
+
+        def broken(t, n):
+            if n == "customAttribute":
+                raise RuntimeError("catalogue down")
+            return real(t, n)
+        with patch.object(observation_catalogue, "get_property", broken):
+            soft = status_response(c)
+        assert soft.status_code == 200
+        assert outputs_of(soft.get_json())[TEMP]["assignedProblem"] is None
+
+
+def status_response(c):
+    return c.get(STATUS, headers=AUTH)
+
+
+def test_status_carries_window_and_editability_per_sensor(monkeypatch):
+    # F7
+    from tests.telemetry_fakes import FakeState
+    from tests.test_link_confirm import SENSOR, confirm, declare, placed
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        before = {s["sensorUid"]: s for s in c.get(STATUS, headers=AUTH).get_json()["sensors"]}[SENSOR]
+        assert (before["windowSeconds"], before["outputsEditable"]) == (None, False)        # pending
+        assert confirm(c).status_code == 201
+        code = st.declared_sensors[(DL, SENSOR)]["profile_code"]
+        # another tenant's profile with the same code is never read
+        st.profiles[code]["tenant_id"] = "tenant-b"
+        hidden = c.get(STATUS, headers=AUTH).get_json()["sensors"][0]
+        assert hidden["windowSeconds"] is None
+        st.profiles[code]["tenant_id"] = "tenant-a"
+        got = c.get(STATUS, headers=AUTH).get_json()["sensors"][0]
+        assert (got["windowSeconds"], got["outputsEditable"]) == (60, True)
+        st.declared_sensors[(DL, SENSOR)].update(state="incomplete")             # device_urn still set
+        assert c.get(STATUS, headers=AUTH).get_json()["sensors"][0]["outputsEditable"] is False
+        st.declared_sensors[(DL, SENSOR)].update(state="connected", device_urn=None)
+        assert c.get(STATUS, headers=AUTH).get_json()["sensors"][0]["outputsEditable"] is False
+        st.declared_sensors[(DL, SENSOR)].update(state="incomplete", device_urn=None)
+        inc = c.get(STATUS, headers=AUTH).get_json()["sensors"][0]
+        assert inc["outputsEditable"] is False
+
+
+def test_a_legacy_sensor_has_no_window_and_is_not_editable(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put(c)
+        probe = [s for s in status(c)["sensors"] if s["state"] == "connected"][0]
+    assert (probe["windowSeconds"], probe["outputsEditable"]) == (None, False)

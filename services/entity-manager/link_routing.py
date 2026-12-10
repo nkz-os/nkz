@@ -132,6 +132,12 @@ def _unavailable() -> ApiError:
     return ApiError(502, "Device profile unavailable", "routing")
 
 
+def _hold(dl_id: str, sensor_uids: list) -> None:
+    """No document while a Device update is unconfirmed: one WARNING with the ids, then the 502."""
+    logger.warning("routing held, device update pending: datalogger=%s sensors=%s", dl_id, sorted(sensor_uids))
+    raise link_db.DeviceUpdatePending(sensor_uids)
+
+
 def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
     """The document for what `cur`'s transaction sees (version 0: `rebuild` numbers it).
 
@@ -159,11 +165,10 @@ def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
 
     profiles: Dict[str, Optional[dict]] = {}
     devices, entered = [], set()
+    held = [s["sensor_uid"] for s in placed if s.get("device_update_pending")]
+    if held:
+        _hold(dl_id, held)
     for sensor in placed:
-        if sensor.get("device_update_pending"):
-            # The IoT Agent has not confirmed the changed profile: the logger is told nothing new.
-            logger.error("routing: device update pending: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
-            raise ApiError(502, "Device update pending", "routing")
         code = sensor["profile_code"] or device_codes.get(sensor["device_urn"])
         if code and code not in profiles:
             profiles[code] = dataloggers.read_profile(tenant, code)
@@ -186,6 +191,15 @@ def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
             devices.append({"externalId": sensor["external_id"], "windowSeconds": _window(profile),
                             "outputs": entries})
             entered.update(e["outputUid"] for e in entries)
+    # The profile reads above ran on their own connections. A change of an instance profile commits its
+    # pending flag together with the profile, so a profile seen above has its flag visible to this later
+    # statement: re-read the flags before the document is used.
+    cur.execute("SELECT sensor_uid, device_update_pending FROM iot_datalogger_declared_sensors "
+                "WHERE datalogger_id = %s AND tenant_id = %s AND device_update_pending", where)
+    flagged = {r["sensor_uid"] for r in cur.fetchall() if r.get("device_update_pending")}
+    held = [s["sensor_uid"] for s in placed if s["sensor_uid"] in flagged]
+    if held:
+        _hold(dl_id, held)
     devices.sort(key=lambda d: d["externalId"])
     return {"schema": link_wire.ROUTING_SCHEMA, "version": 0, "devices": devices,
             "removed": sorted(routed - entered)}

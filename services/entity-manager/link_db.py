@@ -12,6 +12,18 @@ from contextlib import contextmanager
 from dataloggers import ApiError
 
 
+class DeviceUpdatePending(ApiError):
+    """502: a placed sensor's Device update is not confirmed, so no document is built.
+
+    A deliberate hold, not a database failure: `refusing_after` defers it like a refusal (nothing is
+    logged as a database error), but it stays a 5xx, so `link_routing.rebuild` marks the logger stale.
+    """
+
+    def __init__(self, sensor_uids):
+        super().__init__(502, "Device update pending", "routing")
+        self.sensor_uids = sorted(sensor_uids)
+
+
 @contextmanager
 def refusing_after(block):
     refusal = None
@@ -19,7 +31,7 @@ def refusing_after(block):
         try:
             yield conn
         except ApiError as exc:
-            if exc.status >= 500:
+            if exc.status >= 500 and not isinstance(exc, DeviceUpdatePending):
                 raise
             conn.rollback()             # nothing a refused request did stays
             refusal = exc

@@ -126,3 +126,49 @@ def test_another_loggers_and_tenants_rows_are_untouched(monkeypatch):
     run(st, monkeypatch, lambda c: put(c, fresh(0)))
     other_after = {k: v for k, v in {**st.declared_sensors, **st.declared_outputs}.items() if k[0] == other_dl}
     assert other_after == other_before
+
+
+# -- round 2 ---------------------------------------------------------------------------------------
+
+def test_a_reservation_after_the_snapshot_keeps_its_outputs_and_the_sensor_is_marked(monkeypatch):
+    # F2: the declaration read the sensor as pending; `_reserve` committed an external id before the delete.
+    import link_store
+    from tests.telemetry_fakes import fake_db
+    st = seeded(devices=())
+    doc = decl()
+    run(st, monkeypatch, lambda c: put(c, doc))
+    snapshot_sensors = {uid: dict(row) for (dl, uid), row in st.declared_sensors.items()}
+    snapshot_outputs = {(s, o): dict(row) for (dl, s, o), row in st.declared_outputs.items()}
+    st.declared_sensors[(DL, METER)].update(external_id="meter-x", profile_code="inst-meter-x", state="incomplete")
+    with fake_db(st)(TENANT) as conn:
+        cur = conn.cursor()
+        counts = link_store._prune_and_mark(cur, TENANT, DL, snapshot_sensors, snapshot_outputs, set(), set(),
+                                            set(), set())
+        mine = [k for k in conn.working["declared_outputs"] if k[1] == METER]
+        assert mine and counts == (1, 2)       # only the PROBE (still pending, untouched) went; METER kept
+        assert conn.working["declared_sensors"][(DL, METER)]["declared"] is False
+        assert all(conn.working["declared_outputs"][k]["declared"] is False for k in mine)
+
+
+def test_churned_output_uids_under_a_legacy_bound_sensor_do_not_accumulate(monkeypatch):
+    # F6
+    st = seeded(devices=("dev-a",))
+    run(st, monkeypatch, lambda c: put(c))
+    assert st.declared_sensors[(DL, PROBE)]["device_urn"]
+    other_dl, other_tenant = "33333333-3333-3333-3333-333333333333", "tenant-b"
+    seed_datalogger(st, dl_id=other_dl, tenant=other_tenant, username="dl_cccccccccccccccc")
+    give_credential(st, other_dl, other_tenant, "nkz_dl_tenant-b-credential")
+    run(st, monkeypatch, lambda c: put(c, decl(), cred="nkz_dl_tenant-b-credential"))
+    other_before = {k: copy.deepcopy(v) for k, v in st.declared_outputs.items() if k[0] == other_dl}
+    routed = decl()["sensors"][0]["outputs"][1]["outputUid"]
+    st.routed_outputs[(DL, routed)] = dict(datalogger_id=DL, tenant_id=TENANT, output_uid=routed)
+    last = None
+    for _ in range(4):
+        last = decl()
+        for out in last["sensors"][0]["outputs"]:
+            out["outputUid"] = str(uuid.uuid4())
+        run(st, monkeypatch, lambda c, last=last: put(c, last))
+    mine = {k[2] for k in st.declared_outputs if k[0] == DL and k[1] == PROBE}
+    assert mine == {o["outputUid"] for o in last["sensors"][0]["outputs"]} | {routed}
+    assert st.declared_outputs[(DL, PROBE, routed)]["declared"] is False
+    assert {k: v for k, v in st.declared_outputs.items() if k[0] == other_dl} == other_before

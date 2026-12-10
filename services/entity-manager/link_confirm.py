@@ -23,8 +23,9 @@ Order of `confirm_sensor`, and what a failure leaves behind:
   5. set the sensor `connected` with its `device_urn`. A failure leaves a working Device and an
      `incomplete` sensor; a second call finishes the job;
   6. rebuild the routing document (`link_routing.rebuild`, a no-op for a `declared_only` logger). A
-     failure leaves the placement as it is and answers with the rebuild's 5xx (step `routing`); the
-     next rebuild (a resumed confirm, an output change, a declaration, an activation) builds it.
+     failure leaves the placement as it is (the sensor is already `connected`) and answers with the
+     rebuild's 5xx (step `routing`). A second confirm is refused (`sensor_not_placeable`); the retry is
+     `activate`, and the next output change or declaration builds it as well.
 
 Placing one sensor is exclusive across processes: a session-level advisory lock keyed on
 (tenant, datalogger id, sensor uid), non-blocking, on its own connection (the helpers of

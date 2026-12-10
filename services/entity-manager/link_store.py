@@ -376,9 +376,11 @@ def _prune_and_mark(cur, tenant: str, dl: str, known_sensors: dict, known_output
     Deleted, in the caller's transaction and with this logger's tenant in every statement: a sensor
     that is `pending` with no device, external id or profile and none of whose outputs was ever routed
     (with its outputs); an output of a still-declared sensor that was never routed and is not
-    assigned. "Assigned" is `metadata.linkOutputs` of the sensor's instance profile; a sensor with
-    a device or an external id but no instance profile (a legacy one) or whose profile cannot be read
-    keeps its outputs. Everything else (placed, assigned or ever routed) is kept as before.
+    assigned. "Assigned" is `metadata.linkOutputs` of the sensor's instance profile; a sensor whose
+    instance profile cannot be read keeps its outputs. A sensor without an instance profile (pending, or
+    bound to a Device that existed before pairing) loses an output that was never routed: it carries
+    nothing but declaration text, and a re-declared one comes back as a new row bound by its legacy key.
+    Everything else (placed, assigned or ever routed) is kept as before.
     Returns (sensors deleted, outputs deleted).
     """
     gone_sensors = deleted_outputs = 0
@@ -387,15 +389,20 @@ def _prune_and_mark(cur, tenant: str, dl: str, known_sensors: dict, known_output
         if uid in seen_sensors:
             continue
         outputs = [k for k in known_outputs if k[0] == uid]
+        removed = False
         if row["state"] == "pending" and not (row["device_urn"] or row["external_id"] or row["profile_code"]) \
                 and not any(ouid in routed for _, ouid in outputs):
+            # The sensor first, guarded again in SQL: a placement reserved after the snapshot makes it
+            # match nothing, and then the outputs stay.
+            cur.execute("DELETE FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s "
+                        "AND sensor_uid = %s AND state = 'pending' AND device_urn IS NULL "
+                        "AND external_id IS NULL AND profile_code IS NULL RETURNING sensor_uid", (dl, tenant, uid))
+            removed = cur.fetchone() is not None
+        if removed:
             for _, ouid in outputs:
                 cur.execute("DELETE FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s "
                             "AND tenant_id = %s AND sensor_uid = %s AND output_uid = %s", (dl, tenant, uid, ouid))
                 deleted_outputs += 1
-            cur.execute("DELETE FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s "
-                        "AND sensor_uid = %s AND state = 'pending' AND device_urn IS NULL "
-                        "AND external_id IS NULL AND profile_code IS NULL", (dl, tenant, uid))
             pruned.add(uid)
             gone_sensors += 1
         elif row["declared"]:
@@ -412,8 +419,6 @@ def _prune_and_mark(cur, tenant: str, dl: str, known_sensors: dict, known_output
             and suid not in bound_now
         if deletable and sensor["profile_code"]:
             deletable = sensor["profile_code"] in assigned and ouid not in assigned[sensor["profile_code"]]
-        elif deletable:
-            deletable = not (sensor["device_urn"] or sensor["external_id"])
         if deletable:
             cur.execute("DELETE FROM iot_datalogger_declared_outputs WHERE datalogger_id = %s "
                         "AND tenant_id = %s AND sensor_uid = %s AND output_uid = %s", (dl, tenant, suid, ouid))
@@ -686,6 +691,29 @@ def _legacy_profiles(tenant: str, sensors: list) -> tuple:
     return found, not all(found.values())
 
 
+def _assigned_problem(tenant: str, attribute, unit, records: dict) -> Optional[str]:
+    """The unit check of the declared unit against the assigned parameter; null when there is nothing to check.
+
+    An attribute outside the catalogue read for the candidates (`records`) is looked up on its own
+    (`observation_catalogue.get_property`, one read of `observation_properties` for the tenant); a failure
+    of that read is `None`, logged by exception type only, and never fails the status.
+    """
+    if not isinstance(attribute, str) or not attribute:
+        return None
+    try:
+        if attribute in records:
+            return link_proposals.check_unit(tenant, attribute, unit, records)
+        return link_proposals.check_unit(tenant, attribute, unit)
+    except Exception as exc:
+        logger.warning("link status: assigned unit not checked: error=%s", type(exc).__name__)
+        return None
+
+
+def _window(profile: Optional[dict]) -> Optional[int]:
+    value = ((profile or {}).get("mapping") or {}).get("windowSeconds")
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 @dataloggers.in_step("db", "Database error")
 def link_status(tenant: str, dl_id: str) -> dict:
     """What the link screen renders for one datalogger of `tenant`; never a secret or a hash."""
@@ -740,8 +768,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
                                  else legacy_profiles.get(sensor["sensor_uid"]), sensor, out)
             assigned_attribute = (assigned or {}).get("sdmAttribute")
             # The unit as declared NOW against the parameter it is assigned to; the routing is not touched.
-            assigned_problem = link_proposals.check_unit(tenant, assigned_attribute, out["unit"], records) \
-                if isinstance(assigned_attribute, str) and assigned_attribute else None
+            assigned_problem = _assigned_problem(tenant, assigned_attribute, out["unit"], records)
             items.append({"outputUid": out["output_uid"], "name": out["name"], "unit": out["unit"],
                           "valueType": out["value_type"], "declared": out["declared"],
                           "duplicateName": out["duplicate_name"], "proposal": proposal, "problem": problem,
@@ -752,6 +779,10 @@ def link_status(tenant: str, dl_id: str) -> dict:
                          "readOnly": sensor["read_only"], "resumedAt": _iso(sensor["resumed_at"]),
                          "externalId": sensor["external_id"], "deviceUrn": sensor["device_urn"],
                          "deviceUpdatePending": bool(sensor.get("device_update_pending")),
+                         "windowSeconds": _window(profiles.get(sensor["profile_code"]))
+                         if sensor["profile_code"] else None,
+                         "outputsEditable": sensor["state"] == "connected" and bool(sensor["profile_code"])
+                         and bool(sensor["device_urn"]),
                          "outputs": items})
     link = link or {}
     return {"paired": paired, "assignedUnavailable": assigned_unavailable, "routingState": link.get("routing_state"),

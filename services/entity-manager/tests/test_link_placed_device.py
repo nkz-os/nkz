@@ -64,7 +64,7 @@ def test_an_undeclared_device_switches_profile_as_before(monkeypatch):
                           wraps=dataloggers.declared_sensors_on_device) as spy:
             r = switch(c, urn, "p2")
         assert r.status_code == 200, r.get_json()
-        assert spy.call_count == 1 and spy.call_args.kwargs == {"placed_only": True}
+        assert spy.call_count == 1 and spy.call_args.kwargs["placed_only"] is True
 
 
 def test_a_legacy_sensors_device_still_switches_and_the_routing_follows(monkeypatch):
@@ -253,3 +253,60 @@ def test_routing_is_held_until_the_device_update_is_confirmed(monkeypatch):
         assert c.delete(f"/api/sensors/devices/{urn}", headers=AUTH).status_code == 204
         assert st.declared_sensors[(DL, U1)]["device_update_pending"] is False
     assert st.declared_sensors[(other, "s")]["device_update_pending"] is True        # another tenant untouched
+
+
+# -- round 2: F1 (flag read after the profile reads) and F4 (a hold is not a database error) ----------
+
+def test_a_flag_committed_while_the_build_reads_profiles_holds_the_build(monkeypatch, caplog):
+    import logging
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        place_one(st, c)
+        code = st.declared_sensors[(DL, SENSOR)]["profile_code"]
+        version, document = link(st)["routing_version"], copy.deepcopy(link(st)["routing_document"])
+        real = dataloggers.read_profile
+
+        def racing(tenant, profile_code):
+            # `change_outputs` commits the new profile and its flag after `_placed` was read
+            st.declared_sensors[(DL, SENSOR)]["device_update_pending"] = True
+            mapping = st.profiles[code]["mapping"]
+            mapping["measurements"] = mapping["measurements"][:1]
+            return real(tenant, profile_code)
+        caplog.clear()
+        with patch.object(dataloggers, "read_profile", racing):
+            r = c.post(f"/api/sensors/dataloggers/{DL}/link/activate", headers=AUTH)
+        assert r.status_code == 502 and r.get_json()["step"] == "routing", r.get_json()
+        assert (link(st)["routing_version"], link(st)["routing_document"]) == (version, document)
+        assert link(st)["routing_stale"] is True
+        # F4: one WARNING naming the logger and the sensor, no record at ERROR
+        assert [x for x in caplog.records if x.levelno >= logging.ERROR] == []
+        held = [x.getMessage() for x in caplog.records if "routing held" in x.getMessage()]
+        assert len(held) == 1 and DL in held[0] and SENSOR in held[0]
+
+
+def test_an_early_flag_also_holds_without_an_error_record(monkeypatch, caplog):
+    import logging
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        place_one(st, c)
+        st.declared_sensors[(DL, SENSOR)]["device_update_pending"] = True
+        caplog.clear()
+        r = c.post(f"/api/sensors/dataloggers/{DL}/link/activate", headers=AUTH)
+        assert r.status_code == 502 and r.get_json() == {"error": "Device update pending", "step": "routing"}
+        assert [x for x in caplog.records if x.levelno >= logging.ERROR] == []
+        assert len([x for x in caplog.records if "routing held" in x.getMessage()]) == 1
+
+
+def test_the_device_of_an_incomplete_sensor_cannot_switch_profile(monkeypatch):
+    # F3: `_register_core` made the Device, `_connect` did not run: device_urn is still empty
+    st = FakeState()
+    with stored_placed(st, monkeypatch) as (c, w):
+        urn = place_one(st, c)
+        st.declared_sensors[(DL, SENSOR)].update(state="incomplete", device_urn=None)
+        st.profiles["shared-x"] = {**copy.deepcopy(PROFILE_A), "code": "shared-x"}
+        entity_before = copy.deepcopy(w.orion.entities[urn])
+        st.log.clear()
+        r = switch(c, urn, "shared-x")
+        assert r.status_code == 409 and r.get_json()["step"] == "link", r.get_json()
+        assert agent_and_broker_writes(st) == []
+        assert w.orion.entities[urn] == entity_before

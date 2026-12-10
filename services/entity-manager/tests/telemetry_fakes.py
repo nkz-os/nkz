@@ -274,8 +274,10 @@ class _Cursor:
                           and not ("instance_device_urn IS NULL" in sql and p.get("instance_device_urn"))]
         elif "FROM sensor_profiles" in sql:
             if "ANY(%s)" in sql:
+                own = "AND tenant_id = %s" in sql and "IS NULL" not in sql     # the link status: this tenant's only
                 self._rows = [{"code": c, **self.conn.state.profiles[c]}
-                              for c in params[0] if c in self.conn.state.profiles]
+                              for c in params[0] if c in self.conn.state.profiles
+                              and (not own or self.conn.state.profiles[c].get("tenant_id") == params[1])]
             else:
                 p = self.conn.state.profiles.get(params[0])
                 row = {"code": params[0], **(p or {})}
@@ -397,12 +399,19 @@ class _Cursor:
                 row["routing_stale"] = value
                 self._rowcount = 1
         elif sql.startswith("SELECT datalogger_id, sensor_uid FROM iot_datalogger_declared_sensors"):
-            tenant, urn = params
+            tenant, urn = params[0], params[1]
+            ext = params[2] if "external_id = %s" in sql else None
             only_placed = "profile_code IS NOT NULL" in sql
             self._rows = [{"datalogger_id": r["datalogger_id"], "sensor_uid": r["sensor_uid"]}
                           for r in w["declared_sensors"].values()
-                          if r["tenant_id"] == tenant and r["device_urn"] == urn
+                          if r["tenant_id"] == tenant
+                          and (r["device_urn"] == urn or (ext is not None and r["external_id"] == ext))
                           and (not only_placed or r["profile_code"] is not None)]
+        elif sql.startswith("SELECT sensor_uid, device_update_pending FROM iot_datalogger_declared_sensors"):
+            # READ COMMITTED: this statement sees what was committed meanwhile, not the transaction's start
+            self._rows = [dict(r) for k, r in self.conn.state.declared_sensors.items()
+                          if k[0] == str(params[0]) and r["tenant_id"] == params[1]
+                          and r.get("device_update_pending")]
         elif sql.startswith("SELECT") and "FROM iot_datalogger_declared_sensors" in sql:
             log.append(("db", "read", "declared_sensors"))
             self._rows = [dict(r) for k, r in w["declared_sensors"].items()
@@ -480,6 +489,8 @@ class _Cursor:
                     and row["device_urn"] is None and row["external_id"] is None and row["profile_code"] is None:
                 del w["declared_sensors"][(str(dl), uid)]
                 self._rowcount = 1
+                if "RETURNING sensor_uid" in sql:
+                    self._rows = [{"sensor_uid": uid}]
         elif sql.startswith("INSERT INTO iot_datalogger_declared_outputs"):
             dl, tenant, suid, ouid, name, unit, value_type, legacy_key, dup = params
             now = self._now()
