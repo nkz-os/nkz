@@ -119,8 +119,10 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
       if (!mounted.current) return;
       finish(
         [
-          { level: 'success' as const, text: t(editing ? `${EDIT}.toast.saved` : `${KEY}.toast.placed`) },
-          ...(answer.resumed ? [{ level: 'success' as const, text: t(`${KEY}.toast.resumed`) }] : []),
+          // One message per outcome: a resumed placement says only that the earlier attempt was finished.
+          answer.resumed
+            ? { level: 'success' as const, text: t(`${KEY}.toast.resumed`) }
+            : { level: 'success' as const, text: t(editing ? `${EDIT}.toast.saved` : `${KEY}.toast.placed`) },
           ...(answer.needs_rotation ? [{ level: 'warning' as const, text: t(`${KEY}.needs_rotation`) }] : []),
         ],
         answer.needs_rotation === true,

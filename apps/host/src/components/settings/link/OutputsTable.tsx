@@ -45,13 +45,17 @@ export function OutputsTable({
         const used = parametersInUse(rows, o.outputUid);
         const frozen = disabled || !row.ticked || !tickable;
         const unitProblem = reason === 'unit_unknown' || reason === 'unit_mismatch';
-        // The parameter a mismatch is about: the proposed one, else the assigned one, else the row's choice.
+        // The parameter a status-derived mismatch is about (computed by the server against the proposal or the assignment).
+        // A refusal of a save is about the parameter chosen on the row, passed explicitly below.
         const mismatchParameter = o.proposal?.sdmAttribute ?? o.assigned?.sdmAttribute ?? row.sdmAttribute;
-        const mismatch = (family: 'place.problem' | 'assigned_problem') =>
-          unitMismatchText(family, mismatchParameter, o.unit, parameters);
-        const problemText = (family: 'place.problem' | 'assigned_problem', code: string, known: readonly string[]) => {
+        const problemText = (
+          family: 'place.problem' | 'assigned_problem',
+          code: string,
+          known: readonly string[],
+          parameter: string = mismatchParameter,
+        ) => {
           if (code === 'unit_mismatch') {
-            const { key, params } = mismatch(family);
+            const { key, params } = unitMismatchText(family, parameter, o.unit, parameters);
             return t(key, params);
           }
           return t(enumKey(family, code, known));
@@ -96,7 +100,7 @@ export function OutputsTable({
             )}
             {serverProblem && (
               <p role="alert" className="text-sm text-nkz-danger-strong">
-                {problemText('place.problem', serverProblem, PLACE_PROBLEMS)}
+                {problemText('place.problem', serverProblem, PLACE_PROBLEMS, row.sdmAttribute || mismatchParameter)}
               </p>
             )}
             {(tickable || row.sdmAttribute !== '') && (

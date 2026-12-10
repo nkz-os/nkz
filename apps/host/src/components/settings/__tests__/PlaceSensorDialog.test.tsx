@@ -175,6 +175,21 @@ describe('PlaceSensorDialog', () => {
       );
     });
 
+    it('a 422 unit_mismatch names the parameter chosen on the row, not the proposed one', async () => {
+      api.placeSensor.mockRejectedValue(axiosError(422, { error: 'output_invalid', outputUid: WD, problem: 'unit_mismatch' }));
+      open(sensor(WIND_OUTPUTS.map((o) => (o.outputUid === WD ? { ...o, unit: 'gon' } : o))), [
+        { sdmAttribute: 'windSpeed', unitCode: 'MTS', unit: 'm/s' },
+        { sdmAttribute: 'windDirection', unitCode: 'DD', unit: '°' },
+        { sdmAttribute: 'airTemperature', unitCode: 'CEL', unit: '°C' },
+      ] as any);
+      ready();
+      fireEvent.change(combo(`param-${WD}`), { target: { value: 'airTemperature' } });
+      fireEvent.click(save());
+      await waitFor(() =>
+        expect(within(row(WD)).getByRole('alert').textContent).toBe(text('place.problem.unit_mismatch', { parameter: 'airTemperature', expected: '°C', declared: 'gon' })),
+      );
+    });
+
     it('an assigned output with a mismatch says it too, and that it must be moved or unticked before saving (M11)', () => {
       const list = [
         output({
@@ -514,6 +529,7 @@ describe('PlaceSensorDialog', () => {
       await waitFor(() => expect(onSaved).toHaveBeenCalled());
       expect(onClose).toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith(`${K}.toast.resumed`, undefined);
+      expect(toast.success).toHaveBeenCalledTimes(1);
     });
 
     it('needs_rotation: closes and gives the notice', async () => {
