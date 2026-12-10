@@ -113,8 +113,9 @@ def _placed(cur, tenant: str, dl_id: str) -> list:
     Read in the caller's transaction. A connected sensor whose Device link is gone is not placed.
     """
     where = (dl_id, tenant)
-    cur.execute("SELECT sensor_uid, state, declared, external_id, device_urn, profile_code "
-                "FROM iot_datalogger_declared_sensors WHERE datalogger_id = %s AND tenant_id = %s", where)
+    cur.execute("SELECT sensor_uid, state, declared, external_id, device_urn, profile_code, "
+                "device_update_pending FROM iot_datalogger_declared_sensors "
+                "WHERE datalogger_id = %s AND tenant_id = %s", where)
     sensors = sorted(cur.fetchall(), key=lambda r: r["sensor_uid"])
     cur.execute("SELECT device_urn FROM iot_datalogger_devices WHERE tenant_id = %s AND datalogger_id = %s",
                 (tenant, dl_id))
@@ -138,7 +139,8 @@ def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
     logger and that maps to a measurement of its profile; a device appears only when it has an entry.
     `removed` is every output ever routed that has no entry now. `device_codes` maps a legacy Device
     urn to the profile code the broker gave; `build` never reads the broker. A linked Device whose
-    profile does not resolve raises 502 `Device profile unavailable`, never a silent omission.
+    profile does not resolve raises 502 `Device profile unavailable`, never a silent omission; a sensor
+    whose Device update is not confirmed (`device_update_pending`) raises 502 `Device update pending`.
     """
     placed = _placed(cur, tenant, dl_id)
     needed = _legacy_urns(placed)
@@ -158,6 +160,10 @@ def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
     profiles: Dict[str, Optional[dict]] = {}
     devices, entered = [], set()
     for sensor in placed:
+        if sensor.get("device_update_pending"):
+            # The IoT Agent has not confirmed the changed profile: the logger is told nothing new.
+            logger.error("routing: device update pending: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
+            raise ApiError(502, "Device update pending", "routing")
         code = sensor["profile_code"] or device_codes.get(sensor["device_urn"])
         if code and code not in profiles:
             profiles[code] = dataloggers.read_profile(tenant, code)

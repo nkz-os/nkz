@@ -14,6 +14,7 @@
 -- DROP INDEX public.idx_iot_datalogger_declared_sensors_device;
 -- (routing_stale goes with the table; on a database that already has it: ALTER TABLE public.iot_datalogger_links DROP COLUMN routing_stale;)
 -- ALTER TABLE public.sensor_profiles DROP COLUMN instance_device_urn;
+-- (device_update_pending goes with the table; on a database that already has it: ALTER TABLE public.iot_datalogger_declared_sensors DROP COLUMN device_update_pending;)
 
 CREATE TABLE IF NOT EXISTS public.iot_datalogger_links (
     datalogger_id           uuid PRIMARY KEY,
@@ -82,9 +83,12 @@ CREATE TABLE IF NOT EXISTS public.iot_datalogger_declared_sensors (
     external_id        text,
     device_urn         text,
     profile_code       text,
+    device_update_pending boolean NOT NULL DEFAULT false,
     PRIMARY KEY (datalogger_id, sensor_uid),
     FOREIGN KEY (datalogger_id, tenant_id) REFERENCES public.iot_dataloggers (id, tenant_id) ON DELETE CASCADE
 );
+
+ALTER TABLE public.iot_datalogger_declared_sensors ADD COLUMN IF NOT EXISTS device_update_pending boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS idx_iot_datalogger_declared_sensors_device
     ON public.iot_datalogger_declared_sensors (tenant_id, device_urn)

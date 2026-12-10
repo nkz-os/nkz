@@ -704,7 +704,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
                     "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
         paired = cur.fetchone() is not None       # the link row outlives an unpair or a revoke
         cur.execute("SELECT sensor_uid, name, description, state, declared, active, read_only, resumed_at, "
-                    "external_id, device_urn, profile_code FROM iot_datalogger_declared_sensors "
+                    "external_id, device_urn, profile_code, device_update_pending FROM iot_datalogger_declared_sensors "
                     "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
         sensors = sorted(cur.fetchall(), key=lambda r: (r["name"], r["sensor_uid"]))
         cur.execute("SELECT sensor_uid, output_uid, name, unit, value_type, legacy_key, declared, "
@@ -751,6 +751,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
                          "declared": sensor["declared"], "active": sensor["active"],
                          "readOnly": sensor["read_only"], "resumedAt": _iso(sensor["resumed_at"]),
                          "externalId": sensor["external_id"], "deviceUrn": sensor["device_urn"],
+                         "deviceUpdatePending": bool(sensor.get("device_update_pending")),
                          "outputs": items})
     link = link or {}
     return {"paired": paired, "assignedUnavailable": assigned_unavailable, "routingState": link.get("routing_state"),

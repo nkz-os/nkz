@@ -1322,11 +1322,13 @@ def update_sensor_profile(code):
                     **result}), 200
 
 
-def _update_profile_row(tenant: str, code: str, columns: dict, history_user: Optional[str] = None):
+def _update_profile_row(tenant: str, code: str, columns: dict, history_user: Optional[str] = None,
+                        also=None):
     """Save `columns` on the tenant's profile row; its maker columns, or None when there is no row.
 
     With `history_user` the new mapping is also written to `sensor_profile_history`, in the same
-    transaction. Column names are constants of the callers.
+    transaction. With `also(cur)` that callable runs in the same transaction when the row exists
+    (the datalogger link marks its sensor there). Column names are constants of the callers.
     """
     try:
         with get_db_connection_with_tenant(tenant) as conn:
@@ -1342,6 +1344,8 @@ def _update_profile_row(tenant: str, code: str, columns: dict, history_user: Opt
                 cur.execute("INSERT INTO sensor_profile_history (tenant_id, code, mapping, changed_by) "
                             "VALUES (%s, %s, %s, %s)",
                             (tenant, code, columns['mapping'], history_user))
+            if maker and also is not None:
+                also(cur)
             conn.commit()
             cur.close()
     except Exception as exc:

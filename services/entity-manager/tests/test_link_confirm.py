@@ -42,7 +42,7 @@ def declare(st, sensor_uid=SENSOR, name="Wind probe", outputs=None, state="pendi
         datalogger_id=DL, tenant_id=TENANT, sensor_uid=sensor_uid, name=name, description=None,
         active=True, read_only=False, poll_seconds=60, maker=maker, legacy_external_id=None,
         declared=True, first_seen_at=None, last_seen_at=None, resumed_at=None, state=state,
-        external_id=None, device_urn=None, profile_code=None)
+        external_id=None, device_urn=None, profile_code=None, device_update_pending=False)
     for uid, out_name, unit, dup in outputs if outputs is not None else (
             (f"{sensor_uid}-speed", "windSpeed", "m/s", False),
             (f"{sensor_uid}-direction", "windDirection", "deg", False)):

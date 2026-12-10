@@ -38,6 +38,12 @@ stored instance profile, and is 409 `placed_with_earlier_values` when it does no
 
 `change_outputs` rebuilds the routing document after the Device was updated. The rebuild runs while
 the placement lock is still held, and before a `placed_with_earlier_values` answer is given.
+
+`device_update_pending` on the sensor row is set in the transaction that saves a changed instance
+profile and cleared only once the IoT Agent update of the Device is confirmed; while it is set
+`link_routing.build` fails (502 `routing`), so the logger is told nothing new. `confirm_sensor` does
+not use it: a sensor is `connected` (the only state `build` reads) only after `_register_core`
+answered 201, which undoes its own steps on any failure, so no unconfirmed registration is ever routed.
 """
 import logging
 import re
@@ -400,7 +406,7 @@ def _release_locked(tenant: str, dl_id: str, sensor_uid: str, device_urn: str) -
             conn.rollback()
             return False
         cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'pending', device_urn = NULL, "
-                    "external_id = NULL, profile_code = NULL "
+                    "external_id = NULL, profile_code = NULL, device_update_pending = false "
                     "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
                     (dl_id, tenant, sensor_uid))
         if row["profile_code"]:
@@ -525,7 +531,12 @@ def _change_outputs_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict,
             raise ApiError(409, "instance_profile_missing")
         profile_name, mapping, link_outputs = _profile_content(tenant, profile["name"], specs, window)
         columns = {"mapping": Json(mapping), "metadata": Json({"linkOutputs": link_outputs})}
-        if sensors._update_profile_row(tenant, code, columns, history_user=user) is None:
+
+        def mark_pending(cur) -> None:     # in the transaction that saves the profile
+            cur.execute("UPDATE iot_datalogger_declared_sensors SET device_update_pending = true "
+                        "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                        (dl_id, tenant, sensor_uid))
+        if sensors._update_profile_row(tenant, code, columns, history_user=user, also=mark_pending) is None:
             raise ApiError(409, "instance_profile_missing")
         pushed = sensors._reprovision_profile_devices(tenant, code, mapping, lock)
     if urn not in pushed.get("reprovisioned", ()) or urn in pushed.get("failed", ()) \
@@ -535,5 +546,16 @@ def _change_outputs_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict,
         # the same call again applies the saved profile.
         logger.error("instance profile saved, device not confirmed updated: device=%s result=%s", urn, pushed)
         raise ApiError(502, "Device update failed", "device_update")
+    _clear_device_update_pending(tenant, dl_id, sensor_uid)     # only now may a build tell the logger
     link_routing.rebuild(tenant, dl_id, user)
     return {"entity_id": urn, "externalId": sensor["external_id"], "outputs": link_outputs}
+
+
+@dataloggers.in_step("db", "Database error")
+def _clear_device_update_pending(tenant: str, dl_id: str, sensor_uid: str) -> None:
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("UPDATE iot_datalogger_declared_sensors SET device_update_pending = false "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                    (dl_id, tenant, sensor_uid))
+        conn.commit()
