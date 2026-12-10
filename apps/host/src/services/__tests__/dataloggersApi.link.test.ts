@@ -117,6 +117,15 @@ describe('changeSensorOutputs', () => {
   });
 });
 
+describe('changeSensorOutputs with no window', () => {
+  it('sends a null window as null', async () => {
+    mocks.put.mockResolvedValue({ data: {} });
+    await changeSensorOutputs('dl-1', SENSOR, { windowSeconds: null, outputs: placement.outputs });
+    expect(mocks.put.mock.calls[0][1]).toEqual({ windowSeconds: null, outputs: placement.outputs });
+    expect(mocks.put.mock.calls[0][1].windowSeconds).toBeNull();
+  });
+});
+
 describe('stopOutput', () => {
   it('posts to the stop route and returns nothing', async () => {
     mocks.post.mockResolvedValue({ data: '', status: 204 });

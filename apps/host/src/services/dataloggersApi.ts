@@ -261,7 +261,7 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
   return typeof e?.message === 'string' && e.message ? e.message : fallback;
 }
 
-/** Fields of a failed call's body that screens decide on; each is null when absent or not a string. */
+/** Fields of a failed call that screens decide on. `status` is a number or null; each other field is a string, and null when absent, not a string or empty. */
 export interface ApiErrorBody {
   status: number | null;
   error: string | null;
@@ -376,8 +376,11 @@ export interface LinkStatus {
   software: { name: string; version: string } | null;
   declaration: {
     receivedAt: string | null;
-    /** Why the logger's last declaration was refused (the previous one stays in force). */
-    error: 'invalid' | 'too_large' | 'too_many_sensors' | 'too_many_outputs' | string | null;
+    /**
+     * Why the logger's last declaration was refused (the previous one stays in force).
+     * Known values: invalid, too_large, too_many_sensors, too_many_outputs; any other value takes the `unknown` locale key.
+     */
+    error: string | null;
   };
   routing: {
     /** 0 = no document built yet; null = no link row. */
@@ -409,6 +412,12 @@ export interface PlaceSensorRequest {
   /** Whole seconds, at least 60, dividing a day. */
   windowSeconds: number;
   outputs: Array<{ outputUid: string; sdmAttribute: string; statistics: string[] }>;
+}
+
+export interface ChangeOutputsRequest {
+  /** null = the profile has no window (a retry of a pending update sends back what the platform holds; the edit dialog always sends a number). */
+  windowSeconds: number | null;
+  outputs: PlaceSensorRequest['outputs'];
 }
 
 /** Issue a pairing code (valid for one datalogger at a time: a new call invalidates the earlier code). */
@@ -443,7 +452,7 @@ export async function placeSensor(
 export async function changeSensorOutputs(
   id: string,
   sensorUid: string,
-  body: Pick<PlaceSensorRequest, 'windowSeconds' | 'outputs'>,
+  body: ChangeOutputsRequest,
 ): Promise<{ entity_id: string; externalId: string; outputs: unknown }> {
   const res = await api.put(`${BASE}/dataloggers/${enc(id)}/link/sensors/${enc(sensorUid)}/outputs`, body);
   return res.data;
