@@ -2389,6 +2389,221 @@
       "message": "El sensor s'ha registrat, però el compte MQTT d'aquest datalogger no existeix al servidor i encara no pot publicar. Regenera'n la contrasenya a Ajustos → Dataloggers i actualitza el datalogger.",
       "open_settings": "Obrir Ajustos",
       "understood": "Entesos"
+    },
+    "link": {
+      "pair": {
+        "action": "Aparellar",
+        "title": "Aparellar el datalogger",
+        "issue_password": "Emetre una contrasenya MQTT nova",
+        "cut_warning": "Aquest datalogger ja té sensors. Deixaran d'enviar dades fins que el datalogger es connecti amb la contrasenya nova.",
+        "create": "Crear el codi",
+        "code_label": "Codi d'aparellament",
+        "address_label": "Adreça de la plataforma que s'escriu al datalogger",
+        "expires_in": "Vàlid durant {{time}}",
+        "copy": "Copiar el codi",
+        "instructions": "Escriu aquest codi i l'adreça de la plataforma al datalogger. El codi serveix una sola vegada i no es pot tornar a veure.",
+        "password_forced": "La plataforma ha emès una contrasenya MQTT nova perquè aquest datalogger la necessita. Els seus sensors actuals deixen d'enviar dades fins que es connecti amb la contrasenya nova.",
+        "expired": "El codi ha caducat.",
+        "create_new": "Crear un codi nou",
+        "error": {
+          "revoked": "Aquest datalogger està revocat. Reactiva'l primer.",
+          "suspended": "El tenant està suspès. No es pot crear un codi.",
+          "forbidden": "No tens permís per aparellar dataloggers.",
+          "not_found": "Datalogger no trobat. Recarrega la pàgina.",
+          "generic": "No s'ha pogut crear el codi. Torna-ho a provar"
+        }
+      },
+      "state": {
+        "declared_only": "Només declarat",
+        "platform": "Configurat des de la plataforma",
+        "not_paired": "Sense aparellar"
+      },
+      "seen": "Vist {{time}}",
+      "never_seen": "Encara no vist",
+      "software": "Programari {{name}} {{version}}",
+      "refresh_failed": "No s'ha pogut actualitzar. Es mostra l'últim estat conegut.",
+      "load_failed": "No s'ha pogut carregar l'estat de l'enllaç.",
+      "not_paired_note": "Aquest datalogger no està aparellat. Els seus sensors conserven els dispositius; en aparellar-lo de nou es reprèn l'enllaç.",
+      "declaration_rejected": {
+        "invalid": "El datalogger ha enviat una llista de sensors que la plataforma no pot llegir.",
+        "too_large": "La llista de sensors del datalogger és massa gran.",
+        "too_many_sensors": "El datalogger declara massa sensors.",
+        "too_many_outputs": "El datalogger declara massa sortides.",
+        "unknown": "La plataforma ha rebutjat l'última llista de sensors del datalogger."
+      },
+      "declaration_fix": "L'arranjament és al datalogger: corregeix-ne la llista de sensors i la tornarà a enviar. Mentrestant s'usa la llista anterior.",
+      "declared_only_intro": "El datalogger ens ha dit quins sensors té, però la plataforma encara no el configura. Configura'l des de la plataforma per col·locar sensors.",
+      "activate": {
+        "action": "Configurar des de la plataforma",
+        "title": "Configurar des de la plataforma",
+        "confirm": "A partir d'ara la plataforma indicarà al datalogger quines sortides ha de publicar. Vols continuar?",
+        "success": "El datalogger es configurarà ara des de la plataforma."
+      },
+      "routing": {
+        "stale": "El datalogger no ha rebut l'últim canvi.",
+        "applied": "Configuració aplicada al datalogger",
+        "pending": "Esperant que el datalogger apliqui la configuració"
+      },
+      "rejected": {
+        "title": "El datalogger ha rebutjat la configuració",
+        "malformed": "El datalogger no ha pogut llegir la configuració.",
+        "duplicate_output": "La configuració repeteix una sortida.",
+        "unknown_id": "La configuració anomena un sensor o una sortida que el datalogger no té.",
+        "bad_external_id": "La configuració té un identificador de sensor no vàlid.",
+        "omits_published": "La configuració omet una sortida que el datalogger ja publica.",
+        "cutover_mismatch": "El datalogger no ha pogut passar a la configuració nova.",
+        "unknown": "El datalogger ha rebutjat la configuració.",
+        "legacy_hint": "L'assignació és al perfil del sensor: canvia-la a Perfils de sensor o elimina el dispositiu.",
+        "item": "{{name}}: {{problem}}"
+      },
+      "retry": "Torna-ho a provar",
+      "retry_success": "Enviat de nou.",
+      "edit": {
+        "action": "Canviar sortides",
+        "title": "Canviar sortides",
+        "intro": "Tria quines sortides publica aquest sensor, a quin paràmetre i com es resumeixen. Les sortides sense marcar deixen de publicar-se.",
+        "save": "Desar els canvis",
+        "window_unknown": "Aquest sensor no té cap finestra desada que es pugui mostrar aquí. Es proposa 60 segons.",
+        "last_output": "Ha de quedar com a mínim una sortida marcada. Per treure-les totes, elimina el dispositiu.",
+        "undeclared_untick": "El datalogger ja no declara aquesta sortida. Desmarca-la per desar.",
+        "fix_before_save": "Aquesta sortida s'ha de passar a un altre paràmetre o desmarcar abans de desar.",
+        "parameter_gone": "El paràmetre d'aquesta sortida ja no s'ofereix: tria'n un altre o desmarca-la.",
+        "error": {
+          "generic": "No s'han pogut canviar les sortides. Torna-ho a provar"
+        },
+        "toast": {
+          "not_connected": "Aquest sensor no es pot canviar aquí. S'ha actualitzat la llista.",
+          "profile_missing": "Falta el perfil d'aquest sensor a la plataforma. Contacta amb el suport.",
+          "saved": "Canvis desats.",
+          "routing": "Els canvis estan desats, però el datalogger no els ha rebut. Fes servir Torna-ho a provar al seu panell."
+        }
+      },
+      "stop": {
+        "action": "Deixar de publicar",
+        "title": "Deixar de publicar",
+        "confirm": "Vols indicar al datalogger que deixi de publicar «{{name}}»?",
+        "success": "El datalogger deixarà de publicar-la."
+      },
+      "new_sensors": "Sensors nous ({{count}})",
+      "connected_sensors": "Connectats ({{count}})",
+      "output_count_one": "{{count}} sortida",
+      "output_count_other": "{{count}} sortides",
+      "published_count_one": "{{count}} sortida publicada",
+      "published_count_other": "{{count}} sortides publicades",
+      "assigned_unknown": "Sortides publicades desconegudes",
+      "badge": {
+        "read_only": "Només lectura",
+        "not_declared": "El datalogger ja no el declara",
+        "disabled": "Desactivat al datalogger",
+        "resumed": "Represa {{time}}"
+      },
+      "place": {
+        "action": "Col·locar",
+        "finish": "Acabar de col·locar",
+        "needs_activation": "Configura abans el datalogger des de la plataforma.",
+        "title": "Col·locar sensor",
+        "incomplete_note": "Un intent anterior no va acabar. En desar-lo s'acaba i es mantenen el seu nom i ubicació.",
+        "name": "Nom a la plataforma",
+        "name_too_long": "El nom pot tenir com a màxim {{max}} caràcters.",
+        "parcels": "Parcel·les",
+        "window": "Finestra",
+        "window_hint": "Cada valor es resumeix en aquest període.",
+        "window_minutes": "{{count}} min",
+        "window_hours": "{{count}} h",
+        "outputs": "Sortides",
+        "unit_none": "sense unitat",
+        "parameter_placeholder": "Paràmetre",
+        "stat": {
+          "none": "Sense valor principal",
+          "mean": "Mitjana",
+          "last": "Últim",
+          "sum": "Suma",
+          "min": "Mín.",
+          "max": "Màx.",
+          "stddev": "Desv. tip."
+        },
+        "stats_needed": "Tria almenys una estadística.",
+        "fix_in_datalogger": "Corregeix la unitat al datalogger.",
+        "more": "Mostrar {{count}} més",
+        "fewer": "Mostrar-ne menys",
+        "no_parameters": "La plataforma encara no ofereix cap paràmetre, així que no es pot col·locar cap sortida.",
+        "save": "Col·locar sensor",
+        "needs_rotation": "Cal renovar el compte MQTT del datalogger. Crea un codi d'emparellament amb «Emetre una contrasenya MQTT nova».",
+        "device_update_unconfirmed": "Desat a la plataforma, però no s'ha pogut confirmar l'actualització del dispositiu. Fes clic a Torna-ho a provar a la fila del sensor.",
+        "error": {
+          "generic": "No s'ha pogut col·locar el sensor. Torna-ho a provar",
+          "in_progress": "Un altre canvi d'aquest sensor està en curs. Torna-ho a provar d'aquí a uns segons.",
+          "link_not_active": "La plataforma encara no configura aquest datalogger. Configura'l primer."
+        },
+        "toast": {
+          "resumed": "S'ha acabat l'intent anterior.",
+          "placed": "Sensor col·locat.",
+          "earlier_values": "Col·locat amb les sortides de l'intent anterior. Fes servir Canviar sortides per ajustar-les.",
+          "routing": "El sensor està col·locat, però el datalogger no ha rebut el canvi. Fes servir Torna-ho a provar al seu panell.",
+          "not_placeable": "Aquest sensor ja no es pot col·locar des d'aquí. S'ha actualitzat la llista.",
+          "gone": "Aquest sensor ja no és al datalogger. S'ha actualitzat la llista.",
+          "datalogger_gone": "Aquest datalogger ja no existeix. S'ha actualitzat la llista.",
+          "link_changed": "L'enllaç del datalogger ha canviat mentrestant. Pot haver-se creat un dispositiu; si no apareix a la llista, esborra'l a Sensors.",
+          "revoked": "Aquest datalogger està revocat: no s'ha desat res."
+        },
+        "problem": {
+          "duplicate_name": "Dues sortides tenen aquest nom.",
+          "unit_unknown": "No es reconeix la unitat.",
+          "no_parameter": "Cap paràmetre de la plataforma coincideix amb aquesta sortida.",
+          "unit_mismatch": "{{parameter}} es mesura en {{expected}} i el datalogger declara {{declared}}: canvia-ho al datalogger.",
+          "unit_mismatch_generic": "La unitat de {{parameter}} no coincideix amb la que declara el datalogger: canvia-la al datalogger.",
+          "unit_mismatch_no_declared": "{{parameter}} es mesura en {{expected}} i el datalogger no declara cap unitat: indica-la al datalogger.",
+          "undeclared": "El datalogger ja no declara aquesta sortida.",
+          "duplicate_output": "Aquesta sortida està repetida.",
+          "duplicate_parameter": "Dues sortides usen el mateix paràmetre.",
+          "statistics_invalid": "Les estadístiques triades no són vàlides.",
+          "unknown": "Aquesta sortida no es pot col·locar."
+        },
+        "missing": "Falta: {{items}}.",
+        "missing_item": {
+          "name": "el nom",
+          "location": "la ubicació",
+          "parcel": "almenys una parcel·la",
+          "output": "almenys una sortida marcada",
+          "output_incomplete": "paràmetre o estadística d'una sortida marcada",
+          "parameter_gone": "una sortida fa servir un paràmetre que ja no s'ofereix",
+          "duplicate_parameter": "dues sortides fan servir el mateix paràmetre",
+          "undeclared": "una sortida marcada que el datalogger ja no declara"
+        }
+      },
+      "assigned_problem": {
+        "unit_unknown": "unitat no reconeguda",
+        "unit_mismatch": "{{parameter}} es mesura en {{expected}} i el datalogger declara {{declared}}: canvia-ho al datalogger.",
+        "unit_mismatch_generic": "La unitat de {{parameter}} no coincideix amb la que declara el datalogger: canvia-la al datalogger.",
+        "unit_mismatch_no_declared": "{{parameter}} es mesura en {{expected}} i el datalogger no declara cap unitat: indica-la al datalogger.",
+        "unknown": "problema d'unitat",
+        "item": "{{name}}: {{problem}}"
+      },
+      "device_update_pending": "El canvi s'ha desat, però el dispositiu no l'ha confirmat.",
+      "device_update_pending_legacy": "Desa de nou el seu perfil a Perfils de sensor.",
+      "device_update_cannot_repeat": "Aquest canvi no es pot repetir tal qual: fes servir «Canviar sortides» en aquest sensor.",
+      "device_update_blocked": "Els canvis d'aquest datalogger esperen {{names}}.",
+      "unpair": {
+        "action": "Desaparellar",
+        "title": "Desaparellar datalogger",
+        "confirm": "Vols desaparellar aquest datalogger? Els seus sensors conserven els dispositius; en aparellar-lo de nou es reprèn l'enllaç.",
+        "success": "Datalogger desaparellat."
+      },
+      "list": {
+        "show_all": "Mostrar-los tots ({{count}})",
+        "show_less": "Mostrar-ne menys"
+      },
+      "error": {
+        "generic": "L'acció ha fallat. Torna-ho a provar",
+        "not_paired": "El datalogger no està aparellat. Aparella'l primer.",
+        "routing": "La plataforma no ha pogut enviar el canvi al datalogger. Torna-ho a provar.",
+        "device_update": "No s'ha confirmat l'actualització del dispositiu. Torna-ho a provar.",
+        "output_invalid": "No es pot tornar a enviar el canvi: la sortida {{name}} ja no és vàlida. Fes servir «Canviar sortides» en aquest sensor.",
+        "output_assigned": "Aquesta sortida està assignada a un sensor: canvia les sortides del sensor."
+      },
+      "sensor": {
+        "undeclared_unplaced_hint": "El datalogger ja no declara aquest sensor. Torna a declarar-lo al datalogger per acabar de col·locar-lo, o elimina'n el dispositiu si es va arribar a crear."
+      }
     }
   }
 }

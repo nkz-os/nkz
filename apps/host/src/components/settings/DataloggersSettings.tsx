@@ -6,15 +6,20 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatDistanceToNow, isValid, parseISO, type Locale } from 'date-fns';
-import { ca, enUS, es, eu, fr, pt } from 'date-fns/locale';
+import { isValid, parseISO } from 'date-fns';
 import { Button } from '@nekazari/ui-kit';
+import { useAuth } from '@/context/KeycloakAuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useToastContext } from '@/context/ToastContext';
 import { BeaconInstructions } from '@/components/settings/BeaconInstructions';
+import { DataloggerLinkPanel } from '@/components/settings/DataloggerLinkPanel';
+import { PairingCodeModal } from '@/components/settings/PairingCodeModal';
+import { PlaceSensorDialog } from '@/components/settings/PlaceSensorDialog';
+import { relativeTime } from '@/components/settings/link/relativeTime';
 import { DataloggerCredentialsModal } from '@/components/EntityWizard/DataloggerCredentialsModal';
 import {
   apiErrorMessage,
+  DATALOGGER_INSTALLER_ROLES,
   deleteDatalogger,
   enableDatalogger,
   getDataloggerConfig,
@@ -23,6 +28,8 @@ import {
   rotateDatalogger,
   type Datalogger,
   type DataloggerBeacon,
+  type LinkSensor,
+  type LinkStatus,
   type MqttEndpoint,
 } from '@/services/dataloggersApi';
 
@@ -34,18 +41,12 @@ interface OneTimeCredentials {
   beacon?: DataloggerBeacon;
 }
 
-const DATE_LOCALES: Record<string, Locale> = { ca, es, eu, fr, pt };
-
-/** «5 minutes ago» in the interface language, or null when `iso` is not a date. */
-export function relativeTime(iso: string, language: string | undefined): string | null {
-  const when = parseISO(iso);
-  if (!isValid(when)) return null;
-  const locale = DATE_LOCALES[(language ?? 'en').slice(0, 2)] ?? enUS;
-  return formatDistanceToNow(when, { addSuffix: true, locale });
-}
+export { relativeTime };
 
 export function DataloggersSettings() {
   const { t, i18n } = useTranslation();
+  const { hasAnyRole } = useAuth();
+  const isInstaller = hasAnyRole(DATALOGGER_INSTALLER_ROLES);
   const confirm = useConfirm();
   const toast = useToastContext();
   const [items, setItems] = useState<Datalogger[] | null>(null);
@@ -53,6 +54,22 @@ export function DataloggersSettings() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [oneTime, setOneTime] = useState<OneTimeCredentials | null>(null);
+  // The datalogger whose pairing dialog is open; the code itself lives only in that dialog.
+  const [pairing, setPairing] = useState<Datalogger | null>(null);
+  // The sensor an installer chose in a datalogger's link panel, with the parameters its status offered:
+  // `place` finishes a placement, `edit` changes the outputs of a placed sensor. One dialog at a time.
+  const [sensorDialog, setSensorDialog] = useState<{
+    mode: 'place' | 'edit';
+    dataloggerId: string;
+    sensor: LinkSensor;
+    parameters: LinkStatus['parameters'];
+  } | null>(null);
+  // Dataloggers whose MQTT account the platform could not find while placing a sensor: the notice stays in the
+  // row until it is dismissed or the pairing dialog is opened for that datalogger (component state only).
+  const [needsRotation, setNeedsRotation] = useState<Record<string, true>>({});
+  const clearRotation = (id: string) => setNeedsRotation(({ [id]: _cleared, ...rest }) => rest);
+  // Bumped per datalogger after a dialog saved: its panel reads the status again at once.
+  const [linkReload, setLinkReload] = useState<Record<string, number>>({});
   // Relative times are re-read every minute while the page is open.
   const [, setTick] = useState(0);
   // Beacon instructions opened in a row: loading, the beacon (null = not ready), or the error text.
@@ -244,6 +261,20 @@ export function DataloggersSettings() {
                 <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void onRotate(d)}>
                   {t('dataloggers.rotate.action')}
                 </Button>
+                {isInstaller && d.kind === 'datak' && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      clearRotation(d.id);
+                      setPairing(d);
+                    }}
+                  >
+                    {t('dataloggers.link.pair.action')}
+                  </Button>
+                )}
                 <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void onToggle(d)}>
                   {d.status === 'active' ? t('dataloggers.revoke') : t('dataloggers.enable')}
                 </Button>
@@ -258,10 +289,53 @@ export function DataloggersSettings() {
                   {t('dataloggers.delete.action')}
                 </Button>
               </div>
+              {needsRotation[d.id] && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-nkz-warning-strong" data-testid={`needs-rotation-${d.id}`}>
+                  <span>{t('dataloggers.link.place.needs_rotation')}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-testid={`needs-rotation-dismiss-${d.id}`}
+                    onClick={() => clearRotation(d.id)}
+                  >
+                    {t('close')}
+                  </Button>
+                </div>
+              )}
+              {isInstaller && d.kind === 'datak' && (
+                <DataloggerLinkPanel
+                  dataloggerId={d.id}
+                  reloadToken={linkReload[d.id] ?? 0}
+                  onPlace={(sensor, parameters) => setSensorDialog({ mode: 'place', dataloggerId: d.id, sensor, parameters })}
+                  onEdit={(sensor, parameters) => setSensorDialog({ mode: 'edit', dataloggerId: d.id, sensor, parameters })}
+                  onChanged={() => void reload()}
+                />
+              )}
             </li>
           );
         })}
       </ul>
+
+      {sensorDialog && (
+        <PlaceSensorDialog
+          key={`${sensorDialog.mode}/${sensorDialog.dataloggerId}/${sensorDialog.sensor.sensorUid}`}
+          mode={sensorDialog.mode}
+          dataloggerId={sensorDialog.dataloggerId}
+          sensor={sensorDialog.sensor}
+          parameters={sensorDialog.parameters}
+          onClose={() => setSensorDialog(null)}
+          onSaved={({ needsRotation: rotate }) => {
+            const id = sensorDialog.dataloggerId;
+            setLinkReload((m) => ({ ...m, [id]: (m[id] ?? 0) + 1 }));
+            if (rotate) setNeedsRotation((m) => ({ ...m, [id]: true }));
+            // The row's devices and the pairing dialog's defaults depend on the list.
+            void reload();
+          }}
+        />
+      )}
+
+      {pairing && <PairingCodeModal datalogger={pairing} onClose={() => setPairing(null)} />}
 
       {oneTime && (
         <DataloggerCredentialsModal

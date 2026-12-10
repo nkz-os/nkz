@@ -2389,6 +2389,221 @@
       "message": "Sentsorea erregistratu da, baina datalogger honen MQTT kontua ez dago zerbitzarian eta oraindik ezin du argitaratu. Berregin bere pasahitza Ezarpenak → Datalogger-ak atalean eta eguneratu datalogger-a.",
       "open_settings": "Ezarpenak ireki",
       "understood": "Ulertuta"
+    },
+    "link": {
+      "pair": {
+        "action": "Parekatu",
+        "title": "Datalogger-a parekatu",
+        "issue_password": "Igorri MQTT pasahitz berri bat",
+        "cut_warning": "Datalogger honek sentsoreak ditu jada. Datuak bidaltzeari utziko diote, datalogger-a pasahitz berriarekin konektatu arte.",
+        "create": "Kodea sortu",
+        "code_label": "Parekatze-kodea",
+        "address_label": "Datalogger-ean idatzi beharreko plataformaren helbidea",
+        "expires_in": "{{time}} balio du",
+        "copy": "Kodea kopiatu",
+        "instructions": "Idatzi kode hau eta plataformaren helbidea datalogger-ean. Kodeak behin bakarrik balio du eta ezin da berriro ikusi.",
+        "password_forced": "Plataformak MQTT pasahitz berri bat igorri du, datalogger honek behar duelako. Dituen sentsoreek datuak bidaltzeari utziko diote, pasahitz berriarekin konektatu arte.",
+        "expired": "Kodea iraungi da.",
+        "create_new": "Kode berri bat sortu",
+        "error": {
+          "revoked": "Datalogger hau ezeztatuta dago. Berraktibatu lehenengo.",
+          "suspended": "Tenant-a etenda dago. Ezin da koderik sortu.",
+          "forbidden": "Ez duzu datalogger-ak parekatzeko baimenik.",
+          "not_found": "Ez da datalogger-a aurkitu. Birkargatu orria.",
+          "generic": "Ezin izan da kodea sortu. Saiatu berriro"
+        }
+      },
+      "state": {
+        "declared_only": "Deklaratua bakarrik",
+        "platform": "Plataformatik konfiguratua",
+        "not_paired": "Parekatu gabe"
+      },
+      "seen": "Ikusia {{time}}",
+      "never_seen": "Oraindik ez da ikusi",
+      "software": "Softwarea {{name}} {{version}}",
+      "refresh_failed": "Ezin izan da eguneratu. Ezagutzen den azken egoera erakusten da.",
+      "load_failed": "Ezin izan da estekaren egoera kargatu.",
+      "not_paired_note": "Datalogger hau ez dago parekatuta. Bere sentsoreek gailuak mantentzen dituzte; berriro parekatzean esteka berreskuratzen da.",
+      "declaration_rejected": {
+        "invalid": "Datalogger-ak plataformak irakurri ezin duen sentsore-zerrenda bat bidali du.",
+        "too_large": "Datalogger-aren sentsore-zerrenda handiegia da.",
+        "too_many_sensors": "Datalogger-ak sentsore gehiegi deklaratzen ditu.",
+        "too_many_outputs": "Datalogger-ak irteera gehiegi deklaratzen ditu.",
+        "unknown": "Plataformak datalogger-aren azken sentsore-zerrenda baztertu du."
+      },
+      "declaration_fix": "Konponbidea datalogger-ean dago: zuzendu bere sentsore-zerrenda eta berriro bidaliko du. Bitartean aurreko zerrenda erabiltzen da.",
+      "declared_only_intro": "Datalogger-ak bere sentsoreak esan dizkigu, baina plataformak ez du oraindik konfiguratzen. Konfiguratu plataformatik sentsoreak kokatzeko.",
+      "activate": {
+        "action": "Konfiguratu plataformatik",
+        "title": "Konfiguratu plataformatik",
+        "confirm": "Hemendik aurrera plataformak esango dio datalogger-ari zer irteera argitaratu behar dituen. Jarraitu?",
+        "success": "Datalogger-a plataformatik konfiguratuko da orain."
+      },
+      "routing": {
+        "stale": "Datalogger-ak ez du azken aldaketa jaso.",
+        "applied": "Konfigurazioa datalogger-ean aplikatu da",
+        "pending": "Datalogger-ak konfigurazioa aplikatu arte itxaroten"
+      },
+      "rejected": {
+        "title": "Datalogger-ak konfigurazioa baztertu du",
+        "malformed": "Datalogger-ak ezin izan du konfigurazioa irakurri.",
+        "duplicate_output": "Konfigurazioak irteera bat errepikatzen du.",
+        "unknown_id": "Konfigurazioak datalogger-ak ez duen sentsore edo irteera bat aipatzen du.",
+        "bad_external_id": "Konfigurazioak sentsore-identifikatzaile baliogabea du.",
+        "omits_published": "Konfigurazioak datalogger-ak dagoeneko argitaratzen duen irteera bat uzten du kanpoan.",
+        "cutover_mismatch": "Datalogger-ak ezin izan du konfigurazio berrira pasatu.",
+        "unknown": "Datalogger-ak konfigurazioa baztertu du.",
+        "legacy_hint": "Esleipena sentsorearen profilean dago: aldatu Sentsore-profiletan edo ezabatu gailua.",
+        "item": "{{name}}: {{problem}}"
+      },
+      "retry": "Saiatu berriro",
+      "retry_success": "Berriro bidali da.",
+      "edit": {
+        "action": "Irteerak aldatu",
+        "title": "Irteerak aldatu",
+        "intro": "Aukeratu sentsore honek zein irteera argitaratzen dituen, zein parametrotan eta nola laburbiltzen diren. Markatu gabeko irteerak argitaratzeari uzten diote.",
+        "save": "Aldaketak gorde",
+        "window_unknown": "Sentsore honek ez du hemen erakusteko moduko leihorik gordeta. 60 segundo proposatzen dira.",
+        "last_output": "Gutxienez irteera bat markatuta egon behar da. Guztiak kentzeko, ezabatu gailua.",
+        "undeclared_untick": "Datalogger-ak ez du jada irteera hau deklaratzen. Desmarkatu gordetzeko.",
+        "fix_before_save": "Irteera hau beste parametro batera aldatu edo desmarkatu behar da gorde aurretik.",
+        "parameter_gone": "Irteera honen parametroa ez da eskaintzen jada: aukeratu beste bat edo desmarkatu.",
+        "error": {
+          "generic": "Ezin izan dira irteerak aldatu. Saiatu berriro"
+        },
+        "toast": {
+          "not_connected": "Sentsore hau ezin da hemen aldatu. Zerrenda eguneratu da.",
+          "profile_missing": "Sentsore honen profila falta da plataforman. Jarri harremanetan laguntzarekin.",
+          "saved": "Aldaketak gorde dira.",
+          "routing": "Aldaketak gorde dira, baina datalogger-ak ez ditu jaso. Erabili Saiatu berriro bere panelean."
+        }
+      },
+      "stop": {
+        "action": "Argitaratzeari utzi",
+        "title": "Argitaratzeari utzi",
+        "confirm": "Datalogger-ari «{{name}}» argitaratzeari uzteko esan nahi diozu?",
+        "success": "Datalogger-ak argitaratzeari utziko dio."
+      },
+      "new_sensors": "Sentsore berriak ({{count}})",
+      "connected_sensors": "Konektatuak ({{count}})",
+      "output_count_one": "Irteera {{count}}",
+      "output_count_other": "{{count}} irteera",
+      "published_count_one": "Irteera {{count}} argitaratuta",
+      "published_count_other": "{{count}} irteera argitaratuta",
+      "assigned_unknown": "Argitaratutako irteerak ezezagunak dira",
+      "badge": {
+        "read_only": "Irakurtzeko soilik",
+        "not_declared": "Datalogger-ak ez du dagoeneko deklaratzen",
+        "disabled": "Datalogger-ean desaktibatuta",
+        "resumed": "Berrhartua {{time}}"
+      },
+      "place": {
+        "action": "Kokatu",
+        "finish": "Kokatzen amaitu",
+        "needs_activation": "Konfiguratu aurrena datalogger-a plataformatik.",
+        "title": "Sentsorea kokatu",
+        "incomplete_note": "Aurreko saiakera bat ez zen amaitu. Gordetzean amaitzen da, eta izena eta kokalekua mantentzen dira.",
+        "name": "Izena plataforman",
+        "name_too_long": "Izenak gehienez {{max}} karaktere izan ditzake.",
+        "parcels": "Lursailak",
+        "window": "Leihoa",
+        "window_hint": "Balio bakoitza epe honetan laburbiltzen da.",
+        "window_minutes": "{{count}} min",
+        "window_hours": "{{count}} h",
+        "outputs": "Irteerak",
+        "unit_none": "unitaterik gabe",
+        "parameter_placeholder": "Parametroa",
+        "stat": {
+          "none": "Balio nagusirik ez",
+          "mean": "Batezbestekoa",
+          "last": "Azkena",
+          "sum": "Batura",
+          "min": "Gutx.",
+          "max": "Gehien.",
+          "stddev": "Desb. tip."
+        },
+        "stats_needed": "Aukeratu gutxienez estatistika bat.",
+        "fix_in_datalogger": "Zuzendu unitatea datalogger-ean.",
+        "more": "Erakutsi {{count}} gehiago",
+        "fewer": "Erakutsi gutxiago",
+        "no_parameters": "Plataformak ez du oraindik parametrorik eskaintzen; beraz, ezin da irteerarik kokatu.",
+        "save": "Sentsorea kokatu",
+        "needs_rotation": "Datalogger-aren MQTT kontua berritu behar da. Sortu parekatze-kode bat «Igorri MQTT pasahitz berri bat» aukerarekin.",
+        "device_update_unconfirmed": "Plataforman gorde da, baina ezin izan da gailuaren eguneraketa berretsi. Sakatu Saiatu berriro sentsorearen errenkadan.",
+        "error": {
+          "generic": "Ezin izan da sentsorea kokatu. Saiatu berriro",
+          "in_progress": "Sentsore honen beste aldaketa bat abian da. Saiatu berriro segundo batzuk barru.",
+          "link_not_active": "Plataformak ez du oraindik datalogger hau konfiguratzen. Konfiguratu aurrena."
+        },
+        "toast": {
+          "resumed": "Aurreko saiakera amaitu da.",
+          "placed": "Sentsorea kokatu da.",
+          "earlier_values": "Aurreko saiakeraren irteerekin kokatu da. Erabili Irteerak aldatu doitzeko.",
+          "routing": "Sentsorea kokatuta dago, baina datalogger-ak ez du aldaketa jaso. Erabili Saiatu berriro bere panelean.",
+          "not_placeable": "Sentsore hau ezin da jada hemendik kokatu. Zerrenda eguneratu da.",
+          "gone": "Sentsore hau ez dago jada datalogger-ean. Zerrenda eguneratu da.",
+          "datalogger_gone": "Datalogger hau ez da existitzen jada. Zerrenda eguneratu da.",
+          "link_changed": "Datalogger-aren esteka aldatu egin da bitartean. Baliteke gailu bat sortu izana; zerrendan agertzen ez bada, ezabatu Sentsoreak atalean.",
+          "revoked": "Datalogger hau ezeztatuta dago: ez da ezer gorde."
+        },
+        "problem": {
+          "duplicate_name": "Bi irteerek izen bera dute.",
+          "unit_unknown": "Unitatea ez da ezagutzen.",
+          "no_parameter": "Plataformako ezein parametrok ez dator bat irteera honekin.",
+          "unit_mismatch": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak {{declared}} deklaratzen du: aldatu datalogger-ean.",
+          "unit_mismatch_generic": "{{parameter}} parametroaren unitatea ez dator bat datalogger-ak deklaratzen duenarekin: aldatu datalogger-ean.",
+          "unit_mismatch_no_declared": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak ez du unitaterik deklaratzen: ezarri datalogger-ean.",
+          "undeclared": "Datalogger-ak ez du dagoeneko irteera hau deklaratzen.",
+          "duplicate_output": "Irteera hau errepikatuta dago.",
+          "duplicate_parameter": "Bi irteerek parametro bera erabiltzen dute.",
+          "statistics_invalid": "Hautatutako estatistikak ez dira baliozkoak.",
+          "unknown": "Irteera hau ezin da kokatu."
+        },
+        "missing": "Falta da: {{items}}.",
+        "missing_item": {
+          "name": "izena",
+          "location": "kokalekua",
+          "parcel": "gutxienez lur-sail bat",
+          "output": "gutxienez irteera bat markatuta",
+          "output_incomplete": "markatutako irteera baten parametroa edo estatistika",
+          "parameter_gone": "irteera batek jada eskaintzen ez den parametro bat erabiltzen du",
+          "duplicate_parameter": "bi irteerek parametro bera erabiltzen dute",
+          "undeclared": "datalogger-ak jada deklaratzen ez duen markatutako irteera bat"
+        }
+      },
+      "assigned_problem": {
+        "unit_unknown": "unitatea ez da ezagutzen",
+        "unit_mismatch": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak {{declared}} deklaratzen du: aldatu datalogger-ean.",
+        "unit_mismatch_generic": "{{parameter}} parametroaren unitatea ez dator bat datalogger-ak deklaratzen duenarekin: aldatu datalogger-ean.",
+        "unit_mismatch_no_declared": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak ez du unitaterik deklaratzen: ezarri datalogger-ean.",
+        "unknown": "unitate-arazoa",
+        "item": "{{name}}: {{problem}}"
+      },
+      "device_update_pending": "Aldaketa gorde da, baina gailuak ez du berretsi.",
+      "device_update_pending_legacy": "Gorde berriro bere profila Sentsore-profiletan.",
+      "device_update_cannot_repeat": "Aldaketa hau ezin da hala-hala errepikatu: erabili sentsore honetako «Irteerak aldatu».",
+      "device_update_blocked": "Datalogger honen aldaketek {{names}} itxaroten dute.",
+      "unpair": {
+        "action": "Parekatzea desegin",
+        "title": "Datalogger-aren parekatzea desegin",
+        "confirm": "Datalogger honen parekatzea desegin nahi duzu? Bere sentsoreek gailuak mantentzen dituzte; berriro parekatzean esteka berreskuratzen da.",
+        "success": "Datalogger-aren parekatzea desegin da."
+      },
+      "list": {
+        "show_all": "Erakutsi guztiak ({{count}})",
+        "show_less": "Erakutsi gutxiago"
+      },
+      "error": {
+        "generic": "Ekintzak huts egin du. Saiatu berriro",
+        "not_paired": "Datalogger-a ez dago parekatuta. Parekatu aurrena.",
+        "routing": "Plataformak ezin izan dio aldaketa datalogger-ari bidali. Saiatu berriro.",
+        "device_update": "Gailuaren eguneratzea ez da berretsi. Saiatu berriro.",
+        "output_invalid": "Aldaketa ezin da berriro bidali: {{name}} irteera ez da baliozkoa jada. Erabili sentsore horretako «Irteerak aldatu».",
+        "output_assigned": "Irteera hori sentsore bati esleituta dago: aldatu sentsorearen irteerak."
+      },
+      "sensor": {
+        "undeclared_unplaced_hint": "Datalogger-ak ez du dagoeneko sentsore hau deklaratzen. Deklaratu berriro datalogger-ean kokatzen amaitzeko, edo ezabatu bere gailua sortu bazen."
+      }
     }
   }
 }

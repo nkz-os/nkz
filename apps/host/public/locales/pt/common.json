@@ -2389,6 +2389,221 @@
       "message": "O sensor foi registado, mas a conta MQTT deste datalogger não existe no servidor e ainda não pode publicar. Regenere a sua palavra-passe em Definições → Dataloggers e atualize o datalogger.",
       "open_settings": "Abrir Definições",
       "understood": "Entendi"
+    },
+    "link": {
+      "pair": {
+        "action": "Emparelhar",
+        "title": "Emparelhar o datalogger",
+        "issue_password": "Emitir uma nova palavra-passe MQTT",
+        "cut_warning": "Este datalogger já tem sensores. Deixarão de enviar dados até o datalogger se ligar com a nova palavra-passe.",
+        "create": "Criar código",
+        "code_label": "Código de emparelhamento",
+        "address_label": "Endereço da plataforma a introduzir no datalogger",
+        "expires_in": "Válido durante {{time}}",
+        "copy": "Copiar código",
+        "instructions": "Introduza este código e o endereço da plataforma no datalogger. O código funciona uma só vez e não pode voltar a ser mostrado.",
+        "password_forced": "A plataforma emitiu uma nova palavra-passe MQTT porque este datalogger precisa dela. Os sensores atuais deixam de enviar dados até ele se ligar com a nova palavra-passe.",
+        "expired": "O código expirou.",
+        "create_new": "Criar um novo código",
+        "error": {
+          "revoked": "Este datalogger está revogado. Reative-o primeiro.",
+          "suspended": "O tenant está suspenso. Não é possível criar um código.",
+          "forbidden": "Não tem permissão para emparelhar dataloggers.",
+          "not_found": "Datalogger não encontrado. Recarregue a página.",
+          "generic": "Não foi possível criar o código. Tente novamente"
+        }
+      },
+      "state": {
+        "declared_only": "Apenas declarado",
+        "platform": "Configurado a partir da plataforma",
+        "not_paired": "Não emparelhado"
+      },
+      "seen": "Visto {{time}}",
+      "never_seen": "Ainda não visto",
+      "software": "Software {{name}} {{version}}",
+      "refresh_failed": "Não foi possível atualizar. Mostra-se o último estado conhecido.",
+      "load_failed": "Não foi possível carregar o estado da ligação.",
+      "not_paired_note": "Este datalogger não está emparelhado. Os seus sensores mantêm os dispositivos; ao emparelhá-lo de novo, a ligação é retomada.",
+      "declaration_rejected": {
+        "invalid": "O datalogger enviou uma lista de sensores que a plataforma não consegue ler.",
+        "too_large": "A lista de sensores do datalogger é demasiado grande.",
+        "too_many_sensors": "O datalogger declara demasiados sensores.",
+        "too_many_outputs": "O datalogger declara demasiadas saídas.",
+        "unknown": "A plataforma recusou a última lista de sensores do datalogger."
+      },
+      "declaration_fix": "A correção está no datalogger: corrija a sua lista de sensores e ele volta a enviá-la. Entretanto usa-se a lista anterior.",
+      "declared_only_intro": "O datalogger indicou-nos os seus sensores, mas a plataforma ainda não o configura. Configure-o a partir da plataforma para colocar sensores.",
+      "activate": {
+        "action": "Configurar a partir da plataforma",
+        "title": "Configurar a partir da plataforma",
+        "confirm": "A partir de agora a plataforma indicará ao datalogger que saídas publicar. Continuar?",
+        "success": "O datalogger passa agora a ser configurado a partir da plataforma."
+      },
+      "routing": {
+        "stale": "O datalogger não recebeu a última alteração.",
+        "applied": "Configuração aplicada no datalogger",
+        "pending": "A aguardar que o datalogger aplique a configuração"
+      },
+      "rejected": {
+        "title": "O datalogger rejeitou a configuração",
+        "malformed": "O datalogger não conseguiu ler a configuração.",
+        "duplicate_output": "A configuração repete uma saída.",
+        "unknown_id": "A configuração refere um sensor ou uma saída que o datalogger não tem.",
+        "bad_external_id": "A configuração tem um identificador de sensor inválido.",
+        "omits_published": "A configuração omite uma saída que o datalogger já publica.",
+        "cutover_mismatch": "O datalogger não conseguiu passar para a nova configuração.",
+        "unknown": "O datalogger rejeitou a configuração.",
+        "legacy_hint": "A atribuição está no perfil do sensor: altere-a em Perfis de sensor ou elimine o dispositivo.",
+        "item": "{{name}}: {{problem}}"
+      },
+      "retry": "Tentar novamente",
+      "retry_success": "Enviado de novo.",
+      "edit": {
+        "action": "Alterar saídas",
+        "title": "Alterar saídas",
+        "intro": "Escolha que saídas este sensor publica, em que parâmetro e como são resumidas. As saídas desmarcadas deixam de ser publicadas.",
+        "save": "Guardar alterações",
+        "window_unknown": "Este sensor não tem uma janela guardada que possa ser mostrada aqui. São propostos 60 segundos.",
+        "last_output": "Tem de ficar pelo menos uma saída marcada. Para as remover todas, elimine o dispositivo.",
+        "undeclared_untick": "O datalogger já não declara esta saída. Desmarque-a para guardar.",
+        "fix_before_save": "Esta saída tem de passar para outro parâmetro ou ser desmarcada antes de guardar.",
+        "parameter_gone": "O parâmetro desta saída já não é oferecido: escolha outro ou desmarque-a.",
+        "error": {
+          "generic": "Não foi possível alterar as saídas. Tente novamente"
+        },
+        "toast": {
+          "not_connected": "Este sensor não pode ser alterado aqui. A lista foi atualizada.",
+          "profile_missing": "Falta o perfil deste sensor na plataforma. Contacte o suporte.",
+          "saved": "Alterações guardadas.",
+          "routing": "As alterações estão guardadas, mas o datalogger não as recebeu. Use Tentar novamente no seu painel."
+        }
+      },
+      "stop": {
+        "action": "Deixar de publicar",
+        "title": "Deixar de publicar",
+        "confirm": "Indicar ao datalogger que deixe de publicar «{{name}}»?",
+        "success": "O datalogger deixará de a publicar."
+      },
+      "new_sensors": "Sensores novos ({{count}})",
+      "connected_sensors": "Ligados ({{count}})",
+      "output_count_one": "{{count}} saída",
+      "output_count_other": "{{count}} saídas",
+      "published_count_one": "{{count}} saída publicada",
+      "published_count_other": "{{count}} saídas publicadas",
+      "assigned_unknown": "Saídas publicadas desconhecidas",
+      "badge": {
+        "read_only": "Só de leitura",
+        "not_declared": "O datalogger já não o declara",
+        "disabled": "Desativado no datalogger",
+        "resumed": "Retomado {{time}}"
+      },
+      "place": {
+        "action": "Colocar",
+        "finish": "Terminar a colocação",
+        "needs_activation": "Configure primeiro o datalogger a partir da plataforma.",
+        "title": "Colocar sensor",
+        "incomplete_note": "Uma tentativa anterior não terminou. Ao guardar, termina e mantêm-se o nome e a localização.",
+        "name": "Nome na plataforma",
+        "name_too_long": "O nome pode ter no máximo {{max}} carateres.",
+        "parcels": "Parcelas",
+        "window": "Janela",
+        "window_hint": "Cada valor é resumido neste período.",
+        "window_minutes": "{{count}} min",
+        "window_hours": "{{count}} h",
+        "outputs": "Saídas",
+        "unit_none": "sem unidade",
+        "parameter_placeholder": "Parâmetro",
+        "stat": {
+          "none": "Sem valor principal",
+          "mean": "Média",
+          "last": "Último",
+          "sum": "Soma",
+          "min": "Mín.",
+          "max": "Máx.",
+          "stddev": "Desvio padrão"
+        },
+        "stats_needed": "Escolha pelo menos uma estatística.",
+        "fix_in_datalogger": "Corrija a unidade no datalogger.",
+        "more": "Mostrar mais {{count}}",
+        "fewer": "Mostrar menos",
+        "no_parameters": "A plataforma ainda não oferece nenhum parâmetro, por isso não se pode colocar nenhuma saída.",
+        "save": "Colocar sensor",
+        "needs_rotation": "A conta MQTT do datalogger tem de ser renovada. Crie um código de emparelhamento com «Emitir uma nova palavra-passe MQTT».",
+        "device_update_unconfirmed": "Guardado na plataforma, mas não foi possível confirmar a atualização do dispositivo. Prima Tentar novamente na linha do sensor.",
+        "error": {
+          "generic": "Não foi possível colocar o sensor. Tente novamente",
+          "in_progress": "Outra alteração deste sensor está em curso. Tente novamente dentro de alguns segundos.",
+          "link_not_active": "A plataforma ainda não configura este datalogger. Configure-o primeiro."
+        },
+        "toast": {
+          "resumed": "A tentativa anterior foi terminada.",
+          "placed": "Sensor colocado.",
+          "earlier_values": "Colocado com as saídas da tentativa anterior. Use Alterar saídas para as ajustar.",
+          "routing": "O sensor está colocado, mas o datalogger não recebeu a alteração. Use Tentar novamente no seu painel.",
+          "not_placeable": "Este sensor já não pode ser colocado a partir daqui. A lista foi atualizada.",
+          "gone": "Este sensor já não está no datalogger. A lista foi atualizada.",
+          "datalogger_gone": "Este datalogger já não existe. A lista foi atualizada.",
+          "link_changed": "A ligação do datalogger mudou entretanto. Pode ter sido criado um dispositivo; se não aparecer na lista, elimine-o em Sensores.",
+          "revoked": "Este datalogger está revogado: nada foi guardado."
+        },
+        "problem": {
+          "duplicate_name": "Duas saídas têm este nome.",
+          "unit_unknown": "A unidade não é reconhecida.",
+          "no_parameter": "Nenhum parâmetro da plataforma corresponde a esta saída.",
+          "unit_mismatch": "{{parameter}} é medido em {{expected}} e o datalogger declara {{declared}}: altere-o no datalogger.",
+          "unit_mismatch_generic": "A unidade de {{parameter}} não corresponde à que o datalogger declara: altere-a no datalogger.",
+          "unit_mismatch_no_declared": "{{parameter}} é medido em {{expected}} e o datalogger não declara nenhuma unidade: indique-a no datalogger.",
+          "undeclared": "O datalogger já não declara esta saída.",
+          "duplicate_output": "Esta saída está repetida.",
+          "duplicate_parameter": "Duas saídas usam o mesmo parâmetro.",
+          "statistics_invalid": "As estatísticas escolhidas não são válidas.",
+          "unknown": "Esta saída não pode ser colocada."
+        },
+        "missing": "Falta: {{items}}.",
+        "missing_item": {
+          "name": "o nome",
+          "location": "a localização",
+          "parcel": "pelo menos uma parcela",
+          "output": "pelo menos uma saída marcada",
+          "output_incomplete": "parâmetro ou estatística de uma saída marcada",
+          "parameter_gone": "uma saída usa um parâmetro que já não é oferecido",
+          "duplicate_parameter": "duas saídas usam o mesmo parâmetro",
+          "undeclared": "uma saída marcada que o datalogger já não declara"
+        }
+      },
+      "assigned_problem": {
+        "unit_unknown": "unidade não reconhecida",
+        "unit_mismatch": "{{parameter}} é medido em {{expected}} e o datalogger declara {{declared}}: altere-o no datalogger.",
+        "unit_mismatch_generic": "A unidade de {{parameter}} não corresponde à que o datalogger declara: altere-a no datalogger.",
+        "unit_mismatch_no_declared": "{{parameter}} é medido em {{expected}} e o datalogger não declara nenhuma unidade: indique-a no datalogger.",
+        "unknown": "problema de unidade",
+        "item": "{{name}}: {{problem}}"
+      },
+      "device_update_pending": "A alteração foi guardada, mas o dispositivo não a confirmou.",
+      "device_update_pending_legacy": "Guarde de novo o seu perfil em Perfis de sensor.",
+      "device_update_cannot_repeat": "Esta alteração não pode ser repetida tal como está: use «Alterar saídas» neste sensor.",
+      "device_update_blocked": "As alterações deste datalogger aguardam por {{names}}.",
+      "unpair": {
+        "action": "Desemparelhar",
+        "title": "Desemparelhar datalogger",
+        "confirm": "Desemparelhar este datalogger? Os seus sensores mantêm os dispositivos; ao emparelhá-lo de novo, a ligação é retomada.",
+        "success": "Datalogger desemparelhado."
+      },
+      "list": {
+        "show_all": "Mostrar todos ({{count}})",
+        "show_less": "Mostrar menos"
+      },
+      "error": {
+        "generic": "A ação falhou. Tente novamente",
+        "not_paired": "O datalogger não está emparelhado. Emparelhe primeiro.",
+        "routing": "A plataforma não conseguiu enviar a alteração ao datalogger. Tente novamente.",
+        "device_update": "A atualização do dispositivo não foi confirmada. Tente novamente.",
+        "output_invalid": "Não é possível reenviar a alteração: a saída {{name}} já não é válida. Use «Alterar saídas» nesse sensor.",
+        "output_assigned": "Essa saída está atribuída a um sensor: altere antes as saídas do sensor."
+      },
+      "sensor": {
+        "undeclared_unplaced_hint": "O datalogger já não declara este sensor. Declare-o de novo no datalogger para terminar a colocação, ou elimine o seu dispositivo se tiver sido criado."
+      }
     }
   }
 }
