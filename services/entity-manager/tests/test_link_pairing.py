@@ -582,3 +582,41 @@ def test_negative_control_no_interference_completes_the_redemption(monkeypatch):
         c = app_client()
         r = _redemption_that_succeeds_midway(c, new_code(c)["code"], lambda: None)
     assert r.status_code == 200 and len(st.credentials) == 1
+
+
+# -- giving a code back is serialised with the expiry --------------------------------------
+
+def _consumed_code(st, c):
+    new_code(c)
+    row = next(iter(st.pairing_codes.values()))
+    row["used_at"] = datetime.now(timezone.utc)
+    return row
+
+
+def _stored(st, code_id):
+    return next(r for r in st.pairing_codes.values() if r["id"] == code_id)
+
+
+def test_give_back_takes_the_logger_row_lock_before_it_updates(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        row = _consumed_code(st, app_client())
+        mark = len(st.log)
+        assert link_store._give_back(TENANT, row["id"], DL, "t") is True
+    entries = st.log[mark:]
+    assert ("sql", "FOR NO KEY UPDATE") in entries and ("sql", "give_back_update") in entries
+    assert entries.index(("sql", "FOR NO KEY UPDATE")) < entries.index(("sql", "give_back_update"))
+    assert _stored(st, row["id"])["used_at"] is None
+
+
+def test_give_back_leaves_an_expired_code_and_a_missing_logger_alone(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        row = _consumed_code(st, app_client())
+        _stored(st, row["id"])["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+        assert link_store._give_back(TENANT, row["id"], DL, "t") is False
+        assert _stored(st, row["id"])["used_at"] is not None
+        _stored(st, row["id"])["expires_at"] = datetime.now(timezone.utc) + timedelta(seconds=60)
+        del st.dataloggers[DL]
+        assert link_store._give_back(TENANT, row["id"], DL, "t") is False      # never raises
+        assert _stored(st, row["id"])["used_at"] is not None

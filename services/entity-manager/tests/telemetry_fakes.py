@@ -319,7 +319,8 @@ class _Cursor:
                     self._rows = [{"issue_mqtt_password": r["issue_mqtt_password"]}]
                     self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET used_at = NULL"):
-            assert sql.endswith("AND expires_at > now()")
+            assert sql.endswith("AND expires_at > clock_timestamp()")
+            log.append(("sql", "give_back_update"))
             for r in w["pairing_codes"].values():
                 if r["id"] == str(params[0]) and r["tenant_id"] == params[1] \
                         and r["expires_at"] > datetime.now(timezone.utc):

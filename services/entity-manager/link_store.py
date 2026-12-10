@@ -180,15 +180,22 @@ def _unexpired(value) -> bool:
 def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> bool:
     """Make the code usable again after a later step failed; never raises.
 
-    Only a code that has not expired is re-opened: a newer code, an unpair or a revoke expires
-    the consumed one in the meantime, and it must stay dead. True when a row was re-opened.
+    Serialised with the expiry: the transaction first takes the logger row lock that
+    `create_pairing_code`, `drop_credential` and the last redemption step take (same statement,
+    `_datalogger`), so it never interleaves with their two-statement expiry. Lock order everywhere:
+    logger row, then code rows. Only a code that has not expired by the wall clock
+    (`clock_timestamp()`, not the transaction start) is re-opened: a newer code, an unpair or a
+    revoke expires the consumed one meanwhile, and it must stay dead. True when a row was re-opened.
     """
     try:
         with get_db_connection_with_tenant(tenant) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
-            cur.execute("UPDATE iot_datalogger_pairing_codes SET used_at = NULL "
-                        "WHERE id = %s AND tenant_id = %s AND expires_at > now()", (code_id, tenant))
-            reopened = cur.rowcount == 1
+            reopened = False
+            if _datalogger(cur, tenant, dl_id):
+                cur.execute("UPDATE iot_datalogger_pairing_codes SET used_at = NULL "
+                            "WHERE id = %s AND tenant_id = %s AND expires_at > clock_timestamp()",
+                            (code_id, tenant))
+                reopened = cur.rowcount == 1
             conn.commit()
     except Exception as exc:
         logger.critical("pairing aborted, code NOT given back: datalogger=%s step=%s error=%s",
