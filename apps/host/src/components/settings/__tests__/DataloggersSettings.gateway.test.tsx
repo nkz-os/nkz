@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   revokeDatalogger: vi.fn(),
   enableDatalogger: vi.fn(),
   deleteDatalogger: vi.fn(),
+  getLinkStatus: vi.fn(),
 }));
 const lang = vi.hoisted(() => ({ current: 'en' }));
 
@@ -28,6 +29,13 @@ vi.mock('react-i18next', () => ({
 
 import { DataloggersSettings, relativeTime } from '../DataloggersSettings';
 
+const NEVER_PAIRED = {
+  paired: false, assignedUnavailable: false, routingState: null, routingStale: false, lastSeenAt: null,
+  software: null, declaration: { receivedAt: null, error: null },
+  routing: { version: null, appliedVersion: null, appliedResult: null, appliedAt: null, report: null },
+  parameters: [], sensors: [],
+};
+
 const NOW = new Date('2026-11-26T12:00:00Z');
 const GW = (lastSeen: string | null) => ({
   urn: 'urn:ngsi-ld:Device:tenant-a:gw-0123456789ab', lastSeen, rssi: null, softwareVersion: null,
@@ -41,6 +49,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   lang.current = 'en';
   Object.values(api).forEach((m) => m.mockReset());
+  api.getLinkStatus.mockResolvedValue(NEVER_PAIRED);
 });
 afterEach(() => vi.useRealTimers());
 

@@ -6,14 +6,15 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatDistanceToNow, isValid, parseISO, type Locale } from 'date-fns';
-import { ca, enUS, es, eu, fr, pt } from 'date-fns/locale';
+import { isValid, parseISO } from 'date-fns';
 import { Button } from '@nekazari/ui-kit';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useToastContext } from '@/context/ToastContext';
 import { BeaconInstructions } from '@/components/settings/BeaconInstructions';
+import { DataloggerLinkPanel } from '@/components/settings/DataloggerLinkPanel';
 import { PairingCodeModal } from '@/components/settings/PairingCodeModal';
+import { relativeTime } from '@/components/settings/link/relativeTime';
 import { DataloggerCredentialsModal } from '@/components/EntityWizard/DataloggerCredentialsModal';
 import {
   apiErrorMessage,
@@ -26,6 +27,7 @@ import {
   rotateDatalogger,
   type Datalogger,
   type DataloggerBeacon,
+  type LinkSensor,
   type MqttEndpoint,
 } from '@/services/dataloggersApi';
 
@@ -37,15 +39,7 @@ interface OneTimeCredentials {
   beacon?: DataloggerBeacon;
 }
 
-const DATE_LOCALES: Record<string, Locale> = { ca, es, eu, fr, pt };
-
-/** «5 minutes ago» in the interface language, or null when `iso` is not a date. */
-export function relativeTime(iso: string, language: string | undefined): string | null {
-  const when = parseISO(iso);
-  if (!isValid(when)) return null;
-  const locale = DATE_LOCALES[(language ?? 'en').slice(0, 2)] ?? enUS;
-  return formatDistanceToNow(when, { addSuffix: true, locale });
-}
+export { relativeTime };
 
 export function DataloggersSettings() {
   const { t, i18n } = useTranslation();
@@ -60,6 +54,10 @@ export function DataloggersSettings() {
   const [oneTime, setOneTime] = useState<OneTimeCredentials | null>(null);
   // The datalogger whose pairing dialog is open; the code itself lives only in that dialog.
   const [pairing, setPairing] = useState<Datalogger | null>(null);
+  // The sensor an installer chose in a datalogger's link panel. The dialogs that place it or change its
+  // outputs render from these; only the setters are used until they exist.
+  const [, setPlacing] = useState<{ dataloggerId: string; sensor: LinkSensor } | null>(null);
+  const [, setEditing] = useState<{ dataloggerId: string; sensor: LinkSensor } | null>(null);
   // Relative times are re-read every minute while the page is open.
   const [, setTick] = useState(0);
   // Beacon instructions opened in a row: loading, the beacon (null = not ready), or the error text.
@@ -270,6 +268,13 @@ export function DataloggersSettings() {
                   {t('dataloggers.delete.action')}
                 </Button>
               </div>
+              {isInstaller && d.kind === 'datak' && (
+                <DataloggerLinkPanel
+                  dataloggerId={d.id}
+                  onPlace={(sensor) => setPlacing({ dataloggerId: d.id, sensor })}
+                  onEdit={(sensor) => setEditing({ dataloggerId: d.id, sensor })}
+                />
+              )}
             </li>
           );
         })}

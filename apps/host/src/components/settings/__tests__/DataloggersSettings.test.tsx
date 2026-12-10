@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   revokeDatalogger: vi.fn(),
   enableDatalogger: vi.fn(),
   deleteDatalogger: vi.fn(),
+  getLinkStatus: vi.fn(),
 }));
 const confirm = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -26,6 +27,13 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }
 
 import { DataloggersSettings } from '../DataloggersSettings';
 
+const NEVER_PAIRED = {
+  paired: false, assignedUnavailable: false, routingState: null, routingStale: false, lastSeenAt: null,
+  software: null, declaration: { receivedAt: null, error: null },
+  routing: { version: null, appliedVersion: null, appliedResult: null, appliedAt: null, report: null },
+  parameters: [], sensors: [],
+};
+
 const EMPTY = { id: 'dl-1', name: 'Field A', kind: 'datak', username: 'dl_a', status: 'active', devices: [] };
 const BUSY = { id: 'dl-2', name: 'Orchard', kind: 'generic_mqtt', username: 'dl_b', status: 'revoked', devices: [{ externalId: 'probe_1', deviceUrn: 'urn:ngsi-ld:Device:tenant-a:probe_1' }] };
 
@@ -34,6 +42,7 @@ beforeEach(() => {
   confirm.mockReset().mockResolvedValue(true);
   auth.roles = ['TenantAdmin'];
   api.listDataloggers.mockResolvedValue([EMPTY, BUSY]);
+  api.getLinkStatus.mockResolvedValue(NEVER_PAIRED);
 });
 
 describe('DataloggersSettings', () => {
@@ -133,5 +142,23 @@ describe('DataloggersSettings', () => {
     expect(await screen.findByRole('dialog')).toHaveAccessibleName('dataloggers.link.pair.title');
     fireEvent.click(screen.getByRole('button', { name: 'close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('fetches and renders the link only for installers, and only for DaTaK loggers', async () => {
+    api.getLinkStatus.mockResolvedValue({ ...NEVER_PAIRED, paired: true, routingState: 'declared_only' });
+    const { unmount } = render(<DataloggersSettings />);
+    expect(await screen.findByTestId('link-panel-dl-1')).toBeInTheDocument();
+    expect(api.getLinkStatus).toHaveBeenCalledWith('dl-1');
+    expect(api.getLinkStatus).not.toHaveBeenCalledWith('dl-2');
+    expect(screen.queryByTestId('link-panel-dl-2')).toBeNull();
+    unmount();
+
+    api.getLinkStatus.mockClear();
+    auth.roles = ['Farmer'];
+    render(<DataloggersSettings />);
+    await screen.findByTestId('datalogger-dl-1');
+    await new Promise(r => setTimeout(r, 20));
+    expect(api.getLinkStatus).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('link-panel-dl-1')).toBeNull();
   });
 });
