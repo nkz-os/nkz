@@ -319,9 +319,19 @@ class _Cursor:
                     self._rows = [{"issue_mqtt_password": r["issue_mqtt_password"]}]
                     self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET used_at = NULL"):
+            assert sql.endswith("AND expires_at > now()")
             for r in w["pairing_codes"].values():
-                if r["id"] == str(params[0]) and r["tenant_id"] == params[1]:
+                if r["id"] == str(params[0]) and r["tenant_id"] == params[1] \
+                        and r["expires_at"] > datetime.now(timezone.utc):
                     r["used_at"] = None
+                    self._rowcount += 1
+        elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET expires_at = now()"):
+            assert "used_at IS NOT NULL AND expires_at > now()" in sql
+            now = datetime.now(timezone.utc)
+            for r in w["pairing_codes"].values():
+                if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1] \
+                        and r["used_at"] is not None and r["expires_at"] > now:
+                    r["expires_at"] = now
                     self._rowcount += 1
         elif sql.startswith("SELECT datalogger_id FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
             self._rows = [{"datalogger_id": r["datalogger_id"]} for r in w["credentials"].values()

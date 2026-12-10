@@ -16,7 +16,8 @@ Redemption order, and what a failure leaves behind:
   4. in one transaction: store the credential hash and the link row.
 
 A failure in 3 or 4 gives the code back (`used_at = NULL`), so the logger asks again with the
-same code. If even that fails, the code stays used and the installer creates a fresh one: no
+same code, unless the code expired or was superseded meanwhile (a new code, an unpair or a revoke
+expires a consumed code). If even that fails, the code stays used and the installer creates a fresh one: no
 step ever leaves the logger without a way to pair again. A datalogger revoked while pairing
 runs is the one case that does not give the code back.
 
@@ -83,7 +84,10 @@ def _has_devices(cur, tenant: str, dl_id: str) -> bool:
 
 @dataloggers.in_step("db", "Database error")
 def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[bool], user: str) -> dict:
-    """A new one-time code; earlier unused codes of the logger stop working.
+    """A new one-time code; every earlier code of the logger stops working.
+
+    Unused codes are deleted; a consumed code that has not expired yet (a redemption may still be
+    in flight) is expired in place, so a later `_give_back` cannot bring it back.
 
     The default is to issue a new MQTT password when the logger publishes nothing yet, and to
     keep the current one otherwise. A logger that was revoked always gets a new password
@@ -108,6 +112,7 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
         issue = True if forced else (default if issue_mqtt_password is None else bool(issue_mqtt_password))
         cur.execute("DELETE FROM iot_datalogger_pairing_codes "
                     "WHERE datalogger_id = %s AND tenant_id = %s AND used_at IS NULL", (dl_id, tenant))
+        _expire_consumed_codes(cur, tenant, dl_id)
         cur.execute("INSERT INTO iot_datalogger_pairing_codes "
                     "(datalogger_id, tenant_id, code_hash, issue_mqtt_password, created_by, expires_at) "
                     "VALUES (%s, %s, %s, %s, %s, now() + make_interval(secs => %s)) RETURNING expires_at",
@@ -118,8 +123,18 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
             "issueMqttPassword": issue, "defaultIssueMqttPassword": default}
 
 
+def _expire_consumed_codes(cur, tenant: str, dl_id: str) -> None:
+    """In the caller's transaction: consumed codes of the logger that are still within their
+    lifetime expire now. The row stays as the trace of a redemption."""
+    cur.execute("UPDATE iot_datalogger_pairing_codes SET expires_at = now() "
+                "WHERE datalogger_id = %s AND tenant_id = %s AND used_at IS NOT NULL "
+                "AND expires_at > now()", (dl_id, tenant))
+
+
 def drop_credential(cur, tenant: str, dl_id: str, revoked: bool = False) -> None:
-    """In the caller's transaction: the logger's credential and its unused codes are gone.
+    """In the caller's transaction: the logger's credential and its codes are gone.
+
+    Unused codes are deleted; consumed codes still within their lifetime expire now.
 
     With `revoked`, a paired logger (a link row exists) is also marked so that its next pairing
     issues a new MQTT password. The caller commits or rolls back with its own change.
@@ -128,6 +143,7 @@ def drop_credential(cur, tenant: str, dl_id: str, revoked: bool = False) -> None
                 (dl_id, tenant))
     cur.execute("DELETE FROM iot_datalogger_pairing_codes "
                 "WHERE datalogger_id = %s AND tenant_id = %s AND used_at IS NULL", (dl_id, tenant))
+    _expire_consumed_codes(cur, tenant, dl_id)
     if revoked:
         cur.execute("UPDATE iot_datalogger_links SET mqtt_password_reissue_required = true "
                     "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
@@ -160,18 +176,29 @@ def _unexpired(value) -> bool:
     return value > datetime.now(timezone.utc)
 
 
-def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> None:
-    """Make the code usable again after a later step failed; never raises."""
+def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> bool:
+    """Make the code usable again after a later step failed; never raises.
+
+    Only a code that has not expired is re-opened: a newer code, an unpair or a revoke expires
+    the consumed one in the meantime, and it must stay dead. True when a row was re-opened.
+    """
     try:
         with get_db_connection_with_tenant(tenant) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
             cur.execute("UPDATE iot_datalogger_pairing_codes SET used_at = NULL "
-                        "WHERE id = %s AND tenant_id = %s", (code_id, tenant))
+                        "WHERE id = %s AND tenant_id = %s AND expires_at > now()", (code_id, tenant))
+            reopened = cur.rowcount == 1
             conn.commit()
-        logger.warning("pairing aborted, code given back: datalogger=%s step=%s", dl_id, step)
     except Exception as exc:
         logger.critical("pairing aborted, code NOT given back: datalogger=%s step=%s error=%s",
                         dl_id, step, type(exc).__name__)
+        return False
+    if reopened:
+        logger.warning("pairing aborted, code given back: datalogger=%s step=%s", dl_id, step)
+    else:
+        logger.warning("pairing aborted, code not given back (expired or superseded): datalogger=%s step=%s",
+                       dl_id, step)
+    return reopened
 
 
 def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:

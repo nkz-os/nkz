@@ -418,3 +418,88 @@ def test_logs_never_carry_the_secrets(monkeypatch, caplog):
         pair(c, "NKZ-AAAA-AAAA-AAAA-AAAA")
     for secret in (issued["code"], issued["code"].replace("-", ""), ok["credential"], ok["mqtt"]["password"]):
         assert secret not in caplog.text
+
+
+# -- a code in flight is never brought back by a later failure -----------------------------
+
+def _redemption_that_fails_midway(c, code, between):
+    """Redeem `code`; after its consumption, run `between()` and fail the password step."""
+    def interfere(tenant, dl_id):
+        between()
+        raise dataloggers.ApiError(502, "Could not change the MQTT password", "mqtt_account")
+    with patch.object(dataloggers, "rotate_datalogger", side_effect=interfere):
+        return pair(c, code)
+
+
+def test_a_code_in_flight_is_not_given_back_after_a_newer_code_was_issued(monkeypatch, caplog):
+    st = seeded()
+    with linked(st, monkeypatch), caplog.at_level(logging.WARNING):
+        c = app_client()
+        old = new_code(c)["code"]
+        failed = _redemption_that_fails_midway(c, old, lambda: new_code(c))
+        assert failed.status_code == 502
+        assert pair(c, old).get_json() == UNIFORM                     # the old code is dead
+        assert "NOT given back" not in caplog.text and "not given back" in caplog.text
+        assert old not in caplog.text and old.replace("-", "") not in caplog.text
+        newest = [r for r in st.pairing_codes.values() if r["used_at"] is None]
+        assert len(newest) == 1                                       # only the newer code is open
+
+
+def test_a_code_in_flight_is_not_given_back_after_unpair(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        c = app_client()
+        old = new_code(c)["code"]
+        unpair = lambda: c.delete(f"/api/sensors/dataloggers/{DL}/link", headers=AUTH)  # noqa: E731
+        assert _redemption_that_fails_midway(c, old, unpair).status_code == 502
+        assert pair(c, old).get_json() == UNIFORM
+        assert all(row["used_at"] is not None for row in st.pairing_codes.values())
+
+
+def test_a_code_in_flight_is_not_given_back_after_revoke_and_enable(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        c = app_client()
+        old = new_code(c)["code"]
+
+        def revoke_then_enable():
+            assert c.post(f"/api/sensors/dataloggers/{DL}/revoke", headers=AUTH).status_code == 200
+            assert c.post(f"/api/sensors/dataloggers/{DL}/enable", headers=AUTH).status_code == 200
+        assert _redemption_that_fails_midway(c, old, revoke_then_enable).status_code == 502
+        assert pair(c, old).get_json() == UNIFORM                     # the logger is active again, the code is not
+        assert all(row["used_at"] is not None for row in st.pairing_codes.values())
+
+
+def test_negative_control_a_failed_redemption_with_nothing_else_gives_the_code_back(monkeypatch, caplog):
+    st = seeded()
+    with linked(st, monkeypatch), caplog.at_level(logging.WARNING):
+        c = app_client()
+        code = new_code(c)["code"]
+        assert _redemption_that_fails_midway(c, code, lambda: None).status_code == 502
+        assert "code given back" in caplog.text
+        assert pair(c, code).status_code == 200                       # within its lifetime it still redeems
+
+
+def test_a_code_that_expired_while_in_flight_is_not_given_back(monkeypatch, caplog):
+    st = seeded()
+    with linked(st, monkeypatch), caplog.at_level(logging.WARNING):
+        c = app_client()
+        code = new_code(c)["code"]
+
+        def expire():
+            for row in st.pairing_codes.values():
+                row["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+        assert _redemption_that_fails_midway(c, code, expire).status_code == 502
+        assert all(row["used_at"] is not None for row in st.pairing_codes.values())
+        assert "not given back" in caplog.text
+
+
+def test_issuing_and_unpairing_leave_the_trace_of_a_redemption(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        c = app_client()
+        assert pair(c, new_code(c)["code"]).status_code == 200
+        used = list(st.pairing_codes.values())
+        assert len(used) == 1 and used[0]["used_at"] is not None
+        new_code(c)
+        assert any(r["used_at"] is not None for r in st.pairing_codes.values())   # kept, not deleted
