@@ -2422,6 +2422,7 @@
       "never_seen": "Pas encore vu",
       "software": "Logiciel {{name}} {{version}}",
       "refresh_failed": "Actualisation impossible. Dernier état connu affiché.",
+      "load_failed": "Impossible de charger l'état du lien.",
       "not_paired_note": "Ce datalogger n'est pas appairé. Ses capteurs gardent leurs appareils ; l'appairer de nouveau reprend la liaison.",
       "declaration_rejected": {
         "invalid": "Le datalogger a envoyé une liste de capteurs que la plateforme ne peut pas lire.",
@@ -2466,12 +2467,15 @@
         "last_output": "Au moins une sortie doit rester cochée. Pour toutes les retirer, supprimez l'appareil.",
         "undeclared_untick": "Le datalogger ne déclare plus cette sortie. Décochez-la pour enregistrer.",
         "fix_before_save": "Cette sortie doit être déplacée vers un autre paramètre ou décochée avant d'enregistrer.",
+        "parameter_gone": "Le paramètre de cette sortie n'est plus proposé : choisissez-en un autre ou décochez-la.",
         "error": {
           "generic": "Les sorties n'ont pas pu être modifiées. Réessayez"
         },
         "toast": {
           "not_connected": "Ce capteur ne peut pas être modifié ici. La liste a été actualisée.",
-          "profile_missing": "Le profil de ce capteur est introuvable sur la plateforme. Contactez le support."
+          "profile_missing": "Le profil de ce capteur est introuvable sur la plateforme. Contactez le support.",
+          "saved": "Modifications enregistrées.",
+          "routing": "Les modifications sont enregistrées, mais le datalogger ne les a pas reçues. Utilisez Réessayer dans son panneau."
         }
       },
       "stop": {
@@ -2533,11 +2537,13 @@
         },
         "toast": {
           "resumed": "La tentative précédente a été terminée.",
+          "placed": "Capteur placé.",
           "earlier_values": "Placé avec les sorties de la tentative précédente. Utilisez Modifier les sorties pour les ajuster.",
           "routing": "Le capteur est placé, mais le datalogger n'a pas reçu la modification. Utilisez Réessayer dans son panneau.",
-          "not_placeable": "Ce capteur était déjà placé. La liste a été actualisée.",
+          "not_placeable": "Ce capteur ne peut plus être placé d'ici. La liste a été actualisée.",
           "gone": "Ce capteur n'est plus sur le datalogger. La liste a été actualisée.",
-          "link_changed": "Le lien du datalogger a changé entre-temps. Vérifiez la liste avant de réessayer.",
+          "datalogger_gone": "Ce datalogger n'existe plus. La liste a été actualisée.",
+          "link_changed": "Le lien du datalogger a changé entre-temps. Un appareil a pu être créé ; s'il n'apparaît pas dans la liste, supprimez-le dans Capteurs.",
           "revoked": "Ce datalogger est révoqué : rien n'a été enregistré."
         },
         "problem": {
@@ -2552,6 +2558,17 @@
           "duplicate_parameter": "Deux sorties utilisent le même paramètre.",
           "statistics_invalid": "Les statistiques choisies ne sont pas valides.",
           "unknown": "Cette sortie ne peut pas être placée."
+        },
+        "missing": "Il manque : {{items}}.",
+        "missing_item": {
+          "name": "le nom",
+          "location": "l'emplacement",
+          "parcel": "au moins une parcelle",
+          "output": "au moins une sortie cochée",
+          "output_incomplete": "paramètre ou statistique d'une sortie cochée",
+          "parameter_gone": "une sortie utilise un paramètre qui n'est plus proposé",
+          "duplicate_parameter": "deux sorties utilisent le même paramètre",
+          "undeclared": "une sortie cochée que le datalogger ne déclare plus"
         }
       },
       "assigned_problem": {

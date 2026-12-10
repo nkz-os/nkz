@@ -56,7 +56,7 @@ export function RoutingLine({ status, busy, onRetry, onEdit, onStop }: RoutingLi
               const assignedSensor = found && found.output.assigned !== null ? found.sensor : null;
               return (
                 <li
-                  key={detail.outputUid ?? `${detail.sensorUid ?? 'item'}-${index}`}
+                  key={`${index}-${detail.outputUid ?? detail.sensorUid ?? 'item'}`}
                   data-testid={`link-rejection-${detail.outputUid ?? index}`}
                   className="flex flex-wrap items-center gap-2"
                 >

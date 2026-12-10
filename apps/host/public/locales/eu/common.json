@@ -2422,6 +2422,7 @@
       "never_seen": "Oraindik ez da ikusi",
       "software": "Softwarea {{name}} {{version}}",
       "refresh_failed": "Ezin izan da eguneratu. Ezagutzen den azken egoera erakusten da.",
+      "load_failed": "Ezin izan da estekaren egoera kargatu.",
       "not_paired_note": "Datalogger hau ez dago parekatuta. Bere sentsoreek gailuak mantentzen dituzte; berriro parekatzean esteka berreskuratzen da.",
       "declaration_rejected": {
         "invalid": "Datalogger-ak plataformak irakurri ezin duen sentsore-zerrenda bat bidali du.",
@@ -2466,12 +2467,15 @@
         "last_output": "Gutxienez irteera bat markatuta egon behar da. Guztiak kentzeko, ezabatu gailua.",
         "undeclared_untick": "Datalogger-ak ez du jada irteera hau deklaratzen. Desmarkatu gordetzeko.",
         "fix_before_save": "Irteera hau beste parametro batera aldatu edo desmarkatu behar da gorde aurretik.",
+        "parameter_gone": "Irteera honen parametroa ez da eskaintzen jada: aukeratu beste bat edo desmarkatu.",
         "error": {
           "generic": "Ezin izan dira irteerak aldatu. Saiatu berriro"
         },
         "toast": {
           "not_connected": "Sentsore hau ezin da hemen aldatu. Zerrenda eguneratu da.",
-          "profile_missing": "Sentsore honen profila falta da plataforman. Jarri harremanetan laguntzarekin."
+          "profile_missing": "Sentsore honen profila falta da plataforman. Jarri harremanetan laguntzarekin.",
+          "saved": "Aldaketak gorde dira.",
+          "routing": "Aldaketak gorde dira, baina datalogger-ak ez ditu jaso. Erabili Saiatu berriro bere panelean."
         }
       },
       "stop": {
@@ -2533,11 +2537,13 @@
         },
         "toast": {
           "resumed": "Aurreko saiakera amaitu da.",
+          "placed": "Sentsorea kokatu da.",
           "earlier_values": "Aurreko saiakeraren irteerekin kokatu da. Erabili Irteerak aldatu doitzeko.",
           "routing": "Sentsorea kokatuta dago, baina datalogger-ak ez du aldaketa jaso. Erabili Saiatu berriro bere panelean.",
-          "not_placeable": "Sentsore hau lehendik kokatuta zegoen. Zerrenda eguneratu da.",
+          "not_placeable": "Sentsore hau ezin da jada hemendik kokatu. Zerrenda eguneratu da.",
           "gone": "Sentsore hau ez dago jada datalogger-ean. Zerrenda eguneratu da.",
-          "link_changed": "Bitartean datalogger-aren lotura aldatu da. Berrikusi zerrenda berriro saiatu aurretik.",
+          "datalogger_gone": "Datalogger hau ez da existitzen jada. Zerrenda eguneratu da.",
+          "link_changed": "Datalogger-aren esteka aldatu egin da bitartean. Baliteke gailu bat sortu izana; zerrendan agertzen ez bada, ezabatu Sentsoreak atalean.",
           "revoked": "Datalogger hau ezeztatuta dago: ez da ezer gorde."
         },
         "problem": {
@@ -2552,6 +2558,17 @@
           "duplicate_parameter": "Bi irteerek parametro bera erabiltzen dute.",
           "statistics_invalid": "Hautatutako estatistikak ez dira baliozkoak.",
           "unknown": "Irteera hau ezin da kokatu."
+        },
+        "missing": "Falta da: {{items}}.",
+        "missing_item": {
+          "name": "izena",
+          "location": "kokalekua",
+          "parcel": "gutxienez lur-sail bat",
+          "output": "gutxienez irteera bat markatuta",
+          "output_incomplete": "markatutako irteera baten parametroa edo estatistika",
+          "parameter_gone": "irteera batek jada eskaintzen ez den parametro bat erabiltzen du",
+          "duplicate_parameter": "bi irteerek parametro bera erabiltzen dute",
+          "undeclared": "datalogger-ak jada deklaratzen ez duen markatutako irteera bat"
         }
       },
       "assigned_problem": {

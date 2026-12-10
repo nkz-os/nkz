@@ -23,8 +23,13 @@ describe('classifyPlaceFailure: the answers of confirm and outputs that mean the
       kind: 'close', toast: { level: 'warning', key: `${PLACE}.toast.revoked` },
     });
   });
-  it('a 404 of another resource is not taken for a vanished sensor', () => {
-    expect(classify(axiosError(404, { error: 'Datalogger not found' }), 'place').kind).toBe('stay');
+  it.each(['place', 'edit'] as const)('%s: 404 Datalogger not found closes with the datalogger-gone warning', (mode) => {
+    expect(classify(axiosError(404, { error: 'Datalogger not found' }), mode)).toEqual({
+      kind: 'close', toast: { level: 'warning', key: `${PLACE}.toast.datalogger_gone` },
+    });
+  });
+  it('a 404 of another resource is not taken for a vanished sensor or logger', () => {
+    expect(classify(axiosError(404, { error: 'Parcel not found' }), 'place').kind).toBe('stay');
   });
 });
 
@@ -36,6 +41,11 @@ describe('classifyPlaceFailure: edit mode (R51)', () => {
   });
   it.each([500, 502, 503])('%i step routing closes and the panel offers the retry', (status) => {
     expect(classify(axiosError(status, { error: 'Routing could not be built', step: 'routing' }), 'edit')).toEqual({
+      kind: 'close', toast: { level: 'warning', key: `${EDIT}.toast.routing` },
+    });
+  });
+  it.each([500, 502, 503])('%i step routing in place mode keeps the placement text', (status) => {
+    expect(classify(axiosError(status, { error: 'Routing could not be built', step: 'routing' }), 'place')).toEqual({
       kind: 'close', toast: { level: 'warning', key: `${PLACE}.toast.routing` },
     });
   });

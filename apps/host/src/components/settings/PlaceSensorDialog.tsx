@@ -19,6 +19,7 @@ import { deviceLinks } from '@/utils/parcelLinks';
 import { canTickInEdit, rowsFromAssigned, undeclaredStillTicked, windowForEdit } from './link/editRows';
 import { LinkAlert } from './link/LinkAlert';
 import { LINK_KEY } from './link/linkText';
+import { missingForSave } from './link/missingForSave';
 import { OutputsTable } from './link/OutputsTable';
 import {
   buildOutputs, isTickable, outputsAreSendable, rowsFromProposals,
@@ -77,6 +78,12 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
     outputsAreSendable(sensor.outputs, rows, parameters, tickable) &&
     !(editing && undeclaredStillTicked(sensor.outputs, rows));
   const canSave = !busy && outputsOk && (editing || (nameOk && point !== null && parcels.length > 0));
+  const missing = canSave || busy
+    ? []
+    : missingForSave({
+        editing, nameOk, hasPoint: point !== null, hasParcels: parcels.length > 0,
+        outputs: sensor.outputs, rows, parameters, tickable,
+      });
   const nothingTicked = editing && !Object.values(rows).some((r) => r.ticked);
 
   const onRowChange = (uid: string, patch: Partial<OutputRow>) => {
@@ -112,6 +119,7 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
       if (!mounted.current) return;
       finish(
         [
+          { level: 'success' as const, text: t(editing ? `${EDIT}.toast.saved` : `${KEY}.toast.placed`) },
           ...(answer.resumed ? [{ level: 'success' as const, text: t(`${KEY}.toast.resumed`) }] : []),
           ...(answer.needs_rotation ? [{ level: 'warning' as const, text: t(`${KEY}.needs_rotation`) }] : []),
         ],
@@ -192,6 +200,11 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
           </div>
 
           {error && <p role="alert" className="text-sm text-nkz-danger-strong">{error}</p>}
+          {missing.length > 0 && (
+            <p data-testid="place-missing" className="text-sm text-nkz-text-secondary">
+              {t(`${KEY}.missing`, { items: missing.map((m) => t(`${KEY}.missing_item.${m}`)).join(', ') })}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>{t('cancel')}</Button>
             <Button type="button" variant="primary" disabled={!canSave} onClick={() => void onSave()}>

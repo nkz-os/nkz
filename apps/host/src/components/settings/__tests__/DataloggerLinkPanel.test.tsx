@@ -361,6 +361,22 @@ describe('DataloggerLinkPanel: routing line', () => {
     expect(screen.queryByText(`${K}.rejected.malformed`)).toBeNull();
   });
 
+  it('3: a report that names the same output twice lists both rows without a duplicate key (M1)', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mountPanel(makeStatus({
+      routing: routing({
+        version: 3, appliedVersion: 3, appliedResult: 'rejected',
+        report: {
+          version: 3, hash: 'h', result: 'rejected', reason: 'malformed',
+          details: [{ outputUid: WIND_SPEED, problem: 'duplicate_output' }, { outputUid: WIND_SPEED, problem: 'duplicate_output' }],
+        },
+      }),
+    }));
+    expect(await screen.findAllByTestId(`link-rejection-${WIND_SPEED}`)).toHaveLength(2);
+    expect(spy.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
+    spy.mockRestore();
+  });
+
   it('3: details of a report of another version are not listed', async () => {
     await mountPanel(makeStatus({
       routing: routing({
@@ -434,6 +450,27 @@ describe('DataloggerLinkPanel: rejection rows', () => {
     fireEvent.click(within(await screen.findByTestId(`link-rejection-${FREE_UID}`)).getByRole('button', { name: `${K}.stop.action` }));
     await waitFor(() => expect(api.getLinkStatus).toHaveBeenCalledTimes(2));
     expect(toast.error).toHaveBeenCalledWith(`${K}.error.output_assigned`);
+  });
+});
+
+describe('DataloggerLinkPanel: a failed read (M2)', () => {
+  it('says the status could not be loaded when nothing was read yet', async () => {
+    api.getLinkStatus.mockRejectedValue(httpError(500, {}));
+    render(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} />);
+    expect(await screen.findByText(`${K}.load_failed`)).toBeInTheDocument();
+    expect(screen.queryByText(`${K}.refresh_failed`)).toBeNull();
+  });
+
+  it('keeps the last-known wording when a later read fails', async () => {
+    vi.useFakeTimers();
+    api.getLinkStatus.mockResolvedValueOnce(makeStatus());
+    api.getLinkStatus.mockRejectedValue(httpError(500, {}));
+    render(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText('Wind probe')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS); });
+    expect(screen.getByText(`${K}.refresh_failed`)).toBeInTheDocument();
+    expect(screen.queryByText(`${K}.load_failed`)).toBeNull();
   });
 });
 

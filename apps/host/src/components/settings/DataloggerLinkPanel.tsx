@@ -185,7 +185,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
     );
 
   if (gone) return null;
-  if (!status) return refreshFailed ? <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.refresh_failed`)}</p> : null;
+  if (!status) return refreshFailed ? <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.load_failed`)}</p> : null;
   if (status.routingState === null) return null;
 
   const canAct = status.paired;

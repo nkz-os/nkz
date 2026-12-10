@@ -45,6 +45,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('PairingCodeModal', () => {
+  it('the close button waits while the code is being created (M10)', async () => {
+    let resolve: (p: ReturnType<typeof pairing>) => void = () => undefined;
+    api.createPairingCode.mockReturnValue(new Promise((r) => { resolve = r; }));
+    render(<PairingCodeModal datalogger={SENSORS} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'dataloggers.link.pair.create' }));
+    expect(screen.getByRole('button', { name: 'close' })).toBeDisabled();
+    await act(async () => { resolve(pairing()); });
+    expect(screen.getByRole('button', { name: 'close' })).not.toBeDisabled();
+  });
+
   it('defaults to keeping the password when the logger has sensors', async () => {
     api.createPairingCode.mockResolvedValue(pairing());
     render(<PairingCodeModal datalogger={SENSORS} onClose={vi.fn()} />);

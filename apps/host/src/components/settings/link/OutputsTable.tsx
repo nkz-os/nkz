@@ -91,6 +91,9 @@ export function OutputsTable({
             {!o.declared && row.ticked && (
               <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.edit.undeclared_untick`)}</p>
             )}
+            {row.ticked && o.assigned !== null && row.sdmAttribute !== '' && !parameters.some((p) => p.sdmAttribute === row.sdmAttribute) && (
+              <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.edit.parameter_gone`)}</p>
+            )}
             {serverProblem && (
               <p role="alert" className="text-sm text-nkz-danger-strong">
                 {problemText('place.problem', serverProblem, PLACE_PROBLEMS)}

@@ -2422,6 +2422,7 @@
       "never_seen": "Not seen yet",
       "software": "Software {{name}} {{version}}",
       "refresh_failed": "Could not refresh. Showing the last known state.",
+      "load_failed": "Could not load the link status.",
       "not_paired_note": "This datalogger is not paired. Its sensors keep their devices; pairing it again resumes the link.",
       "declaration_rejected": {
         "invalid": "The datalogger sent a sensor list the platform cannot read.",
@@ -2466,12 +2467,15 @@
         "last_output": "At least one output must stay ticked. To remove them all, delete the device.",
         "undeclared_untick": "The datalogger no longer declares this output. Untick it to save.",
         "fix_before_save": "This output must be moved to another parameter or unticked before saving.",
+        "parameter_gone": "The parameter of this output is no longer offered: choose another or untick it.",
         "error": {
           "generic": "The outputs could not be changed. Try again"
         },
         "toast": {
           "not_connected": "This sensor cannot be changed here. The list has been refreshed.",
-          "profile_missing": "This sensor's profile is missing on the platform. Contact support."
+          "profile_missing": "This sensor's profile is missing on the platform. Contact support.",
+          "saved": "Changes saved.",
+          "routing": "The changes are saved, but the datalogger has not received them. Use Retry in its panel."
         }
       },
       "stop": {
@@ -2533,11 +2537,13 @@
         },
         "toast": {
           "resumed": "The earlier attempt was finished.",
+          "placed": "Sensor placed.",
           "earlier_values": "Placed with the outputs of the earlier attempt. Use Change outputs to adjust them.",
           "routing": "The sensor is placed, but the datalogger has not received the change. Use Retry in its panel.",
-          "not_placeable": "This sensor was already placed. The list has been refreshed.",
+          "not_placeable": "This sensor can no longer be placed from here. The list has been refreshed.",
           "gone": "This sensor is no longer on the datalogger. The list has been refreshed.",
-          "link_changed": "The datalogger's link changed meanwhile. Check the list before trying again.",
+          "datalogger_gone": "This datalogger no longer exists. The list has been refreshed.",
+          "link_changed": "The datalogger's link changed meanwhile. A device may have been created; if it does not appear in the list, delete it in Sensors.",
           "revoked": "This datalogger is revoked, so nothing was saved."
         },
         "problem": {
@@ -2552,6 +2558,17 @@
           "duplicate_parameter": "Two outputs use the same parameter.",
           "statistics_invalid": "The statistics chosen are not valid.",
           "unknown": "This output cannot be placed."
+        },
+        "missing": "Still missing: {{items}}.",
+        "missing_item": {
+          "name": "a name",
+          "location": "a location",
+          "parcel": "at least one parcel",
+          "output": "at least one ticked output",
+          "output_incomplete": "a parameter or statistic for a ticked output",
+          "parameter_gone": "an output uses a parameter that is no longer offered",
+          "duplicate_parameter": "two outputs use the same parameter",
+          "undeclared": "a ticked output the datalogger no longer declares"
         }
       },
       "assigned_problem": {

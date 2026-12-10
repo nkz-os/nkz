@@ -2422,6 +2422,7 @@
       "never_seen": "Ainda não visto",
       "software": "Software {{name}} {{version}}",
       "refresh_failed": "Não foi possível atualizar. Mostra-se o último estado conhecido.",
+      "load_failed": "Não foi possível carregar o estado da ligação.",
       "not_paired_note": "Este datalogger não está emparelhado. Os seus sensores mantêm os dispositivos; ao emparelhá-lo de novo, a ligação é retomada.",
       "declaration_rejected": {
         "invalid": "O datalogger enviou uma lista de sensores que a plataforma não consegue ler.",
@@ -2466,12 +2467,15 @@
         "last_output": "Tem de ficar pelo menos uma saída marcada. Para as remover todas, elimine o dispositivo.",
         "undeclared_untick": "O datalogger já não declara esta saída. Desmarque-a para guardar.",
         "fix_before_save": "Esta saída tem de passar para outro parâmetro ou ser desmarcada antes de guardar.",
+        "parameter_gone": "O parâmetro desta saída já não é oferecido: escolha outro ou desmarque-a.",
         "error": {
           "generic": "Não foi possível alterar as saídas. Tente novamente"
         },
         "toast": {
           "not_connected": "Este sensor não pode ser alterado aqui. A lista foi atualizada.",
-          "profile_missing": "Falta o perfil deste sensor na plataforma. Contacte o suporte."
+          "profile_missing": "Falta o perfil deste sensor na plataforma. Contacte o suporte.",
+          "saved": "Alterações guardadas.",
+          "routing": "As alterações estão guardadas, mas o datalogger não as recebeu. Use Tentar novamente no seu painel."
         }
       },
       "stop": {
@@ -2533,11 +2537,13 @@
         },
         "toast": {
           "resumed": "A tentativa anterior foi terminada.",
+          "placed": "Sensor colocado.",
           "earlier_values": "Colocado com as saídas da tentativa anterior. Use Alterar saídas para as ajustar.",
           "routing": "O sensor está colocado, mas o datalogger não recebeu a alteração. Use Tentar novamente no seu painel.",
-          "not_placeable": "Este sensor já estava colocado. A lista foi atualizada.",
+          "not_placeable": "Este sensor já não pode ser colocado a partir daqui. A lista foi atualizada.",
           "gone": "Este sensor já não está no datalogger. A lista foi atualizada.",
-          "link_changed": "A ligação do datalogger mudou entretanto. Verifique a lista antes de tentar novamente.",
+          "datalogger_gone": "Este datalogger já não existe. A lista foi atualizada.",
+          "link_changed": "A ligação do datalogger mudou entretanto. Pode ter sido criado um dispositivo; se não aparecer na lista, elimine-o em Sensores.",
           "revoked": "Este datalogger está revogado: nada foi guardado."
         },
         "problem": {
@@ -2552,6 +2558,17 @@
           "duplicate_parameter": "Duas saídas usam o mesmo parâmetro.",
           "statistics_invalid": "As estatísticas escolhidas não são válidas.",
           "unknown": "Esta saída não pode ser colocada."
+        },
+        "missing": "Falta: {{items}}.",
+        "missing_item": {
+          "name": "o nome",
+          "location": "a localização",
+          "parcel": "pelo menos uma parcela",
+          "output": "pelo menos uma saída marcada",
+          "output_incomplete": "parâmetro ou estatística de uma saída marcada",
+          "parameter_gone": "uma saída usa um parâmetro que já não é oferecido",
+          "duplicate_parameter": "duas saídas usam o mesmo parâmetro",
+          "undeclared": "uma saída marcada que o datalogger já não declara"
         }
       },
       "assigned_problem": {

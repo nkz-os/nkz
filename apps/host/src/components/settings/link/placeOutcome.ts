@@ -25,6 +25,7 @@ export function classifyPlaceFailure(err: unknown, serverText: string, mode: Pla
 
   // The sensor or the logger is no longer what the dialog was opened on (both modes).
   if (status === 404 && error === 'Sensor not found') return close('warning', `${PLACE}.toast.gone`);
+  if (status === 404 && error === 'Datalogger not found') return close('warning', `${PLACE}.toast.datalogger_gone`);
   if (status === 409 && step === 'link') return close('warning', `${PLACE}.toast.link_changed`);
   if (status === 409 && error === 'Datalogger is revoked') return close('warning', `${PLACE}.toast.revoked`);
 
@@ -38,7 +39,9 @@ export function classifyPlaceFailure(err: unknown, serverText: string, mode: Pla
     if (status === 409 && error === 'instance_profile_missing') return close('info', `${EDIT}.toast.profile_missing`);
   }
   // The change stands; the panel's stale line offers the retry. Never repeat a placement.
-  if (status !== null && status >= 500 && step === 'routing') return close('warning', `${PLACE}.toast.routing`);
+  if (status !== null && status >= 500 && step === 'routing') {
+    return close('warning', `${mode === 'edit' ? EDIT : PLACE}.toast.routing`);
+  }
 
   if (status === 409 && error === 'placement_in_progress') return { kind: 'stay', messageKey: `${PLACE}.error.in_progress` };
   if (status === 409 && error === 'link_not_active') return { kind: 'stay', messageKey: `${PLACE}.error.link_not_active` };

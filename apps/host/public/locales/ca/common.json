@@ -2422,6 +2422,7 @@
       "never_seen": "Encara no vist",
       "software": "Programari {{name}} {{version}}",
       "refresh_failed": "No s'ha pogut actualitzar. Es mostra l'últim estat conegut.",
+      "load_failed": "No s'ha pogut carregar l'estat de l'enllaç.",
       "not_paired_note": "Aquest datalogger no està aparellat. Els seus sensors conserven els dispositius; en aparellar-lo de nou es reprèn l'enllaç.",
       "declaration_rejected": {
         "invalid": "El datalogger ha enviat una llista de sensors que la plataforma no pot llegir.",
@@ -2466,12 +2467,15 @@
         "last_output": "Ha de quedar com a mínim una sortida marcada. Per treure-les totes, elimina el dispositiu.",
         "undeclared_untick": "El datalogger ja no declara aquesta sortida. Desmarca-la per desar.",
         "fix_before_save": "Aquesta sortida s'ha de passar a un altre paràmetre o desmarcar abans de desar.",
+        "parameter_gone": "El paràmetre d'aquesta sortida ja no s'ofereix: tria'n un altre o desmarca-la.",
         "error": {
           "generic": "No s'han pogut canviar les sortides. Torna-ho a provar"
         },
         "toast": {
           "not_connected": "Aquest sensor no es pot canviar aquí. S'ha actualitzat la llista.",
-          "profile_missing": "Falta el perfil d'aquest sensor a la plataforma. Contacta amb el suport."
+          "profile_missing": "Falta el perfil d'aquest sensor a la plataforma. Contacta amb el suport.",
+          "saved": "Canvis desats.",
+          "routing": "Els canvis estan desats, però el datalogger no els ha rebut. Fes servir Torna-ho a provar al seu panell."
         }
       },
       "stop": {
@@ -2533,11 +2537,13 @@
         },
         "toast": {
           "resumed": "S'ha acabat l'intent anterior.",
+          "placed": "Sensor col·locat.",
           "earlier_values": "Col·locat amb les sortides de l'intent anterior. Fes servir Canviar sortides per ajustar-les.",
           "routing": "El sensor està col·locat, però el datalogger no ha rebut el canvi. Fes servir Torna-ho a provar al seu panell.",
-          "not_placeable": "Aquest sensor ja estava col·locat. S'ha actualitzat la llista.",
+          "not_placeable": "Aquest sensor ja no es pot col·locar des d'aquí. S'ha actualitzat la llista.",
           "gone": "Aquest sensor ja no és al datalogger. S'ha actualitzat la llista.",
-          "link_changed": "L'enllaç del datalogger ha canviat mentrestant. Revisa la llista abans de tornar-ho a provar.",
+          "datalogger_gone": "Aquest datalogger ja no existeix. S'ha actualitzat la llista.",
+          "link_changed": "L'enllaç del datalogger ha canviat mentrestant. Pot haver-se creat un dispositiu; si no apareix a la llista, esborra'l a Sensors.",
           "revoked": "Aquest datalogger està revocat: no s'ha desat res."
         },
         "problem": {
@@ -2552,6 +2558,17 @@
           "duplicate_parameter": "Dues sortides usen el mateix paràmetre.",
           "statistics_invalid": "Les estadístiques triades no són vàlides.",
           "unknown": "Aquesta sortida no es pot col·locar."
+        },
+        "missing": "Falta: {{items}}.",
+        "missing_item": {
+          "name": "el nom",
+          "location": "la ubicació",
+          "parcel": "almenys una parcel·la",
+          "output": "almenys una sortida marcada",
+          "output_incomplete": "paràmetre o estadística d'una sortida marcada",
+          "parameter_gone": "una sortida fa servir un paràmetre que ja no s'ofereix",
+          "duplicate_parameter": "dues sortides fan servir el mateix paràmetre",
+          "undeclared": "una sortida marcada que el datalogger ja no declara"
         }
       },
       "assigned_problem": {

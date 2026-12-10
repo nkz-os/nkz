@@ -128,7 +128,7 @@ export function PairingCodeModal({ datalogger, onClose }: PairingCodeModalProps)
             <h2 className="text-xl font-bold text-nkz-text-primary">{t(`${KEY}.title`)}</h2>
             <p className="text-sm text-nkz-text-secondary">{datalogger.name}</p>
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose} title={t('close')} aria-label={t('close')}>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={busy} title={t('close')} aria-label={t('close')}>
             <X className="w-5 h-5" />
           </Button>
         </div>

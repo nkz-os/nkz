@@ -190,6 +190,43 @@ describe('PlaceSensorDialog', () => {
     });
   });
 
+  describe('what is still missing while Save is disabled (M5)', () => {
+    const missing = () => screen.queryByTestId('place-missing')?.textContent ?? '';
+    it('lists the name, location and parcels not given yet, and nothing else', () => {
+      open();
+      expect(save().disabled).toBe(true);
+      expect(missing()).toContain(`${K}.missing_item.location`);
+      expect(missing()).toContain(`${K}.missing_item.parcel`);
+      expect(missing()).not.toContain('missing_item.name');
+      expect(missing()).not.toContain('missing_item.output');
+    });
+
+    it('lists the name when it is empty', () => {
+      open();
+      fireEvent.change(screen.getByLabelText(new RegExp(`${K}.name`)), { target: { value: '  ' } });
+      expect(missing()).toContain(`${K}.missing_item.name`);
+    });
+
+    it('disappears once Save is possible', () => {
+      open();
+      ready();
+      expect(save().disabled).toBe(false);
+      expect(screen.queryByTestId('place-missing')).toBeNull();
+    });
+
+    it('lists the outputs when none is ticked, and an incomplete output when a ticked one has no statistics', () => {
+      open();
+      ready();
+      fireEvent.click(publish(WS));
+      fireEvent.click(publish(WD));
+      expect(missing()).toContain(`${K}.missing_item.output`);
+      expect(missing()).not.toContain('missing_item.output_incomplete');
+      fireEvent.click(publish(WS));
+      fireEvent.change(combo(`stat-${WS}-base`), { target: { value: 'none' } });
+      expect(missing()).toContain(`${K}.missing_item.output_incomplete`);
+    });
+  });
+
   it('cannot tick an output with a repeated name', () => {
     open(sensor([output({ outputUid: 'u1', name: 'temp', duplicateName: true, problem: 'duplicate_name' })]));
     expect(publish('u1')).toHaveProperty('disabled', true);
@@ -466,7 +503,9 @@ describe('PlaceSensorDialog', () => {
       await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(toast.warning).not.toHaveBeenCalled();
-      expect(toast.success).not.toHaveBeenCalled();
+      // M4: a success toast says the sensor is placed.
+      expect(toast.success).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledWith(`${K}.toast.placed`, undefined);
     });
 
     it('200 resumed: closes, refreshes and says the earlier attempt was finished', async () => {
@@ -606,6 +645,22 @@ describe('PlaceSensorDialog', () => {
       );
     const openEdit = (s: LinkSensor = placed(), parameters = PARAMS) => open(s, parameters, 'edit');
     const saveEdit = () => screen.getByRole('button', { name: `${E}.save` }) as HTMLButtonElement;
+
+    it('a 200 edit says it was saved (M4)', async () => {
+      api.changeSensorOutputs.mockResolvedValue({ entity_id: 'e', externalId: 'x', outputs: {} });
+      openEdit();
+      fireEvent.click(saveEdit());
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      expect(toast.success).toHaveBeenCalledWith(`${E}.toast.saved`, undefined);
+    });
+
+    it('a published output whose parameter is no longer offered says so on its row and in the missing line (M5)', () => {
+      const list = [output({ outputUid: WS, name: 'windSpeed', unit: 'm/s', assigned: { sdmAttribute: 'retiredParameter', statistics: ['mean'] } })];
+      openEdit(placed({}, list));
+      expect(saveEdit().disabled).toBe(true);
+      expect(within(row(WS)).getByText(`${E}.parameter_gone`)).toBeTruthy();
+      expect(screen.getByTestId('place-missing').textContent).toContain(`${K}.missing_item.parameter_gone`);
+    });
 
     it('prefills the published outputs and the window and hides name, location and parcels', () => {
       openEdit();
@@ -757,12 +812,16 @@ describe('PlaceSensorDialog', () => {
         openEdit();
         fireEvent.click(saveEdit());
       };
-      it('200: closes, refreshes, no toast', async () => {
+      it('200: closes, refreshes and says only that it was saved', async () => {
         api.changeSensorOutputs.mockResolvedValue({ entity_id: 'e', externalId: 'x', outputs: {} });
         go();
         await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
         expect(onClose).toHaveBeenCalledTimes(1);
-        Object.values(toast).forEach((f) => expect(f).not.toHaveBeenCalled());
+        expect(toast.success).toHaveBeenCalledWith(`dataloggers.link.edit.toast.saved`, undefined);
+        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(toast.warning).not.toHaveBeenCalled();
+        expect(toast.info).not.toHaveBeenCalled();
+        expect(toast.error).not.toHaveBeenCalled();
       });
       it('502 device_update: closes, refreshes, says the update was not confirmed', async () => {
         api.changeSensorOutputs.mockRejectedValue(axiosError(502, { error: 'Device update failed', step: 'device_update' }));
@@ -776,7 +835,7 @@ describe('PlaceSensorDialog', () => {
         go();
         await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
         expect(onClose).toHaveBeenCalled();
-        expect(toast.warning).toHaveBeenCalledWith(`${K}.toast.routing`, expect.any(Number));
+        expect(toast.warning).toHaveBeenCalledWith(`dataloggers.link.edit.toast.routing`, expect.any(Number));
       });
       it.each(['sensor_not_connected', 'instance_profile_missing'])('409 %s: closes and refreshes', async (error) => {
         api.changeSensorOutputs.mockRejectedValue(axiosError(409, { error }));
