@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({
   listDataloggers: vi.fn(),
@@ -227,6 +227,7 @@ describe('DataloggersSettings: sensor dialogs', () => {
     routing: { version: 1, appliedVersion: 1, appliedResult: 'applied', appliedAt: null, report: null },
     parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS' }], sensors,
   });
+  const SECOND = { ...EMPTY, id: 'dl-3', name: 'Orchard 2' };
   const click = (root: HTMLElement, label: string) =>
     fireEvent.click(Array.from(root.querySelectorAll('button')).find((b) => b.textContent === label)!);
 
@@ -253,5 +254,62 @@ describe('DataloggersSettings: sensor dialogs', () => {
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(api.getLinkStatus.mock.calls.length).toBeGreaterThan(reads));
+  });
+
+  describe('the MQTT renewal notice (R48)', () => {
+    const place = async (row: HTMLElement) => {
+      click(await within(row).findByTestId('link-sensor-uid-s'), 'dataloggers.link.place.action');
+      await screen.findByRole('dialog', { name: 'dataloggers.link.place.title' });
+      fireEvent.change(screen.getByLabelText('wizard.geometry.latitude'), { target: { value: '42.5' } });
+      fireEvent.change(screen.getByLabelText('wizard.geometry.longitude'), { target: { value: '-1.6' } });
+      fireEvent.click(screen.getByText('pick-parcel'));
+      fireEvent.click(screen.getByRole('button', { name: 'dataloggers.link.place.save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    const NOTICE = 'dataloggers.link.place.needs_rotation';
+    beforeEach(() => {
+      api.listDataloggers.mockResolvedValue([EMPTY, SECOND]);
+      api.getLinkStatus.mockImplementation(async (id: string) => (id === 'dl-1' ? statusOf([sensorOf({})]) : NEVER_PAIRED));
+      api.placeSensor.mockResolvedValue({ entity_id: 'e', externalId: 'x', needs_rotation: true });
+    });
+
+    it('stays in the row of that datalogger until dismissed, beyond the toast', async () => {
+      render(<DataloggersSettings />);
+      const row = await screen.findByTestId('datalogger-dl-1');
+      expect(within(row).queryByText(NOTICE)).toBeNull();
+      await place(row);
+      expect(toast.warning).toHaveBeenCalledWith(NOTICE, expect.any(Number));
+      expect(within(row).getByText(NOTICE)).toBeInTheDocument();
+      expect(within(screen.getByTestId('datalogger-dl-3')).queryByText(NOTICE)).toBeNull();
+      fireEvent.click(within(row).getByTestId('needs-rotation-dismiss-dl-1'));
+      expect(within(row).queryByText(NOTICE)).toBeNull();
+    });
+
+    it('is cleared when the pairing dialog opens for that datalogger', async () => {
+      render(<DataloggersSettings />);
+      const row = await screen.findByTestId('datalogger-dl-1');
+      await place(row);
+      expect(within(row).getByText(NOTICE)).toBeInTheDocument();
+      click(row, 'dataloggers.link.pair.action');
+      await screen.findByRole('dialog', { name: 'dataloggers.link.pair.title' });
+      expect(within(row).queryByText(NOTICE)).toBeNull();
+    });
+
+    it('opening the pairing dialog of another datalogger keeps it', async () => {
+      render(<DataloggersSettings />);
+      const row = await screen.findByTestId('datalogger-dl-1');
+      await place(row);
+      click(screen.getByTestId('datalogger-dl-3'), 'dataloggers.link.pair.action');
+      await screen.findByRole('dialog', { name: 'dataloggers.link.pair.title' });
+      expect(within(row).getByText(NOTICE)).toBeInTheDocument();
+    });
+
+    it('a placement without the flag shows no notice', async () => {
+      api.placeSensor.mockResolvedValue({ entity_id: 'e', externalId: 'x' });
+      render(<DataloggersSettings />);
+      const row = await screen.findByTestId('datalogger-dl-1');
+      await place(row);
+      expect(within(row).queryByText(NOTICE)).toBeNull();
+    });
   });
 });

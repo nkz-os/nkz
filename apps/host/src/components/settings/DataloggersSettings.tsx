@@ -64,6 +64,10 @@ export function DataloggersSettings() {
     sensor: LinkSensor;
     parameters: LinkStatus['parameters'];
   } | null>(null);
+  // Dataloggers whose MQTT account the platform could not find while placing a sensor: the notice stays in the
+  // row until it is dismissed or the pairing dialog is opened for that datalogger (component state only).
+  const [needsRotation, setNeedsRotation] = useState<Record<string, true>>({});
+  const clearRotation = (id: string) => setNeedsRotation(({ [id]: _cleared, ...rest }) => rest);
   // Bumped per datalogger after a dialog saved: its panel reads the status again at once.
   const [linkReload, setLinkReload] = useState<Record<string, number>>({});
   // Relative times are re-read every minute while the page is open.
@@ -258,7 +262,16 @@ export function DataloggersSettings() {
                   {t('dataloggers.rotate.action')}
                 </Button>
                 {isInstaller && d.kind === 'datak' && (
-                  <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setPairing(d)}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      clearRotation(d.id);
+                      setPairing(d);
+                    }}
+                  >
                     {t('dataloggers.link.pair.action')}
                   </Button>
                 )}
@@ -276,6 +289,20 @@ export function DataloggersSettings() {
                   {t('dataloggers.delete.action')}
                 </Button>
               </div>
+              {needsRotation[d.id] && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-nkz-warning-strong" data-testid={`needs-rotation-${d.id}`}>
+                  <span>{t('dataloggers.link.place.needs_rotation')}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-testid={`needs-rotation-dismiss-${d.id}`}
+                    onClick={() => clearRotation(d.id)}
+                  >
+                    {t('close')}
+                  </Button>
+                </div>
+              )}
               {isInstaller && d.kind === 'datak' && (
                 <DataloggerLinkPanel
                   dataloggerId={d.id}
@@ -297,9 +324,11 @@ export function DataloggersSettings() {
           sensor={sensorDialog.sensor}
           parameters={sensorDialog.parameters}
           onClose={() => setSensorDialog(null)}
-          onSaved={() =>
-            setLinkReload((m) => ({ ...m, [sensorDialog.dataloggerId]: (m[sensorDialog.dataloggerId] ?? 0) + 1 }))
-          }
+          onSaved={({ needsRotation: rotate }) => {
+            const id = sensorDialog.dataloggerId;
+            setLinkReload((m) => ({ ...m, [id]: (m[id] ?? 0) + 1 }));
+            if (rotate) setNeedsRotation((m) => ({ ...m, [id]: true }));
+          }}
         />
       )}
 
