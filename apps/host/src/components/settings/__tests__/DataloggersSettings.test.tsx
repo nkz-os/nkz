@@ -11,6 +11,9 @@ const api = vi.hoisted(() => ({
   getLinkStatus: vi.fn(),
   placeSensor: vi.fn(),
   changeSensorOutputs: vi.fn(),
+  activateLink: vi.fn(),
+  unpairDatalogger: vi.fn(),
+  createPairingCode: vi.fn(),
 }));
 const confirm = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
@@ -254,6 +257,93 @@ describe('DataloggersSettings: sensor dialogs', () => {
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(api.getLinkStatus.mock.calls.length).toBeGreaterThan(reads));
+  });
+
+  describe('the list is read again after the panel changed something (I1)', () => {
+    const WITH_DEVICE = { ...EMPTY, devices: [{ externalId: 'probe-a-1', deviceUrn: 'urn:ngsi-ld:Device:tenant-a:probe-a-1' }] };
+    const pairingDialog = async (row: HTMLElement) => {
+      click(row, 'dataloggers.link.pair.action');
+      return screen.findByRole('dialog', { name: 'dataloggers.link.pair.title' });
+    };
+
+    it('a placement reloads the list: the pairing dialog then warns about the cut and starts unticked', async () => {
+      // First read: no device yet. Every later read: the placed sensor is a device of the logger.
+      api.listDataloggers.mockReset().mockResolvedValueOnce([EMPTY]).mockResolvedValue([WITH_DEVICE]);
+      api.getLinkStatus.mockResolvedValue(statusOf([sensorOf({})]));
+      api.placeSensor.mockResolvedValue({ entity_id: 'e', externalId: 'x' });
+      render(<DataloggersSettings />);
+      const row = await screen.findByTestId('datalogger-dl-1');
+      click(await within(row).findByTestId('link-sensor-uid-s'), 'dataloggers.link.place.action');
+      await screen.findByRole('dialog', { name: 'dataloggers.link.place.title' });
+      fireEvent.change(screen.getByLabelText('wizard.geometry.latitude'), { target: { value: '42.5' } });
+      fireEvent.change(screen.getByLabelText('wizard.geometry.longitude'), { target: { value: '-1.6' } });
+      fireEvent.click(screen.getByText('pick-parcel'));
+      fireEvent.click(screen.getByRole('button', { name: 'dataloggers.link.place.save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(api.listDataloggers).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(within(row).getByText('dataloggers.device_count')).toBeInTheDocument());
+
+      const dialog = await pairingDialog(row);
+      const box = within(dialog).getByRole('checkbox');
+      expect(box).not.toBeChecked();
+      fireEvent.click(box);
+      expect(within(dialog).getByText('dataloggers.link.pair.cut_warning')).toBeInTheDocument();
+    });
+
+    it('an unpair from the panel reloads the list', async () => {
+      api.getLinkStatus.mockResolvedValue(statusOf([]));
+      api.unpairDatalogger.mockResolvedValue(undefined);
+      render(<DataloggersSettings />);
+      const row = await screen.findByTestId('datalogger-dl-1');
+      await waitFor(() => expect(within(row).getByTestId('link-panel-dl-1')).toBeInTheDocument());
+      const reads = api.listDataloggers.mock.calls.length;
+      click(row, 'dataloggers.link.unpair.action');
+      await waitFor(() => expect(api.unpairDatalogger).toHaveBeenCalledWith('dl-1'));
+      await waitFor(() => expect(api.listDataloggers.mock.calls.length).toBeGreaterThan(reads));
+    });
+
+    it('a failed unpair does not reload the list', async () => {
+      api.getLinkStatus.mockResolvedValue(statusOf([]));
+      api.unpairDatalogger.mockRejectedValue({ response: { status: 500, data: {} } });
+      render(<DataloggersSettings />);
+      const row = await screen.findByTestId('datalogger-dl-1');
+      await waitFor(() => expect(within(row).getByTestId('link-panel-dl-1')).toBeInTheDocument());
+      const reads = api.listDataloggers.mock.calls.length;
+      click(row, 'dataloggers.link.unpair.action');
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(api.listDataloggers.mock.calls.length).toBe(reads);
+    });
+  });
+
+  it('recovers a placement answered 502 at the routing step: the stale line retries and clears', async () => {
+    let stale = false;
+    api.getLinkStatus.mockImplementation(async () => ({ ...statusOf([sensorOf({})]), routingStale: stale }));
+    api.placeSensor.mockImplementation(async () => {
+      stale = true;
+      throw { response: { status: 502, data: { error: 'Routing could not be built', step: 'routing' } } };
+    });
+    api.activateLink.mockImplementation(async () => {
+      stale = false;
+      return {};
+    });
+    render(<DataloggersSettings />);
+    const row = await screen.findByTestId('datalogger-dl-1');
+    click(await within(row).findByTestId('link-sensor-uid-s'), 'dataloggers.link.place.action');
+    await screen.findByRole('dialog', { name: 'dataloggers.link.place.title' });
+    fireEvent.change(screen.getByLabelText('wizard.geometry.latitude'), { target: { value: '42.5' } });
+    fireEvent.change(screen.getByLabelText('wizard.geometry.longitude'), { target: { value: '-1.6' } });
+    fireEvent.click(screen.getByText('pick-parcel'));
+    fireEvent.click(screen.getByRole('button', { name: 'dataloggers.link.place.save' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.placeSensor).toHaveBeenCalledTimes(1);
+    expect(await within(row).findByText('dataloggers.link.routing.stale')).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByRole('button', { name: 'dataloggers.link.retry' }));
+    await waitFor(() => expect(api.activateLink).toHaveBeenCalledWith('dl-1'));
+    await waitFor(() => expect(within(row).queryByText('dataloggers.link.routing.stale')).toBeNull());
+    // The placement itself is never repeated.
+    expect(api.placeSensor).toHaveBeenCalledTimes(1);
   });
 
   describe('the MQTT renewal notice (R48)', () => {

@@ -39,13 +39,15 @@ export interface DataloggerLinkPanelProps {
   onEdit: (sensor: LinkSensor, parameters: LinkStatus['parameters']) => void;
   /** A dialog of the parent changed something: when this number changes the status is read again at once. */
   reloadToken?: number;
+  /** An action of the panel changed the datalogger itself (an unpair): the parent reads its list again. */
+  onChanged?: () => void;
 }
 
 const POLL_MS = 15_000;
 /** Lists longer than this show their first rows and a «show all» button. */
 const COLLAPSED_ROWS = 10;
 
-export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken }: DataloggerLinkPanelProps) {
+export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken, onChanged }: DataloggerLinkPanelProps) {
   const { t, i18n } = useTranslation();
   const confirm = useConfirm();
   const toast = useToastContext();
@@ -160,7 +162,10 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
   };
   const onUnpair = async () => {
     if (!(await ask('unpair'))) return;
-    await act(() => unpairDatalogger(dataloggerId), t(`${LINK_KEY}.unpair.success`));
+    await act(async () => {
+      await unpairDatalogger(dataloggerId);
+      onChanged?.();
+    }, t(`${LINK_KEY}.unpair.success`));
   };
   // The body is rebuilt from what the platform shows: its window and every output it publishes.
   const onRetryUpdate = (sensor: LinkSensor) =>

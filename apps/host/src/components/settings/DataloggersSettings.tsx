@@ -309,6 +309,7 @@ export function DataloggersSettings() {
                   reloadToken={linkReload[d.id] ?? 0}
                   onPlace={(sensor, parameters) => setSensorDialog({ mode: 'place', dataloggerId: d.id, sensor, parameters })}
                   onEdit={(sensor, parameters) => setSensorDialog({ mode: 'edit', dataloggerId: d.id, sensor, parameters })}
+                  onChanged={() => void reload()}
                 />
               )}
             </li>
@@ -328,6 +329,8 @@ export function DataloggersSettings() {
             const id = sensorDialog.dataloggerId;
             setLinkReload((m) => ({ ...m, [id]: (m[id] ?? 0) + 1 }));
             if (rotate) setNeedsRotation((m) => ({ ...m, [id]: true }));
+            // The row's devices and the pairing dialog's defaults depend on the list.
+            void reload();
           }}
         />
       )}
