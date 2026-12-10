@@ -5,7 +5,8 @@ import json
 from tests.test_link_declaration import URL, put, run, seeded  # isort: skip
 from tests.test_link_pairing import DL, PAIR, SECRET, UNIFORM, USER, app_client, linked, new_code, pair  # isort: skip
 from tests.test_link_routing import (  # isort: skip
-    APPLIED, GATEWAY, ROUTING, env, put as put_routing, report, stop, world)
+    APPLIED, CRED, DECLARATION, GATEWAY, ROUTING, decl_for_legacy, env, link, put as put_routing, report,
+    stop, world)
 
 DEEP = ("[" * 2000 + "]" * 2000).encode()      # 4000 bytes: within every cap, beyond the interpreter's recursion limit
 
@@ -124,3 +125,62 @@ def test_stop_output_needs_the_uuid_shape(monkeypatch):
         before = len(st.routing_history)
         assert stop(c, "aaaaaaaa-0000-4000-8000-0000000000aa").status_code == 204    # control
         assert len(st.routing_history) == before + 1
+
+
+# -- answers that carry secrets are not stored --------------------------------------------
+
+def _no_store(*responses):
+    for r in responses:
+        assert r.headers.get("Cache-Control") == "no-store", (r.status_code, dict(r.headers))
+
+
+def test_pair_answers_are_not_storable(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        c = app_client()
+        code = new_code(c)["code"]
+        ok = pair(c, code, username=USER)
+        refused = pair(c, "NKZ-AAAA-AAAA-AAAA-AAAA")
+        gate = pair(c, code, secret=None)
+        too_large = post_pair(c, data=json.dumps({"pad": "x" * 5000}))
+    assert [r.status_code for r in (ok, refused, gate, too_large)] == [200, 401, 503, 413]
+    _no_store(ok, refused, gate, too_large)
+
+
+def test_declaration_answers_are_not_storable(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        ok = c.put(DECLARATION, headers={**GATEWAY, "X-Datalogger-Credential": CRED},
+                   content_type="application/json", data=json.dumps(decl_for_legacy()))
+        bad = c.put(DECLARATION, headers={**GATEWAY, "X-Datalogger-Credential": "nkz_dl_unknown"},
+                    data=b"{}", content_type="application/json")
+        gate = c.put(DECLARATION, headers={"X-Datalogger-Credential": CRED}, data=b"{}",
+                     content_type="application/json")
+    assert [r.status_code for r in (ok, bad, gate)] == [200, 401, 503]
+    _no_store(ok, bad, gate)
+
+
+def test_routing_answers_are_not_storable(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put_routing(c)
+        ok = c.get(ROUTING, headers={**GATEWAY, "X-Datalogger-Credential": CRED})
+        bad = c.get(ROUTING, headers={**GATEWAY, "X-Datalogger-Credential": "nkz_dl_unknown"})
+        gate = c.get(ROUTING)
+    assert [r.status_code for r in (ok, bad, gate)] == [200, 401, 503]
+    _no_store(ok, bad, gate)
+
+
+def test_applied_answers_are_not_storable(monkeypatch):
+    st = world()
+    with env(st, monkeypatch) as (c, w):
+        put_routing(c)
+        headers = {**GATEWAY, "X-Datalogger-Credential": CRED}
+        ok = report(c, {"version": 1, "hash": link(st)["routing_hash"], "result": "applied",
+                        "reason": None, "details": []})
+        bad = c.post(APPLIED, headers={**GATEWAY, "X-Datalogger-Credential": "nkz_dl_unknown"},
+                     data=b"{}", content_type="application/json")
+        too_big = c.post(APPLIED, headers=headers, data=b"x" * 70000, content_type="application/json")
+        gate = c.post(APPLIED, data=b"{}", content_type="application/json")
+    assert [r.status_code for r in (ok, bad, too_big, gate)] == [204, 401, 413, 503]
+    _no_store(ok, bad, too_big, gate)

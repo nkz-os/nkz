@@ -30,6 +30,13 @@ logger = logging.getLogger(__name__)
 link_bp = Blueprint('datalogger_link', __name__)
 
 
+@link_bp.after_request
+def _not_storable(response):
+    """Every answer of these routes may carry a credential or a password: nothing may keep it."""
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 def _guard(fn):
     """ApiError with its status and body; anything else a 500 that names no detail."""
     @wraps(fn)
