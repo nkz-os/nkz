@@ -22,7 +22,7 @@ CATALOGUE = {
     "precipitation": {"unit": "mm", "temporal_semantics": "cumulative"},
 }
 DOCKERFILE = Path(__file__).resolve().parent.parent / "Dockerfile"
-CONTEXT_COPY = "COPY config/ngsi-ld-context.json /app/config/ngsi-ld-context.json"
+CONTEXT_COPY = "COPY config/ngsi-ld-context.json /app/sdm-conformance/config/ngsi-ld-context.json"
 
 
 @pytest.fixture(autouse=True)
@@ -125,5 +125,24 @@ def test_parameters_carry_the_catalogue_unit_code():
 
 def test_image_copies_the_context_where_the_locator_looks():
     lines = [line.strip() for line in DOCKERFILE.read_text(encoding="utf-8").splitlines()]
-    assert CONTEXT_COPY in lines
-    assert link_proposals.IMAGE_CONTEXT == Path("config") / "ngsi-ld-context.json"
+    assert lines.count(CONTEXT_COPY) == 1
+    assert sum(1 for line in lines if line.startswith("COPY config/ngsi-ld-context.json ")) == 1
+    assert link_proposals.IMAGE_CONTEXT == Path("sdm-conformance") / "config" / "ngsi-ld-context.json"
+
+
+def test_locator_prefers_the_image_copy_when_present(tmp_path):
+    image_copy = tmp_path / link_proposals.IMAGE_CONTEXT
+    image_copy.parent.mkdir(parents=True)
+    image_copy.write_text("{}", encoding="utf-8")
+    with patch.object(link_proposals, "__file__", str(tmp_path / "link_proposals.py")):
+        assert link_proposals._locate().resolve() == image_copy.resolve()
+
+
+def test_locator_falls_back_to_the_repository_copy(tmp_path):
+    module_dir = tmp_path / "services" / "entity-manager"
+    module_dir.mkdir(parents=True)
+    repo_copy = tmp_path / "config" / "ngsi-ld-context.json"
+    repo_copy.parent.mkdir()
+    repo_copy.write_text("{}", encoding="utf-8")
+    with patch.object(link_proposals, "__file__", str(module_dir / "link_proposals.py")):
+        assert link_proposals._locate().resolve() == repo_copy.resolve()

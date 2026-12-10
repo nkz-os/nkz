@@ -6,7 +6,7 @@ profile can use (`dataloggers.validate_profile_mappings`). The units of record a
 observation catalogue (`observation_catalogue.get_property`); an attribute the catalogue does not
 have has no unit of record and its unit is never guessed.
 
-The context file is the copy the image carries at `<module dir>/config/ngsi-ld-context.json`, or
+The context file is the copy the image carries at `<module dir>/sdm-conformance/config/ngsi-ld-context.json`, or
 the repository's `config/` when run from a checkout. If it cannot be found or read, one error is
 logged and the candidate set is empty: nothing is offered, never an unfiltered list.
 """
@@ -24,7 +24,7 @@ from common.unit_codes import to_unit_code
 
 logger = logging.getLogger(__name__)
 
-IMAGE_CONTEXT = Path("config") / "ngsi-ld-context.json"
+IMAGE_CONTEXT = Path("sdm-conformance") / "config" / "ngsi-ld-context.json"
 _REPO_CONTEXT = Path("..") / ".." / "config" / "ngsi-ld-context.json"
 _ANGLE_CODE = to_unit_code("deg")  # degrees of plane angle: the only angle unit the table has
 _SEPARATORS = re.compile(r"[\s_.\-]")
