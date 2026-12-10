@@ -169,7 +169,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit }: Datalogge
 
   const canAct = status.paired;
   const declaredOnly = status.routingState === 'declared_only';
-  const newSensors = status.sensors.filter((s) => s.state !== 'connected' && s.declared);
+  const newSensors = status.sensors.filter((s) => s.state !== 'connected');
   const connected = status.sensors.filter((s) => s.state === 'connected');
   const waiting = status.sensors.filter((s) => s.deviceUpdatePending);
 

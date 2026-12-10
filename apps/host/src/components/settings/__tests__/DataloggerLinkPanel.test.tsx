@@ -195,6 +195,21 @@ describe('DataloggerLinkPanel: when it shows', () => {
     expect(within(screen.getByTestId('link-sensor-off-1')).queryByText(`${K}.badge.not_declared`)).toBeNull();
   });
 
+  it('lists an undeclared sensor that was never placed, with the badge, the hint and no Place button', async () => {
+    const dropped = sensor({ ...SOIL, sensorUid: 'drop-1', name: 'Dropped', state: 'incomplete', declared: false });
+    const dropped2 = sensor({ ...SOIL, sensorUid: 'drop-2', name: 'Dropped too', state: 'pending', declared: false });
+    await mountPanel(makeStatus({ sensors: [SOIL, dropped, dropped2, WIND] }));
+    await screen.findByText('Dropped');
+    expect(screen.getByText(`${K}.new_sensors {"count":3}`)).toBeInTheDocument();
+    for (const uid of ['drop-1', 'drop-2']) {
+      const row = screen.getByTestId(`link-sensor-${uid}`);
+      expect(within(row).getByText(`${K}.badge.not_declared`)).toBeInTheDocument();
+      expect(row).toHaveTextContent(`${K}.sensor.undeclared_unplaced_hint`);
+      expect(within(row).queryByRole('button')).toBeNull();
+    }
+    expect(within(screen.getByTestId(`link-sensor-${SOIL.sensorUid}`)).getByRole('button', { name: `${K}.place.action` })).toBeInTheDocument();
+  });
+
   it('shows a read only badge on a new sensor', async () => {
     const ro = sensor({ ...SOIL, sensorUid: 'ro-1', name: 'Counter', readOnly: true });
     await mountPanel(makeStatus({ sensors: [ro] }));

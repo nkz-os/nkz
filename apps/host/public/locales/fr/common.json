@@ -2520,6 +2520,9 @@
         "routing": "La plateforme n'a pas pu envoyer le changement au datalogger. Réessayez.",
         "device_update": "La mise à jour de l'appareil n'a pas été confirmée. Réessayez.",
         "output_assigned": "Cette sortie est affectée à un capteur : modifiez plutôt les sorties du capteur."
+      },
+      "sensor": {
+        "undeclared_unplaced_hint": "Le datalogger ne déclare plus ce capteur. Déclarez-le de nouveau dans le datalogger pour terminer son placement, ou supprimez son appareil s'il a été créé."
       }
     }
   }

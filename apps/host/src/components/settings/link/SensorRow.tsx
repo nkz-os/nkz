@@ -54,7 +54,7 @@ export function SensorRow({
         )}
         {canAct && (
           <span className="ml-auto flex gap-2">
-            {list === 'new' && (
+            {list === 'new' && sensor.declared && (
               <Button
                 type="button"
                 variant="secondary"
@@ -73,6 +73,9 @@ export function SensorRow({
           </span>
         )}
       </div>
+      {list === 'new' && !sensor.declared && (
+        <p className="text-sm text-nkz-text-secondary">{t(`${LINK_KEY}.sensor.undeclared_unplaced_hint`)}</p>
+      )}
       {problems.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {problems.map((o) => (

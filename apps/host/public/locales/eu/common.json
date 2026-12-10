@@ -2520,6 +2520,9 @@
         "routing": "Plataformak ezin izan dio aldaketa datalogger-ari bidali. Saiatu berriro.",
         "device_update": "Gailuaren eguneratzea ez da berretsi. Saiatu berriro.",
         "output_assigned": "Irteera hori sentsore bati esleituta dago: aldatu sentsorearen irteerak."
+      },
+      "sensor": {
+        "undeclared_unplaced_hint": "Datalogger-ak ez du dagoeneko sentsore hau deklaratzen. Deklaratu berriro datalogger-ean kokatzen amaitzeko, edo ezabatu bere gailua sortu bazen."
       }
     }
   }

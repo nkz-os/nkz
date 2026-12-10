@@ -2520,6 +2520,9 @@
         "routing": "La plataforma no ha pogut enviar el canvi al datalogger. Torna-ho a provar.",
         "device_update": "No s'ha confirmat l'actualització del dispositiu. Torna-ho a provar.",
         "output_assigned": "Aquesta sortida està assignada a un sensor: canvia les sortides del sensor."
+      },
+      "sensor": {
+        "undeclared_unplaced_hint": "El datalogger ja no declara aquest sensor. Torna a declarar-lo al datalogger per acabar de col·locar-lo, o elimina'n el dispositiu si es va arribar a crear."
       }
     }
   }

@@ -2520,6 +2520,9 @@
         "routing": "La plataforma no pudo enviar el cambio al datalogger. Inténtalo de nuevo.",
         "device_update": "No se confirmó la actualización del dispositivo. Inténtalo de nuevo.",
         "output_assigned": "Esa salida está asignada a un sensor: cambia las salidas del sensor."
+      },
+      "sensor": {
+        "undeclared_unplaced_hint": "El datalogger ya no declara este sensor. Vuelve a declararlo en el datalogger para terminar de colocarlo, o elimina su dispositivo si se llegó a crear."
       }
     }
   }
