@@ -35,6 +35,7 @@ import {
     AlertCircle,
     Pencil,
 } from 'lucide-react';
+import { isGatewayDevice } from '@/utils/deviceIds';
 import { openEntityEditor } from '@/components/EntityEditor/events';
 
 interface CoreContextPanelProps {
@@ -42,7 +43,7 @@ interface CoreContextPanelProps {
 }
 
 // =============================================================================
-// Sensor Details Panel - Specialized view for AgriSensor
+// Sensor Details Panel - Specialized view for a sensor (Device, AgriSensor)
 // =============================================================================
 
 const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
@@ -53,7 +54,7 @@ const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
         '_type', 'original_id', 'created_at', 'updated_at', 'service_path',
         'location', // Showed separately
         'placementState', 'icon2d', 'defaultIconKey',
-        'status', // Showed in header
+        'status', 'deviceState', // Showed in header
     ];
 
     // Also ignore lengthy URLs keys if we found a cleaner alternative
@@ -68,14 +69,15 @@ const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
                 // not a valid URL key
             }
         }
-        return key.startsWith('urn:') || key.length > 30;
+        return key.startsWith('urn:') || (key.length > 30 && !/^[A-Za-z0-9]+$/.test(key));
     };
 
     const attributes = useMemo(() => {
         if (!entityData) return [];
 
         return Object.entries(entityData)
-            .filter(([key]) => !ignoredFields.includes(key) && !isTechnicalKey(key))
+            // Links to other entities are identifiers, not readings
+            .filter(([key, value]: [string, any]) => !ignoredFields.includes(key) && !isTechnicalKey(key) && value?.type !== 'Relationship')
             .map(([key, value]: [string, any]) => ({
                 key,
                 label: key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).trim(),
@@ -95,6 +97,8 @@ const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
 
     const location = entityData.location?.value || entityData.location;
 
+    const sensorStatus = readEntityStatus(entityData);
+
     const formatCoordinate = (coord: any) => {
         if (typeof coord === 'number') return coord.toFixed(6);
         return coord;
@@ -113,6 +117,13 @@ const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
                     </h3>
                     <p className="text-sm text-slate-500">{sensorType}</p>
                     <p className="text-xs text-slate-400 font-mono truncate mt-1">{entityData.id}</p>
+                    {sensorStatus && (
+                        <span className={`inline-flex items-center px-2.5 py-1 mt-1 rounded-full text-xs font-medium ${['active', 'online', 'working'].includes(sensorStatus)
+                            ? 'bg-nkz-success-soft text-nkz-success-strong'
+                            : sensorStatus === 'error' ? 'bg-nkz-danger-soft text-nkz-danger-strong' : 'bg-slate-100 text-slate-600'}`}>
+                            {sensorStatus}
+                        </span>
+                    )}
                 </div>
             </div>
 
@@ -306,6 +317,8 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
         switch (selectedEntityType) {
             case 'AgriParcel': return <MapPin className="w-5 h-5 text-nkz-success" />;
             case 'AutonomousMobileRobot': return <Bot className="w-5 h-5 text-nkz-info" />;
+            case 'Device':
+            case 'AgriDevice':
             case 'AgriSensor': return <Gauge className="w-5 h-5 text-orange-600" />;
             case 'ManufacturingMachine': return <Tractor className="w-5 h-5 text-amber-600" />;
             case 'WeatherObserved': return <Cloud className="w-5 h-5 text-sky-600" />;
@@ -359,6 +372,8 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
 
     const status = getEntityStatus();
 
+    const isSensor = ['Device', 'AgriSensor', 'AgriDevice'].includes(selectedEntityType ?? '') && !isGatewayDevice(entityData);
+
     return (
         <div className="flex flex-col h-full">
             {/* Header */}
@@ -395,7 +410,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                         parcel={entityData}
                         onClose={clearSelection}
                     />
-                ) : selectedEntityType === 'AgriSensor' && entityData ? (
+                ) : isSensor && entityData ? (
                     <div className="">
                         <SensorDetailsPanel entityData={entityData} />
 

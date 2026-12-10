@@ -85,13 +85,12 @@ describe('host entity list calls page through Orion-LD', () => {
     expect(cfg.headers.Link).toContain('rel="http://www.w3.org/ns/json-ld#context"');
   });
 
-  it('getMachines pages robots and machines independently', async () => {
-    serveEntities({ AutonomousMobileRobot: 25, ManufacturingMachine: 30 });
-    const out = await api.getMachines();
-    expect(out).toHaveLength(55);
+  it('getMachines returns every machine', async () => {
+    serveEntities({ ManufacturingMachine: 1030 });
+    expect(await api.getMachines()).toHaveLength(1030);
   });
 
-  it('getMachines logs a failing type and still returns the other one', async () => {
+  it('getRobots logs a failing type and still returns the other one', async () => {
     const boom = new Error('orion down');
     get.mockImplementation(async (_url: string, cfg: { params: Params }) => {
       if (cfg.params.type === 'ManufacturingMachine') throw boom;
@@ -99,7 +98,7 @@ describe('host entity list calls page through Orion-LD', () => {
       for (let i = 0; i < 3; i++) data.push({ id: `urn:ngsi-ld:robot:${i}`, type: cfg.params.type });
       return { data };
     });
-    const out = await api.getMachines();
+    const out = await api.getRobots();
     expect(out).toHaveLength(3);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('ManufacturingMachine'), boom);
   });

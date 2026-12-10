@@ -108,3 +108,8 @@ describe.each(KINDS)('%s on the map', (_kind, mapProp, id, marker, location) => 
     if (drawn.billboard) expect(drawn.billboard.image).toMatch(/^data:/);
   });
 });
+
+it.each([['sensors', 'sensor-e', 'Device'], ['robots', 'robot-e', 'ManufacturingMachine']])(
+  '%s carry the type the broker holds, for the click', (mapProp, id, type) => {
+    expect(draw(mapProp, id, { type }).properties).toEqual({ entityType: type });
+  });

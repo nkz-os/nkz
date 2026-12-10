@@ -4,18 +4,21 @@
 
 export function isRelatedToParcel(entity: any, parcelId: string): boolean {
   if (!entity || !parcelId) return false;
-  const attrs = ['hasAgriParcel', 'refAgriParcel', 'locatedAt', 'belongsTo', 'hasAgriFarm'];
+  const attrs = ['controlledAsset', 'hasAgriParcel', 'refAgriParcel', 'locatedAt', 'belongsTo', 'hasAgriFarm'];
   for (const attr of attrs) {
     const val = entity[attr];
     if (!val) continue;
     // NGSI-LD Relationship uses { type: 'Relationship', object: 'urn:...' }
     // Simplified/Normalized can be { value: 'urn:...' } or a plain string
     // Legacy flattened can be { id: 'urn:...' }
-    const resolved = typeof val === 'object' && val?.value ? val.value : val;
-    const targetId = typeof resolved === 'object'
-      ? (resolved?.object || resolved?.id || String(resolved))
-      : resolved;
-    if (String(targetId) === parcelId) return true;
+    // A device may serve several parcels: the target, or the attribute itself, may be a list
+    for (const item of Array.isArray(val) ? val : [val]) {
+      const resolved = typeof item === 'object' && item?.value ? item.value : item;
+      const target = typeof resolved === 'object' && !Array.isArray(resolved)
+        ? (resolved?.object || resolved?.id || String(resolved))
+        : resolved;
+      if ((Array.isArray(target) ? target : [target]).some((id) => String(id) === parcelId)) return true;
+    }
   }
   return false;
 }

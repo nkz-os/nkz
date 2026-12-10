@@ -24,7 +24,8 @@ export function useFlyToEntity(
     const entityId = latest?.id ?? null;
     if (!entityId) return;
 
-    const entityKind = (latest?.type || latest?._type || '') as string;
+    // The layer first: one layer may hold several types (a robot is a ManufacturingMachine).
+    const entityKind = (latest?._type || latest?.type || '') as string;
     let cesiumEntityId = '';
     let range = 500;
 

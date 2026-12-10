@@ -857,13 +857,14 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
         if (!coordinates) return;
         const [lon, lat] = coordinates;
 
-        const robotName = typeof robot.name === 'string' ? robot.name : robot.name.value;
+        const robotName = typeof robot.name === 'string' ? robot.name : robot.name?.value || robot.id;
         const robotStatus = typeof robot.status === 'string' ? robot.status : robot.status?.value;
         const robotPointColor = getRobotColor(Cesium, robotStatus);
 
         const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
         const entityOptions: any = {
           id: `robot-${robot.id}`,
+          properties: { entityType: robot.type },
           position,
           name: robotName,
           point: {
@@ -937,6 +938,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
         const position = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
         const entityOptions: any = {
           id: `sensor-${sensor.id}`,
+          properties: { entityType: sensor.type },
           position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
           name: sensorName,
           label: {

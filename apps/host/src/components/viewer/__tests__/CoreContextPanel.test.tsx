@@ -37,7 +37,27 @@ describe('CoreContextPanel official Device attributes', () => {
     render(<CoreContextPanel entityData={{ ...base, deviceState: { type: 'Property', value: 'working' }, status: 'error' }} />);
     const badges = screen.getAllByText('working').filter((el) => el.className.includes('rounded-full'));
     expect(badges).toHaveLength(1);
-    expect(screen.getAllByText('error').filter((el) => el.className.includes('rounded-full'))).toHaveLength(0);
+    expect(screen.queryAllByText('error').filter((el) => el.className.includes('rounded-full'))).toHaveLength(0);
+  });
+});
+
+describe('CoreContextPanel of a registered sensor', () => {
+  const probe = { ...base, deviceCategory: { type: 'Property', value: 'sensor' },
+    controlledAsset: { type: 'Relationship', object: 'urn:ngsi-ld:AgriParcel:acme:p1' },
+    photosyntheticPhotonFluxDensity: { type: 'Property', value: 812 } };
+
+  it('opens the sensor panel, with every measurement', () => {
+    selectedEntityType = 'Device';
+    render(<CoreContextPanel entityData={probe} />);
+    expect(screen.getByText('viewer.sensor.properties')).toBeTruthy();
+    expect(screen.getByText(/812/)).toBeTruthy();
+    expect(screen.queryByText(/Relationship/)).toBeNull();
+  });
+
+  it('a gateway is not a sensor', () => {
+    selectedEntityType = 'Device';
+    render(<CoreContextPanel entityData={{ ...probe, deviceCategory: { type: 'Property', value: 'network' } }} />);
+    expect(screen.queryByText('viewer.sensor.properties')).toBeNull();
   });
 });
 

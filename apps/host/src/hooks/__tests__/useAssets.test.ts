@@ -72,6 +72,18 @@ describe('useAssets', () => {
     }
   });
 
+  it('lists a robot machine once, though it comes with the robots and the machines', async () => {
+    const rover = { id: 'urn:ngsi-ld:ManufacturingMachine:acme:rover', type: 'ManufacturingMachine', category: { type: 'Property', value: 'robot' } };
+    api.getRobots.mockResolvedValue([rover]);
+    api.getMachines.mockResolvedValue([]);
+    api.getWeatherStations.mockResolvedValue([]);
+    api.getSDMEntityInstances.mockImplementation(async (type: string) => (type === 'ManufacturingMachine' ? [rover] : []));
+
+    const { result } = renderHook(() => useAssets());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.assets.filter(a => a.id === rover.id)).toHaveLength(1);
+  });
+
   it('lists soil, zones, farms and greenhouses under their parcel', async () => {
     api.getRobots.mockResolvedValue([]);
     api.getMachines.mockResolvedValue([]);

@@ -50,6 +50,17 @@ describe('useEntitySelection', () => {
     expect(onSelect).toHaveBeenCalledWith({ id: 'urn:ngsi-ld:AgriParcel:p1', type: 'AgriParcel' });
   });
 
+  it('names the type the broker holds for a sensor and a robot', () => {
+    const onSelect = vi.fn();
+    const drawn = (id: string, type: string) => ({
+      id: { id, entityCollection: ownEntities, properties: { entityType: { getValue: () => type } } },
+    });
+    clickOn(drawn('sensor-urn:ngsi-ld:Device:acme:d1', 'Device'), onSelect);
+    expect(onSelect).toHaveBeenLastCalledWith({ id: 'urn:ngsi-ld:Device:acme:d1', type: 'Device' });
+    clickOn(drawn('robot-urn:ngsi-ld:ManufacturingMachine:acme:r1', 'ManufacturingMachine'), onSelect);
+    expect(onSelect).toHaveBeenLastCalledWith({ id: 'urn:ngsi-ld:ManufacturingMachine:acme:r1', type: 'ManufacturingMachine' });
+  });
+
   it('leaves entities of a module data source to the module', () => {
     const onSelect = vi.fn();
     clickOn({ id: { id: 'urn:ngsi-ld:AgriManagementZone:p1:r1:L1', entityCollection: moduleEntities } }, onSelect);

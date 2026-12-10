@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickParentRelationships, resolveParentRelationship } from '../entityRelations';
+import { isRelatedToParcel, pickParentRelationships, resolveParentRelationship } from '../entityRelations';
 
 const P1 = 'urn:ngsi-ld:AgriParcel:p1';
 const P2 = 'urn:ngsi-ld:AgriParcel:p2';
@@ -76,5 +76,22 @@ describe('resolveParentRelationship controlledAsset', () => {
         hasAgriParcel: { object: 'x' },
       }),
     ).toEqual({ parentId: P1, relationship: 'controlledAsset' });
+  });
+});
+
+describe('isRelatedToParcel', () => {
+  it('a sensor belongs to every parcel it serves', () => {
+    const sensor = { id: 'd1', controlledAsset: rel([P1, P2]) };
+    expect(isRelatedToParcel(sensor, P1)).toBe(true);
+    expect(isRelatedToParcel(sensor, P2)).toBe(true);
+    expect(isRelatedToParcel(sensor, 'urn:ngsi-ld:AgriParcel:p3')).toBe(false);
+    expect(isRelatedToParcel({ id: 'd1', controlledAsset: rel(P1) }, P1)).toBe(true);
+    expect(isRelatedToParcel({ id: 'd1', controlledAsset: [rel(P1), rel(P2)] }, P2)).toBe(true);
+  });
+
+  it('still reads the other relationships', () => {
+    expect(isRelatedToParcel({ hasAgriParcel: rel(P1) }, P1)).toBe(true);
+    expect(isRelatedToParcel({ refAgriParcel: P1 }, P1)).toBe(true);
+    expect(isRelatedToParcel({ hasAgriParcel: rel(P2) }, P1)).toBe(false);
   });
 });
