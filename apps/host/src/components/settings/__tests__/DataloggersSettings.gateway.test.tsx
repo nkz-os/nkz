@@ -17,6 +17,7 @@ vi.mock('@/services/dataloggersApi', async () => {
 });
 vi.mock('@/context/ConfirmContext', () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }));
 vi.mock('@/context/ToastContext', () => ({ useToastContext: () => ({ success: vi.fn(), error: vi.fn() }) }));
+vi.mock('@/context/KeycloakAuthContext', () => ({ useAuth: () => ({ hasAnyRole: () => true }) }));
 // The key and its parameters, so the tests see which line was chosen and with what.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

@@ -2389,6 +2389,30 @@
       "message": "El sensor se ha registrado, pero la cuenta MQTT de este datalogger no existe en el servidor y aún no puede publicar. Regenera su contraseña en Ajustes → Dataloggers y actualiza el datalogger.",
       "open_settings": "Abrir Ajustes",
       "understood": "Entendido"
+    },
+    "link": {
+      "pair": {
+        "action": "Emparejar",
+        "title": "Emparejar datalogger",
+        "issue_password": "Emitir una contraseña MQTT nueva",
+        "cut_warning": "Este datalogger ya tiene sensores. Dejarán de enviar datos hasta que el datalogger se conecte con la contraseña nueva.",
+        "create": "Crear código",
+        "code_label": "Código de emparejamiento",
+        "address_label": "Dirección de la plataforma que se escribe en el datalogger",
+        "expires_in": "Válido durante {{time}}",
+        "copy": "Copiar código",
+        "instructions": "Escribe este código y la dirección de la plataforma en el datalogger. El código sirve una vez y no se puede volver a ver.",
+        "password_forced": "La plataforma ha emitido una contraseña MQTT nueva porque este datalogger la necesita. Sus sensores actuales dejan de enviar datos hasta que se conecte con la contraseña nueva.",
+        "expired": "El código ha caducado.",
+        "create_new": "Crear un código nuevo",
+        "error": {
+          "revoked": "Este datalogger está revocado. Actívalo primero.",
+          "suspended": "El tenant está suspendido. No se puede crear un código.",
+          "forbidden": "No tienes permiso para emparejar dataloggers.",
+          "not_found": "Datalogger no encontrado. Recarga la página.",
+          "generic": "No se pudo crear el código. Inténtalo de nuevo"
+        }
+      }
     }
   }
 }

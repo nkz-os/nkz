@@ -2389,6 +2389,30 @@
       "message": "The sensor was registered, but this datalogger's MQTT account does not exist on the broker, so it cannot publish yet. Regenerate its password in Settings → Dataloggers and update the datalogger.",
       "open_settings": "Open Settings",
       "understood": "Understood"
+    },
+    "link": {
+      "pair": {
+        "action": "Pair",
+        "title": "Pair datalogger",
+        "issue_password": "Issue a new MQTT password",
+        "cut_warning": "This datalogger already has sensors. They will stop sending data until the datalogger connects with the new password.",
+        "create": "Create code",
+        "code_label": "Pairing code",
+        "address_label": "Platform address to enter in the datalogger",
+        "expires_in": "Valid for {{time}}",
+        "copy": "Copy code",
+        "instructions": "Enter this code and the platform address in the datalogger. The code works once and cannot be shown again.",
+        "password_forced": "The platform issued a new MQTT password because this datalogger needs one. Its current sensors stop sending until it connects with the new password.",
+        "expired": "The code has expired.",
+        "create_new": "Create a new code",
+        "error": {
+          "revoked": "This datalogger is revoked. Enable it first.",
+          "suspended": "The tenant is suspended. A code cannot be created.",
+          "forbidden": "You do not have permission to pair dataloggers.",
+          "not_found": "Datalogger not found. Reload the page.",
+          "generic": "The code could not be created. Try again"
+        }
+      }
     }
   }
 }

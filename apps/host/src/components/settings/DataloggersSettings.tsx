@@ -9,12 +9,15 @@ import { useTranslation } from 'react-i18next';
 import { formatDistanceToNow, isValid, parseISO, type Locale } from 'date-fns';
 import { ca, enUS, es, eu, fr, pt } from 'date-fns/locale';
 import { Button } from '@nekazari/ui-kit';
+import { useAuth } from '@/context/KeycloakAuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useToastContext } from '@/context/ToastContext';
 import { BeaconInstructions } from '@/components/settings/BeaconInstructions';
+import { PairingCodeModal } from '@/components/settings/PairingCodeModal';
 import { DataloggerCredentialsModal } from '@/components/EntityWizard/DataloggerCredentialsModal';
 import {
   apiErrorMessage,
+  DATALOGGER_INSTALLER_ROLES,
   deleteDatalogger,
   enableDatalogger,
   getDataloggerConfig,
@@ -46,6 +49,8 @@ export function relativeTime(iso: string, language: string | undefined): string 
 
 export function DataloggersSettings() {
   const { t, i18n } = useTranslation();
+  const { hasAnyRole } = useAuth();
+  const isInstaller = hasAnyRole(DATALOGGER_INSTALLER_ROLES);
   const confirm = useConfirm();
   const toast = useToastContext();
   const [items, setItems] = useState<Datalogger[] | null>(null);
@@ -53,6 +58,8 @@ export function DataloggersSettings() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [oneTime, setOneTime] = useState<OneTimeCredentials | null>(null);
+  // The datalogger whose pairing dialog is open; the code itself lives only in that dialog.
+  const [pairing, setPairing] = useState<Datalogger | null>(null);
   // Relative times are re-read every minute while the page is open.
   const [, setTick] = useState(0);
   // Beacon instructions opened in a row: loading, the beacon (null = not ready), or the error text.
@@ -244,6 +251,11 @@ export function DataloggersSettings() {
                 <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void onRotate(d)}>
                   {t('dataloggers.rotate.action')}
                 </Button>
+                {isInstaller && d.kind === 'datak' && (
+                  <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setPairing(d)}>
+                    {t('dataloggers.link.pair.action')}
+                  </Button>
+                )}
                 <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void onToggle(d)}>
                   {d.status === 'active' ? t('dataloggers.revoke') : t('dataloggers.enable')}
                 </Button>
@@ -262,6 +274,8 @@ export function DataloggersSettings() {
           );
         })}
       </ul>
+
+      {pairing && <PairingCodeModal datalogger={pairing} onClose={() => setPairing(null)} />}
 
       {oneTime && (
         <DataloggerCredentialsModal

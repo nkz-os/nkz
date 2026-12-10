@@ -18,6 +18,10 @@ vi.mock('@/services/dataloggersApi', async () => {
 });
 vi.mock('@/context/ConfirmContext', () => ({ useConfirm: () => confirm }));
 vi.mock('@/context/ToastContext', () => ({ useToastContext: () => toast }));
+const auth = vi.hoisted(() => ({ roles: ['TenantAdmin'] as string[] }));
+vi.mock('@/context/KeycloakAuthContext', () => ({
+  useAuth: () => ({ hasAnyRole: (r: string[]) => r.some(x => auth.roles.includes(x)) }),
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
 import { DataloggersSettings } from '../DataloggersSettings';
@@ -28,6 +32,7 @@ const BUSY = { id: 'dl-2', name: 'Orchard', kind: 'generic_mqtt', username: 'dl_
 beforeEach(() => {
   Object.values(api).forEach(m => m.mockReset());
   confirm.mockReset().mockResolvedValue(true);
+  auth.roles = ['TenantAdmin'];
   api.listDataloggers.mockResolvedValue([EMPTY, BUSY]);
 });
 
@@ -104,5 +109,29 @@ describe('DataloggersSettings', () => {
     const revoked = await screen.findByTestId('datalogger-dl-2');
     fireEvent.click(Array.from(revoked.querySelectorAll('button')).find(b => b.textContent === 'dataloggers.enable')!);
     await waitFor(() => expect(api.enableDatalogger).toHaveBeenCalledWith('dl-2'));
+  });
+
+  it('offers Pair only for DaTaK loggers and installers', async () => {
+    const { unmount } = render(<DataloggersSettings />);
+    const datak = await screen.findByTestId('datalogger-dl-1');
+    const generic = await screen.findByTestId('datalogger-dl-2');
+    const labels = (row: HTMLElement) => Array.from(row.querySelectorAll('button')).map(b => b.textContent);
+    expect(labels(datak)).toContain('dataloggers.link.pair.action');
+    expect(labels(generic)).not.toContain('dataloggers.link.pair.action');
+    unmount();
+
+    auth.roles = ['Farmer'];
+    render(<DataloggersSettings />);
+    const farmerRow = await screen.findByTestId('datalogger-dl-1');
+    expect(labels(farmerRow)).not.toContain('dataloggers.link.pair.action');
+  });
+
+  it('opens the pairing dialog for the row and closes it', async () => {
+    render(<DataloggersSettings />);
+    const row = await screen.findByTestId('datalogger-dl-1');
+    fireEvent.click(Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'dataloggers.link.pair.action')!);
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('dataloggers.link.pair.title');
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
