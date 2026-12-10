@@ -82,8 +82,8 @@ def test_declaration_requires_credential_and_internal_secret(monkeypatch):
         assert put(c, cred=None).status_code == 401
         assert put(c, cred="nkz_dl_unknown").status_code == 401
         assert put(c, cred="no-prefix").status_code == 401
-        assert put(c, secret=None).status_code == 401
-        assert put(c, secret="wrong").status_code == 401
+        assert put(c, secret=None).status_code == 503       # the gate: not a verdict on the credential
+        assert put(c, secret="wrong").status_code == 503
     run(st, monkeypatch, go)
     assert st.declared_sensors == {} and st.declared_outputs == {}
     assert "declaration_hash" not in st.links[DL] and "declaration_error" not in st.links[DL]

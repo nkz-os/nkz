@@ -197,14 +197,15 @@ def test_concurrent_redemption_one_wins(monkeypatch):
     assert len(st.credentials) == 1
 
 
-def test_pair_without_internal_secret_is_401(monkeypatch):
+def test_pair_without_internal_secret_is_503(monkeypatch):
     st = seeded()
     with linked(st, monkeypatch):
         c = app_client()
         code = new_code(c)["code"]
         none = pair(c, code, secret=None)
         wrong = pair(c, code, secret="nope")
-        assert none.status_code == 401 and wrong.status_code == 401
+        assert none.status_code == 503 and wrong.status_code == 503
+        assert none.get_json() == {"error": "gateway_auth"} and wrong.get_json() == {"error": "gateway_auth"}
         assert all(row["used_at"] is None for row in st.pairing_codes.values())
         assert pair(c, code).status_code == 200  # negative control: the secret is what opens the route
 

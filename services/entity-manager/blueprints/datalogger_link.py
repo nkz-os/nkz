@@ -104,7 +104,7 @@ def put_declaration():
 
 
 def _identity():
-    """Both gates, in order: the internal secret, then the logger credential; 401 otherwise."""
+    """Both gates, in order: the internal secret (503 if it fails), then the logger credential (401)."""
     link_auth.require_gateway()
     identity = link_auth.resolve_credential(request.headers.get(link_auth.CREDENTIAL_HEADER))
     if identity is None:

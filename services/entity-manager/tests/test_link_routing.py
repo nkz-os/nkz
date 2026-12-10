@@ -418,12 +418,13 @@ def test_the_logger_routes_need_both_gates(monkeypatch):
         digest = put(c)
         for secret, cred in ((None, CRED), ("wrong", CRED), (SECRET, None), (SECRET, "nkz_dl_unknown"),
                              (SECRET, "no-prefix")):
-            assert poll(c, declaration_hash=digest, cred=cred, secret=secret).status_code == 401
+            gate = 503 if secret in (None, "wrong") else 401     # the secret gate is not a credential verdict
+            assert poll(c, declaration_hash=digest, cred=cred, secret=secret).status_code == gate
             headers = {"X-Internal-Service-Secret": secret} if secret is not None else {}
             if cred is not None:
                 headers["X-Datalogger-Credential"] = cred
             assert c.post(APPLIED, headers=headers, content_type="application/json",
-                          data="{}").status_code == 401
+                          data="{}").status_code == gate
         assert poll(c, declaration_hash=digest).status_code == 200
 
 

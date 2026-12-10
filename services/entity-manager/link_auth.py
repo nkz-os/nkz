@@ -133,8 +133,15 @@ def resolve_credential(raw) -> Optional[LinkIdentity]:
 
 
 def require_gateway() -> None:
-    """Only the gateway may call the link routes: `X-Internal-Service-Secret` must match."""
+    """Only the gateway may call the link routes: `X-Internal-Service-Secret` must match.
+
+    A missing or wrong secret is a fault between two services, not a verdict on the logger's
+    credential: it answers `503 {"error": "gateway_auth"}` and logs one ERROR line (whether the
+    expected secret is configured and whether a header came; never a value).
+    """
     expected = os.getenv("INTERNAL_SERVICE_SECRET", "")
     provided = request.headers.get("X-Internal-Service-Secret", "")
     if not expected or not hmac.compare_digest(provided.encode(), expected.encode()):
-        raise ApiError(401, "unauthorized")
+        logger.error("internal secret check failed: expected_configured=%s header_presented=%s",
+                     bool(expected), bool(provided))
+        raise ApiError(503, "gateway_auth")

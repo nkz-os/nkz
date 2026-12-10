@@ -16,20 +16,50 @@ def test_the_401_body_is_exactly_lower_case_unauthorized(monkeypatch):
     st = seeded()
     with linked(st, monkeypatch):
         c = app_client()
-        wrong_secret = {"X-Internal-Service-Secret": "nope"}
         no_credential = {**GATEWAY}
         bad_credential = {**GATEWAY, "X-Datalogger-Credential": "nkz_dl_unknown"}
         answers = [
-            c.put(URL, headers=wrong_secret, data=b"{}", content_type="application/json"),
             c.put(URL, headers=no_credential, data=b"{}", content_type="application/json"),
             c.put(URL, headers=bad_credential, data=b"{}", content_type="application/json"),
             c.get(ROUTING, headers=no_credential),
             c.get(ROUTING, headers=bad_credential),
             c.post(APPLIED, headers=bad_credential, data=b"{}", content_type="application/json"),
-            c.post(PAIR, headers=wrong_secret, data=b"{}", content_type="application/json"),
+            c.post(PAIR, headers=GATEWAY, data=b"{}", content_type="application/json"),   # right secret, bad body: pairing_failed
         ]
-    assert [r.status_code for r in answers] == [401] * 7
-    assert [r.get_json() for r in answers] == [{"error": "unauthorized"}] * 7
+    assert [r.status_code for r in answers] == [401] * 6
+    assert [r.get_json() for r in answers] == [{"error": "unauthorized"}] * 5 + [{"error": "pairing_failed"}]
+
+
+class _Unreadable(io.BytesIO):
+    """A request body that fails the test if anything reads it."""
+    def read(self, *a, **k):
+        raise AssertionError("the body was read before the internal-secret gate")
+
+
+def test_a_failed_secret_check_is_a_503_gateway_auth_and_reads_nothing(monkeypatch):
+    st = seeded()
+    routes = [("put", URL), ("get", ROUTING), ("post", APPLIED), ("post", PAIR)]
+    credential = {"X-Datalogger-Credential": "nkz_dl_unknown"}
+    with linked(st, monkeypatch):
+        c = app_client()
+        for method, url in routes:
+            for headers in ({}, {"X-Internal-Service-Secret": "nope"}, {"X-Internal-Service-Secret": ""}):
+                r = getattr(c, method)(url, headers={**headers, **credential}, content_type="application/json",
+                                       input_stream=_Unreadable(b"{}"))
+                assert (r.status_code, r.get_json()) == (503, {"error": "gateway_auth"}), (method, url, headers)
+        monkeypatch.delenv("INTERNAL_SERVICE_SECRET")                     # unset on this side
+        for method, url in routes:
+            r = getattr(c, method)(url, headers={**GATEWAY, **credential}, content_type="application/json",
+                                   input_stream=_Unreadable(b"{}"))
+            assert (r.status_code, r.get_json()) == (503, {"error": "gateway_auth"}), (method, url)
+
+
+def test_a_right_secret_with_a_bad_credential_is_still_401(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        c = app_client()
+        r = c.get(ROUTING, headers={**GATEWAY, "X-Datalogger-Credential": "nkz_dl_unknown"})
+    assert (r.status_code, r.get_json()) == (401, {"error": "unauthorized"})
 
 
 # -- M3 / M4: pair ---------------------------------------------------------------------

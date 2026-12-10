@@ -188,21 +188,23 @@ def test_lookup_rejects_any_other_table_or_column():
         assert pool.out == []
 
 
+def _gate(app, headers=None):
+    with app.test_request_context("/", headers=headers or {}):
+        with pytest.raises(dataloggers.ApiError) as exc:
+            link_auth.require_gateway()
+    return exc.value
+
+
 def test_require_gateway(monkeypatch):
     app = Flask(__name__)
     monkeypatch.delenv("INTERNAL_SERVICE_SECRET", raising=False)
-    with app.test_request_context("/", headers={"X-Internal-Service-Secret": "s3"}):
-        with pytest.raises(dataloggers.ApiError) as exc:
-            link_auth.require_gateway()
-        assert exc.value.status == 401 and exc.value.message == "unauthorized"
+    unset = _gate(app, {"X-Internal-Service-Secret": "s3"})                   # unset secret
+    assert unset.status == 503 and unset.body() == {"error": "gateway_auth"}
     monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "s3")
-    with app.test_request_context("/", headers={"X-Internal-Service-Secret": "wrong"}):
-        with pytest.raises(dataloggers.ApiError) as exc:
-            link_auth.require_gateway()
-        assert exc.value.status == 401
-    with app.test_request_context("/"):
-        with pytest.raises(dataloggers.ApiError):
-            link_auth.require_gateway()
+    wrong = _gate(app, {"X-Internal-Service-Secret": "wrong"})                # wrong header
+    assert wrong.status == 503 and wrong.body() == {"error": "gateway_auth"}
+    missing = _gate(app)                                                      # missing header
+    assert missing.status == 503 and missing.body() == {"error": "gateway_auth"}
     with app.test_request_context("/", headers={"X-Internal-Service-Secret": "s3"}):
         assert link_auth.require_gateway() is None
 
@@ -211,7 +213,23 @@ def test_require_gateway_empty_secret_never_passes(monkeypatch):
     app = Flask(__name__)
     monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "")
     for headers in ({}, {"X-Internal-Service-Secret": ""}):
-        with app.test_request_context("/", headers=headers):
-            with pytest.raises(dataloggers.ApiError) as exc:
-                link_auth.require_gateway()
-            assert exc.value.status == 401
+        assert _gate(app, headers).status == 503
+
+
+def test_require_gateway_logs_one_error_without_the_secret_or_the_header(monkeypatch, caplog):
+    app = Flask(__name__)
+    monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "expected-value-xyz")
+    for headers in ({"X-Internal-Service-Secret": "presented-value-abc"}, {}):
+        caplog.clear()
+        with caplog.at_level(logging.DEBUG):
+            _gate(app, headers)
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == 1
+        assert "expected-value-xyz" not in caplog.text and "presented-value-abc" not in caplog.text
+        assert "expected_configured=True" in errors[0].getMessage()
+        assert f"header_presented={bool(headers)}" in errors[0].getMessage()
+    monkeypatch.delenv("INTERNAL_SERVICE_SECRET")
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        _gate(app, {"X-Internal-Service-Secret": "presented-value-abc"})
+    assert "expected_configured=False" in caplog.text and "presented-value-abc" not in caplog.text
