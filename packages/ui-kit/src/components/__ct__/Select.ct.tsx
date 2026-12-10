@@ -51,3 +51,32 @@ test('Select — a short list shows no arrows', async ({ mount, page }) => {
   await expect(page.getByRole('listbox')).toBeVisible();
   await expect(page.locator('[data-direction]')).toHaveCount(0);
 });
+
+test('Select — inside a fixed overlay with a stacking order, the list opens above it and an option can be picked', async ({ mount, page }) => {
+  const picked: string[] = [];
+  // Same structure as the datalogger dialogs: a fixed full-screen overlay at z-[110] holding the Select.
+  // Radix turns pointer events off outside an open list, which would hide a list painted underneath
+  // from any hit test; pointer-events-auto on the overlay keeps the test sensitive to the paint order.
+  await mount(
+    <div className="pointer-events-auto fixed inset-0 z-[110] flex items-center justify-center bg-black/40">
+      <div className="pointer-events-auto w-64 rounded bg-white p-4">
+        <Select value="" onValueChange={(v) => picked.push(v)} options={OPTIONS.slice(0, 5)} placeholder="Pick" />
+      </div>
+    </div>,
+  );
+
+  await page.getByRole('combobox').click();
+  const option = page.getByRole('option', { name: 'Option 2' });
+  await expect(option).toBeVisible();
+
+  // The option must be the topmost element at its own centre, not the dialog panel underneath.
+  const topmostIsOption = await option.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit !== null && el.contains(hit);
+  });
+  expect(topmostIsOption).toBe(true);
+
+  await option.click({ timeout: 2_000 });
+  expect(picked).toEqual(['opt-2']);
+});

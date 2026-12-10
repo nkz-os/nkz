@@ -116,6 +116,7 @@ module.exports = {
         'nkz-popover': 'var(--nkz-z-popover)',
         'nkz-tooltip': 'var(--nkz-z-tooltip)',
         'nkz-modal': 'var(--nkz-z-modal)',
+        'nkz-dropdown': 'var(--nkz-z-dropdown)',
         'nkz-toast': 'var(--nkz-z-toast)',
         'nkz-loading': 'var(--nkz-z-loading)',
       },
