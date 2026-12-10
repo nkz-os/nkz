@@ -82,6 +82,7 @@ export interface TokenZIndex {
   popover: number;
   tooltip: number;
   modal: number;
+  dropdown: number;
   toast: number;
   loading: number;
 }
@@ -164,7 +165,7 @@ const spaceHmi: TokenSpace = {
 
 const zIndex: TokenZIndex = {
   base: 0, mapOverlay: 10, toolbar: 20, rail: 30,
-  header: 40, popover: 50, tooltip: 100, modal: 1000, toast: 2000, loading: 3000,
+  header: 40, popover: 50, tooltip: 100, modal: 1000, dropdown: 1100, toast: 2000, loading: 3000,
 };
 
 const motion: TokenMotion = {
