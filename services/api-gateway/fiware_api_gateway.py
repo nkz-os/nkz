@@ -1281,6 +1281,11 @@ def set_cors_headers(response, origin=None):
 @app.after_request
 def add_security_headers(response):
     """Add security + CORS headers to all responses, log request duration."""
+    # Every answer of the datalogger link endpoint (proxied, own errors, guard
+    # refusals, bodiless) carries a credential or configuration: never storable.
+    # Set here, on the finalised response, so no return path can skip it.
+    if request.endpoint == "proxy_datalogger_link":
+        response.headers["Cache-Control"] = "no-store"
     # Log request duration for observability
     if hasattr(g, 'start_time'):
         duration = int((time.time() - g.start_time) * 1000)  # ms

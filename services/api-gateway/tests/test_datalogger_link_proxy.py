@@ -476,3 +476,70 @@ def test_route_without_raw_target_in_environ(client, monkeypatch):
     assert client.post(BASE + "pair/x", environ_overrides=env).status_code == 404
     assert client.get(BASE + "other", environ_overrides=env).status_code == 404
     assert seen["calls"] == 1
+
+
+# --- Cache-Control: no-store on every answer of the link endpoint ---
+
+_ROUTE_CALLS = [("pair", "post"), ("declaration", "put"), ("routing", "get"), ("applied", "post")]
+
+
+def _call(client, call, method, **kw):
+    headers = kw.pop("headers", {})
+    if call != "pair":
+        headers = {"X-Datalogger-Credential": CRED, **headers}
+    return getattr(client, method)(BASE + call, headers=headers, **kw)
+
+
+@pytest.mark.parametrize("call,method", _ROUTE_CALLS)
+@pytest.mark.parametrize("status", [200, 204, 404, 422, 500, 503])
+def test_proxied_answers_are_no_store(client, monkeypatch, call, method, status):
+    _capture(monkeypatch, status=status, body=b"" if status == 204 else b'{"a": 1}')
+    r = _call(client, call, method)
+    assert r.status_code == status
+    assert r.headers.get("Cache-Control") == "no-store"
+
+
+def test_own_answers_are_no_store(client, monkeypatch):
+    # unreachable upstream
+    def fail(*a, **k):
+        raise gw.requests.exceptions.ConnectionError("x")
+
+    monkeypatch.setattr(gw.requests, "request", fail)
+    monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "s3")
+    r = _call(client, "pair", "post", json={})
+    assert r.status_code == 502 and r.headers.get("Cache-Control") == "no-store"
+    # timeout
+    def slow(*a, **k):
+        raise gw.requests.exceptions.Timeout("t")
+
+    monkeypatch.setattr(gw.requests, "request", slow)
+    r = _call(client, "pair", "post", json={})
+    assert r.status_code == 502 and r.headers.get("Cache-Control") == "no-store"
+    # oversized body
+    _capture(monkeypatch)
+    r = _call(client, "declaration", "put", data=b"x" * (1048576 + 1))
+    assert r.status_code == 413 and r.headers.get("Cache-Control") == "no-store"
+    # missing credential, unknown call, wrong method
+    assert _call(client, "routing", "get", headers={"X-Datalogger-Credential": ""}).headers.get("Cache-Control") == "no-store"
+    r = client.get(BASE + "other", headers={"X-Datalogger-Credential": CRED})
+    assert r.status_code == 404 and r.headers.get("Cache-Control") == "no-store"
+    r = client.get(BASE + "pair")
+    assert r.status_code == 405 and r.headers.get("Cache-Control") == "no-store"
+    # missing internal secret
+    monkeypatch.delenv("INTERNAL_SERVICE_SECRET", raising=False)
+    r = _call(client, "pair", "post", json={})
+    assert r.status_code == 503 and r.headers.get("Cache-Control") == "no-store"
+
+
+def test_rate_limited_answers_are_no_store(client, monkeypatch):
+    _capture(monkeypatch)
+    last = None
+    for _ in range(gw._DL_LINK_PAIR_LIMIT + 1):
+        last = client.post(BASE + "pair", json={})
+    assert last.status_code == 429 and last.headers.get("Cache-Control") == "no-store"
+
+
+def test_other_routes_do_not_get_the_header_from_this_change(client, monkeypatch):
+    _capture(monkeypatch)
+    r = client.get("/health")
+    assert "no-store" not in r.headers.get("Cache-Control", "")
