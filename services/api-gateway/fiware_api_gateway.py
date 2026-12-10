@@ -753,25 +753,28 @@ def reject_datalogger_credential_elsewhere():
 
 
 def _dl_link_allow(key, limit, table=None):
-    """Sliding 60 s window per key; a table holds at most _DL_LINK_MAX_KEYS keys
-    (oldest out). Default table: credential keys."""
+    """Fixed 60 s window per key: state is one (window_start, count) tuple, so a
+    key costs a constant amount of memory however many calls it makes. A table
+    holds at most _DL_LINK_MAX_KEYS keys (oldest out). Default table: credential
+    keys. Across a window boundary a key can make up to twice the limit within
+    60 s; that is accepted."""
     if table is None:
         table = _dl_link_window
-    now = time.time()
+    now = time.monotonic()
     with _dl_link_lock:
-        q = table.get(key)
-        if q is None:
+        state = table.get(key)
+        if state is None:
             while len(table) >= _DL_LINK_MAX_KEYS:
                 table.popitem(last=False)
-            q = deque()
-            table[key] = q
+            state = (now, 0)
         else:
             table.move_to_end(key)
-        while q and q[0] <= now - 60:
-            q.popleft()
-        if len(q) >= limit:
+            if now - state[0] >= 60:
+                state = (now, 0)
+        if state[1] >= limit:
+            table[key] = state
             return False
-        q.append(now)
+        table[key] = (state[0], state[1] + 1)
         return True
 
 
@@ -3550,7 +3553,8 @@ def proxy_datalogger_link(rest):
         response = requests.request(
             request.method,
             f"{ENTITY_MANAGER_URL}/internal/datalogger-link/v1/{call}",
-            headers=headers, params=request.args, data=body, timeout=30,
+            headers=headers, params=request.args if call == "routing" else None,
+            data=body, timeout=30,
             allow_redirects=False,
         )
     except Exception as e:

@@ -186,13 +186,50 @@ def test_credentialed_limit_per_key(client, monkeypatch):
     assert keys.count(hashlib.sha256(CRED.encode()).hexdigest()) == 1 and CRED not in " ".join(keys)
 
 
-def test_window_slides(monkeypatch):
+def test_limit_holds_within_a_window_and_resets_after(monkeypatch):
     t = [1000.0]
-    monkeypatch.setattr(gw.time, "time", lambda: t[0])
+    monkeypatch.setattr(gw.time, "monotonic", lambda: t[0])
     assert all(gw._dl_link_allow("k", 2) for _ in range(2))
     assert not gw._dl_link_allow("k", 2)
-    t[0] += 61
-    assert gw._dl_link_allow("k", 2)
+    t[0] += 59.9
+    assert not gw._dl_link_allow("k", 2)
+    t[0] += 0.2
+    assert gw._dl_link_allow("k", 2) and gw._dl_link_allow("k", 2) and not gw._dl_link_allow("k", 2)
+
+
+def test_window_uses_the_monotonic_clock(monkeypatch):
+    """A wall-clock step cannot pin or expire a window."""
+    monkeypatch.setattr(gw.time, "time", lambda: 1e12)
+    assert gw._dl_link_allow("k", 1)
+    monkeypatch.setattr(gw.time, "time", lambda: 0.0)
+    assert not gw._dl_link_allow("k", 1)
+
+
+@pytest.mark.parametrize("table_name", ["_dl_link_window", "_dl_pair_window", "_dl_addr_window"])
+def test_key_state_is_fixed_size(monkeypatch, table_name):
+    table = getattr(gw, table_name)
+    for _ in range(600):
+        assert gw._dl_link_allow("k", 10**6, table)
+    state = table["k"]
+    assert isinstance(state, tuple) and len(state) == 2 and state[1] == 600
+    assert not hasattr(state, "append")
+
+
+def test_eviction_drops_the_oldest_key_at_the_cap():
+    for i in range(gw._DL_LINK_MAX_KEYS):
+        gw._dl_link_allow(f"k{i}", 10)
+    gw._dl_link_allow("k0", 10)  # touched: now the newest
+    gw._dl_link_allow("new", 10)
+    assert "k1" not in gw._dl_link_window and "k0" in gw._dl_link_window and "new" in gw._dl_link_window
+    assert len(gw._dl_link_window) == gw._DL_LINK_MAX_KEYS
+
+
+@pytest.mark.parametrize("call,method,path_q", [("pair", "post", "pair?x=1"), ("declaration", "put", "declaration?x=1"),
+                                                ("applied", "post", "applied?x=1")])
+def test_query_is_forwarded_only_on_routing(client, monkeypatch, call, method, path_q):
+    seen = _capture(monkeypatch)
+    getattr(client, method)(BASE + path_q, json={}, headers={"X-Datalogger-Credential": CRED})
+    assert seen["calls"] == 1 and seen["params"] is None
 
 
 def test_limiter_keys_are_bounded(monkeypatch):
