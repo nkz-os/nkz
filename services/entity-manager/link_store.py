@@ -19,7 +19,8 @@ A failure in 3 or 4 gives the code back (`used_at = NULL`), so the logger asks a
 same code, unless the code expired or was superseded meanwhile (a new code, an unpair or a revoke
 expires a consumed code). If even that fails, the code stays used and the installer creates a fresh one: no
 step ever leaves the logger without a way to pair again. A datalogger revoked while pairing
-runs is the one case that does not give the code back.
+runs, or whose code was expired in place before step 4 (see `_still_consumed`), is refused without
+giving the code back.
 
 Every failure of a code, whatever the reason, is the same `pairing_failed`. A database error is
 never turned into that answer: it propagates and the route answers 5xx.
@@ -201,6 +202,15 @@ def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> bool:
     return reopened
 
 
+def _still_consumed(cur, tenant: str, code_id: str, expires_at) -> bool:
+    """Under the logger row lock: the code is still this redemption's consumed code (same
+    `expires_at` as when it was read) and has not expired by the wall clock."""
+    cur.execute("SELECT 1 FROM iot_datalogger_pairing_codes WHERE id = %s AND tenant_id = %s "
+                "AND used_at IS NOT NULL AND expires_at = %s AND expires_at > clock_timestamp()",
+                (code_id, tenant, expires_at))
+    return cur.fetchone() is not None
+
+
 def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     request = _checked_request(code_text, install_id, mqtt_username, software)
     if request is None:
@@ -219,6 +229,7 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
             or not _unexpired(row.get("expires_at")):
         raise _pairing_failed()
     code_id, dl_id = str(row["id"]), str(row["datalogger_id"])
+    code_expires_at = row["expires_at"]
 
     # Read-only preconditions, before the code is touched.
     endpoint = dataloggers.mqtt_endpoint_for_devices()
@@ -258,14 +269,21 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
 
     # Step 4: credential and link.
     credential, credential_hash = link_auth.new_credential()
-    revoked = False
+    refused = False
     try:
         with get_db_connection_with_tenant(tenant) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
             current = _datalogger(cur, tenant, dl_id)
             if not current or current["status"] != "active":
                 conn.rollback()
-                revoked = True
+                refused = True
+            elif not _still_consumed(cur, tenant, code_id, code_expires_at):
+                # Expired in place (a newer code, an unpair, a revoke and enable) or by the clock
+                # since step 2: nothing is stored and the code is not given back.
+                conn.rollback()
+                refused = True
+                logger.warning("pairing refused, code expired before the last step: datalogger=%s step=store",
+                               dl_id)
             else:
                 state = "declared_only" if _has_devices(cur, tenant, dl_id) else "platform"
                 cur.execute("INSERT INTO iot_datalogger_credentials (datalogger_id, tenant_id, credential_hash) "
@@ -285,7 +303,7 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     except Exception:
         _give_back(tenant, code_id, dl_id, "store")
         raise
-    if revoked:
+    if refused:
         raise _pairing_failed()
     return {"dataloggerId": dl_id, "credential": credential, "apikey": apikey,
             "mqtt": {"host": endpoint["host"], "port": endpoint["port"],

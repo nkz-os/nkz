@@ -503,3 +503,82 @@ def test_issuing_and_unpairing_leave_the_trace_of_a_redemption(monkeypatch):
         assert len(used) == 1 and used[0]["used_at"] is not None
         new_code(c)
         assert any(r["used_at"] is not None for r in st.pairing_codes.values())   # kept, not deleted
+
+
+# -- a redemption past its consume step stops when its code is expired meanwhile ----------------
+
+def _redemption_that_succeeds_midway(c, code, between, username=None):
+    """Redeem `code`; after its consumption, run `between()`, then the password step succeeds."""
+    def interfere(tenant, dl_id):
+        between()
+        return {"password": "rotated-test-password"}
+    with patch.object(dataloggers, "rotate_datalogger", side_effect=interfere):
+        return pair(c, code, username=username)
+
+
+def _refused_without_credential(r, st, caplog):
+    assert (r.status_code, r.get_json()) == (401, UNIFORM)
+    assert st.credentials == {}
+    assert "code given back" not in caplog.text
+    assert any(rec.levelname == "WARNING" and "refused" in rec.getMessage() and DL in rec.getMessage()
+               for rec in caplog.records)
+
+
+def test_a_newer_code_issued_before_the_last_step_stops_the_redemption(monkeypatch, caplog):
+    st = seeded()
+    with linked(st, monkeypatch), caplog.at_level(logging.WARNING):
+        c = app_client()
+        old = new_code(c)["code"]
+        holder = {}
+        r = _redemption_that_succeeds_midway(c, old, lambda: holder.update(new=new_code(c)))
+        _refused_without_credential(r, st, caplog)
+        assert pair(c, old).get_json() == UNIFORM
+        assert old not in caplog.text and old.replace("-", "") not in caplog.text
+        assert pair(c, holder["new"]["code"]).status_code == 200          # the newer code redeems
+
+
+def test_an_unpair_before_the_last_step_stops_the_redemption(monkeypatch, caplog):
+    st = seeded()
+    with linked(st, monkeypatch), caplog.at_level(logging.WARNING):
+        c = app_client()
+        assert pair(c, new_code(c)["code"]).status_code == 200           # paired once
+        old = new_code(c)["code"]
+        unpair = lambda: c.delete(f"/api/sensors/dataloggers/{DL}/link", headers=AUTH)  # noqa: E731
+        caplog.clear()
+        r = _redemption_that_succeeds_midway(c, old, unpair)
+        _refused_without_credential(r, st, caplog)                       # still unpaired: no credential row
+        assert pair(c, old).get_json() == UNIFORM
+
+
+def test_revoke_and_enable_before_the_last_step_stop_the_redemption(monkeypatch, caplog):
+    st = seeded()
+    with linked(st, monkeypatch), caplog.at_level(logging.WARNING):
+        c = app_client()
+        old = new_code(c)["code"]
+
+        def revoke_then_enable():
+            assert c.post(f"/api/sensors/dataloggers/{DL}/revoke", headers=AUTH).status_code == 200
+            assert c.post(f"/api/sensors/dataloggers/{DL}/enable", headers=AUTH).status_code == 200
+        r = _redemption_that_succeeds_midway(c, old, revoke_then_enable)
+        _refused_without_credential(r, st, caplog)
+
+
+def test_a_code_that_expires_by_the_clock_before_the_last_step_stops_the_redemption(monkeypatch, caplog):
+    st = seeded()
+    with linked(st, monkeypatch), caplog.at_level(logging.WARNING):
+        c = app_client()
+        old = new_code(c)["code"]
+
+        def expire():
+            for row in st.pairing_codes.values():
+                row["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+        r = _redemption_that_succeeds_midway(c, old, expire)
+        _refused_without_credential(r, st, caplog)
+
+
+def test_negative_control_no_interference_completes_the_redemption(monkeypatch):
+    st = seeded()
+    with linked(st, monkeypatch):
+        c = app_client()
+        r = _redemption_that_succeeds_midway(c, new_code(c)["code"], lambda: None)
+    assert r.status_code == 200 and len(st.credentials) == 1

@@ -325,6 +325,12 @@ class _Cursor:
                         and r["expires_at"] > datetime.now(timezone.utc):
                     r["used_at"] = None
                     self._rowcount += 1
+        elif sql.startswith("SELECT 1 FROM iot_datalogger_pairing_codes WHERE id = %s"):
+            assert "used_at IS NOT NULL AND expires_at = %s AND expires_at > clock_timestamp()" in sql
+            now = datetime.now(timezone.utc)
+            self._rows = [{"?column?": 1} for r in w["pairing_codes"].values()
+                          if r["id"] == str(params[0]) and r["tenant_id"] == params[1]
+                          and r["used_at"] is not None and r["expires_at"] == params[2] and r["expires_at"] > now]
         elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET expires_at = now()"):
             assert "used_at IS NOT NULL AND expires_at > now()" in sql
             now = datetime.now(timezone.utc)
