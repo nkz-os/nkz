@@ -260,3 +260,201 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
   }
   return typeof e?.message === 'string' && e.message ? e.message : fallback;
 }
+
+/** Fields of a failed call's body that screens decide on; each is null when absent or not a string. */
+export interface ApiErrorBody {
+  status: number | null;
+  error: string | null;
+  step: string | null;
+  outputUid: string | null;
+  problem: string | null;
+  entityId: string | null;
+  externalId: string | null;
+}
+
+/** Structured view of a failed call. Decide on `status` + `error` + `step`, never on message text. */
+export function apiErrorBody(err: unknown): ApiErrorBody {
+  const response = (err as { response?: { status?: unknown; data?: unknown } } | null | undefined)?.response;
+  const data = response?.data && typeof response.data === 'object' ? (response.data as Record<string, unknown>) : {};
+  return {
+    status: orNull(response?.status, isNumber),
+    error: orNull(data.error, isString),
+    step: orNull(data.step, isString),
+    outputUid: orNull(data.outputUid, isString),
+    problem: orNull(data.problem, isString),
+    entityId: orNull(data.entity_id, isString),
+    externalId: orNull(data.externalId, isString),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Datalogger link: pairing, declared sensors, placing them (installer role).
+// ---------------------------------------------------------------------------
+
+/** `declared_only`: the platform sends the logger nothing; `platform`: the platform routes. */
+export type LinkRoutingState = 'declared_only' | 'platform';
+
+export interface PairingCode {
+  /** Shown once; the server keeps only its hash. */
+  code: string;
+  /** ISO-8601 with offset. */
+  expiresAt: string;
+  /** The effective value; can differ from what was asked (the platform forces a new password after a revoke). */
+  issueMqttPassword: boolean;
+  /** True when no device is linked to the logger yet. */
+  defaultIssueMqttPassword: boolean;
+}
+
+export type LinkOutputProblem = 'duplicate_name' | 'unit_unknown' | 'no_parameter' | 'unit_mismatch';
+
+export interface LinkOutput {
+  outputUid: string;
+  name: string;
+  unit: string | null;
+  valueType: 'Number' | 'Text';
+  /** False once the logger no longer declares it. */
+  declared: boolean;
+  /** Two outputs of the sensor share the name: it cannot be assigned. */
+  duplicateName: boolean;
+  /** Suggested parameter; can be non-null together with `problem` (it only prefills). */
+  proposal: { sdmAttribute: string; unitCode: string | null; statistics: string[] } | null;
+  /** Why the output cannot be assigned now; null = it can. */
+  problem: LinkOutputProblem | null;
+  /** What the sensor's profile publishes for this output; null = not published, or unknown when `assignedUnavailable`. */
+  assigned: { sdmAttribute: string; statistics: string[] } | null;
+  /** The declared unit checked against the parameter it is assigned to; routing is not changed by it. */
+  assignedProblem: 'unit_unknown' | 'unit_mismatch' | null;
+}
+
+export interface LinkSensor {
+  sensorUid: string;
+  name: string;
+  description: string | null;
+  /** `incomplete`: a placement was started and not finished. */
+  state: 'pending' | 'incomplete' | 'connected';
+  /** False once the logger no longer declares it. */
+  declared: boolean;
+  active: boolean;
+  readOnly: boolean;
+  resumedAt: string | null;
+  externalId: string | null;
+  deviceUrn: string | null;
+  /** The changed profile was saved but the device update was not confirmed; blocks every rebuild of this logger. */
+  deviceUpdatePending: boolean;
+  /** Window of a placed sensor's profile; null for a sensor not placed through the link. */
+  windowSeconds: number | null;
+  /** True only for a connected sensor placed through the link; false for pending, incomplete and legacy sensors. */
+  outputsEditable: boolean;
+  outputs: LinkOutput[];
+}
+
+export type LinkRejectionReason =
+  | 'malformed'
+  | 'duplicate_output'
+  | 'unknown_id'
+  | 'bad_external_id'
+  | 'omits_published'
+  | 'cutover_mismatch';
+
+export interface LinkReportDetail {
+  sensorUid?: string;
+  outputUid?: string;
+  name?: string;
+  problem: string;
+}
+
+export interface LinkStatus {
+  /** True while a credential exists; false after unpair or revoke, with everything else kept. */
+  paired: boolean;
+  /** True when the broker could not describe a legacy connected sensor: its outputs' `assigned: null` means unknown. */
+  assignedUnavailable: boolean;
+  /** Null only for a logger that never paired. */
+  routingState: LinkRoutingState | null;
+  /** The last rebuild failed: the logger may hold an older routing document. */
+  routingStale: boolean;
+  lastSeenAt: string | null;
+  software: { name: string; version: string } | null;
+  declaration: {
+    receivedAt: string | null;
+    /** Why the logger's last declaration was refused (the previous one stays in force). */
+    error: 'invalid' | 'too_large' | 'too_many_sensors' | 'too_many_outputs' | string | null;
+  };
+  routing: {
+    /** 0 = no document built yet; null = no link row. */
+    version: number | null;
+    /** Version of the document the logger last reported on as the current one. */
+    appliedVersion: number | null;
+    /** Outlives its version: after a rejected v2 and a new v3 it still reads `rejected` for version 2. */
+    appliedResult: 'applied' | 'rejected' | null;
+    appliedAt: string | null;
+    /** The last report the logger sent; can belong to a version older than `routing.version`. */
+    report: {
+      version: number;
+      hash: string;
+      result: 'applied' | 'rejected';
+      reason: LinkRejectionReason | null;
+      details: LinkReportDetail[];
+    } | null;
+  };
+  /** The only parameters an output can be assigned to; empty = nothing can be assigned. */
+  parameters: Array<{ sdmAttribute: string; unitCode: string | null }>;
+  sensors: LinkSensor[];
+}
+
+export interface PlaceSensorRequest {
+  name: string;
+  location: { lat: number; lon: number };
+  /** Parcel URNs, owner first. */
+  controlledAsset: string[];
+  /** Whole seconds, at least 60, dividing a day. */
+  windowSeconds: number;
+  outputs: Array<{ outputUid: string; sdmAttribute: string; statistics: string[] }>;
+}
+
+/** Issue a pairing code (valid for one datalogger at a time: a new call invalidates the earlier code). */
+export async function createPairingCode(id: string, issueMqttPassword?: boolean): Promise<PairingCode> {
+  const body = issueMqttPassword === undefined ? {} : { issueMqttPassword };
+  const res = await api.post(`${BASE}/dataloggers/${enc(id)}/pairing-code`, body);
+  return res.data;
+}
+
+export async function getLinkStatus(id: string): Promise<LinkStatus> {
+  const res = await api.get(`${BASE}/dataloggers/${enc(id)}/link`);
+  return res.data;
+}
+
+/** Start routing (declared_only -> platform) or rebuild the routing document; idempotent. */
+export async function activateLink(id: string): Promise<{ routingState: LinkRoutingState; routingVersion: number }> {
+  const res = await api.post(`${BASE}/dataloggers/${enc(id)}/link/activate`);
+  return res.data;
+}
+
+/** Place a declared sensor: creates its device. 200 + `resumed` finishes an earlier attempt. */
+export async function placeSensor(
+  id: string,
+  sensorUid: string,
+  body: PlaceSensorRequest,
+): Promise<{ entity_id: string; externalId: string; resumed?: boolean; needs_rotation?: boolean }> {
+  const res = await api.post(`${BASE}/dataloggers/${enc(id)}/link/sensors/${enc(sensorUid)}/confirm`, body);
+  return res.data;
+}
+
+/** Replace the outputs and window of a placed sensor; outputs left out become unassigned. */
+export async function changeSensorOutputs(
+  id: string,
+  sensorUid: string,
+  body: Pick<PlaceSensorRequest, 'windowSeconds' | 'outputs'>,
+): Promise<{ entity_id: string; externalId: string; outputs: unknown }> {
+  const res = await api.put(`${BASE}/dataloggers/${enc(id)}/link/sensors/${enc(sensorUid)}/outputs`, body);
+  return res.data;
+}
+
+/** Tell the logger to stop publishing an output (409 `output_is_assigned` while it is assigned). */
+export async function stopOutput(id: string, outputUid: string): Promise<void> {
+  await api.post(`${BASE}/dataloggers/${enc(id)}/link/outputs/${enc(outputUid)}/stop`);
+}
+
+/** Remove the logger's credential; sensors, devices and routing history stay. */
+export async function unpairDatalogger(id: string): Promise<void> {
+  await api.delete(`${BASE}/dataloggers/${enc(id)}/link`);
+}
