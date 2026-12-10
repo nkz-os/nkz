@@ -174,7 +174,8 @@ describe('DataloggerLinkPanel: when it shows', () => {
     fireEvent.click(within(screen.getByTestId('link-sensor-half-1')).getByRole('button', { name: `${K}.place.finish` }));
     expect(onPlace).toHaveBeenLastCalledWith(expect.objectContaining({ sensorUid: 'half-1' }), makeStatus().parameters);
     fireEvent.click(button(`${K}.edit.action`));
-    expect(onEdit).toHaveBeenCalledWith(WIND);
+    // Like Place, it carries the parameters this status offers.
+    expect(onEdit).toHaveBeenCalledWith(WIND, makeStatus().parameters);
   });
 
   it('offers Change outputs only for a connected sensor that is editable', async () => {
@@ -394,7 +395,7 @@ describe('DataloggerLinkPanel: rejection rows', () => {
     expect(row).toHaveTextContent('windSpeed');
     expect(within(row).queryByRole('button', { name: `${K}.stop.action` })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: `${K}.edit.action` }));
-    expect(onEdit).toHaveBeenCalledWith(withFree);
+    expect(onEdit).toHaveBeenCalledWith(withFree, makeStatus().parameters);
   });
 
   it('an assigned output of a non-editable sensor shows the hint and no button', async () => {
@@ -637,6 +638,17 @@ describe('DataloggerLinkPanel: polling', () => {
       expect(api.getLinkStatus).toHaveBeenCalledTimes(2);
       unmount();
     }
+  });
+
+  it('a reload asked after the panel is gone (403/404) reads nothing', async () => {
+    api.getLinkStatus.mockRejectedValue(httpError(403, { error: 'x' }));
+    const view = render(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={0} />);
+    await waitFor(() => expect(api.getLinkStatus).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    view.rerender(<DataloggerLinkPanel dataloggerId="dl-1" onPlace={onPlace} onEdit={onEdit} reloadToken={1} />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(api.getLinkStatus).toHaveBeenCalledTimes(1);
+    expect(view.container).toBeEmptyDOMElement();
   });
 
   it('skips a tick while a request is still in flight', async () => {

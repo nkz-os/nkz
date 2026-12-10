@@ -2458,7 +2458,20 @@
       "retry": "Retry",
       "retry_success": "Sent again.",
       "edit": {
-        "action": "Change outputs"
+        "action": "Change outputs",
+        "title": "Change outputs",
+        "intro": "Choose which outputs this sensor publishes, to which parameter, and how they are summarised. Unticked outputs stop being published.",
+        "save": "Save changes",
+        "window_unknown": "This sensor has no saved window that can be shown here. 60 seconds is preselected.",
+        "last_output": "At least one output must stay ticked. To remove them all, delete the device.",
+        "undeclared_untick": "The datalogger no longer declares this output. Untick it to save.",
+        "error": {
+          "generic": "The outputs could not be changed. Try again"
+        },
+        "toast": {
+          "not_connected": "This sensor cannot be changed here. The list has been refreshed.",
+          "profile_missing": "This sensor's profile is missing on the platform. Contact support."
+        }
       },
       "stop": {
         "action": "Stop publishing",
@@ -2511,6 +2524,7 @@
         "no_parameters": "The platform does not offer any parameter yet, so no output can be placed.",
         "save": "Place sensor",
         "needs_rotation": "The datalogger's MQTT account must be renewed. Create a pairing code with “Issue a new MQTT password”.",
+        "device_update_unconfirmed": "Saved on the platform, but the device update could not be confirmed. Press Retry in the sensor's row.",
         "error": {
           "generic": "The sensor could not be placed. Try again",
           "in_progress": "Another change to this sensor is running. Try again in a few seconds.",
@@ -2520,7 +2534,10 @@
           "resumed": "The earlier attempt was finished.",
           "earlier_values": "Placed with the outputs of the earlier attempt. Use Change outputs to adjust them.",
           "routing": "The sensor is placed, but the datalogger has not received the change. Use Retry in its panel.",
-          "not_placeable": "This sensor was already placed. The list has been refreshed."
+          "not_placeable": "This sensor was already placed. The list has been refreshed.",
+          "gone": "This sensor is no longer on the datalogger. The list has been refreshed.",
+          "link_changed": "The datalogger's link changed meanwhile. Check the list before trying again.",
+          "revoked": "This datalogger is revoked, so nothing was saved."
         },
         "problem": {
           "duplicate_name": "Two outputs share this name.",

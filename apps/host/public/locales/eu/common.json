@@ -2458,7 +2458,20 @@
       "retry": "Saiatu berriro",
       "retry_success": "Berriro bidali da.",
       "edit": {
-        "action": "Irteerak aldatu"
+        "action": "Irteerak aldatu",
+        "title": "Irteerak aldatu",
+        "intro": "Aukeratu sentsore honek zein irteera argitaratzen dituen, zein parametrotan eta nola laburbiltzen diren. Markatu gabeko irteerak argitaratzeari uzten diote.",
+        "save": "Aldaketak gorde",
+        "window_unknown": "Sentsore honek ez du hemen erakusteko moduko leihorik gordeta. 60 segundo proposatzen dira.",
+        "last_output": "Gutxienez irteera bat markatuta egon behar da. Guztiak kentzeko, ezabatu gailua.",
+        "undeclared_untick": "Datalogger-ak ez du jada irteera hau deklaratzen. Desmarkatu gordetzeko.",
+        "error": {
+          "generic": "Ezin izan dira irteerak aldatu. Saiatu berriro"
+        },
+        "toast": {
+          "not_connected": "Sentsore hau ezin da hemen aldatu. Zerrenda eguneratu da.",
+          "profile_missing": "Sentsore honen profila falta da plataforman. Jarri harremanetan laguntzarekin."
+        }
       },
       "stop": {
         "action": "Argitaratzeari utzi",
@@ -2511,6 +2524,7 @@
         "no_parameters": "Plataformak ez du oraindik parametrorik eskaintzen; beraz, ezin da irteerarik kokatu.",
         "save": "Sentsorea kokatu",
         "needs_rotation": "Datalogger-aren MQTT kontua berritu behar da. Sortu parekatze-kode bat «Igorri MQTT pasahitz berri bat» aukerarekin.",
+        "device_update_unconfirmed": "Plataforman gorde da, baina ezin izan da gailuaren eguneraketa berretsi. Sakatu Saiatu berriro sentsorearen errenkadan.",
         "error": {
           "generic": "Ezin izan da sentsorea kokatu. Saiatu berriro",
           "in_progress": "Sentsore honen beste aldaketa bat abian da. Saiatu berriro segundo batzuk barru.",
@@ -2520,7 +2534,10 @@
           "resumed": "Aurreko saiakera amaitu da.",
           "earlier_values": "Aurreko saiakeraren irteerekin kokatu da. Erabili Irteerak aldatu doitzeko.",
           "routing": "Sentsorea kokatuta dago, baina datalogger-ak ez du aldaketa jaso. Erabili Saiatu berriro bere panelean.",
-          "not_placeable": "Sentsore hau lehendik kokatuta zegoen. Zerrenda eguneratu da."
+          "not_placeable": "Sentsore hau lehendik kokatuta zegoen. Zerrenda eguneratu da.",
+          "gone": "Sentsore hau ez dago jada datalogger-ean. Zerrenda eguneratu da.",
+          "link_changed": "Bitartean datalogger-aren lotura aldatu da. Berrikusi zerrenda berriro saiatu aurretik.",
+          "revoked": "Datalogger hau ezeztatuta dago: ez da ezer gorde."
         },
         "problem": {
           "duplicate_name": "Bi irteerek izen bera dute.",

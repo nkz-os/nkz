@@ -2458,7 +2458,20 @@
       "retry": "Tentar novamente",
       "retry_success": "Enviado de novo.",
       "edit": {
-        "action": "Alterar saídas"
+        "action": "Alterar saídas",
+        "title": "Alterar saídas",
+        "intro": "Escolha que saídas este sensor publica, em que parâmetro e como são resumidas. As saídas desmarcadas deixam de ser publicadas.",
+        "save": "Guardar alterações",
+        "window_unknown": "Este sensor não tem uma janela guardada que possa ser mostrada aqui. São propostos 60 segundos.",
+        "last_output": "Tem de ficar pelo menos uma saída marcada. Para as remover todas, elimine o dispositivo.",
+        "undeclared_untick": "O datalogger já não declara esta saída. Desmarque-a para guardar.",
+        "error": {
+          "generic": "Não foi possível alterar as saídas. Tente novamente"
+        },
+        "toast": {
+          "not_connected": "Este sensor não pode ser alterado aqui. A lista foi atualizada.",
+          "profile_missing": "Falta o perfil deste sensor na plataforma. Contacte o suporte."
+        }
       },
       "stop": {
         "action": "Deixar de publicar",
@@ -2511,6 +2524,7 @@
         "no_parameters": "A plataforma ainda não oferece nenhum parâmetro, por isso não se pode colocar nenhuma saída.",
         "save": "Colocar sensor",
         "needs_rotation": "A conta MQTT do datalogger tem de ser renovada. Crie um código de emparelhamento com «Emitir uma nova palavra-passe MQTT».",
+        "device_update_unconfirmed": "Guardado na plataforma, mas não foi possível confirmar a atualização do dispositivo. Prima Tentar novamente na linha do sensor.",
         "error": {
           "generic": "Não foi possível colocar o sensor. Tente novamente",
           "in_progress": "Outra alteração deste sensor está em curso. Tente novamente dentro de alguns segundos.",
@@ -2520,7 +2534,10 @@
           "resumed": "A tentativa anterior foi terminada.",
           "earlier_values": "Colocado com as saídas da tentativa anterior. Use Alterar saídas para as ajustar.",
           "routing": "O sensor está colocado, mas o datalogger não recebeu a alteração. Use Tentar novamente no seu painel.",
-          "not_placeable": "Este sensor já estava colocado. A lista foi atualizada."
+          "not_placeable": "Este sensor já estava colocado. A lista foi atualizada.",
+          "gone": "Este sensor já não está no datalogger. A lista foi atualizada.",
+          "link_changed": "A ligação do datalogger mudou entretanto. Verifique a lista antes de tentar novamente.",
+          "revoked": "Este datalogger está revogado: nada foi guardado."
         },
         "problem": {
           "duplicate_name": "Duas saídas têm este nome.",

@@ -78,18 +78,23 @@ export function rowIsComplete(row: OutputRow, parameters: Parameter[]): boolean 
 }
 
 /** The body's `outputs`: exactly the ticked rows of publishable outputs, in the order the logger declared them. */
-export function buildOutputs(outputs: LinkOutput[], rows: OutputRows) {
+export function buildOutputs(outputs: LinkOutput[], rows: OutputRows, tickable: (o: LinkOutput) => boolean = isTickable) {
   return outputs.flatMap((o) => {
     const row = rows[o.outputUid];
-    return row?.ticked && isTickable(o)
+    return row?.ticked && tickable(o)
       ? [{ outputUid: o.outputUid, sdmAttribute: row.sdmAttribute, statistics: row.statistics }]
       : [];
   });
 }
 
 /** True when at least one output is ticked and every ticked row is complete with a parameter of its own. */
-export function outputsAreSendable(outputs: LinkOutput[], rows: OutputRows, parameters: Parameter[]): boolean {
-  const ticked = outputs.filter((o) => rows[o.outputUid]?.ticked && isTickable(o));
+export function outputsAreSendable(
+  outputs: LinkOutput[],
+  rows: OutputRows,
+  parameters: Parameter[],
+  tickable: (o: LinkOutput) => boolean = isTickable,
+): boolean {
+  const ticked = outputs.filter((o) => rows[o.outputUid]?.ticked && tickable(o));
   if (ticked.length === 0) return false;
   const seen = new Set<string>();
   for (const o of ticked) {

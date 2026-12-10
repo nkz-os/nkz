@@ -2458,7 +2458,20 @@
       "retry": "Torna-ho a provar",
       "retry_success": "Enviat de nou.",
       "edit": {
-        "action": "Canviar sortides"
+        "action": "Canviar sortides",
+        "title": "Canviar sortides",
+        "intro": "Tria quines sortides publica aquest sensor, a quin paràmetre i com es resumeixen. Les sortides sense marcar deixen de publicar-se.",
+        "save": "Desar els canvis",
+        "window_unknown": "Aquest sensor no té cap finestra desada que es pugui mostrar aquí. Es proposa 60 segons.",
+        "last_output": "Ha de quedar com a mínim una sortida marcada. Per treure-les totes, elimina el dispositiu.",
+        "undeclared_untick": "El datalogger ja no declara aquesta sortida. Desmarca-la per desar.",
+        "error": {
+          "generic": "No s'han pogut canviar les sortides. Torna-ho a provar"
+        },
+        "toast": {
+          "not_connected": "Aquest sensor no es pot canviar aquí. S'ha actualitzat la llista.",
+          "profile_missing": "Falta el perfil d'aquest sensor a la plataforma. Contacta amb el suport."
+        }
       },
       "stop": {
         "action": "Deixar de publicar",
@@ -2511,6 +2524,7 @@
         "no_parameters": "La plataforma encara no ofereix cap paràmetre, així que no es pot col·locar cap sortida.",
         "save": "Col·locar sensor",
         "needs_rotation": "Cal renovar el compte MQTT del datalogger. Crea un codi d'emparellament amb «Emetre una contrasenya MQTT nova».",
+        "device_update_unconfirmed": "Desat a la plataforma, però no s'ha pogut confirmar l'actualització del dispositiu. Fes clic a Torna-ho a provar a la fila del sensor.",
         "error": {
           "generic": "No s'ha pogut col·locar el sensor. Torna-ho a provar",
           "in_progress": "Un altre canvi d'aquest sensor està en curs. Torna-ho a provar d'aquí a uns segons.",
@@ -2520,7 +2534,10 @@
           "resumed": "S'ha acabat l'intent anterior.",
           "earlier_values": "Col·locat amb les sortides de l'intent anterior. Fes servir Canviar sortides per ajustar-les.",
           "routing": "El sensor està col·locat, però el datalogger no ha rebut el canvi. Fes servir Torna-ho a provar al seu panell.",
-          "not_placeable": "Aquest sensor ja estava col·locat. S'ha actualitzat la llista."
+          "not_placeable": "Aquest sensor ja estava col·locat. S'ha actualitzat la llista.",
+          "gone": "Aquest sensor ja no és al datalogger. S'ha actualitzat la llista.",
+          "link_changed": "L'enllaç del datalogger ha canviat mentrestant. Revisa la llista abans de tornar-ho a provar.",
+          "revoked": "Aquest datalogger està revocat: no s'ha desat res."
         },
         "problem": {
           "duplicate_name": "Dues sortides tenen aquest nom.",

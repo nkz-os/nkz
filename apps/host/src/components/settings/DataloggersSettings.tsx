@@ -56,16 +56,16 @@ export function DataloggersSettings() {
   const [oneTime, setOneTime] = useState<OneTimeCredentials | null>(null);
   // The datalogger whose pairing dialog is open; the code itself lives only in that dialog.
   const [pairing, setPairing] = useState<Datalogger | null>(null);
-  // The sensor an installer chose in a datalogger's link panel, with the parameters its status offered.
-  // The dialog that changes outputs renders from `editing`; only its setter is used until that dialog exists.
-  const [placing, setPlacing] = useState<{
+  // The sensor an installer chose in a datalogger's link panel, with the parameters its status offered:
+  // `place` finishes a placement, `edit` changes the outputs of a placed sensor. One dialog at a time.
+  const [sensorDialog, setSensorDialog] = useState<{
+    mode: 'place' | 'edit';
     dataloggerId: string;
     sensor: LinkSensor;
     parameters: LinkStatus['parameters'];
   } | null>(null);
   // Bumped per datalogger after a dialog saved: its panel reads the status again at once.
   const [linkReload, setLinkReload] = useState<Record<string, number>>({});
-  const [, setEditing] = useState<{ dataloggerId: string; sensor: LinkSensor } | null>(null);
   // Relative times are re-read every minute while the page is open.
   const [, setTick] = useState(0);
   // Beacon instructions opened in a row: loading, the beacon (null = not ready), or the error text.
@@ -280,8 +280,8 @@ export function DataloggersSettings() {
                 <DataloggerLinkPanel
                   dataloggerId={d.id}
                   reloadToken={linkReload[d.id] ?? 0}
-                  onPlace={(sensor, parameters) => setPlacing({ dataloggerId: d.id, sensor, parameters })}
-                  onEdit={(sensor) => setEditing({ dataloggerId: d.id, sensor })}
+                  onPlace={(sensor, parameters) => setSensorDialog({ mode: 'place', dataloggerId: d.id, sensor, parameters })}
+                  onEdit={(sensor, parameters) => setSensorDialog({ mode: 'edit', dataloggerId: d.id, sensor, parameters })}
                 />
               )}
             </li>
@@ -289,14 +289,17 @@ export function DataloggersSettings() {
         })}
       </ul>
 
-      {placing && (
+      {sensorDialog && (
         <PlaceSensorDialog
-          key={`${placing.dataloggerId}/${placing.sensor.sensorUid}`}
-          dataloggerId={placing.dataloggerId}
-          sensor={placing.sensor}
-          parameters={placing.parameters}
-          onClose={() => setPlacing(null)}
-          onSaved={() => setLinkReload((m) => ({ ...m, [placing.dataloggerId]: (m[placing.dataloggerId] ?? 0) + 1 }))}
+          key={`${sensorDialog.mode}/${sensorDialog.dataloggerId}/${sensorDialog.sensor.sensorUid}`}
+          mode={sensorDialog.mode}
+          dataloggerId={sensorDialog.dataloggerId}
+          sensor={sensorDialog.sensor}
+          parameters={sensorDialog.parameters}
+          onClose={() => setSensorDialog(null)}
+          onSaved={() =>
+            setLinkReload((m) => ({ ...m, [sensorDialog.dataloggerId]: (m[sensorDialog.dataloggerId] ?? 0) + 1 }))
+          }
         />
       )}
 

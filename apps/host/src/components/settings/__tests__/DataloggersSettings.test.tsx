@@ -10,9 +10,10 @@ const api = vi.hoisted(() => ({
   deleteDatalogger: vi.fn(),
   getLinkStatus: vi.fn(),
   placeSensor: vi.fn(),
+  changeSensorOutputs: vi.fn(),
 }));
 const confirm = vi.hoisted(() => vi.fn());
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
 
 vi.mock('@/services/dataloggersApi', async () => {
   const actual = await vi.importActual<typeof import('@/services/dataloggersApi')>('@/services/dataloggersApi');
@@ -204,6 +205,52 @@ describe('DataloggersSettings', () => {
     await waitFor(() => expect(api.placeSensor).toHaveBeenCalledWith('dl-1', 'uid-s', expect.objectContaining({
       outputs: [{ outputUid: WS, sdmAttribute: 'windSpeed', statistics: ['mean'] }],
     })));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(api.getLinkStatus.mock.calls.length).toBeGreaterThan(reads));
+  });
+});
+
+describe('DataloggersSettings: sensor dialogs', () => {
+  const WS = 'uid-ws';
+  const sensorOf = (over: Record<string, unknown>) => ({
+    sensorUid: 'uid-s', name: 'Wind station', description: null, state: 'pending', declared: true, active: true,
+    readOnly: false, resumedAt: null, externalId: null, deviceUrn: null, deviceUpdatePending: false,
+    windowSeconds: null, outputsEditable: false,
+    outputs: [{
+      outputUid: WS, name: 'windSpeed', unit: 'm/s', valueType: 'Number', declared: true, duplicateName: false,
+      proposal: { sdmAttribute: 'windSpeed', unitCode: 'MTS', statistics: ['mean'] }, problem: null, assigned: null, assignedProblem: null,
+    }],
+    ...over,
+  });
+  const statusOf = (sensors: unknown[]) => ({
+    ...NEVER_PAIRED, paired: true, routingState: 'platform',
+    routing: { version: 1, appliedVersion: 1, appliedResult: 'applied', appliedAt: null, report: null },
+    parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS' }], sensors,
+  });
+  const click = (root: HTMLElement, label: string) =>
+    fireEvent.click(Array.from(root.querySelectorAll('button')).find((b) => b.textContent === label)!);
+
+  it('changes the outputs of a placed sensor from the panel and reads the status again', async () => {
+    const placed = sensorOf({
+      state: 'connected', outputsEditable: true, windowSeconds: 300, externalId: 'probe-a-1',
+      outputs: [{
+        outputUid: WS, name: 'windSpeed', unit: 'm/s', valueType: 'Number', declared: true, duplicateName: false,
+        proposal: null, problem: null, assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] }, assignedProblem: null,
+      }],
+    });
+    api.getLinkStatus.mockResolvedValue(statusOf([placed]));
+    api.changeSensorOutputs.mockResolvedValue({ entity_id: 'urn:ngsi-ld:Device:tenant-a:probe-a-1', externalId: 'probe-a-1', outputs: {} });
+    render(<DataloggersSettings />);
+    click(await screen.findByTestId('link-sensor-uid-s'), 'dataloggers.link.edit.action');
+    const dialog = await screen.findByRole('dialog', { name: 'dataloggers.link.edit.title' });
+    // The dialog got the parameters the status offered.
+    expect(dialog.querySelector(`[data-testid="param-${WS}"]`)).not.toBeNull();
+    expect(dialog.querySelector('[data-testid="place-no-parameters"]')).toBeNull();
+    const reads = api.getLinkStatus.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'dataloggers.link.edit.save' }));
+    await waitFor(() => expect(api.changeSensorOutputs).toHaveBeenCalledWith('dl-1', 'uid-s', {
+      windowSeconds: 300, outputs: [{ outputUid: WS, sdmAttribute: 'windSpeed', statistics: ['mean'] }],
+    }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(api.getLinkStatus.mock.calls.length).toBeGreaterThan(reads));
   });

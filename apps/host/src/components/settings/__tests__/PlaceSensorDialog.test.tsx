@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { LinkOutput, LinkSensor } from '@/services/dataloggersApi';
 
-const api = vi.hoisted(() => ({ placeSensor: vi.fn() }));
+const api = vi.hoisted(() => ({ placeSensor: vi.fn(), changeSensorOutputs: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
 const PARCEL_A = 'urn:ngsi-ld:AgriParcel:acme:p1';
 const PARCEL_B = 'urn:ngsi-ld:AgriParcel:acme:p2';
@@ -83,8 +85,10 @@ function sensor(outputs: LinkOutput[] = WIND_OUTPUTS, over: Partial<LinkSensor> 
 
 const onClose = vi.fn();
 const onSaved = vi.fn();
-function open(s: LinkSensor = sensor(), parameters = PARAMS) {
-  return render(<PlaceSensorDialog dataloggerId="dl-1" sensor={s} parameters={parameters} onClose={onClose} onSaved={onSaved} />);
+function open(s: LinkSensor = sensor(), parameters = PARAMS, mode: 'place' | 'edit' = 'place') {
+  return render(
+    <PlaceSensorDialog dataloggerId="dl-1" sensor={s} parameters={parameters} mode={mode} onClose={onClose} onSaved={onSaved} />,
+  );
 }
 const row = (uid: string) => screen.getByTestId(`output-row-${uid}`);
 const combo = (testId: string) => within(screen.getByTestId(testId)).getByRole('combobox') as HTMLSelectElement;
@@ -228,7 +232,20 @@ describe('PlaceSensorDialog', () => {
     expect(screen.queryByTestId('place-incomplete')).toBeNull();
   });
 
-  it('never shows a topic, a key or a password', () => {
+  it('never shows a topic, a key or a password: no dataloggers.link text (es, en) can show a value (R49)', () => {
+    // Real translations: the locale files themselves, every string under dataloggers.link, in both languages.
+    const forbidden = /apikey|\/attrs|contraseña MQTT:|password:/i;
+    const strings = (node: unknown, path: string): Array<[string, string]> =>
+      typeof node === 'string'
+        ? [[path, node]]
+        : Object.entries((node ?? {}) as Record<string, unknown>).flatMap(([k, v]) => strings(v, `${path}.${k}`));
+    for (const lang of ['es', 'en']) {
+      const file = JSON.parse(readFileSync(resolve(__dirname, `../../../../public/locales/${lang}/common.json`), 'utf8'));
+      const texts = strings(file.dataloggers.link, 'dataloggers.link');
+      expect(texts.length).toBeGreaterThan(100); // the walk found the keys
+      expect(texts.filter(([, text]) => forbidden.test(text))).toEqual([]);
+    }
+    // And the dialog itself renders none of those words either.
     open();
     expect(document.body.textContent ?? '').not.toMatch(/attrs|apikey|password/i);
   });
@@ -408,6 +425,27 @@ describe('PlaceSensorDialog', () => {
       await waitFor(() => expect(onSaved).toHaveBeenCalled());
       expect(onClose).toHaveBeenCalled();
       expect(toast.warning).toHaveBeenCalledWith(`${K}.needs_rotation`, expect.any(Number));
+      expect(onSaved).toHaveBeenCalledWith({ needsRotation: true });
+    });
+
+    it('a normal save reports no rotation need', async () => {
+      api.placeSensor.mockResolvedValue({ entity_id: 'e', externalId: 'x' });
+      await run();
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(onSaved).toHaveBeenCalledWith({ needsRotation: false });
+    });
+
+    it.each([
+      ['404 Sensor not found', 404, { error: 'Sensor not found' }, 'gone'],
+      ['409 Datalogger link changed during placement', 409, { error: 'Datalogger link changed during placement', step: 'link' }, 'link_changed'],
+      ['409 Datalogger is revoked', 409, { error: 'Datalogger is revoked' }, 'revoked'],
+    ])('R47 %s: closes, refreshes and warns', async (_name, status, body, key) => {
+      api.placeSensor.mockRejectedValue(axiosError(status, body));
+      await run();
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(toast.warning).toHaveBeenCalledWith(`${K}.toast.${key}`, expect.any(Number));
+      expect(screen.queryByRole('alert')).toBeNull();
     });
 
     it('409 placed_with_earlier_values: closes, refreshes, toast', async () => {
@@ -491,6 +529,230 @@ describe('PlaceSensorDialog', () => {
       await run();
       await screen.findByRole('alert');
       expect(onSaved).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('edit mode (R50-R52, R51)', () => {
+    const E = 'dataloggers.link.edit';
+    const placed = (over: Partial<LinkSensor> = {}, outputs?: LinkOutput[]) =>
+      sensor(
+        outputs ?? [
+          output({
+            outputUid: WS, name: 'windSpeed', unit: 'm/s',
+            assigned: { sdmAttribute: 'windSpeed', statistics: ['mean', 'max'] },
+            proposal: { sdmAttribute: 'windSpeed', unitCode: 'MTS', statistics: ['mean'] },
+          }),
+          output({ outputUid: WD, name: 'windDirection', unit: 'deg', proposal: { sdmAttribute: 'windDirection', unitCode: 'DD', statistics: ['last'] } }),
+        ],
+        { state: 'connected', outputsEditable: true, windowSeconds: 300, externalId: 'probe-a-1', deviceUrn: 'urn:ngsi-ld:Device:tenant-a:probe-a-1', ...over },
+      );
+    const openEdit = (s: LinkSensor = placed(), parameters = PARAMS) => open(s, parameters, 'edit');
+    const saveEdit = () => screen.getByRole('button', { name: `${E}.save` }) as HTMLButtonElement;
+
+    it('prefills the published outputs and the window and hides name, location and parcels', () => {
+      openEdit();
+      expect(publish(WS).getAttribute('aria-checked')).toBe('true');
+      expect(combo(`param-${WS}`).value).toBe('windSpeed');
+      expect(combo(`stat-${WS}-base`).value).toBe('mean');
+      expect(within(row(WS)).getByLabelText(`${K}.stat.max`).getAttribute('aria-checked')).toBe('true');
+      expect(within(screen.getByTestId('place-window')).getByRole('combobox')).toHaveProperty('value', '300');
+      expect(screen.queryByLabelText(`${K}.name`)).toBeNull();
+      expect(screen.queryByLabelText('wizard.geometry.latitude')).toBeNull();
+      expect(screen.queryByText('pick-one')).toBeNull();
+      expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe(`${E}.title`);
+      expect(screen.getByText(`${E}.intro`)).toBeTruthy();
+      expect(screen.queryByTestId('place-incomplete')).toBeNull();
+    });
+
+    it('an output that is not published starts unticked with its proposal prefilled', () => {
+      openEdit();
+      expect(publish(WD).getAttribute('aria-checked')).toBe('false');
+      expect(combo(`param-${WD}`).value).toBe('windDirection');
+      expect(combo(`stat-${WD}-base`).value).toBe('last');
+    });
+
+    it.each([null, 1200])('a window of %s shows 60 and the note that no window was held', (windowSeconds) => {
+      openEdit(placed({ windowSeconds }));
+      expect(within(screen.getByTestId('place-window')).getByRole('combobox')).toHaveProperty('value', '60');
+      expect(screen.getByTestId('edit-window-unknown').textContent).toBe(`${E}.window_unknown`);
+    });
+
+    it('a known window has no note', () => {
+      openEdit();
+      expect(screen.queryByTestId('edit-window-unknown')).toBeNull();
+    });
+
+    it('is saveable as opened and sends only the window and the ticked outputs', async () => {
+      api.changeSensorOutputs.mockResolvedValue({ entity_id: 'e', externalId: 'x', outputs: {} });
+      openEdit();
+      expect(saveEdit().disabled).toBe(false);
+      fireEvent.click(publish(WD));
+      fireEvent.click(within(row(WD)).getByLabelText(`${K}.stat.min`));
+      fireEvent.click(saveEdit());
+      await waitFor(() => expect(api.changeSensorOutputs).toHaveBeenCalledTimes(1));
+      expect(api.changeSensorOutputs).toHaveBeenCalledWith('dl-1', 'uid-s', {
+        windowSeconds: 300,
+        outputs: [
+          { outputUid: WS, sdmAttribute: 'windSpeed', statistics: ['mean', 'max'] },
+          { outputUid: WD, sdmAttribute: 'windDirection', statistics: ['last', 'min'] },
+        ],
+      });
+      expect(api.placeSensor).not.toHaveBeenCalled();
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ needsRotation: false }));
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('sends the window the installer chose, and 60 for a sensor that had none', async () => {
+      api.changeSensorOutputs.mockResolvedValue({ entity_id: 'e', externalId: 'x', outputs: {} });
+      openEdit(placed({ windowSeconds: null }));
+      fireEvent.click(saveEdit());
+      await waitFor(() => expect(api.changeSensorOutputs).toHaveBeenCalled());
+      expect(api.changeSensorOutputs.mock.calls[0][2].windowSeconds).toBe(60);
+    });
+
+    it('with nothing ticked Save is disabled and the dialog says removing the last output means deleting the device', () => {
+      openEdit();
+      expect(screen.queryByText(`${E}.last_output`)).toBeNull();
+      fireEvent.click(publish(WS));
+      expect(saveEdit().disabled).toBe(true);
+      expect(screen.getByText(`${E}.last_output`)).toBeTruthy();
+      fireEvent.click(publish(WD));
+      expect(saveEdit().disabled).toBe(false);
+      expect(screen.queryByText(`${E}.last_output`)).toBeNull();
+    });
+
+    it('a published output with a problem stays ticked and editable and shows the reason', async () => {
+      const list = [
+        output({
+          outputUid: WS, name: 'windSpeed', unit: 'knots', problem: 'unit_mismatch', assignedProblem: 'unit_mismatch',
+          assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] },
+        }),
+        output({ outputUid: WD, name: 'windDirection', proposal: null }),
+      ];
+      openEdit(placed({}, list));
+      expect(publish(WS).getAttribute('aria-checked')).toBe('true');
+      expect(publish(WS)).toHaveProperty('disabled', false);
+      expect(within(row(WS)).getByText(new RegExp(`${K}.problem.unit_mismatch`))).toBeTruthy();
+      expect(within(row(WS)).getByText(new RegExp('dataloggers.link.assigned_problem.unit_mismatch'))).toBeTruthy();
+      expect(combo(`param-${WS}`).disabled).toBe(false);
+      fireEvent.change(combo(`param-${WS}`), { target: { value: 'airTemperature' } });
+      expect(combo(`param-${WS}`).value).toBe('airTemperature');
+      fireEvent.click(publish(WS)); // untick
+      fireEvent.click(publish(WS)); // and tick it again: it is still assigned
+      expect(publish(WS).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('a row with a problem that is not published cannot be newly ticked', () => {
+      const list = [
+        output({ outputUid: WS, name: 'windSpeed', assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] } }),
+        output({ outputUid: 'u1', name: 'level', unit: 'furlongs', problem: 'unit_unknown' }),
+        output({ outputUid: 'u2', name: 'temp', duplicateName: true, problem: 'duplicate_name' }),
+        output({ outputUid: 'u3', name: 'gone', declared: false }),
+      ];
+      openEdit(placed({}, list));
+      for (const uid of ['u1', 'u2', 'u3']) {
+        expect(publish(uid)).toHaveProperty('disabled', true);
+        fireEvent.click(publish(uid));
+        expect(publish(uid).getAttribute('aria-checked')).toBe('false');
+      }
+    });
+
+    it('a published output the logger no longer declares can only be unticked; Save waits and the dialog says why', async () => {
+      api.changeSensorOutputs.mockResolvedValue({ entity_id: 'e', externalId: 'x', outputs: {} });
+      const list = [
+        output({ outputUid: WS, name: 'windSpeed', assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] } }),
+        output({ outputUid: WD, name: 'windDirection', declared: false, assigned: { sdmAttribute: 'windDirection', statistics: ['last'] } }),
+      ];
+      openEdit(placed({}, list));
+      expect(publish(WD).getAttribute('aria-checked')).toBe('true');
+      expect(publish(WD)).toHaveProperty('disabled', false);
+      expect(combo(`param-${WD}`).disabled).toBe(true);
+      expect(within(row(WD)).getByText(`${E}.undeclared_untick`)).toBeTruthy();
+      expect(saveEdit().disabled).toBe(true);
+      fireEvent.click(publish(WD));
+      expect(publish(WD).getAttribute('aria-checked')).toBe('false');
+      expect(publish(WD)).toHaveProperty('disabled', true); // cannot come back
+      expect(saveEdit().disabled).toBe(false);
+      fireEvent.click(saveEdit());
+      await waitFor(() => expect(api.changeSensorOutputs).toHaveBeenCalled());
+      expect(api.changeSensorOutputs.mock.calls[0][2].outputs.map((o: any) => o.outputUid)).toEqual([WS]);
+    });
+
+    it('keeps a published row with a problem and no proposal visible when there are many outputs', () => {
+      const many = [
+        output({ outputUid: WS, name: 'windSpeed', problem: 'no_parameter', assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] } }),
+        ...Array.from({ length: 8 }, (_, i) => output({ outputUid: `x${i}`, name: `extra${i}`, problem: 'no_parameter' })),
+      ];
+      openEdit(placed({}, many));
+      expect(screen.getByTestId(`output-row-${WS}`)).toBeTruthy();
+      expect(screen.queryByTestId('output-row-x0')).toBeNull();
+    });
+
+    it('says nothing can be assigned and disables Save when the platform offers no parameters', () => {
+      openEdit(placed(), []);
+      expect(screen.getByTestId('place-no-parameters')).toBeTruthy();
+      expect(saveEdit().disabled).toBe(true);
+    });
+
+    describe('outcomes (R51)', () => {
+      const go = () => {
+        openEdit();
+        fireEvent.click(saveEdit());
+      };
+      it('200: closes, refreshes, no toast', async () => {
+        api.changeSensorOutputs.mockResolvedValue({ entity_id: 'e', externalId: 'x', outputs: {} });
+        go();
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        expect(onClose).toHaveBeenCalledTimes(1);
+        Object.values(toast).forEach((f) => expect(f).not.toHaveBeenCalled());
+      });
+      it('502 device_update: closes, refreshes, says the update was not confirmed', async () => {
+        api.changeSensorOutputs.mockRejectedValue(axiosError(502, { error: 'Device update failed', step: 'device_update' }));
+        go();
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(toast.warning).toHaveBeenCalledWith(`${K}.device_update_unconfirmed`, expect.any(Number));
+      });
+      it('5xx routing: closes and refreshes', async () => {
+        api.changeSensorOutputs.mockRejectedValue(axiosError(502, { error: 'Routing could not be built', step: 'routing' }));
+        go();
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        expect(onClose).toHaveBeenCalled();
+        expect(toast.warning).toHaveBeenCalledWith(`${K}.toast.routing`, expect.any(Number));
+      });
+      it.each(['sensor_not_connected', 'instance_profile_missing'])('409 %s: closes and refreshes', async (error) => {
+        api.changeSensorOutputs.mockRejectedValue(axiosError(409, { error }));
+        go();
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        expect(onClose).toHaveBeenCalled();
+        expect(toast.info).toHaveBeenCalledTimes(1);
+      });
+      it('422 output_invalid: stays open and marks that row', async () => {
+        api.changeSensorOutputs.mockRejectedValue(axiosError(422, { error: 'output_invalid', outputUid: WS, problem: 'unit_mismatch' }));
+        go();
+        await waitFor(() => expect(within(row(WS)).getByRole('alert').textContent).toBe(`${K}.problem.unit_mismatch`));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onSaved).not.toHaveBeenCalled();
+      });
+      it('404 Sensor not found (R47): closes, refreshes, warns', async () => {
+        api.changeSensorOutputs.mockRejectedValue(axiosError(404, { error: 'Sensor not found' }));
+        go();
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        expect(onClose).toHaveBeenCalled();
+        expect(toast.warning).toHaveBeenCalledWith(`${K}.toast.gone`, expect.any(Number));
+      });
+      it('anything else: stays open with the edit message, Save can be pressed again with the same values', async () => {
+        api.changeSensorOutputs.mockRejectedValueOnce(axiosError(502, { error: 'Database error', step: 'db' }));
+        go();
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toBe(`${E}.error.generic (Database error (db))`);
+        expect(onClose).not.toHaveBeenCalled();
+        api.changeSensorOutputs.mockResolvedValueOnce({ entity_id: 'e', externalId: 'x', outputs: {} });
+        expect(saveEdit().disabled).toBe(false);
+        fireEvent.click(saveEdit());
+        await waitFor(() => expect(onSaved).toHaveBeenCalled());
+        expect(api.changeSensorOutputs.mock.calls[1]).toEqual(api.changeSensorOutputs.mock.calls[0]);
+      });
     });
   });
 });

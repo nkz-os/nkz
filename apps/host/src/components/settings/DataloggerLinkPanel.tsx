@@ -35,8 +35,8 @@ export interface DataloggerLinkPanelProps {
   dataloggerId: string;
   /** Open the dialog that places (or finishes placing) a sensor, with the parameters this status offers. */
   onPlace: (sensor: LinkSensor, parameters: LinkStatus['parameters']) => void;
-  /** Open the dialog that changes the outputs of a connected sensor. */
-  onEdit: (sensor: LinkSensor) => void;
+  /** Open the dialog that changes the outputs of a connected sensor, with the parameters this status offers. */
+  onEdit: (sensor: LinkSensor, parameters: LinkStatus['parameters']) => void;
   /** A dialog of the parent changed something: when this number changes the status is read again at once. */
   reloadToken?: number;
 }
@@ -109,8 +109,10 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
   useEffect(() => {
     if (lastToken.current === reloadToken) return;
     lastToken.current = reloadToken;
+    // A 403/404 removed the panel: there is nothing to read again.
+    if (gone) return;
     void refresh(true);
-  }, [reloadToken, refresh]);
+  }, [reloadToken, refresh, gone]);
 
   const failureText = (err: unknown): string => {
     const { status: code, error, step } = apiErrorBody(err);
@@ -206,7 +208,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
               assignedUnavailable={status.assignedUnavailable}
               placeDisabled={declaredOnly}
               onPlace={(sensor) => onPlace(sensor, status.parameters)}
-              onEdit={onEdit}
+              onEdit={(sensor) => onEdit(sensor, status.parameters)}
               onRetryUpdate={(sensor) => void onRetryUpdate(sensor)}
             />
           ))}
@@ -263,7 +265,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
           status={status}
           busy={busy}
           onRetry={() => void onRetryRouting()}
-          onEdit={onEdit}
+          onEdit={(sensor) => onEdit(sensor, status.parameters)}
           onStop={(uid, name) => void onStop(uid, name)}
         />
       )}

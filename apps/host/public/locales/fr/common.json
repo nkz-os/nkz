@@ -2458,7 +2458,20 @@
       "retry": "Réessayer",
       "retry_success": "Renvoyé.",
       "edit": {
-        "action": "Modifier les sorties"
+        "action": "Modifier les sorties",
+        "title": "Modifier les sorties",
+        "intro": "Choisissez les sorties que ce capteur publie, vers quel paramètre et comment elles sont résumées. Les sorties décochées ne sont plus publiées.",
+        "save": "Enregistrer les modifications",
+        "window_unknown": "Ce capteur n'a pas de fenêtre enregistrée que l'on puisse afficher ici. 60 secondes sont proposées.",
+        "last_output": "Au moins une sortie doit rester cochée. Pour toutes les retirer, supprimez l'appareil.",
+        "undeclared_untick": "Le datalogger ne déclare plus cette sortie. Décochez-la pour enregistrer.",
+        "error": {
+          "generic": "Les sorties n'ont pas pu être modifiées. Réessayez"
+        },
+        "toast": {
+          "not_connected": "Ce capteur ne peut pas être modifié ici. La liste a été actualisée.",
+          "profile_missing": "Le profil de ce capteur est introuvable sur la plateforme. Contactez le support."
+        }
       },
       "stop": {
         "action": "Arrêter la publication",
@@ -2511,6 +2524,7 @@
         "no_parameters": "La plateforme ne propose encore aucun paramètre : aucune sortie ne peut être placée.",
         "save": "Placer le capteur",
         "needs_rotation": "Le compte MQTT du datalogger doit être renouvelé. Créez un code d'appairage avec « Émettre un nouveau mot de passe MQTT ».",
+        "device_update_unconfirmed": "Enregistré sur la plateforme, mais la mise à jour de l'appareil n'a pas pu être confirmée. Appuyez sur Réessayer dans la ligne du capteur.",
         "error": {
           "generic": "Le capteur n'a pas pu être placé. Réessayez",
           "in_progress": "Une autre modification de ce capteur est en cours. Réessayez dans quelques secondes.",
@@ -2520,7 +2534,10 @@
           "resumed": "La tentative précédente a été terminée.",
           "earlier_values": "Placé avec les sorties de la tentative précédente. Utilisez Modifier les sorties pour les ajuster.",
           "routing": "Le capteur est placé, mais le datalogger n'a pas reçu la modification. Utilisez Réessayer dans son panneau.",
-          "not_placeable": "Ce capteur était déjà placé. La liste a été actualisée."
+          "not_placeable": "Ce capteur était déjà placé. La liste a été actualisée.",
+          "gone": "Ce capteur n'est plus sur le datalogger. La liste a été actualisée.",
+          "link_changed": "Le lien du datalogger a changé entre-temps. Vérifiez la liste avant de réessayer.",
+          "revoked": "Ce datalogger est révoqué : rien n'a été enregistré."
         },
         "problem": {
           "duplicate_name": "Deux sorties portent ce nom.",

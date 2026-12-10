@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Select } from '@nekazari/ui-kit';
 import type { LinkOutput } from '@/services/dataloggersApi';
-import { enumKey, LINK_KEY, PLACE_PROBLEMS } from './linkText';
+import { ASSIGNED_PROBLEMS, enumKey, LINK_KEY, PLACE_PROBLEMS } from './linkText';
 import {
   COLLAPSE_AFTER, isTickable, parametersInUse, type OutputRow, type OutputRows, type Parameter,
 } from './outputRows';
@@ -16,16 +16,21 @@ export interface OutputsTableProps {
   onRowChange: (outputUid: string, patch: Partial<OutputRow>) => void;
   /** Server-reported problem codes by output (a 422 `output_invalid`). */
   rowProblems: Record<string, string>;
+  /** Which outputs can be ticked from scratch (default: the place rules; edit mode also keeps published ones). */
+  tickable?: (output: LinkOutput) => boolean;
   disabled?: boolean;
 }
 
-/** An output with no proposal can never be placed; with more than COLLAPSE_AFTER outputs they are folded away. */
-const isFoldable = (o: LinkOutput) => !isTickable(o) && o.proposal === null;
 
 /** One row per declared output: publish, declared unit, parameter and statistics. */
-export function OutputsTable({ outputs, parameters, rows, onRowChange, rowProblems, disabled }: OutputsTableProps) {
+export function OutputsTable({
+  outputs, parameters, rows, onRowChange, rowProblems, tickable: canTick = isTickable, disabled,
+}: OutputsTableProps) {
   const { t } = useTranslation();
   const [showAll, setShowAll] = useState(false);
+  // An output with no proposal that cannot be ticked is never published; with more than COLLAPSE_AFTER outputs
+  // those fold away (a published output always stays visible).
+  const isFoldable = (o: LinkOutput) => !canTick(o) && o.proposal === null && o.assigned === null;
   const folded = outputs.length > COLLAPSE_AFTER ? outputs.filter(isFoldable) : [];
   const shown = showAll ? outputs : outputs.filter((o) => !folded.includes(o));
 
@@ -33,7 +38,7 @@ export function OutputsTable({ outputs, parameters, rows, onRowChange, rowProble
     <div className="space-y-2" data-testid="place-outputs">
       {shown.map((o) => {
         const row = rows[o.outputUid];
-        const tickable = isTickable(o);
+        const tickable = canTick(o);
         const reason = o.problem ?? (o.duplicateName ? 'duplicate_name' : o.declared ? null : 'undeclared');
         const serverProblem = rowProblems[o.outputUid];
         const used = parametersInUse(rows, o.outputUid);
@@ -49,7 +54,7 @@ export function OutputsTable({ outputs, parameters, rows, onRowChange, rowProble
               <Checkbox
                 id={`publish-${o.outputUid}`}
                 checked={row.ticked}
-                disabled={disabled || !tickable}
+                disabled={disabled || (!tickable && !row.ticked)}
                 onChange={(on) =>
                   onRowChange(o.outputUid, { ticked: on, ...(on && used.has(row.sdmAttribute) ? { sdmAttribute: '' } : {}) })
                 }
@@ -62,6 +67,14 @@ export function OutputsTable({ outputs, parameters, rows, onRowChange, rowProble
                 {t(enumKey('place.problem', reason, PLACE_PROBLEMS))}
                 {unitProblem && ` ${t(`${LINK_KEY}.place.fix_in_datalogger`)}`}
               </p>
+            )}
+            {o.assignedProblem && (
+              <p className="text-sm text-nkz-warning-strong">
+                {t(enumKey('assigned_problem', o.assignedProblem, ASSIGNED_PROBLEMS))}
+              </p>
+            )}
+            {!o.declared && row.ticked && (
+              <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.edit.undeclared_untick`)}</p>
             )}
             {serverProblem && (
               <p role="alert" className="text-sm text-nkz-danger-strong">
