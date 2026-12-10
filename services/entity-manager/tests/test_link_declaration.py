@@ -283,6 +283,7 @@ def test_status_offers_only_context_parameters(monkeypatch):
         dataloggers.validate_profile_mappings(
             [{"type": p["sdmAttribute"], "incomingKey": p["sdmAttribute"], "sdmAttribute": p["sdmAttribute"]}])
     assert {p["sdmAttribute"] for p in status["parameters"]} == set(link_proposals.candidates())
+    assert all(set(p) == {"sdmAttribute", "unitCode", "unit"} for p in status["parameters"])
 
 
 def test_status_without_context_file_has_no_parameter_problem(monkeypatch):

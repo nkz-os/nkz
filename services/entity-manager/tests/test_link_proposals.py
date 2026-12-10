@@ -123,6 +123,21 @@ def test_parameters_carry_the_catalogue_unit_code():
     assert got["airTemperature"] == "CEL" and got["precipitation"] == "MMT" and got["windSpeed"] is None
 
 
+def test_parameters_carry_the_catalogue_unit_text():
+    got = {p["sdmAttribute"]: p["unit"] for p in link_proposals.parameters(TENANT)}
+    assert got["airTemperature"] == "\u00b0C" and got["precipitation"] == "mm"
+    assert got["windSpeed"] is None  # no catalogue row
+
+
+def test_parameters_unit_is_none_for_empty_or_non_string_text():
+    records = {"airTemperature": {"unit": ""}, "precipitation": {"unit": None},
+               "relativeHumidity": {"unit": 5}, "windSpeed": {"unit": "m/s"}}
+    got = {p["sdmAttribute"]: p for p in link_proposals.parameters(TENANT, records)}
+    for name in ("airTemperature", "precipitation", "relativeHumidity"):
+        assert got[name]["unit"] is None
+    assert got["windSpeed"]["unit"] == "m/s" and got["windSpeed"]["unitCode"] == "MTS"
+
+
 def test_image_copies_the_context_where_the_locator_looks():
     lines = [line.strip() for line in DOCKERFILE.read_text(encoding="utf-8").splitlines()]
     assert lines.count(CONTEXT_COPY) == 1

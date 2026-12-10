@@ -118,9 +118,19 @@ def _normal(text: str) -> str:
     return _SEPARATORS.sub("", text).lower()
 
 
+def _record_unit(row):
+    """The unit text of record of a catalogue row as stored, or None when it has none or is not text."""
+    if not row:
+        return None
+    unit = row.get("unit")
+    return unit if isinstance(unit, str) and unit else None
+
+
 def parameters(tenant: str, records: Optional[dict] = None) -> list:
+    """The offered parameters: `{"sdmAttribute", "unitCode", "unit"}`; `unit` is the human-readable unit of record."""
     records = catalogue(tenant) if records is None else records
-    return [{"sdmAttribute": name, "unitCode": _record_code(records.get(name))} for name in candidates()]
+    return [{"sdmAttribute": name, "unitCode": _record_code(records.get(name)),
+             "unit": _record_unit(records.get(name))} for name in candidates()]
 
 
 def propose(tenant: str, name: str, unit_text: Optional[str], records: Optional[dict] = None) -> Optional[dict]:
