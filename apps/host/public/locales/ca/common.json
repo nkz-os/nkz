@@ -2389,6 +2389,30 @@
       "message": "El sensor s'ha registrat, però el compte MQTT d'aquest datalogger no existeix al servidor i encara no pot publicar. Regenera'n la contrasenya a Ajustos → Dataloggers i actualitza el datalogger.",
       "open_settings": "Obrir Ajustos",
       "understood": "Entesos"
+    },
+    "link": {
+      "pair": {
+        "action": "Aparellar",
+        "title": "Aparellar el datalogger",
+        "issue_password": "Emetre una contrasenya MQTT nova",
+        "cut_warning": "Aquest datalogger ja té sensors. Deixaran d'enviar dades fins que el datalogger es connecti amb la contrasenya nova.",
+        "create": "Crear el codi",
+        "code_label": "Codi d'aparellament",
+        "address_label": "Adreça de la plataforma que s'escriu al datalogger",
+        "expires_in": "Vàlid durant {{time}}",
+        "copy": "Copiar el codi",
+        "instructions": "Escriu aquest codi i l'adreça de la plataforma al datalogger. El codi serveix una sola vegada i no es pot tornar a veure.",
+        "password_forced": "La plataforma ha emès una contrasenya MQTT nova perquè aquest datalogger la necessita. Els seus sensors actuals deixen d'enviar dades fins que es connecti amb la contrasenya nova.",
+        "expired": "El codi ha caducat.",
+        "create_new": "Crear un codi nou",
+        "error": {
+          "revoked": "Aquest datalogger està revocat. Reactiva'l primer.",
+          "suspended": "El tenant està suspès. No es pot crear un codi.",
+          "forbidden": "No tens permís per aparellar dataloggers.",
+          "not_found": "Datalogger no trobat. Recarrega la pàgina.",
+          "generic": "No s'ha pogut crear el codi. Torna-ho a provar"
+        }
+      }
     }
   }
 }

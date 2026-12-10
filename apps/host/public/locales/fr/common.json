@@ -2389,6 +2389,30 @@
       "message": "Le capteur est enregistré, mais le compte MQTT de ce datalogger n'existe pas sur le serveur et il ne peut pas encore publier. Régénérez son mot de passe dans Paramètres → Dataloggers et mettez à jour le datalogger.",
       "open_settings": "Ouvrir les Paramètres",
       "understood": "Compris"
+    },
+    "link": {
+      "pair": {
+        "action": "Appairer",
+        "title": "Appairer le datalogger",
+        "issue_password": "Émettre un nouveau mot de passe MQTT",
+        "cut_warning": "Ce datalogger a déjà des capteurs. Ils cesseront d'envoyer des données tant que le datalogger ne se connecte pas avec le nouveau mot de passe.",
+        "create": "Créer le code",
+        "code_label": "Code d'appairage",
+        "address_label": "Adresse de la plateforme à saisir dans le datalogger",
+        "expires_in": "Valable pendant {{time}}",
+        "copy": "Copier le code",
+        "instructions": "Saisissez ce code et l'adresse de la plateforme dans le datalogger. Le code ne fonctionne qu'une fois et ne peut plus être affiché.",
+        "password_forced": "La plateforme a émis un nouveau mot de passe MQTT car ce datalogger en a besoin. Ses capteurs actuels cessent d'envoyer des données tant qu'il ne se connecte pas avec le nouveau mot de passe.",
+        "expired": "Le code a expiré.",
+        "create_new": "Créer un nouveau code",
+        "error": {
+          "revoked": "Ce datalogger est révoqué. Réactivez-le d'abord.",
+          "suspended": "Le tenant est suspendu. Impossible de créer un code.",
+          "forbidden": "Vous n'avez pas l'autorisation d'appairer des dataloggers.",
+          "not_found": "Datalogger introuvable. Rechargez la page.",
+          "generic": "Le code n'a pas pu être créé. Réessayez"
+        }
+      }
     }
   }
 }

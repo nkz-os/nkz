@@ -2389,6 +2389,30 @@
       "message": "Sentsorea erregistratu da, baina datalogger honen MQTT kontua ez dago zerbitzarian eta oraindik ezin du argitaratu. Berregin bere pasahitza Ezarpenak → Datalogger-ak atalean eta eguneratu datalogger-a.",
       "open_settings": "Ezarpenak ireki",
       "understood": "Ulertuta"
+    },
+    "link": {
+      "pair": {
+        "action": "Parekatu",
+        "title": "Datalogger-a parekatu",
+        "issue_password": "Igorri MQTT pasahitz berri bat",
+        "cut_warning": "Datalogger honek sentsoreak ditu jada. Datuak bidaltzeari utziko diote, datalogger-a pasahitz berriarekin konektatu arte.",
+        "create": "Kodea sortu",
+        "code_label": "Parekatze-kodea",
+        "address_label": "Datalogger-ean idatzi beharreko plataformaren helbidea",
+        "expires_in": "{{time}} balio du",
+        "copy": "Kodea kopiatu",
+        "instructions": "Idatzi kode hau eta plataformaren helbidea datalogger-ean. Kodeak behin bakarrik balio du eta ezin da berriro ikusi.",
+        "password_forced": "Plataformak MQTT pasahitz berri bat igorri du, datalogger honek behar duelako. Dituen sentsoreek datuak bidaltzeari utziko diote, pasahitz berriarekin konektatu arte.",
+        "expired": "Kodea iraungi da.",
+        "create_new": "Kode berri bat sortu",
+        "error": {
+          "revoked": "Datalogger hau ezeztatuta dago. Berraktibatu lehenengo.",
+          "suspended": "Tenant-a etenda dago. Ezin da koderik sortu.",
+          "forbidden": "Ez duzu datalogger-ak parekatzeko baimenik.",
+          "not_found": "Ez da datalogger-a aurkitu. Birkargatu orria.",
+          "generic": "Ezin izan da kodea sortu. Saiatu berriro"
+        }
+      }
     }
   }
 }
