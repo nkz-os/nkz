@@ -215,6 +215,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
               onPlace={(sensor) => onPlace(sensor, status.parameters)}
               onEdit={(sensor) => onEdit(sensor, status.parameters)}
               onRetryUpdate={(sensor) => void onRetryUpdate(sensor)}
+              parameters={status.parameters}
             />
           ))}
         </ul>

@@ -2465,6 +2465,7 @@
         "window_unknown": "Sentsore honek ez du hemen erakusteko moduko leihorik gordeta. 60 segundo proposatzen dira.",
         "last_output": "Gutxienez irteera bat markatuta egon behar da. Guztiak kentzeko, ezabatu gailua.",
         "undeclared_untick": "Datalogger-ak ez du jada irteera hau deklaratzen. Desmarkatu gordetzeko.",
+        "fix_before_save": "Irteera hau beste parametro batera aldatu edo desmarkatu behar da gorde aurretik.",
         "error": {
           "generic": "Ezin izan dira irteerak aldatu. Saiatu berriro"
         },
@@ -2543,7 +2544,9 @@
           "duplicate_name": "Bi irteerek izen bera dute.",
           "unit_unknown": "Unitatea ez da ezagutzen.",
           "no_parameter": "Plataformako ezein parametrok ez dator bat irteera honekin.",
-          "unit_mismatch": "Unitatea ez dator bat parametroarekin.",
+          "unit_mismatch": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak {{declared}} deklaratzen du: aldatu datalogger-ean.",
+          "unit_mismatch_generic": "{{parameter}} parametroaren unitatea ez dator bat datalogger-ak deklaratzen duenarekin: aldatu datalogger-ean.",
+          "unit_mismatch_no_declared": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak ez du unitaterik deklaratzen: ezarri datalogger-ean.",
           "undeclared": "Datalogger-ak ez du dagoeneko irteera hau deklaratzen.",
           "duplicate_output": "Irteera hau errepikatuta dago.",
           "duplicate_parameter": "Bi irteerek parametro bera erabiltzen dute.",
@@ -2553,7 +2556,9 @@
       },
       "assigned_problem": {
         "unit_unknown": "unitatea ez da ezagutzen",
-        "unit_mismatch": "unitatea ez dator bat bere parametroarekin",
+        "unit_mismatch": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak {{declared}} deklaratzen du: aldatu datalogger-ean.",
+        "unit_mismatch_generic": "{{parameter}} parametroaren unitatea ez dator bat datalogger-ak deklaratzen duenarekin: aldatu datalogger-ean.",
+        "unit_mismatch_no_declared": "{{parameter}} {{expected}} unitatean neurtzen da eta datalogger-ak ez du unitaterik deklaratzen: ezarri datalogger-ean.",
         "unknown": "unitate-arazoa",
         "item": "{{name}}: {{problem}}"
       },

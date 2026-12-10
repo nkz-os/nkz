@@ -2465,6 +2465,7 @@
         "window_unknown": "Ce capteur n'a pas de fenêtre enregistrée que l'on puisse afficher ici. 60 secondes sont proposées.",
         "last_output": "Au moins une sortie doit rester cochée. Pour toutes les retirer, supprimez l'appareil.",
         "undeclared_untick": "Le datalogger ne déclare plus cette sortie. Décochez-la pour enregistrer.",
+        "fix_before_save": "Cette sortie doit être déplacée vers un autre paramètre ou décochée avant d'enregistrer.",
         "error": {
           "generic": "Les sorties n'ont pas pu être modifiées. Réessayez"
         },
@@ -2543,7 +2544,9 @@
           "duplicate_name": "Deux sorties portent ce nom.",
           "unit_unknown": "L'unité n'est pas reconnue.",
           "no_parameter": "Aucun paramètre de la plateforme ne correspond à cette sortie.",
-          "unit_mismatch": "L'unité ne correspond pas au paramètre.",
+          "unit_mismatch": "{{parameter}} se mesure en {{expected}} et le datalogger déclare {{declared}} : changez-le dans le datalogger.",
+          "unit_mismatch_generic": "L'unité de {{parameter}} ne correspond pas à celle que déclare le datalogger : changez-la dans le datalogger.",
+          "unit_mismatch_no_declared": "{{parameter}} se mesure en {{expected}} et le datalogger ne déclare aucune unité : indiquez-la dans le datalogger.",
           "undeclared": "Le datalogger ne déclare plus cette sortie.",
           "duplicate_output": "Cette sortie est répétée.",
           "duplicate_parameter": "Deux sorties utilisent le même paramètre.",
@@ -2553,7 +2556,9 @@
       },
       "assigned_problem": {
         "unit_unknown": "unité non reconnue",
-        "unit_mismatch": "l'unité ne correspond pas à son paramètre",
+        "unit_mismatch": "{{parameter}} se mesure en {{expected}} et le datalogger déclare {{declared}} : changez-le dans le datalogger.",
+        "unit_mismatch_generic": "L'unité de {{parameter}} ne correspond pas à celle que déclare le datalogger : changez-la dans le datalogger.",
+        "unit_mismatch_no_declared": "{{parameter}} se mesure en {{expected}} et le datalogger ne déclare aucune unité : indiquez-la dans le datalogger.",
         "unknown": "problème d'unité",
         "item": "{{name}} : {{problem}}"
       },

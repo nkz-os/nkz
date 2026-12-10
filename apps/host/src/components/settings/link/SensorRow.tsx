@@ -3,6 +3,8 @@ import { Button } from '@nekazari/ui-kit';
 import type { LinkSensor } from '@/services/dataloggersApi';
 import { relativeTime } from './relativeTime';
 import { ASSIGNED_PROBLEMS, enumKey, LINK_KEY } from './linkText';
+import type { Parameter } from './outputRows';
+import { unitMismatchText } from './unitMismatch';
 
 export interface SensorRowProps {
   sensor: LinkSensor;
@@ -18,6 +20,8 @@ export interface SensorRowProps {
   onPlace: (sensor: LinkSensor) => void;
   onEdit: (sensor: LinkSensor) => void;
   onRetryUpdate: (sensor: LinkSensor) => void;
+  /** The parameters the status offers: the unit a mismatch expects is read from them. */
+  parameters?: Parameter[];
 }
 
 const BADGE = 'text-xs px-2 py-0.5 rounded-full';
@@ -26,12 +30,20 @@ const WARNING = `${BADGE} bg-nkz-warning-soft text-nkz-warning-strong`;
 
 /** One sensor of the link: name, counts, badges and the actions its state allows. */
 export function SensorRow({
-  sensor, list, canAct, busy, assignedUnavailable, placeDisabled, onPlace, onEdit, onRetryUpdate,
+  sensor, list, canAct, busy, assignedUnavailable, placeDisabled, onPlace, onEdit, onRetryUpdate, parameters = [],
 }: SensorRowProps) {
   const { t, i18n } = useTranslation();
   const published = sensor.outputs.filter((o) => o.assigned !== null).length;
   const countUnknown = assignedUnavailable && !sensor.outputsEditable;
   const problems = sensor.outputs.filter((o) => o.assignedProblem !== null);
+
+  const problemText = (o: LinkSensor['outputs'][number]): string => {
+    if (o.assignedProblem === 'unit_mismatch') {
+      const { key, params } = unitMismatchText('assigned_problem', o.assigned?.sdmAttribute ?? '', o.unit, parameters);
+      return t(key, params);
+    }
+    return t(enumKey('assigned_problem', o.assignedProblem, ASSIGNED_PROBLEMS));
+  };
 
   return (
     <li data-testid={`link-sensor-${sensor.sensorUid}`} className="border border-nkz-border rounded-lg px-3 py-2 space-y-1">
@@ -82,7 +94,7 @@ export function SensorRow({
             <span key={o.outputUid} className={WARNING}>
               {t(`${LINK_KEY}.assigned_problem.item`, {
                 name: o.name,
-                problem: t(enumKey('assigned_problem', o.assignedProblem, ASSIGNED_PROBLEMS)),
+                problem: problemText(o),
               })}
             </span>
           ))}

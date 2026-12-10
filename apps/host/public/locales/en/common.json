@@ -2465,6 +2465,7 @@
         "window_unknown": "This sensor has no saved window that can be shown here. 60 seconds is preselected.",
         "last_output": "At least one output must stay ticked. To remove them all, delete the device.",
         "undeclared_untick": "The datalogger no longer declares this output. Untick it to save.",
+        "fix_before_save": "This output must be moved to another parameter or unticked before saving.",
         "error": {
           "generic": "The outputs could not be changed. Try again"
         },
@@ -2543,7 +2544,9 @@
           "duplicate_name": "Two outputs share this name.",
           "unit_unknown": "The unit is not recognised.",
           "no_parameter": "No platform parameter matches this output.",
-          "unit_mismatch": "The unit does not match the parameter.",
+          "unit_mismatch": "{{parameter}} is measured in {{expected}} and the datalogger declares {{declared}}: change it in the datalogger.",
+          "unit_mismatch_generic": "The unit of {{parameter}} does not match the one the datalogger declares: change it in the datalogger.",
+          "unit_mismatch_no_declared": "{{parameter}} is measured in {{expected}} and the datalogger declares no unit: set it in the datalogger.",
           "undeclared": "The datalogger no longer declares this output.",
           "duplicate_output": "This output is repeated.",
           "duplicate_parameter": "Two outputs use the same parameter.",
@@ -2553,7 +2556,9 @@
       },
       "assigned_problem": {
         "unit_unknown": "unit not recognised",
-        "unit_mismatch": "unit does not match its parameter",
+        "unit_mismatch": "{{parameter}} is measured in {{expected}} and the datalogger declares {{declared}}: change it in the datalogger.",
+        "unit_mismatch_generic": "The unit of {{parameter}} does not match the one the datalogger declares: change it in the datalogger.",
+        "unit_mismatch_no_declared": "{{parameter}} is measured in {{expected}} and the datalogger declares no unit: set it in the datalogger.",
         "unknown": "unit problem",
         "item": "{{name}}: {{problem}}"
       },

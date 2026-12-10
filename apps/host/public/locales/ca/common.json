@@ -2465,6 +2465,7 @@
         "window_unknown": "Aquest sensor no té cap finestra desada que es pugui mostrar aquí. Es proposa 60 segons.",
         "last_output": "Ha de quedar com a mínim una sortida marcada. Per treure-les totes, elimina el dispositiu.",
         "undeclared_untick": "El datalogger ja no declara aquesta sortida. Desmarca-la per desar.",
+        "fix_before_save": "Aquesta sortida s'ha de passar a un altre paràmetre o desmarcar abans de desar.",
         "error": {
           "generic": "No s'han pogut canviar les sortides. Torna-ho a provar"
         },
@@ -2543,7 +2544,9 @@
           "duplicate_name": "Dues sortides tenen aquest nom.",
           "unit_unknown": "No es reconeix la unitat.",
           "no_parameter": "Cap paràmetre de la plataforma coincideix amb aquesta sortida.",
-          "unit_mismatch": "La unitat no coincideix amb el paràmetre.",
+          "unit_mismatch": "{{parameter}} es mesura en {{expected}} i el datalogger declara {{declared}}: canvia-ho al datalogger.",
+          "unit_mismatch_generic": "La unitat de {{parameter}} no coincideix amb la que declara el datalogger: canvia-la al datalogger.",
+          "unit_mismatch_no_declared": "{{parameter}} es mesura en {{expected}} i el datalogger no declara cap unitat: indica-la al datalogger.",
           "undeclared": "El datalogger ja no declara aquesta sortida.",
           "duplicate_output": "Aquesta sortida està repetida.",
           "duplicate_parameter": "Dues sortides usen el mateix paràmetre.",
@@ -2553,7 +2556,9 @@
       },
       "assigned_problem": {
         "unit_unknown": "unitat no reconeguda",
-        "unit_mismatch": "la unitat no coincideix amb el seu paràmetre",
+        "unit_mismatch": "{{parameter}} es mesura en {{expected}} i el datalogger declara {{declared}}: canvia-ho al datalogger.",
+        "unit_mismatch_generic": "La unitat de {{parameter}} no coincideix amb la que declara el datalogger: canvia-la al datalogger.",
+        "unit_mismatch_no_declared": "{{parameter}} es mesura en {{expected}} i el datalogger no declara cap unitat: indica-la al datalogger.",
         "unknown": "problema d'unitat",
         "item": "{{name}}: {{problem}}"
       },

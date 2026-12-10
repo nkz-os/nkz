@@ -7,6 +7,7 @@ import {
   COLLAPSE_AFTER, isTickable, parametersInUse, type OutputRow, type OutputRows, type Parameter,
 } from './outputRows';
 import { StatisticsControl } from './StatisticsControl';
+import { unitMismatchText } from './unitMismatch';
 
 export interface OutputsTableProps {
   outputs: LinkOutput[];
@@ -44,6 +45,17 @@ export function OutputsTable({
         const used = parametersInUse(rows, o.outputUid);
         const frozen = disabled || !row.ticked || !tickable;
         const unitProblem = reason === 'unit_unknown' || reason === 'unit_mismatch';
+        // The parameter a mismatch is about: the proposed one, else the assigned one, else the row's choice.
+        const mismatchParameter = o.proposal?.sdmAttribute ?? o.assigned?.sdmAttribute ?? row.sdmAttribute;
+        const mismatch = (family: 'place.problem' | 'assigned_problem') =>
+          unitMismatchText(family, mismatchParameter, o.unit, parameters);
+        const problemText = (family: 'place.problem' | 'assigned_problem', code: string, known: readonly string[]) => {
+          if (code === 'unit_mismatch') {
+            const { key, params } = mismatch(family);
+            return t(key, params);
+          }
+          return t(enumKey(family, code, known));
+        };
         return (
           <div
             key={o.outputUid}
@@ -64,21 +76,24 @@ export function OutputsTable({
             </div>
             {reason && (
               <p className="text-sm text-nkz-warning-strong">
-                {t(enumKey('place.problem', reason, PLACE_PROBLEMS))}
-                {unitProblem && ` ${t(`${LINK_KEY}.place.fix_in_datalogger`)}`}
+                {problemText('place.problem', reason, PLACE_PROBLEMS)}
+                {reason === 'unit_unknown' && ` ${t(`${LINK_KEY}.place.fix_in_datalogger`)}`}
               </p>
             )}
             {o.assignedProblem && (
               <p className="text-sm text-nkz-warning-strong">
-                {t(enumKey('assigned_problem', o.assignedProblem, ASSIGNED_PROBLEMS))}
+                {problemText('assigned_problem', o.assignedProblem, ASSIGNED_PROBLEMS)}
               </p>
+            )}
+            {(unitProblem || o.assignedProblem !== null) && o.assigned !== null && row.ticked && (
+              <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.edit.fix_before_save`)}</p>
             )}
             {!o.declared && row.ticked && (
               <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.edit.undeclared_untick`)}</p>
             )}
             {serverProblem && (
               <p role="alert" className="text-sm text-nkz-danger-strong">
-                {t(enumKey('place.problem', serverProblem, PLACE_PROBLEMS))}
+                {problemText('place.problem', serverProblem, PLACE_PROBLEMS)}
               </p>
             )}
             {(tickable || row.sdmAttribute !== '') && (

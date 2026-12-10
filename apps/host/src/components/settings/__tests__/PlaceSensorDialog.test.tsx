@@ -132,6 +132,64 @@ describe('PlaceSensorDialog', () => {
     expect(within(row('u1')).getByText(new RegExp(`${K}.fix_in_datalogger`))).toBeTruthy();
   });
 
+  describe('a unit mismatch names the unit the parameter expects (R55)', () => {
+    const TEMP = (over: Partial<LinkOutput> = {}) =>
+      output({
+        outputUid: 'u1', name: 'airTemperature', unit: 'degF', problem: 'unit_mismatch',
+        proposal: { sdmAttribute: 'airTemperature', unitCode: null, statistics: ['mean'] }, ...over,
+      });
+    const text = (key: string, params: Record<string, string>) => `dataloggers.link.${key} ${JSON.stringify(params)}`;
+
+    it('uses the unit of record of the parameter', () => {
+      open(sensor([TEMP()]), [{ sdmAttribute: 'airTemperature', unitCode: 'CEL', unit: '°C' }] as any);
+      expect(within(row('u1')).getByText(text('place.problem.unit_mismatch', { parameter: 'airTemperature', expected: '°C', declared: 'degF' }))).toBeTruthy();
+      // The sentence already says where to fix it: no second sentence.
+      expect(within(row('u1')).queryByText(new RegExp(`${K}.fix_in_datalogger`))).toBeNull();
+    });
+
+    it('falls back to the unit code when the parameter has no unit text', () => {
+      open(sensor([TEMP()]), [{ sdmAttribute: 'airTemperature', unitCode: 'CEL', unit: null }] as any);
+      expect(within(row('u1')).getByText(text('place.problem.unit_mismatch', { parameter: 'airTemperature', expected: 'CEL', declared: 'degF' }))).toBeTruthy();
+    });
+
+    it('keeps a generic sentence when neither the unit nor the code is known', () => {
+      open(sensor([TEMP()]), [{ sdmAttribute: 'airTemperature', unitCode: null }] as any);
+      expect(within(row('u1')).getByText(text('place.problem.unit_mismatch_generic', { parameter: 'airTemperature' }))).toBeTruthy();
+    });
+
+    it('says so when the datalogger declares no unit, instead of an empty value', () => {
+      open(sensor([TEMP({ unit: null })]), [{ sdmAttribute: 'airTemperature', unitCode: 'CEL', unit: '°C' }] as any);
+      expect(within(row('u1')).getByText(text('place.problem.unit_mismatch_no_declared', { parameter: 'airTemperature', expected: '°C' }))).toBeTruthy();
+    });
+
+    it('a 422 unit_mismatch on save says the same', async () => {
+      api.placeSensor.mockRejectedValue(axiosError(422, { error: 'output_invalid', outputUid: WD, problem: 'unit_mismatch' }));
+      open(sensor(WIND_OUTPUTS.map((o) => (o.outputUid === WD ? { ...o, unit: 'gon' } : o))), [
+        ...PARAMS.filter((p) => p.sdmAttribute !== 'windDirection'),
+        { sdmAttribute: 'windDirection', unitCode: 'DD', unit: '°' },
+      ] as any);
+      ready();
+      fireEvent.click(save());
+      await waitFor(() =>
+        expect(within(row(WD)).getByRole('alert').textContent).toBe(text('place.problem.unit_mismatch', { parameter: 'windDirection', expected: '°', declared: 'gon' })),
+      );
+    });
+
+    it('an assigned output with a mismatch says it too, and that it must be moved or unticked before saving (M11)', () => {
+      const list = [
+        output({
+          outputUid: WS, name: 'windSpeed', unit: 'knots', problem: 'unit_mismatch', assignedProblem: 'unit_mismatch',
+          assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] },
+        }),
+      ];
+      open(sensor(list, { state: 'connected', outputsEditable: true, windowSeconds: 300, externalId: 'probe-a-1' }), [
+        { sdmAttribute: 'windSpeed', unitCode: 'MTS', unit: 'm/s' },
+      ] as any, 'edit');
+      expect(within(row(WS)).getByText(text('assigned_problem.unit_mismatch', { parameter: 'windSpeed', expected: 'm/s', declared: 'knots' }))).toBeTruthy();
+      expect(within(row(WS)).getByText('dataloggers.link.edit.fix_before_save')).toBeTruthy();
+    });
+  });
+
   it('cannot tick an output with a repeated name', () => {
     open(sensor([output({ outputUid: 'u1', name: 'temp', duplicateName: true, problem: 'duplicate_name' })]));
     expect(publish('u1')).toHaveProperty('disabled', true);
@@ -483,7 +541,7 @@ describe('PlaceSensorDialog', () => {
     it('422 output_invalid: stays open and marks that row only', async () => {
       api.placeSensor.mockRejectedValue(axiosError(422, { error: 'output_invalid', outputUid: WD, problem: 'unit_mismatch' }));
       await run();
-      await waitFor(() => expect(within(row(WD)).getByRole('alert').textContent).toBe(`${K}.problem.unit_mismatch`));
+      await waitFor(() => expect(within(row(WD)).getByRole('alert').textContent).toBe(`${K}.problem.unit_mismatch {"parameter":"windDirection","expected":"DD","declared":"deg"}`));
       expect(within(row(WS)).queryByRole('alert')).toBeNull();
       expect(onClose).not.toHaveBeenCalled();
       expect(onSaved).not.toHaveBeenCalled();
@@ -730,7 +788,7 @@ describe('PlaceSensorDialog', () => {
       it('422 output_invalid: stays open and marks that row', async () => {
         api.changeSensorOutputs.mockRejectedValue(axiosError(422, { error: 'output_invalid', outputUid: WS, problem: 'unit_mismatch' }));
         go();
-        await waitFor(() => expect(within(row(WS)).getByRole('alert').textContent).toBe(`${K}.problem.unit_mismatch`));
+        await waitFor(() => expect(within(row(WS)).getByRole('alert').textContent).toBe(`${K}.problem.unit_mismatch {"parameter":"windSpeed","expected":"MTS","declared":"m/s"}`));
         expect(onClose).not.toHaveBeenCalled();
         expect(onSaved).not.toHaveBeenCalled();
       });

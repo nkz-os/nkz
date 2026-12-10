@@ -400,7 +400,7 @@ export interface LinkStatus {
     } | null;
   };
   /** The only parameters an output can be assigned to; empty = nothing can be assigned. */
-  parameters: Array<{ sdmAttribute: string; unitCode: string | null }>;
+  parameters: Array<{ sdmAttribute: string; unitCode: string | null; unit?: string | null }>;
   sensors: LinkSensor[];
 }
 

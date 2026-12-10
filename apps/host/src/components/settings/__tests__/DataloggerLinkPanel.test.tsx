@@ -504,13 +504,13 @@ describe('DataloggerLinkPanel: published outputs and their problems', () => {
     const s = sensor({
       ...WIND,
       outputs: [
-        output({ outputUid: 'u-1', name: 'windSpeed', assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] }, assignedProblem: 'unit_mismatch' }),
+        output({ outputUid: 'u-1', name: 'windSpeed', unit: 'knots', assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] }, assignedProblem: 'unit_mismatch' }),
         output({ outputUid: 'u-2', name: 'odd', assigned: { sdmAttribute: 'windSpeed', statistics: ['mean'] }, assignedProblem: 'weird' as never }),
       ],
     });
-    await mountPanel(makeStatus({ sensors: [s] }));
+    await mountPanel(makeStatus({ sensors: [s], parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS', unit: 'm/s' }] as never }));
     const row = await screen.findByTestId(`link-sensor-${s.sensorUid}`);
-    expect(within(row).getByText(`${K}.assigned_problem.item {"name":"windSpeed","problem":"dataloggers.link.assigned_problem.unit_mismatch"}`)).toBeInTheDocument();
+    expect(within(row).getByText(`${K}.assigned_problem.item {"name":"windSpeed","problem":"dataloggers.link.assigned_problem.unit_mismatch {\\"parameter\\":\\"windSpeed\\",\\"expected\\":\\"m/s\\",\\"declared\\":\\"knots\\"}"}`)).toBeInTheDocument();
     expect(within(row).getByText(`${K}.assigned_problem.item {"name":"odd","problem":"dataloggers.link.assigned_problem.unknown"}`)).toBeInTheDocument();
   });
 });

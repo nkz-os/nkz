@@ -2465,6 +2465,7 @@
         "window_unknown": "Este sensor no tiene una ventana guardada que se pueda mostrar aquí. Se propone 60 segundos.",
         "last_output": "Debe quedar al menos una salida marcada. Para quitarlas todas, elimina el dispositivo.",
         "undeclared_untick": "El datalogger ya no declara esta salida. Desmárcala para guardar.",
+        "fix_before_save": "Esta salida debe pasar a otro parámetro o desmarcarse antes de guardar.",
         "error": {
           "generic": "No se han podido cambiar las salidas. Inténtalo de nuevo"
         },
@@ -2543,7 +2544,9 @@
           "duplicate_name": "Dos salidas tienen este nombre.",
           "unit_unknown": "No se reconoce la unidad.",
           "no_parameter": "Ningún parámetro de la plataforma coincide con esta salida.",
-          "unit_mismatch": "La unidad no coincide con el parámetro.",
+          "unit_mismatch": "{{parameter}} se mide en {{expected}} y el logger declara {{declared}}: cámbialo en el logger.",
+          "unit_mismatch_generic": "La unidad de {{parameter}} no coincide con la que declara el logger: cámbiala en el logger.",
+          "unit_mismatch_no_declared": "{{parameter}} se mide en {{expected}} y el logger no declara ninguna unidad: indícala en el logger.",
           "undeclared": "El datalogger ya no declara esta salida.",
           "duplicate_output": "Esta salida está repetida.",
           "duplicate_parameter": "Dos salidas usan el mismo parámetro.",
@@ -2553,7 +2556,9 @@
       },
       "assigned_problem": {
         "unit_unknown": "unidad no reconocida",
-        "unit_mismatch": "la unidad no coincide con su parámetro",
+        "unit_mismatch": "{{parameter}} se mide en {{expected}} y el logger declara {{declared}}: cámbialo en el logger.",
+        "unit_mismatch_generic": "La unidad de {{parameter}} no coincide con la que declara el logger: cámbiala en el logger.",
+        "unit_mismatch_no_declared": "{{parameter}} se mide en {{expected}} y el logger no declara ninguna unidad: indícala en el logger.",
         "unknown": "problema de unidad",
         "item": "{{name}}: {{problem}}"
       },

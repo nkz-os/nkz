@@ -2465,6 +2465,7 @@
         "window_unknown": "Este sensor não tem uma janela guardada que possa ser mostrada aqui. São propostos 60 segundos.",
         "last_output": "Tem de ficar pelo menos uma saída marcada. Para as remover todas, elimine o dispositivo.",
         "undeclared_untick": "O datalogger já não declara esta saída. Desmarque-a para guardar.",
+        "fix_before_save": "Esta saída tem de passar para outro parâmetro ou ser desmarcada antes de guardar.",
         "error": {
           "generic": "Não foi possível alterar as saídas. Tente novamente"
         },
@@ -2543,7 +2544,9 @@
           "duplicate_name": "Duas saídas têm este nome.",
           "unit_unknown": "A unidade não é reconhecida.",
           "no_parameter": "Nenhum parâmetro da plataforma corresponde a esta saída.",
-          "unit_mismatch": "A unidade não corresponde ao parâmetro.",
+          "unit_mismatch": "{{parameter}} é medido em {{expected}} e o datalogger declara {{declared}}: altere-o no datalogger.",
+          "unit_mismatch_generic": "A unidade de {{parameter}} não corresponde à que o datalogger declara: altere-a no datalogger.",
+          "unit_mismatch_no_declared": "{{parameter}} é medido em {{expected}} e o datalogger não declara nenhuma unidade: indique-a no datalogger.",
           "undeclared": "O datalogger já não declara esta saída.",
           "duplicate_output": "Esta saída está repetida.",
           "duplicate_parameter": "Duas saídas usam o mesmo parâmetro.",
@@ -2553,7 +2556,9 @@
       },
       "assigned_problem": {
         "unit_unknown": "unidade não reconhecida",
-        "unit_mismatch": "a unidade não corresponde ao seu parâmetro",
+        "unit_mismatch": "{{parameter}} é medido em {{expected}} e o datalogger declara {{declared}}: altere-o no datalogger.",
+        "unit_mismatch_generic": "A unidade de {{parameter}} não corresponde à que o datalogger declara: altere-a no datalogger.",
+        "unit_mismatch_no_declared": "{{parameter}} é medido em {{expected}} e o datalogger não declara nenhuma unidade: indique-a no datalogger.",
         "unknown": "problema de unidade",
         "item": "{{name}}: {{problem}}"
       },
