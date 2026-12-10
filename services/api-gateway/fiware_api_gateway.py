@@ -734,13 +734,22 @@ def _in_datalogger_link_zone(path):
 
 @app.before_request
 def reject_datalogger_credential_elsewhere():
-    """The logger credential is valid only on the link route: with the header on
-    any other path the request is refused before any hook or proxy sees it."""
-    if DATALOGGER_CREDENTIAL_HEADER not in request.headers:
-        return None
+    """Keep the link zone and the logger credential on the link route.
+
+    The decision is on the ROUTED ENDPOINT, not on the path text: a path such as
+    /api/datalogger-link//v1/routing is inside the zone by text yet is matched by
+    the module catch-all. Inside the zone, any request not routed to the link
+    route (no match, wrong method, redirect, catch-all) is answered 404 here,
+    with or without the credential. Outside the zone the credential header is
+    refused with 401 before any hook or proxy sees it.
+    """
     if _in_datalogger_link_zone(request.path):
-        return None
-    return jsonify({"error": "unauthorized"}), 401
+        if request.endpoint == "proxy_datalogger_link":
+            return None
+        return jsonify({"error": "Not Found"}), 404
+    if DATALOGGER_CREDENTIAL_HEADER in request.headers:
+        return jsonify({"error": "unauthorized"}), 401
+    return None
 
 
 def _dl_link_allow(key, limit, table=None):

@@ -97,6 +97,8 @@ def test_unknown_call_and_wrong_method(client, monkeypatch):
 @pytest.mark.parametrize("path", [
     "/api/datalogger-link/v1/pair/x", "/api/datalogger-link/v1/", "/api/datalogger-link/v1",
     "/api/datalogger-link/v2/pair", "/api/datalogger-link/", "/api/datalogger-link",
+    "/api/datalogger-link//v1/pair", "/api/datalogger-link//v1/routing", "/api/datalogger-link///",
+    "/api/datalogger-link//", "/api/datalogger-link/v1//pair",
     "/api/datalogger-link/v1/pair/", "/api/datalogger-link/V1/pair", "/api/datalogger-link/v1/Pair",
     "/api/datalogger-link/v1/pair%2Fx", "/api/datalogger-link/v1%2Fpair", "/api/datalogger-link/v1/pair%00",
 ])
