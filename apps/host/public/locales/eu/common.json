@@ -2033,6 +2033,20 @@
       "age_hours": "duela {{n}} h",
       "age_days": "duela {{n}} egun"
     },
+    "chart": {
+      "range_2h": "2 h",
+      "range_24h": "24 h",
+      "range_7d": "7 egun",
+      "range_30d": "30 egun",
+      "range_custom": "Pertsonalizatua",
+      "from": "Noiztik",
+      "to": "Noiz arte",
+      "apply": "Aplikatu",
+      "no_data": "Ez dago daturik aldi honetan",
+      "load_error": "Ezin izan da historikoa irakurri",
+      "extremes": "min. {{low}} · max. {{high}}",
+      "bad_range": "Aldi baliogabea"
+    },
     "magnitude": {
       "airTemperature": "Airearen tenperatura",
       "relativeHumidity": "Hezetasun erlatiboa",

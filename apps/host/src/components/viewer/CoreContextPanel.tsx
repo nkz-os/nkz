@@ -790,6 +790,10 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
         return null;
     }
 
+    if (entityType === 'Device') {
+        return <SensorReadings key={entityId} deviceId={entityId} />;
+    }
+
     return (
         <div className="space-y-2">
             {/* Tabs */}
@@ -816,9 +820,7 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
 
             {/* Tab Content */}
             <div className="mt-2">
-                {activeTab === 'realtime' && entityType === 'Device' ? (
-                    <SensorReadings deviceId={entityId} />
-                ) : activeTab === 'realtime' ? (
+                {activeTab === 'realtime' ? (
                     <EntityTelemetrySection
                         entityId={entityId}
                         entityType={entityType}

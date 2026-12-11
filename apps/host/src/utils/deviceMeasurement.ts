@@ -12,6 +12,9 @@ export interface DeviceReading {
   unit: string | null;
   /** When the sensor measured it, ISO; never the moment it was fetched. */
   observedAt: string | null;
+  /** Channels with the minimum and the maximum of each window, when the sensor sends them. */
+  low?: string;
+  high?: string;
 }
 
 type Entity = Record<string, unknown>;
@@ -47,7 +50,7 @@ export function unitSymbol(code: unknown): string | null {
   return c === null || c === 'C62' ? null : UNIT_SYMBOLS[c] ?? c;
 }
 
-interface Channel extends DeviceReading { magnitude: string; statistic: boolean }
+interface Channel extends DeviceReading { magnitude: string; statistic: string | null }
 
 function readChannel(e: Entity): Channel | null {
   const nameAttr = first(e, KEYS.name);
@@ -68,8 +71,8 @@ function readChannel(e: Entity): Channel | null {
     unit: unitSymbol(unitCode),
     observedAt: text(valueOf(first(e, KEYS.dateObserved))),
     magnitude,
-    statistic: sdm ? STATISTICS.has(type as string)
-      : ['Min', 'Max', 'StdDev'].some((suffix) => channel === magnitude + suffix),
+    statistic: sdm ? (STATISTICS.has(type) ? type : null)
+      : ['Min', 'Max', 'StdDev'].find((suffix) => channel === magnitude + suffix)?.toLowerCase() ?? null,
   };
 }
 
@@ -92,10 +95,13 @@ export function deviceReadings(entities: unknown[]): DeviceReading[] {
   }
   const all = [...newest.values()];
   const measured = new Set(all.filter((c) => !c.statistic).map((c) => c.magnitude));
+  // Only of the one channel of a magnitude: with two, whose minimum it is cannot be told.
+  const extreme = (c: Channel, statistic: string) => (c.statistic === null && all.filter((o) => !o.statistic && o.magnitude === c.magnitude).length === 1
+    ? all.find((o) => o.magnitude === c.magnitude && o.statistic === statistic)?.channel : undefined);
   return all
     .filter((c) => !c.statistic || !measured.has(c.magnitude))
     .sort((a, b) => a.channel.localeCompare(b.channel))
-    .map(({ channel, value, unit, observedAt }) => ({ channel, value, unit, observedAt }));
+    .map((c) => ({ channel: c.channel, value: c.value, unit: c.unit, observedAt: c.observedAt, low: extreme(c, 'min'), high: extreme(c, 'max') }));
 }
 
 /** Browsers carry no Basque number format; it is written as the Spanish one. */

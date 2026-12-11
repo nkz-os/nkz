@@ -11,6 +11,7 @@ vi.mock('@/components/parcels/ParcelDetailsPanel', () => ({ ParcelDetailsPanel: 
 vi.mock('@/components/Timeline/TimelineView', () => ({ TimelineView: () => null }));
 const measurements = vi.hoisted(() => vi.fn(async (_id: string): Promise<unknown[]> => []));
 vi.mock('@/services/api', () => ({ default: { getDeviceMeasurements: measurements } }));
+vi.mock('../SensorChart', () => ({ SensorChart: () => null }));
 vi.mock('@/hooks/useTelemetry', () => ({
   useTelemetry: () => ({
     latestTelemetry: null,
@@ -64,6 +65,7 @@ describe('CoreContextPanel of a registered sensor', () => {
     expect(await screen.findByText('15515')).toBeTruthy();
     expect(screen.getByText('µm')).toBeTruthy();
     expect(measurements).toHaveBeenCalledWith('urn:ngsi-ld:Device:acme:d1');
+    expect(screen.queryByText('viewer.telemetry.tab_historical')).toBeNull();
   });
 
   it('a gateway is not a sensor', () => {
