@@ -9,6 +9,8 @@ vi.mock('@/context/ModuleContext', () => ({ useModules: () => ({ modules: [] }) 
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
 vi.mock('@/components/parcels/ParcelDetailsPanel', () => ({ ParcelDetailsPanel: () => null }));
 vi.mock('@/components/Timeline/TimelineView', () => ({ TimelineView: () => null }));
+const measurements = vi.hoisted(() => vi.fn(async (_id: string): Promise<unknown[]> => []));
+vi.mock('@/services/api', () => ({ default: { getDeviceMeasurements: measurements } }));
 vi.mock('@/hooks/useTelemetry', () => ({
   useTelemetry: () => ({
     latestTelemetry: null,
@@ -52,6 +54,16 @@ describe('CoreContextPanel of a registered sensor', () => {
     expect(screen.getByText('viewer.sensor.properties')).toBeTruthy();
     expect(screen.getByText(/812/)).toBeTruthy();
     expect(screen.queryByText(/Relationship/)).toBeNull();
+  });
+
+  it('its real-time tab shows magnitudes beyond temperature and humidity', async () => {
+    selectedEntityType = 'Device';
+    measurements.mockResolvedValueOnce([{ controlledProperty: { value: 'stemDiameterX' }, measurementType: { value: 'stemDiameterX' },
+      numValue: { value: 15515, unitCode: '4H' }, dateObserved: { value: new Date().toISOString() } }]);
+    render(<CoreContextPanel entityData={base} />);
+    expect(await screen.findByText('15515')).toBeTruthy();
+    expect(screen.getByText('µm')).toBeTruthy();
+    expect(measurements).toHaveBeenCalledWith('urn:ngsi-ld:Device:acme:d1');
   });
 
   it('a gateway is not a sensor', () => {
