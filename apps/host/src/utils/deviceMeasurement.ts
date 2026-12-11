@@ -147,13 +147,24 @@ export function ageBand(iso: string | null, now: number): AgeBand {
   return age < 15 * 60_000 ? 'live' : age < 3 * 3_600_000 ? 'late' : 'old';
 }
 
+/** The context has two names for the link to the sensor, so either may come back, or their address. */
+const DEVICE_LINKS = ['refDevice', 'hasDevice', `${DEVICE}hasDevice`, `${DEVICE}refDevice`];
+
+function deviceOf(e: Entity): string | null {
+  for (const key of DEVICE_LINKS) {
+    const ref = e[key];
+    const id = text(ref !== null && typeof ref === 'object' ? (ref as Entity).object ?? (ref as Entity).value : ref);
+    if (id !== null) return id;
+  }
+  return null;
+}
+
 /** Measurements by the sensor that made them. */
 export function measurementsByDevice(entities: unknown[]): Map<string, unknown[]> {
   const byDevice = new Map<string, unknown[]>();
   for (const e of entities) {
     if (e === null || typeof e !== 'object') continue;
-    const ref = first(e as Entity, ['refDevice', `${DEVICE}refDevice`]);
-    const id = text(ref !== null && typeof ref === 'object' ? (ref as Entity).object ?? (ref as Entity).value : ref);
+    const id = deviceOf(e as Entity);
     if (id !== null) byDevice.set(id, [...(byDevice.get(id) ?? []), e]);
   }
   return byDevice;

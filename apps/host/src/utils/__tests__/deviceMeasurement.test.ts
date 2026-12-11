@@ -84,8 +84,14 @@ describe('ageBand', () => {
   it('no time is old', () => { expect(ageBand(null, 1e12)).toBe('old'); });
 });
 
-it('measurementsByDevice reads each form of the link', () => {
-  const es = [{ refDevice: { object: 'd' } }, { refDevice: 'd' }, { 'https://smartdatamodels.org/dataModel.Device/refDevice': { object: 'e' } }, {}, null];
-  const by = measurementsByDevice(es);
-  expect([by.get('d'), by.get('e'), by.size]).toEqual([es.slice(0, 2), [es[2]], 2]);
+describe('measurementsByDevice', () => {
+  const IRI = 'https://smartdatamodels.org/dataModel.Device/';
+  it.each(['refDevice', 'hasDevice', `${IRI}hasDevice`, `${IRI}refDevice`])('reads the link as %s', (key) => {
+    const es = [{ [key]: { type: 'Relationship', object: 'd' } }, { [key]: 'd' }];
+    expect(measurementsByDevice(es)).toEqual(new Map([['d', es]]));
+  });
+
+  it('leaves out what belongs to no sensor', () => {
+    expect(measurementsByDevice([{}, null, { refDevice: {} }]).size).toBe(0);
+  });
 });

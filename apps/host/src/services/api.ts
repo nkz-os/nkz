@@ -564,8 +564,7 @@ class ApiService {
     return response.data;
   }
 
-  /** The `DeviceMeasurement` of a sensor: the current reading of each of its channels. */
-  /** Current measurements of one sensor, or of all of them. Throws. */
+  /** The `DeviceMeasurement` of one sensor, or of all: the current reading of each channel. Throws. */
   async getDeviceMeasurements(deviceUrn?: string): Promise<unknown[]> {
     return fetchAllPages<unknown>(
       async (offset, limit) => {
