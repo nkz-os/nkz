@@ -68,18 +68,16 @@ export const Sensors: React.FC = () => {
   // Data state
   const [sensors, setSensors] = useState<SensorEntity[]>([]);
   const [loading, setLoading] = useState(true);
-  const [totalCount, setTotalCount] = useState(0);
+  const [loadError, setLoadError] = useState(false);
 
-  // Pagination state
+  // Pagination state (the whole list is loaded, so the search covers every sensor)
   const [page, setPage] = useState(0);
-  const [pageSize] = useState(25);
+  const pageSize = 25;
 
   // Wizard state
   const [showWizard, setShowWizard] = useState(false);
 
-  // Search state (client-side filtering for now, or could be passed to API if supported)
-  // Note: Current SDM API doesn't support search text, so we might only filter loaded page 
-  // or add search support to backend later. For now, basic client filter on current page.
+  // Search state
   const [searchTerm, setSearchTerm] = useState('');
   
   // Delete modal state
@@ -96,33 +94,30 @@ export const Sensors: React.FC = () => {
   // Initial load
   useEffect(() => {
     loadSensors();
-  }, [page, pageSize]);
+  }, []);
 
   const loadSensors = async () => {
     setLoading(true);
     try {
-      const offset = page * pageSize;
-      const response = await api.getSDMEntityInstancesPaginated('AgriSensor', {
-        limit: pageSize,
-        offset
-      });
-
-      if (response && response.instances) {
-        setSensors(response.instances);
-        setTotalCount(response.total || response.count || 0);
-      } else {
-        setSensors([]);
-        setTotalCount(0);
-      }
+      setSensors(await api.listSensors() as unknown as SensorEntity[]);
+      setLoadError(false);
     } catch (error) {
+      // What was already read stays on screen: a failed read is not an empty list.
       logger.error('Error loading sensors:', error);
-      // Fallback for empty state
-      setSensors([]);
-      setTotalCount(0);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
+
+  const found = React.useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return sensors;
+    return sensors.filter(s => [s.name?.value, s.id].some(v => String(v ?? '').toLowerCase().includes(term)));
+  }, [sensors, searchTerm]);
+  // A deletion may leave the page beyond the last one.
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(found.length / pageSize) - 1));
+  const shown = found.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   // Helper to get locale for dates
   const getDateLocale = () => {
@@ -178,9 +173,14 @@ export const Sensors: React.FC = () => {
     for (const [key, val] of Object.entries(sensor)) {
       if (SKIP_KEYS.has(key)) continue;
       if (val && typeof val === 'object' && 'value' in val) {
+        // On a Device only a measurement carries its time; the rest is registration data.
+        if (sensor.type === 'Device' && !val.observedAt) continue;
         attrs.push({ key, value: val.value, observedAt: val.observedAt });
       }
     }
+    // The statistics of a reading come after the readings themselves
+    const isStatistic = (key: string) => /(Min|Max|StdDev)$/.test(key);
+    attrs.sort((a, b) => Number(isStatistic(a.key)) - Number(isStatistic(b.key)));
     return attrs.slice(0, 3); // Show max 3 dynamic attributes
   };
 
@@ -242,7 +242,7 @@ export const Sensors: React.FC = () => {
       setDeleteModal(null);
       loadSensors(); // Reload list
     } catch (err: any) {
-      toastError(err.message || 'Error al eliminar sensor(es)');
+      toastError(err.response?.data?.error || err.message || 'Error al eliminar sensor(es)');
       // Don't close modal on error so user can retry
     }
   };
@@ -279,6 +279,12 @@ export const Sensors: React.FC = () => {
           )}
         </div>
       </div>
+
+      {loadError && !loading && (
+        <div role="alert" className="bg-nkz-danger-soft text-nkz-danger-strong rounded-xl p-4 text-sm">
+          {t('sensors.load_error')}
+        </div>
+      )}
 
       {/* Health Summary Bar */}
       {!loading && sensors.length > 0 && (
@@ -324,12 +330,12 @@ export const Sensors: React.FC = () => {
               type="text"
               placeholder={t('common.search')}
               value={searchTerm}
-              onChange={(e: any) => setSearchTerm(e.target.value)}
+              onChange={(e: any) => { setSearchTerm(e.target.value); setPage(0); }}
               className="w-full pl-10 pr-4 py-2 bg-white border border-nkz-border rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent text-sm"
             />
           </div>
           <div className="flex items-center gap-4 text-sm text-nkz-muted">
-            <span>Total: <strong>{totalCount}</strong> {t('sensors.devices')}</span>
+            <span>Total: <strong>{sensors.length}</strong> {t('sensors.devices')}</span>
           </div>
         </div>
 
@@ -370,6 +376,12 @@ export const Sensors: React.FC = () => {
                     <td className="px-6 py-4"></td>
                   </tr>
                 ))
+              ) : sensors.length === 0 && loadError ? null : sensors.length > 0 && found.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-16 text-center text-nkz-muted">
+                    {t('sensors.no_sensors_found')}
+                  </td>
+                </tr>
               ) : sensors.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-16 text-center text-nkz-muted">
@@ -390,9 +402,7 @@ export const Sensors: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                sensors
-                  .filter(s => !searchTerm || (s.name?.value || s.id).toLowerCase().includes(searchTerm.toLowerCase()))
-                  .map((sensor) => {
+                shown.map((sensor) => {
                     const status = getStatus(sensor);
                     const battery = sensor.batteryLevel?.value;
                     // Find most recent observedAt from any NGSI-LD attribute
@@ -512,15 +522,15 @@ export const Sensors: React.FC = () => {
         <div className="bg-white border-t border-nkz-border px-6 py-4 flex items-center justify-between">
           <div className="flex-1 flex justify-between sm:hidden">
             <Button
-              onClick={() => setPage(page > 0 ? page - 1 : 0)}
-              disabled={page === 0}
+              onClick={() => setPage(currentPage > 0 ? currentPage - 1 : 0)}
+              disabled={currentPage === 0}
               className="relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-nkz-bg-secondary disabled:opacity-50"
             >
               Anterior
             </Button>
             <Button
-              onClick={() => setPage(page + 1)}
-              disabled={(page + 1) * pageSize >= totalCount}
+              onClick={() => setPage(currentPage + 1)}
+              disabled={(currentPage + 1) * pageSize >= found.length}
               className="ml-3 relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-nkz-bg-secondary disabled:opacity-50"
             >
               Siguiente
@@ -529,14 +539,14 @@ export const Sensors: React.FC = () => {
           <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
             <div>
               <p className="text-sm text-gray-700">
-                Mostrando <span className="font-medium">{page * pageSize + 1}</span> a <span className="font-medium">{Math.min((page + 1) * pageSize, totalCount)}</span> de <span className="font-medium">{totalCount}</span> resultados
+                Mostrando <span className="font-medium">{found.length === 0 ? 0 : currentPage * pageSize + 1}</span> a <span className="font-medium">{Math.min((currentPage + 1) * pageSize, found.length)}</span> de <span className="font-medium">{found.length}</span> resultados
               </p>
             </div>
             <div>
               <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
                 <Button
-                  onClick={() => setPage(page > 0 ? page - 1 : 0)}
-                  disabled={page === 0}
+                  onClick={() => setPage(currentPage > 0 ? currentPage - 1 : 0)}
+                  disabled={currentPage === 0}
                   className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-nkz-border bg-white text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
                 >
                   <span className="sr-only">Anterior</span>
@@ -544,11 +554,11 @@ export const Sensors: React.FC = () => {
                 </Button>
                 {/* Simplified page numbers - just show current */}
                 <span className="relative inline-flex items-center px-4 py-2 border border-nkz-border bg-white text-sm font-medium text-gray-700">
-                  Página {page + 1}
+                  Página {currentPage + 1}
                 </span>
                 <Button
-                  onClick={() => setPage(page + 1)}
-                  disabled={(page + 1) * pageSize >= totalCount}
+                  onClick={() => setPage(currentPage + 1)}
+                  disabled={(currentPage + 1) * pageSize >= found.length}
                   className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-nkz-border bg-white text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
                 >
                   <span className="sr-only">Siguiente</span>
@@ -568,7 +578,7 @@ export const Sensors: React.FC = () => {
           // Reload list to show new sensor
           loadSensors();
         }}
-        initialEntityType="AgriSensor"
+        initialEntityType="Device"
       />
       
       {/* Delete Confirmation Modal */}

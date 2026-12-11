@@ -621,6 +621,7 @@
   "offline": "Desconnectat",
   "unknown": "Desconegut",
   "sensors": {
+    "load_error": "No s'han pogut llegir els sensors.",
     "empty_title": "No hi ha sensors registrats",
     "no_sensors_registered": "No hi ha sensors registrats",
     "empty_subtitle": "Utilitza l'assistent per registrar un sensor IoT. S'aprovisionarà automàticament a l'IoT Agent amb credencials MQTT.",

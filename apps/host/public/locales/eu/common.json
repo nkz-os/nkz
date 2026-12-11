@@ -598,6 +598,7 @@
   "offline": "Lineaz kanpo",
   "unknown": "Ezezaguna",
   "sensors": {
+    "load_error": "Ezin izan dira sentsoreak irakurri.",
     "empty_title": "Ez dago sentsorerik erregistratuta",
     "no_sensors_registered": "Ez dago sentsorerik erregistratuta",
     "empty_subtitle": "Erabili morroia IoT sentsore bat erregistratzeko. IoT Agent-ean automatikoki hornituko da MQTT kredentzialekin.",
