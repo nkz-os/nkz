@@ -26,6 +26,7 @@ import { parseFieldPhotos, photosInWindow, photosByTag, FieldPhotoRecord } from 
 import { FieldPhotoCarousel } from '@/components/viewer/FieldPhotoCarousel';
 import { CoreTimelineControls } from '@/components/viewer/CoreTimelineControls';
 import { ViewerTimeline } from './viewer/ViewerTimeline';
+import { useDeepLinkSelection } from '@/hooks/useDeepLinkSelection';
 import { useViewerTimelineRange } from '@/hooks/useViewerTimelineRange';
 import { calculatePolygonAreaHectares } from '@/utils/geo';
 import { isRelatedToParcel } from '@/utils/entityRelations';
@@ -93,6 +94,7 @@ const UnifiedViewerInner: React.FC = () => {
         photoTags,
         focusParcelId,
         isFocusMode,
+        isViewerReady,
         setLeftPanelOpen,
         clearFocusParcel,
     } = useViewer();
@@ -286,6 +288,8 @@ const UnifiedViewerInner: React.FC = () => {
         ];
         return allEntities.find(e => e.id === selectedEntityId);
     }, [selectedEntityId, parcels, robots, sensors, machines, weatherStations, livestock]);
+
+    useDeepLinkSelection(selectedEntityForMap, isViewerReady, selectEntity);
 
     const windowedPhotos = useMemo(
       () => photosInWindow(photosByTag(fieldPhotos, photoTags), currentDate, photoWindowDays),

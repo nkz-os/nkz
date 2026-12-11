@@ -13,6 +13,7 @@ import { useEntityDependencies } from '@/hooks/useEntityDependencies';
 import { useToastContext } from '@/context/ToastContext';
 import { logger } from '@/utils/logger';
 import { UnifiedAsset } from '@/types/assets';
+import { formatReading } from '@/utils/formatReading';
 import {
 /* eslint-disable @typescript-eslint/no-explicit-any */
   Gauge,
@@ -449,7 +450,7 @@ export const Sensors: React.FC = () => {
                                   <Thermometer className="w-3 h-3 text-nkz-muted flex-shrink-0" />
                                   <span className="text-nkz-muted truncate max-w-[80px]" title={attr.key}>{attr.key}:</span>
                                   <span className="font-medium text-gray-800">
-                                    {typeof attr.value === 'number' ? attr.value.toFixed(1) : String(attr.value)}
+                                    {formatReading(attr.value)}
                                   </span>
                                 </div>
                               ))}
@@ -493,7 +494,7 @@ export const Sensors: React.FC = () => {
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
                             <Button variant="ghost"
-                              onClick={() => navigate(`/entities?focus=${encodeURIComponent(sensor.id)}`)}
+                              onClick={() => navigate(`/entities?selectedEntity=${encodeURIComponent(sensor.id)}`)}
                               className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-800 transition px-3 py-1.5 rounded-lg hover:bg-teal-50"
                               title={t('sensors.view_on_map')}
                             >
