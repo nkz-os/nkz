@@ -523,18 +523,23 @@ class ApiService {
   // Sensor Management Methods - Using new API endpoints
   // =============================================================================
 
-  /** Registered sensors (Device and the older sensor types), as the broker holds them; gateways left out. */
+  /** Registered sensors (Device and the older sensor types), as the broker holds them; gateways left out. Throws. */
+  async listSensors(): Promise<Sensor[]> {
+    const entities = await fetchAllPages<any>(
+      async (offset, limit) => {
+        const response = await this.client.get('/api/sensors', { params: { limit, offset } });
+        if (!Array.isArray(response.data)) throw new Error('/api/sensors did not answer a list');
+        return response.data;
+      },
+      { label: 'sensors' },
+    );
+    return entities.filter((e) => !isGatewayDevice(e));
+  }
+
+  /** The registered sensors, none when they cannot be read. */
   async getSensors(): Promise<Sensor[]> {
     try {
-      const entities = await fetchAllPages<any>(
-        async (offset, limit) => {
-          const response = await this.client.get('/api/sensors', { params: { limit, offset } });
-          if (!Array.isArray(response.data)) throw new Error('/api/sensors did not answer a list');
-          return response.data;
-        },
-        { label: 'sensors' },
-      );
-      return entities.filter((e) => !isGatewayDevice(e));
+      return await this.listSensors();
     } catch (error) {
       logger.warn('Error fetching sensors:', error);
       return [];

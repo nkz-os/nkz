@@ -621,6 +621,7 @@
   "offline": "Déconnecté",
   "unknown": "Inconnu",
   "sensors": {
+    "load_error": "Les capteurs n'ont pas pu être lus.",
     "empty_title": "Aucun capteur enregistré",
     "no_sensors_registered": "Aucun capteur enregistré",
     "empty_subtitle": "Utilisez l'assistant pour enregistrer un capteur IoT. Il sera provisionné automatiquement dans l'IoT Agent avec des identifiants MQTT.",

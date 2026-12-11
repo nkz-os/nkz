@@ -597,6 +597,7 @@
   "offline": "Desconectado",
   "unknown": "Desconocido",
   "sensors": {
+    "load_error": "No se han podido leer los sensores.",
     "title": "Sensores IoT",
     "subtitle": "Estado de conexión y monitorización de dispositivos",
     "online": "En línea",

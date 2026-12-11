@@ -621,6 +621,7 @@
   "offline": "Offline",
   "unknown": "Desconhecido",
   "sensors": {
+    "load_error": "Não foi possível ler os sensores.",
     "empty_title": "Sem sensores registados",
     "no_sensors_registered": "Sem sensores registados",
     "empty_subtitle": "Utilize o assistente para registar um sensor IoT. Será provisionado automaticamente no IoT Agent com credenciais MQTT.",
