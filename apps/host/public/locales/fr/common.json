@@ -2527,6 +2527,11 @@
           "profile_missing": "Le profil de ce capteur est introuvable sur la plateforme. Contactez le support.",
           "saved": "Modifications enregistrées.",
           "routing": "Les modifications sont enregistrées, mais le datalogger ne les a pas reçues. Utilisez Réessayer dans son panneau."
+        },
+        "medium": {
+          "current": "Il mesure : {{medium}}.",
+          "none": "Ce que mesure ce capteur n'est pas indiqué : certains modules n'utilisent pas ses mesures. Indiquez-le dans Assets, dans l'historique des déploiements du capteur.",
+          "unusual": "Ne correspond pas à ce que mesure le capteur : {{parameters}}. Corrigez-le dans Assets, dans l'historique des déploiements du capteur."
         }
       },
       "stop": {
@@ -2584,7 +2589,8 @@
         "error": {
           "generic": "Le capteur n'a pas pu être placé. Réessayez",
           "in_progress": "Une autre modification de ce capteur est en cours. Réessayez dans quelques secondes.",
-          "link_not_active": "La plateforme ne configure pas encore ce datalogger. Configurez-le d'abord."
+          "link_not_active": "La plateforme ne configure pas encore ce datalogger. Configurez-le d'abord.",
+          "medium_required": "Indiquez ce que mesure le capteur avant de le placer."
         },
         "toast": {
           "resumed": "La tentative précédente a été terminée.",
@@ -2615,11 +2621,17 @@
           "name": "le nom",
           "location": "l'emplacement",
           "parcel": "au moins une parcelle",
+          "medium": "ce que mesure le capteur (air, sol, plante…)",
           "output": "au moins une sortie cochée",
           "output_incomplete": "paramètre ou statistique d'une sortie cochée",
           "parameter_gone": "une sortie utilise un paramètre qui n'est plus proposé",
           "duplicate_parameter": "deux sorties utilisent le même paramètre",
           "undeclared": "une sortie cochée que le datalogger ne déclare plus"
+        },
+        "medium": {
+          "title": "Ce que mesure le capteur",
+          "placeholder": "Choisir",
+          "hint": "Les modules n'utilisent que les mesures du milieu qui les concerne."
         }
       },
       "assigned_problem": {

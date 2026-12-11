@@ -2527,6 +2527,11 @@
           "profile_missing": "This sensor's profile is missing on the platform. Contact support.",
           "saved": "Changes saved.",
           "routing": "The changes are saved, but the datalogger has not received them. Use Retry in its panel."
+        },
+        "medium": {
+          "current": "It measures: {{medium}}.",
+          "none": "What this sensor measures is not recorded, so some modules do not use its readings. Set it in Assets, in the sensor's deployment history.",
+          "unusual": "Does not fit what the sensor measures: {{parameters}}. Correct it in Assets, in the sensor's deployment history."
         }
       },
       "stop": {
@@ -2584,7 +2589,8 @@
         "error": {
           "generic": "The sensor could not be placed. Try again",
           "in_progress": "Another change to this sensor is running. Try again in a few seconds.",
-          "link_not_active": "The platform does not configure this datalogger yet. Configure it first."
+          "link_not_active": "The platform does not configure this datalogger yet. Configure it first.",
+          "medium_required": "Say what the sensor measures before placing it."
         },
         "toast": {
           "resumed": "The earlier attempt was finished.",
@@ -2615,11 +2621,17 @@
           "name": "a name",
           "location": "a location",
           "parcel": "at least one parcel",
+          "medium": "what the sensor measures (air, soil, plant…)",
           "output": "at least one ticked output",
           "output_incomplete": "a parameter or statistic for a ticked output",
           "parameter_gone": "an output uses a parameter that is no longer offered",
           "duplicate_parameter": "two outputs use the same parameter",
           "undeclared": "a ticked output the datalogger no longer declares"
+        },
+        "medium": {
+          "title": "What the sensor measures",
+          "placeholder": "Choose",
+          "hint": "Modules only use readings of the medium they need."
         }
       },
       "assigned_problem": {

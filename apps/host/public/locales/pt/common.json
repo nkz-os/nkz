@@ -2527,6 +2527,11 @@
           "profile_missing": "Falta o perfil deste sensor na plataforma. Contacte o suporte.",
           "saved": "Alterações guardadas.",
           "routing": "As alterações estão guardadas, mas o datalogger não as recebeu. Use Tentar novamente no seu painel."
+        },
+        "medium": {
+          "current": "Mede: {{medium}}.",
+          "none": "Não consta o que este sensor mede, por isso alguns módulos não usam as suas leituras. Indique-o em Assets, no histórico de implantações do sensor.",
+          "unusual": "Não corresponde ao que o sensor mede: {{parameters}}. Corrija-o em Assets, no histórico de implantações do sensor."
         }
       },
       "stop": {
@@ -2584,7 +2589,8 @@
         "error": {
           "generic": "Não foi possível colocar o sensor. Tente novamente",
           "in_progress": "Outra alteração deste sensor está em curso. Tente novamente dentro de alguns segundos.",
-          "link_not_active": "A plataforma ainda não configura este datalogger. Configure-o primeiro."
+          "link_not_active": "A plataforma ainda não configura este datalogger. Configure-o primeiro.",
+          "medium_required": "Indique o que o sensor mede antes de o colocar."
         },
         "toast": {
           "resumed": "A tentativa anterior foi terminada.",
@@ -2615,11 +2621,17 @@
           "name": "o nome",
           "location": "a localização",
           "parcel": "pelo menos uma parcela",
+          "medium": "o que o sensor mede (ar, solo, planta…)",
           "output": "pelo menos uma saída marcada",
           "output_incomplete": "parâmetro ou estatística de uma saída marcada",
           "parameter_gone": "uma saída usa um parâmetro que já não é oferecido",
           "duplicate_parameter": "duas saídas usam o mesmo parâmetro",
           "undeclared": "uma saída marcada que o datalogger já não declara"
+        },
+        "medium": {
+          "title": "O que o sensor mede",
+          "placeholder": "Escolher",
+          "hint": "Os módulos só usam as leituras do meio que lhes corresponde."
         }
       },
       "assigned_problem": {

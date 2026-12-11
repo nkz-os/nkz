@@ -66,3 +66,12 @@ def test_cumulative_range_comment():
 def test_table_in_forced_list():
     forced = (SQL.parents[1] / "rls_forced_tables.txt").read_text()
     assert "public.observation_properties" in forced.split()
+
+
+def test_stem_diameter_is_added_once_in_millimetres():
+    """Migration 127: the absolute diameter, guarded so a re-run adds nothing; nothing else is touched."""
+    text = (SQL.parent / "127_stem_diameter_property.sql").read_text(encoding="utf-8")
+    rows = re.findall(r"^\s*\('(\w+)',\s*'(\w+)',\s*'([^']+)',\s*'(\w+)',\s*'\{([^}]*)\}',\s*'(\w+)'", text, re.M)
+    assert rows == [("stemDiameter", "plant", "mm", "plant", "plant", "instant")]
+    assert "WHERE NOT EXISTS" in text and "DO NOTHING" in text
+    assert not re.search(r"^\s*(UPDATE|DELETE|DROP|ALTER)\b", text, re.M | re.I)

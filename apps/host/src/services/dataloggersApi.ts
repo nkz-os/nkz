@@ -345,6 +345,11 @@ export interface LinkSensor {
   windowSeconds: number | null;
   /** True only for a connected sensor placed through the link; false for pending, incomplete and legacy sensors. */
   outputsEditable: boolean;
+  /** The medium saved for a placed sensor (an empty context: none); null = not placed. Older servers omit it. */
+  observation?: {
+    observationContext: Record<string, unknown>;
+    channelOverrides: Record<string, { observationContext?: Record<string, unknown> }>;
+  } | null;
   outputs: LinkOutput[];
 }
 
@@ -400,7 +405,7 @@ export interface LinkStatus {
     } | null;
   };
   /** The only parameters an output can be assigned to; empty = nothing can be assigned. */
-  parameters: Array<{ sdmAttribute: string; unitCode: string | null; unit?: string | null }>;
+  parameters: Array<{ sdmAttribute: string; unitCode: string | null; unit?: string | null; defaultMedium?: string | null }>;
   sensors: LinkSensor[];
 }
 
@@ -412,6 +417,10 @@ export interface PlaceSensorRequest {
   /** Whole seconds, at least 60, dividing a day. */
   windowSeconds: number;
   outputs: Array<{ outputUid: string; sdmAttribute: string; statistics: string[] }>;
+  /** The medium the sensor measures; the server refuses a placement without it. */
+  observationContext: Record<string, unknown>;
+  /** By `sdmAttribute`: the outputs that measure another medium. */
+  channelOverrides: Record<string, { observationContext: Record<string, unknown> }>;
 }
 
 export interface ChangeOutputsRequest {

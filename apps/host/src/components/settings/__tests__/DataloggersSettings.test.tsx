@@ -189,7 +189,7 @@ describe('DataloggersSettings', () => {
     const status = {
       ...NEVER_PAIRED, paired: true, routingState: 'platform',
       routing: { version: 1, appliedVersion: 1, appliedResult: 'applied', appliedAt: null, report: null },
-      parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS' }], sensors: [pending],
+      parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS', defaultMedium: 'ambientAir' }], sensors: [pending],
     };
     api.getLinkStatus.mockResolvedValue(status);
     api.placeSensor.mockResolvedValue({ entity_id: 'urn:ngsi-ld:Device:tenant-a:x', externalId: 'x' });
@@ -228,7 +228,7 @@ describe('DataloggersSettings: sensor dialogs', () => {
   const statusOf = (sensors: unknown[]) => ({
     ...NEVER_PAIRED, paired: true, routingState: 'platform',
     routing: { version: 1, appliedVersion: 1, appliedResult: 'applied', appliedAt: null, report: null },
-    parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS' }], sensors,
+    parameters: [{ sdmAttribute: 'windSpeed', unitCode: 'MTS', defaultMedium: 'ambientAir' }], sensors,
   });
   const SECOND = { ...EMPTY, id: 'dl-3', name: 'Orchard 2' };
   const click = (root: HTMLElement, label: string) =>

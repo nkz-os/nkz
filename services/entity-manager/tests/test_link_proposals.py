@@ -61,18 +61,30 @@ def test_unknown_name_has_no_proposal():
     assert link_proposals.propose(TENANT, "xq_17", None) is None
 
 
-def test_unknown_name_with_unit_matching_exactly_one_catalogue_attribute():
-    got = link_proposals.propose(TENANT, "xq_17", "%")
-    assert got["sdmAttribute"] == "relativeHumidity" and got["unitCode"] == "P1"
+@pytest.mark.parametrize("unit", ["mm", "%", "°C", "furlongs"])
+def test_a_unit_alone_never_proposes(unit):
+    """`precipitation` is the only parameter in mm: that does not make "Channel 1" in mm a rain gauge."""
+    assert link_proposals.propose(TENANT, "Channel 1", unit) is None
 
 
-def test_unit_shared_by_two_attributes_gives_no_proposal():
-    with patch.dict(CATALOGUE, {"soilTemperature": {"unit": "°C", "temporal_semantics": "instant"}}):
-        assert link_proposals.propose(TENANT, "xq_17", "°C") is None
+def test_an_output_without_proposal_can_still_be_assigned():
+    assert link_proposals.assignable(TENANT, "mm") is True
+    assert link_proposals.assignable(TENANT, None) is True
+    assert link_proposals.assignable(TENANT, "furlongs") is False
+    link_proposals.reset_cache()
+    with patch.object(link_proposals, "_locate", lambda: None):
+        assert link_proposals.assignable(TENANT, "mm") is False
+    link_proposals.reset_cache()
 
 
-def test_unknown_unit_never_proposes_by_unit():
-    assert link_proposals.propose(TENANT, "xq_17", "furlongs") is None
+def test_parameters_carry_the_catalogue_medium_or_none():
+    records = {"airTemperature": {"default_medium": "ambientAir"}, "soilMoisture": {"default_medium": "soil"},
+               "precipitation": {"default_medium": "somewhere"}, "relativeHumidity": {}}
+    got = {p["sdmAttribute"]: p["defaultMedium"] for p in link_proposals.parameters(TENANT, records)}
+    assert got["airTemperature"] == "ambientAir"
+    assert got["soilMoisture"] == "soil"
+    assert got["precipitation"] is None  # not a medium the platform knows
+    assert got["relativeHumidity"] is None and got["windSpeed"] is None
 
 
 def test_check_unit():

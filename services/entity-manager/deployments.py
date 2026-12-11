@@ -378,6 +378,20 @@ def current_deployment(tenant_id: str, device_urn: str) -> Optional[dict]:
 
 
 @dataloggers.in_step('db', 'Database error')
+def current_by_device(tenant_id: str, device_urns: list) -> dict:
+    """device URN -> its current deployment, for the devices that have one; one read."""
+    if not device_urns:
+        return {}
+    with get_db_connection_with_tenant(tenant_id) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(f"{_SELECT} WHERE tenant_id = %s AND device_urn = ANY(%s) "
+                    "AND valid @> now()", (tenant_id, list(device_urns)))
+        rows = cur.fetchall()
+        cur.close()
+    return {row['device_urn']: _to_dict(row) for row in rows}
+
+
+@dataloggers.in_step('db', 'Database error')
 def get_deployment(tenant_id: str, deployment_id: str) -> Optional[dict]:
     with get_db_connection_with_tenant(tenant_id) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)

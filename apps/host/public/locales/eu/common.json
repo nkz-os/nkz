@@ -2527,6 +2527,11 @@
           "profile_missing": "Sentsore honen profila falta da plataforman. Jarri harremanetan laguntzarekin.",
           "saved": "Aldaketak gorde dira.",
           "routing": "Aldaketak gorde dira, baina datalogger-ak ez ditu jaso. Erabili Saiatu berriro bere panelean."
+        },
+        "medium": {
+          "current": "Neurtzen duena: {{medium}}.",
+          "none": "Ez dago jasota sentsore honek zer neurtzen duen; beraz, modulu batzuek ez dituzte haren neurketak erabiltzen. Adierazi Assets atalean, sentsorearen hedapenen historian.",
+          "unusual": "Ez dator bat sentsoreak neurtzen duenarekin: {{parameters}}. Zuzendu Assets atalean, sentsorearen hedapenen historian."
         }
       },
       "stop": {
@@ -2584,7 +2589,8 @@
         "error": {
           "generic": "Ezin izan da sentsorea kokatu. Saiatu berriro",
           "in_progress": "Sentsore honen beste aldaketa bat abian da. Saiatu berriro segundo batzuk barru.",
-          "link_not_active": "Plataformak ez du oraindik datalogger hau konfiguratzen. Konfiguratu aurrena."
+          "link_not_active": "Plataformak ez du oraindik datalogger hau konfiguratzen. Konfiguratu aurrena.",
+          "medium_required": "Adierazi zer neurtzen duen sentsoreak kokatu aurretik."
         },
         "toast": {
           "resumed": "Aurreko saiakera amaitu da.",
@@ -2615,11 +2621,17 @@
           "name": "izena",
           "location": "kokalekua",
           "parcel": "gutxienez lur-sail bat",
+          "medium": "zer neurtzen duen sentsoreak (airea, lurzorua, landarea…)",
           "output": "gutxienez irteera bat markatuta",
           "output_incomplete": "markatutako irteera baten parametroa edo estatistika",
           "parameter_gone": "irteera batek jada eskaintzen ez den parametro bat erabiltzen du",
           "duplicate_parameter": "bi irteerek parametro bera erabiltzen dute",
           "undeclared": "datalogger-ak jada deklaratzen ez duen markatutako irteera bat"
+        },
+        "medium": {
+          "title": "Zer neurtzen duen sentsoreak",
+          "placeholder": "Aukeratu",
+          "hint": "Moduluek dagokien ingurunearen neurketak bakarrik erabiltzen dituzte."
         }
       },
       "assigned_problem": {

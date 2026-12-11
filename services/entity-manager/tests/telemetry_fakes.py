@@ -56,6 +56,7 @@ class FakeState:
         self.declared_outputs = {}  # (datalogger_id, sensor_uid, output_uid) -> row of ..._declared_outputs
         self.routed_outputs = {}  # (datalogger_id, output_uid) -> row of iot_datalogger_routed_outputs
         self.routing_history = []  # rows of iot_datalogger_routing_history, in order
+        self.deployments = {}  # device urn -> its open deployment
         self.ticks = 0  # the fake clock: every `now()` is one second later than the last
 
     @staticmethod
@@ -1009,11 +1010,16 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
 
     def open_deployment(tenant, urn, spec, valid_from, actor, reason, first=False):
         # No database here: just the row the real function would return.
-        return {"id": "dep-1", "device_urn": urn, "valid_from": valid_from, "valid_to": None,
-                "observesFeature": spec.observes_feature,
-                "observationContext": spec.observation_context,
-                "channelOverrides": spec.channel_overrides, "mobility": spec.mobility,
-                "location": None}
+        state.deployments[urn] = {
+            "id": "dep-1", "device_urn": urn, "valid_from": valid_from, "valid_to": None,
+            "observesFeature": spec.observes_feature,
+            "observationContext": spec.observation_context,
+            "channelOverrides": spec.channel_overrides, "mobility": spec.mobility,
+            "location": None}
+        return state.deployments[urn]
+
+    def current_by_device(tenant, urns):
+        return {u: state.deployments[u] for u in urns if u in state.deployments}
 
     with patch.dict(os.environ, env), \
          patch.object(dataloggers, "_columns_exist", False), \
@@ -1030,6 +1036,7 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
          patch.object(sensors, "mqtt", MagicMock()), \
          patch.object(sensors, "_tenant", lambda: TENANT), \
          patch.object(deployments, "open_deployment", open_deployment), \
+         patch.object(deployments, "current_by_device", current_by_device), \
          patch.object(deployments, "delete_deployment", lambda tenant, dep_id: None), \
          patch.object(deployments, "close_open_deployment", lambda tenant, urn, actor, reason: None), \
          patch.object(deployments, "list_deployments", lambda tenant, urn: []), \

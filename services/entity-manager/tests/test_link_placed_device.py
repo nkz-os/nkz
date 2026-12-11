@@ -185,7 +185,7 @@ def two_sensor_world(st):
 
 def payload(uid, outs, stats=("max",)):
     return {"name": "Wind probe" if uid == U1 else "Second", "location": {"lat": 42.0, "lon": -2.0},
-            "controlledAsset": [PARCEL], "windowSeconds": 60,
+            "controlledAsset": [PARCEL], "windowSeconds": 60, "observationContext": {"medium": "ambientAir"},
             "outputs": [{"outputUid": o, "sdmAttribute": a, "statistics": list(stats)} for o, a in outs]}
 
 

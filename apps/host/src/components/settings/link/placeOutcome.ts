@@ -31,6 +31,7 @@ export function classifyPlaceFailure(err: unknown, serverText: string, mode: Pla
 
   if (mode === 'place') {
     if (status === 409 && error === 'placed_with_earlier_values') return close('info', `${PLACE}.toast.earlier_values`);
+    if (status === 422 && error === 'medium_required') return { kind: 'stay', messageKey: `${PLACE}.error.medium_required` };
     if (status === 409 && error === 'sensor_not_placeable') return close('info', `${PLACE}.toast.not_placeable`);
   } else {
     // The profile is saved; the panel's pending line offers the retry (R34).

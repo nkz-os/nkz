@@ -19,6 +19,9 @@ import { deviceLinks } from '@/utils/parcelLinks';
 import { canTickInEdit, rowsFromAssigned, undeclaredStillTicked, windowForEdit } from './link/editRows';
 import { LinkAlert } from './link/LinkAlert';
 import { LINK_KEY } from './link/linkText';
+import { mediumBody, mediumIsComplete, resolveMedium, type MediumChoice } from './link/medium';
+import { MediumFields } from './link/MediumFields';
+import { SavedMediumNote } from './link/SavedMediumNote';
 import { missingForSave } from './link/missingForSave';
 import { OutputsTable } from './link/OutputsTable';
 import {
@@ -60,6 +63,7 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
   const [rows, setRows] = useState<OutputRows>(() =>
     editing ? rowsFromAssigned(sensor.outputs, parameters) : rowsFromProposals(sensor.outputs, parameters),
   );
+  const [mediumChoice, setMediumChoice] = useState<MediumChoice>({ outputs: {} });
   const [rowProblems, setRowProblems] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,11 +81,14 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
     parameters.length > 0 &&
     outputsAreSendable(sensor.outputs, rows, parameters, tickable) &&
     !(editing && undeclaredStillTicked(sensor.outputs, rows));
-  const canSave = !busy && outputsOk && (editing || (nameOk && point !== null && parcels.length > 0));
+  const attributes = buildOutputs(sensor.outputs, rows, tickable).map((o) => o.sdmAttribute).filter(Boolean);
+  const medium = resolveMedium(attributes, parameters, mediumChoice);
+  const mediumOk = mediumIsComplete(medium);
+  const canSave = !busy && outputsOk && (editing || (nameOk && point !== null && parcels.length > 0 && mediumOk));
   const missing = canSave || busy
     ? []
     : missingForSave({
-        editing, nameOk, hasPoint: point !== null, hasParcels: parcels.length > 0,
+        editing, nameOk, hasPoint: point !== null, hasParcels: parcels.length > 0, mediumOk,
         outputs: sensor.outputs, rows, parameters, tickable,
       });
   const nothingTicked = editing && !Object.values(rows).some((r) => r.ticked);
@@ -107,6 +114,7 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
       controlledAsset: deviceLinks(null, parcels.map((p) => p.id)),
       windowSeconds,
       outputs,
+      ...mediumBody(medium),
     });
   };
 
@@ -200,6 +208,20 @@ export function PlaceSensorDialog({ dataloggerId, sensor, parameters, mode, onCl
             )}
             {nothingTicked && <p className="text-sm text-nkz-warning-strong">{t(`${EDIT}.last_output`)}</p>}
           </div>
+
+          {!editing && attributes.length > 0 && (
+            <MediumFields
+              attributes={attributes}
+              medium={medium}
+              choice={mediumChoice}
+              onChange={setMediumChoice}
+              parcelIds={parcels.map((p) => p.id)}
+              disabled={busy}
+            />
+          )}
+          {editing && sensor.observation && (
+            <SavedMediumNote saved={sensor.observation} attributes={attributes} parameters={parameters} />
+          )}
 
           {error && <p role="alert" className="text-sm text-nkz-danger-strong">{error}</p>}
           {missing.length > 0 && (

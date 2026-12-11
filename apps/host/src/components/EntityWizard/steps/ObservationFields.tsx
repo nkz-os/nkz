@@ -42,7 +42,7 @@ interface ObservationFieldsProps {
   hide?: { mobility?: boolean; validFrom?: boolean };
 }
 
-interface FeatureOption {
+export interface FeatureOption {
   id: string;
   type: string;
   name: string;
@@ -66,7 +66,7 @@ function underParcels(entity: any, parcelIds: string[]): boolean {
 }
 
 /** Parcels (and zones), plants, greenhouses and solar parks of the selected parcels. */
-function useFeatureOptions(parcelIds: string[]): FeatureOption[] {
+export function useFeatureOptions(parcelIds: string[]): FeatureOption[] {
   const [options, setOptions] = useState<FeatureOption[]>([]);
   const key = parcelIds.join('|');
   useEffect(() => {
@@ -100,7 +100,7 @@ interface ContextEditorProps {
 }
 
 /** The inputs of one medium. Shows the validation errors of the context. */
-function ContextEditor({ testPrefix, context, features, onChange }: ContextEditorProps) {
+export function ContextEditor({ testPrefix, context, features, onChange }: ContextEditorProps) {
   const { t } = useTranslation();
   const { required, optional } = MEDIUM_FIELDS[context.medium];
   const fields = [...required, ...optional];

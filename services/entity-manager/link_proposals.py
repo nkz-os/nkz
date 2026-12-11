@@ -20,6 +20,7 @@ import dataloggers
 import observation_catalogue
 from common.controlled_property import MAPPING
 from common.entity_type_guard import GuardUnavailable, context_terms
+from common.observation_context import MEDIA
 from common.unit_codes import to_unit_code
 
 logger = logging.getLogger(__name__)
@@ -126,14 +127,32 @@ def _record_unit(row):
     return unit if isinstance(unit, str) and unit else None
 
 
+def _default_medium(row):
+    """The medium a catalogue row proposes, or None: no row, no medium, or one the platform does not know."""
+    medium = (row or {}).get("default_medium")
+    return medium if isinstance(medium, str) and medium in MEDIA else None
+
+
 def parameters(tenant: str, records: Optional[dict] = None) -> list:
-    """The offered parameters: `{"sdmAttribute", "unitCode", "unit"}`; `unit` is the human-readable unit of record."""
+    """The offered parameters: `{"sdmAttribute", "unitCode", "unit", "defaultMedium"}`.
+
+    `unit` is the human-readable unit of record. `defaultMedium` is the medium the parameter is usually
+    measured in, a proposal for the person who places the sensor; null means they are asked.
+    """
     records = catalogue(tenant) if records is None else records
     return [{"sdmAttribute": name, "unitCode": _record_code(records.get(name)),
-             "unit": _record_unit(records.get(name))} for name in candidates()]
+             "unit": _record_unit(records.get(name)),
+             "defaultMedium": _default_medium(records.get(name))} for name in candidates()]
+
+
+def assignable(tenant: str, unit_text: Optional[str], records: Optional[dict] = None) -> bool:
+    """True when some offered parameter accepts the declared unit: an output without a proposal can be assigned."""
+    records = catalogue(tenant) if records is None else records
+    return any(check_unit(tenant, name, unit_text, records) is None for name in candidates())
 
 
 def propose(tenant: str, name: str, unit_text: Optional[str], records: Optional[dict] = None) -> Optional[dict]:
+    """The parameter whose name is the output's, or None. A unit alone never proposes: many quantities share one."""
     names = candidates()
     if not names or not isinstance(name, str):
         return None
@@ -141,10 +160,6 @@ def propose(tenant: str, name: str, unit_text: Optional[str], records: Optional[
     declared = _code(unit_text)
     wanted = _normal(name)
     chosen = next((c for c in names if _normal(c) == wanted), None)
-    if chosen is None and declared is not None and declared is not _UNKNOWN:
-        same = [c for c in names if _record_code(records.get(c)) == declared]
-        if len(same) == 1:
-            chosen = same[0]
     if chosen is None:
         return None
     row = records.get(chosen) or {}

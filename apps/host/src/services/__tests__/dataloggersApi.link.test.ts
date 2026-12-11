@@ -29,6 +29,8 @@ const placement: PlaceSensorRequest = {
   controlledAsset: ['urn:ngsi-ld:AgriParcel:tenant-a:p1'],
   windowSeconds: 60,
   outputs: [{ outputUid: OUT, sdmAttribute: 'airTemperature', statistics: ['mean'] }],
+  observationContext: { medium: 'ambientAir' },
+  channelOverrides: {},
 };
 
 beforeEach(() => {

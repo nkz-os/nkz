@@ -9,7 +9,8 @@ back as `assigned`.
 
 Order of `confirm_sensor`, and what a failure leaves behind:
 
-  1. validate (read-only): nothing is written on a refusal;
+  1. validate (read-only): nothing is written on a refusal. The medium the sensor measures
+     (`observationContext`) is required and never assumed: 422 `medium_required`;
   2. reserve `external_id` and `profile_code = "inst-" + external_id` on the declared-sensor row,
      state `incomplete`, and commit. A retry reuses them, so it never creates a second
      DeviceModel. A failure leaves the sensor as it was;
@@ -57,6 +58,7 @@ import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
+import deployments
 import link_db
 import link_proposals
 import link_routing
@@ -278,6 +280,24 @@ def _placement(body: dict) -> dict:
             "controlledAsset": parcels}
 
 
+def _observation(body: dict, attributes: set) -> dict:
+    """The medium fields of a confirm body, normalized; refused before anything is written."""
+    from blueprints import sensors  # imports this module
+
+    observation = sensors._validated_observation(
+        {key: body[key] for key in ("observationContext", "channelOverrides") if key in body}, attributes)
+    if not observation.get("observationContext"):
+        raise ApiError(422, "medium_required")
+    return {"observationContext": observation["observationContext"],
+            "channelOverrides": observation.get("channelOverrides") or {}}
+
+
+def _same_observation(tenant: str, urn: str, observation: dict) -> bool:
+    """Whether the Device's current deployment declares exactly this medium."""
+    current = deployments.current_by_device(tenant, [urn]).get(urn)
+    return current is not None and all((current[key] or {}) == value for key, value in observation.items())
+
+
 # -- writes -----------------------------------------------------------------
 
 @dataloggers.in_step("db", "Database error")
@@ -453,6 +473,7 @@ def _confirm_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: 
     window = _window(body)
     specs = _output_specs(tenant, declared, body)
     profile_name, mapping, link_outputs = _profile_content(tenant, placement["name"], specs, window)
+    observation = _observation(body, set(link_outputs.values()))
     maker = _maker_columns(sensor["maker"])
 
     external_id, profile_code = _reserve(tenant, dl_id, sensor_uid, placement["name"])
@@ -470,6 +491,7 @@ def _confirm_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: 
         else:
             stored = (profile.get("mapping"), (profile.get("metadata") or {}).get("linkOutputs"))
             earlier_values = stored != (mapping, link_outputs)
+        earlier_values = earlier_values or not _same_observation(tenant, urn, observation)
         result["resumed"] = True
     else:
         _store_profile(tenant, profile_code, urn, profile_name, mapping, link_outputs, maker, user)
@@ -477,7 +499,7 @@ def _confirm_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: 
             registered, status = sensors._register_core(tenant, {
                 "external_id": external_id, "name": placement["name"], "profile": profile_code,
                 "location": placement["location"], "controlledAsset": placement["controlledAsset"],
-                "datalogger_id": dl_id})
+                "datalogger_id": dl_id, **observation})
             if status != 201:
                 raise ApiError(status, registered.get("error") or "Registration failed", "register")
         except Exception:

@@ -54,7 +54,7 @@ def declare(st, sensor_uid=SENSOR, name="Wind probe", outputs=None, state="pendi
 
 def body(sensor_uid=SENSOR, **over):
     out = {"name": "Wind probe", "location": {"lat": 42.0, "lon": -2.0}, "controlledAsset": [PARCEL],
-           "windowSeconds": 60,
+           "windowSeconds": 60, "observationContext": {"medium": "ambientAir"},
            "outputs": [{"outputUid": f"{sensor_uid}-speed", "sdmAttribute": "windSpeed",
                         "statistics": ["mean", "max"]},
                        {"outputUid": f"{sensor_uid}-direction", "sdmAttribute": "windDirection",
@@ -579,6 +579,93 @@ def test_confirm_resumed_with_other_outputs_finishes_and_answers_409(monkeypatch
     assert json.dumps(st.profiles, sort_keys=True, default=str) == profiles
     assert st.profile_history == history
     assert len([e for e in st.log if e[:2] == ("iota", "provision")]) == 1
+
+
+# -- the medium a sensor measures -----------------------------------------------------------
+
+def _device(w):
+    (urn,) = [k for k in w.orion.entities if k.startswith("urn:ngsi-ld:Device:")]
+    return w.orion.entities[urn]
+
+
+def test_confirm_saves_the_medium_on_the_device_and_the_status_shows_it(monkeypatch):
+    st = FakeState()
+    declare(st)
+    overrides = {"windDirection": {"observationContext": {"medium": "equipment"}}}
+    with placed(st, monkeypatch) as (c, w):
+        r = confirm(c, payload=body(observationContext={"medium": "plant", "organ": "stem"},
+                                    channelOverrides=overrides))
+        assert r.status_code == 201, r.get_json()
+        status = c.get(STATUS, headers=AUTH).get_json()
+    device = _device(w)
+    assert device["observationContext"]["value"] == {"medium": "plant", "organ": "stem"}
+    assert device["channelOverrides"]["value"] == overrides
+    assert status["sensors"][0]["observation"] == {
+        "observationContext": {"medium": "plant", "organ": "stem"}, "channelOverrides": overrides}
+
+
+@pytest.mark.parametrize("context", [None, {}], ids=["absent", "empty"])
+def test_confirm_without_a_medium_is_refused_and_writes_nothing(monkeypatch, context):
+    st = FakeState()
+    declare(st)
+    payload = body()
+    del payload["observationContext"]
+    if context is not None:
+        payload["observationContext"] = context
+    with placed(st, monkeypatch) as (c, w):
+        row_before = copy.deepcopy(st.declared_sensors[(DL, SENSOR)])
+        r = confirm(c, payload=payload)
+    assert r.status_code == 422 and r.get_json() == {"error": "medium_required"}
+    untouched(st, w, row_before)
+
+
+@pytest.mark.parametrize("over", [
+    {"observationContext": {"medium": "somewhere"}},
+    {"observationContext": {"medium": "soil"}},
+    {"observationContext": "soil"},
+    {"channelOverrides": {"soilMoisture": {"observationContext": {"medium": "water"}}}},
+], ids=["unknown", "incomplete", "type", "override-of-an-output-not-published"])
+def test_confirm_with_a_bad_medium_is_400_and_writes_nothing(monkeypatch, over):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        row_before = copy.deepcopy(st.declared_sensors[(DL, SENSOR)])
+        r = confirm(c, payload=body(**over))
+    assert r.status_code == 400, r.get_json()
+    untouched(st, w, row_before)
+
+
+def test_confirm_ignores_the_other_observation_fields(monkeypatch):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        r = confirm(c, payload=body(mobility="mobile", observesFeature=PARCEL))
+    assert r.status_code == 201, r.get_json()
+    assert _device(w)["mobility"]["value"] == "fixed" and "observesFeature" not in _device(w)
+
+
+def test_confirm_resumed_with_another_medium_answers_409(monkeypatch):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        with patch.object(link_confirm, "_connect",
+                          side_effect=dataloggers.ApiError(502, "Database error", "db")):
+            assert confirm(c).status_code == 502
+        r = confirm(c, payload=body(observationContext={"medium": "enclosedAir", "enclosure": PARCEL}))
+    assert r.status_code == 409 and r.get_json()["error"] == "placed_with_earlier_values"
+    assert _device(w)["observationContext"]["value"] == {"medium": "ambientAir"}
+
+
+def test_status_of_a_sensor_placed_without_a_medium_says_so(monkeypatch):
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        assert c.get(STATUS, headers=AUTH).get_json()["sensors"][0]["observation"] is None
+        assert confirm(c).status_code == 201
+        for dep in st.deployments.values():
+            dep["observationContext"] = {}
+        status = c.get(STATUS, headers=AUTH).get_json()
+    assert status["sensors"][0]["observation"] == {"observationContext": {}, "channelOverrides": {}}
 
 
 BAD_WINDOWS = [10, 0, -60, 86401, 70, True]

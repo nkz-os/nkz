@@ -7,6 +7,7 @@ export type MissingItem =
   | 'name'
   | 'location'
   | 'parcel'
+  | 'medium'
   | 'output'
   | 'output_incomplete'
   | 'parameter_gone'
@@ -18,6 +19,7 @@ export interface MissingInput {
   nameOk: boolean;
   hasPoint: boolean;
   hasParcels: boolean;
+  mediumOk: boolean;
   outputs: LinkOutput[];
   rows: OutputRows;
   parameters: Parameter[];
@@ -31,6 +33,7 @@ export function missingForSave(input: MissingInput): MissingItem[] {
     if (!input.nameOk) missing.add('name');
     if (!input.hasPoint) missing.add('location');
     if (!input.hasParcels) missing.add('parcel');
+    if (!input.mediumOk) missing.add('medium');
   }
   const ticked = outputs.filter((o) => rows[o.outputUid]?.ticked && tickable(o));
   if (ticked.length === 0) missing.add('output');
