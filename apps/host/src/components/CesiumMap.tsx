@@ -29,6 +29,7 @@ import { logger } from '@/utils/logger';
 import { applyEntityVisual } from '@/utils/entityVisual';
 import { getIconDataUri } from '@/utils/mapIcons';
 import { rotationOf } from '@/utils/modelRotation';
+import type { SensorMark } from '@/hooks/useSensorMarks';
 import { getEntityCoordinates, getEntityGeometryType } from '@/utils/ngsiEntityCoordinates';
 import { MapSearchLupa } from '@/components/MapSearchLupa';
 import { EU_RECTANGLE, flyToForResult } from '@/utils/cameraFraming';
@@ -45,12 +46,18 @@ const DATAHUB_EVENT_TIME_HOVER = 'nekazari:datahub:timeHover';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 import { Button } from '@nekazari/ui-kit';
 
+/** The age of a sensor's newest reading. It does not say whether the sensor is well. */
+const SENSOR_COLORS: Record<SensorMark['band'], string> = { live: '#10B981', late: '#F59E0B', old: '#EF4444' };
+const SENSOR_LABEL_REACH_M = 2000;
+
 interface CesiumMapProps {
   title?: string;
   height?: string | number;
   showControls?: boolean;
   robots?: Robot[];
   sensors?: Sensor[];
+  /** By sensor id. A sensor without one keeps the plain marker. */
+  sensorMarks?: Map<string, SensorMark>;
   parcels?: Parcel[];
   machines?: AgriculturalMachine[];
   livestock?: LivestockAnimal[];
@@ -259,6 +266,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
   showControls = true,
   robots = [],
   sensors = [],
+  sensorMarks,
   parcels = [],
   machines = [],
   livestock = [],
@@ -972,6 +980,40 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
     viewer.entities.resumeEvents();
     viewer.scene.requestRender();
   }, [isViewerReady, sensors, enable3DTerrain]);
+
+  // Marks of the sensors, over what the effect above drew: a new reading must not redraw the sensor.
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = (window as any).Cesium;
+    if (!viewer || !isViewerReady || !Cesium || !sensorMarks) return;
+    const hr = heightRef.current || (enable3DTerrain
+      ? Cesium.HeightReference.CLAMP_TO_GROUND
+      : Cesium.HeightReference.NONE);
+    sensorMarks.forEach(({ band, text }, id) => {
+      const entity = entityRefs.current.sensor.get(id);
+      if (!entity) return;
+      const old = band === 'old';
+      entity.label.text = `${old ? '! ' : ''}${entity.name}\n${text}`;
+      entity.label.fillColor = Cesium.Color.WHITE;
+      entity.label.font = '13px sans-serif';
+      entity.label.style = Cesium.LabelStyle.FILL;
+      entity.label.showBackground = true;
+      entity.label.verticalOrigin = Cesium.VerticalOrigin.BOTTOM;
+      entity.label.pixelOffset = new Cesium.Cartesian2(0, entity.billboard ? -36 : -12);
+      entity.label.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, SENSOR_LABEL_REACH_M);
+      entity.label.disableDepthTestDistance = Number.POSITIVE_INFINITY;
+      entity.point = {
+        pixelSize: old ? 14 : 10,
+        color: Cesium.Color.fromCssColorString(SENSOR_COLORS[band]),
+        // Old is told without the colour too.
+        outlineColor: old ? Cesium.Color.BLACK : Cesium.Color.WHITE,
+        outlineWidth: old ? 3 : 1,
+        heightReference: hr,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      };
+    });
+    viewer.scene.requestRender();
+  }, [isViewerReady, sensors, sensorMarks, enable3DTerrain]);
 
   // Field photos effect — camera billboards with capture date label
   useEffect(() => {

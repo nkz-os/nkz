@@ -2047,6 +2047,13 @@
       "extremes": "min. {{low}} · max. {{high}}",
       "bad_range": "Aldi baliogabea"
     },
+    "sensor_age": {
+      "legend": "Sentsoreak: kolorea azken datuaren antzinatasuna da. Ez du esaten sentsorea ondo dagoen.",
+      "live": "15 min baino gutxiago",
+      "late": "3 h baino gutxiago",
+      "old": "3 h baino gehiago edo daturik gabe",
+      "no_reading": "Daturik ez"
+    },
     "magnitude": {
       "airTemperature": "Airearen tenperatura",
       "relativeHumidity": "Hezetasun erlatiboa",

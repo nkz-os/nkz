@@ -1,3 +1,4 @@
+import { ageBand, measurementsByDevice } from '../deviceMeasurement';
 import { describe, expect, it } from 'vitest';
 import { deviceReadings, formatValue, readingAge, unitSymbol } from '../deviceMeasurement';
 
@@ -73,5 +74,24 @@ describe('units, values and ages', () => {
     expect([ago(2), ago(59), ago(61), ago(47 * 60), ago(72 * 60), ago(0), ago(-5)])
       .toEqual(['2 minutes', '59 minutes', '1 hours', '47 hours', '3 days', '0 now', '0 now']);
     expect([readingAge(null, now), readingAge('nope', now)]).toEqual([null, null]);
+  });
+});
+
+describe('ageBand', () => {
+  it.each([[0, 'live'], [14, 'live'], [15, 'late'], [61, 'late'], [179, 'late'], [180, 'old']])('%i min is %s', (min, band) => {
+    expect(ageBand(new Date(1e12 - min * 60_000).toISOString(), 1e12)).toBe(band);
+  });
+  it('no time is old', () => { expect(ageBand(null, 1e12)).toBe('old'); });
+});
+
+describe('measurementsByDevice', () => {
+  const IRI = 'https://smartdatamodels.org/dataModel.Device/';
+  it.each(['refDevice', 'hasDevice', `${IRI}hasDevice`, `${IRI}refDevice`])('reads the link as %s', (key) => {
+    const es = [{ [key]: { type: 'Relationship', object: 'd' } }, { [key]: 'd' }];
+    expect(measurementsByDevice(es)).toEqual(new Map([['d', es]]));
+  });
+
+  it('leaves out what belongs to no sensor', () => {
+    expect(measurementsByDevice([{}, null, { refDevice: {} }]).size).toBe(0);
   });
 });

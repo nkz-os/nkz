@@ -2070,6 +2070,13 @@
       "extremes": "mín. {{low}} · màx. {{high}}",
       "bad_range": "Període no vàlid"
     },
+    "sensor_age": {
+      "legend": "Sensors: color segons l'antiguitat de l'última dada. No indica si el sensor està bé.",
+      "live": "Menys de 15 min",
+      "late": "Menys de 3 h",
+      "old": "Més de 3 h o sense dades",
+      "no_reading": "Sense dades"
+    },
     "magnitude": {
       "airTemperature": "Temperatura de l'aire",
       "relativeHumidity": "Humitat relativa",

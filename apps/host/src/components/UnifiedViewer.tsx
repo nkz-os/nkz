@@ -5,6 +5,7 @@
 // Uses the Slot System to render widgets from modules dynamically.
 
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import { useSensorMarks } from '@/hooks/useSensorMarks';
 import { CesiumMap } from '@/components/CesiumMap';
 import { EntityWizard } from '@/components/EntityWizard';
 import { PlacementToolbar } from '@/components/EntityWizard/PlacementToolbar';
@@ -482,6 +483,7 @@ const UnifiedViewerInner: React.FC = () => {
     const displaySensors = isFocusMode && focusParcelId
         ? sensors.filter(s => isRelatedToParcel(s, focusParcelId))
         : sensors;
+    const sensorMarks = useSensorMarks(sensors, isLayerActive('sensors'));
     const displayMachines = isFocusMode && focusParcelId
         ? machines.filter(m => isRelatedToParcel(m, focusParcelId))
         : machines;
@@ -579,6 +581,7 @@ const UnifiedViewerInner: React.FC = () => {
                     parcels={isLayerActive('parcels') ? displayParcels : []}
                     robots={isLayerActive('robots') ? displayRobots : []}
                     sensors={isLayerActive('sensors') ? displaySensors : []}
+                    sensorMarks={sensorMarks}
                     machines={isLayerActive('machines') ? displayMachines : []}
                     livestock={isLayerActive('livestock') ? displayLivestock : []}
                     weatherStations={isLayerActive('weather') ? displayWeatherStations : []}
