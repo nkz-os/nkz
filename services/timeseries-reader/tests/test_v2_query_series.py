@@ -134,10 +134,50 @@ def test_short_buckets_take_the_extremes_of_the_events(monkeypatch):
 
 
 @pytest.mark.parametrize("agg", ["avg", "min"])
-@pytest.mark.parametrize("interval", ["1 minute", "1 hour", "1 day"])
-def test_the_tenant_is_always_filtered(monkeypatch, interval, agg):
+@pytest.mark.parametrize("interval", ["1 minute", "1 hour"])
+def test_every_series_is_filtered_by_the_tenant(monkeypatch, interval, agg):
     """Another tenant's URN selects its ids, never its rows."""
-    other = "urn:ngsi-ld:Device:tenant-b:dev-9"
-    sql, params = _sql(monkeypatch, {"candidates": [other], "agg": agg}, interval=interval)
-    assert "tenant_id = %s" in sql
-    assert "tenant-a" in params and "tenant-b" not in params
+    monkeypatch.setattr(app, "TIMESERIES_STATS_ENGINE", "v2")
+    conn = MagicMock()
+    cur = conn.cursor.return_value
+    cur.fetchall.return_value = []
+    spec = {"kind": "telemetry", "candidates": ["urn:ngsi-ld:Device:tenant-b:d"], "attr": "x", "agg": agg}
+    app._execute_v2_align_unified_sql(
+        conn, "tenant-a", START, END, 300, [spec, spec], bucket_interval_override=interval
+    )
+    sql, params = cur.execute.call_args_list[-1].args
+    assert sql.count("tenant_id = %s") == params.count("tenant-a") == 2
+
+
+@pytest.mark.parametrize("candidates,tails", [
+    ([URN, "dev-1"], ["tenant-a:dev-1"]),
+    (["dev-1"], ["tenant-a:dev-1"]),
+    # The last segment alone would name another device.
+    (["urn:ngsi-ld:Device:tenant-a:gw:dev-1", "dev-1"], ["tenant-a:gw:dev-1"]),
+    (["urn:ngsi-ld:ManufacturingMachine:tenant-a:m1", "m1"], ["tenant-a:m1"]),
+    # Not a device: no reading is stored in its name.
+    (["urn:ngsi-ld:AgriParcel:p1", "p1"], []),
+])
+def test_only_the_devices_own_measurement(candidates, tails):
+    ids = app._measurement_entity_ids("tenant-a", candidates, "t")
+    assert ids == candidates + [f"urn:ngsi-ld:DeviceMeasurement:{x}:t" for x in tails]
+
+
+def test_extremes_are_bounded(monkeypatch):
+    with pytest.raises(ValueError, match="shorter than a day"):
+        _sql(monkeypatch, {"agg": "min"}, interval="1 day")
+    monkeypatch.setitem(globals(), "END", datetime(2027, 3, 1, tzinfo=timezone.utc))
+    with pytest.raises(ValueError, match="92 days"):
+        _sql(monkeypatch, {"agg": "max"})
+    _sql(monkeypatch)  # the mean has no such limit
+
+
+def test_extremes_cover_the_rows_of_the_mean(monkeypatch):
+    start = datetime(2026, 11, 1, 10, 7, tzinfo=timezone.utc)
+    end = datetime(2026, 11, 1, 18, 7, tzinfo=timezone.utc)
+    monkeypatch.setitem(globals(), "START", start)
+    monkeypatch.setitem(globals(), "END", end)
+    _, params = _sql(monkeypatch, {"agg": "min"})
+    assert params[2:4] == [start.replace(hour=11, minute=0), end.replace(hour=19, minute=0)]
+    _, params = _sql(monkeypatch)
+    assert params[2:4] == [start, end]

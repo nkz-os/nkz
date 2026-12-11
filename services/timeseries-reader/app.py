@@ -13,6 +13,7 @@ import uuid
 import json
 import functools
 import logging
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional, Tuple, Union
@@ -210,7 +211,13 @@ def _resolve_telemetry_measurement_key(requested: str) -> Optional[str]:
 # SQL aggregate of each value of a series' `agg` in POST /v2/query.
 _SERIES_AGGREGATES: Dict[str, str] = {"avg": "AVG", "min": "MIN", "max": "MAX"}
 
-_DEVICE_URN = re.compile(r"urn:ngsi-ld:[A-Za-z0-9]+:(.+)")
+# Minimum and maximum read the measurements themselves, so their reach is bounded; and the
+# daily summaries follow the tenant's clock, which those buckets do not.
+_MAX_EXTREMES_RANGE = timedelta(days=92)
+
+_DEVICE_URN = re.compile(
+    r"urn:ngsi-ld:(?:Device|ManufacturingMachine|AgriSensor|AgriDevice):(.+)"
+)
 
 
 def _measurement_entity_ids(
@@ -222,13 +229,22 @@ def _measurement_entity_ids(
     `urn:ngsi-ld:DeviceMeasurement:{tenant}:{externalId}:{attr}`
     (common.device_measurement_shape). Other entities are stored under their own id.
     """
-    ids = list(candidates)
-    for c in candidates:
-        m = _DEVICE_URN.fullmatch(c)
-        ids.append(
-            f"urn:ngsi-ld:DeviceMeasurement:{m.group(1) if m else f'{tenant_id}:{c}'}:{attr}"
-        )
-    return list(dict.fromkeys(ids))
+    tails = [m.group(1) for m in map(_DEVICE_URN.fullmatch, candidates) if m]
+    if not tails:
+        # A bare device id. Next to a URN it is left out: it is only the URN's last
+        # segment, and another device may be called that.
+        tails = [f"{tenant_id}:{c}" for c in candidates if ":" not in c]
+        if len(tails) != len(candidates):
+            tails = []  # the URN of something that is not a device
+    return candidates + [f"urn:ngsi-ld:DeviceMeasurement:{t}:{attr}" for t in tails]
+
+
+def _ceil_time(t: datetime, step_seconds: int) -> datetime:
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return datetime.fromtimestamp(
+        math.ceil(t.timestamp() / step_seconds) * step_seconds, tz=timezone.utc
+    )
 
 
 def _telemetry_series_spec(
@@ -672,6 +688,14 @@ def _execute_v2_align_unified_sql(
     if bucket_interval not in STANDARD_INTERVAL_STRINGS:
         bucket_interval = "1 hour"
 
+    if any(spec.get("agg", "avg") != "avg" for spec in ordered_specs):
+        if end_dt - start_dt > _MAX_EXTREMES_RANGE:
+            raise ValueError(
+                f"min and max reach {_MAX_EXTREMES_RANGE.days} days at most"
+            )
+        if bucket_interval in {"1 day", "1 week", "1 month"}:
+            raise ValueError("min and max need steps shorter than a day")
+
     cte_sql_parts: List[str] = []
     params: List[Any] = []
 
@@ -732,9 +756,13 @@ def _execute_v2_align_unified_sql(
             )
             if cagg_source:
                 table_name, bucket_col = cagg_source
+                w0, w1 = start_dt, end_dt
                 value_sql = "AVG(average(stats_summary))"
                 if agg != "avg":
-                    # The summaries only approximate the extremes.
+                    # The summaries only approximate the extremes. Same rows as the
+                    # mean's: whole summary steps that begin inside the range.
+                    step = 600 if table_name == "telemetry_10m" else 3600
+                    w0, w1 = _ceil_time(start_dt, step), _ceil_time(end_dt, step)
                     table_name, bucket_col = "telemetry_measurements", "observed_at"
                     value_sql = f"{agg_sql}(value)"
                 cte_sql_parts.append(
@@ -753,8 +781,8 @@ def _execute_v2_align_unified_sql(
                     [
                         bucket_interval,
                         tenant_id,
-                        start_dt,
-                        end_dt,
+                        w0,
+                        w1,
                         attr,
                         _measurement_entity_ids(tenant_id, candidates, attr),
                         bucket_interval,
@@ -2151,7 +2179,8 @@ def post_v2_timeseries_query():
     FULL OUTER JOIN ... USING (bucket) (Postgres merges bucket); at most MAX_V2_QUERY_SERIES series (413).
 
     Body: time_from, time_to, resolution, series: [{ entity_urn | entity_id, attribute, agg? }, ...],
-    fill?. ``agg``: avg (default) | min | max. ``fill``: previous (default: an empty bucket
+    fill?. ``agg``: avg (default) | min | max
+    (these two within 92 days and with steps shorter than a day). ``fill``: previous (default: an empty bucket
     repeats the value before it) | none (it is null).
 
     Arrow IPC: timestamp is Float64 epoch seconds (mandate §6 / uPlot worker).
