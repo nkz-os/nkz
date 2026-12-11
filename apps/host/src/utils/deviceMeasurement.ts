@@ -121,3 +121,40 @@ export function readingAge(iso: string | null, now: number): { key: 'now' | 'min
   if (minutes < 48 * 60) return { key: 'hours', n: Math.floor(minutes / 60) };
   return { key: 'days', n: Math.floor(minutes / 1440) };
 }
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/** A magnitude's name; one without a translation is its channel in words: `stemDiameter1` -> `stem Diameter 1`. */
+export function magnitudeName(t: Translate, channel: string): string {
+  const key = `viewer.magnitude.${channel}`;
+  const name = t(key);
+  return name === key ? channel.replace(/([a-z])([A-Z0-9])/g, '$1 $2') : name;
+}
+
+export function ageText(t: Translate, iso: string | null, now: number): string | null {
+  const a = readingAge(iso, now);
+  return a && t(`viewer.telemetry.age_${a.key}`, { n: a.n });
+}
+
+export const newestTime = (readings: DeviceReading[]): string | null =>
+  readings.reduce<string | null>((top, r) => (timeOf(r.observedAt) > timeOf(top) ? r.observedAt : top), null);
+
+export type AgeBand = 'live' | 'late' | 'old';
+
+/** Three hours, so that a sensor that sends every hour is not called old. No time is old. */
+export function ageBand(iso: string | null, now: number): AgeBand {
+  const age = now - timeOf(iso);
+  return age < 15 * 60_000 ? 'live' : age < 3 * 3_600_000 ? 'late' : 'old';
+}
+
+/** Measurements by the sensor that made them. */
+export function measurementsByDevice(entities: unknown[]): Map<string, unknown[]> {
+  const byDevice = new Map<string, unknown[]>();
+  for (const e of entities) {
+    if (e === null || typeof e !== 'object') continue;
+    const ref = first(e as Entity, ['refDevice', `${DEVICE}refDevice`]);
+    const id = text(ref !== null && typeof ref === 'object' ? (ref as Entity).object ?? (ref as Entity).value : ref);
+    if (id !== null) byDevice.set(id, [...(byDevice.get(id) ?? []), e]);
+  }
+  return byDevice;
+}

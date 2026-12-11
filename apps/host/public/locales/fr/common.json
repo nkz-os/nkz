@@ -2070,6 +2070,13 @@
       "extremes": "min. {{low}} · max. {{high}}",
       "bad_range": "Période non valide"
     },
+    "sensor_age": {
+      "legend": "Capteurs : la couleur indique l'ancienneté de la dernière donnée, pas l'état du capteur.",
+      "live": "Moins de 15 min",
+      "late": "Moins de 3 h",
+      "old": "Plus de 3 h ou sans données",
+      "no_reading": "Sans données"
+    },
     "magnitude": {
       "airTemperature": "Température de l'air",
       "relativeHumidity": "Humidité relative",

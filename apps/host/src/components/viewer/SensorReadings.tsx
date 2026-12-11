@@ -4,16 +4,7 @@ import { Button, MetricCard, Spinner } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { SensorChart } from './SensorChart';
 import { useDeviceReadings } from '@/hooks/useDeviceReadings';
-import { DeviceReading, formatValue, readingAge, timeOf } from '@/utils/deviceMeasurement';
-
-const LIVE_MS = 15 * 60_000;
-const LATE_MS = 60 * 60_000;
-
-const newest = (readings: DeviceReading[]): string | null =>
-  readings.reduce<string | null>((top, r) => (timeOf(r.observedAt) > timeOf(top) ? r.observedAt : top), null);
-
-/** `stemDiameterVariation1` -> `stem Diameter Variation 1`, for a magnitude without a translation. */
-const inWords = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
+import { ageBand, ageText, formatValue, magnitudeName, newestTime } from '@/utils/deviceMeasurement';
 
 /** What a sensor measures now: every magnitude, with the unit and the time its reading carries. */
 export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => {
@@ -24,21 +15,11 @@ export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => 
   const charted = readings?.filter((r) => typeof r.value === 'number') ?? [];
   const shown = charted.find((r) => r.channel === chosen) ?? charted[0];
 
-  const label = (channel: string) => {
-    const key = `viewer.magnitude.${channel}`;
-    const name = t(key);
-    return name === key ? inWords(channel) : name;
-  };
+  const label = (channel: string) => magnitudeName(t, channel);
 
-  const ageText = (iso: string | null) => {
-    const a = readingAge(iso, now);
-    return a && t(`viewer.telemetry.age_${a.key}`, { n: a.n });
-  };
-
-  const last = newest(readings ?? []);
-  const age = now - timeOf(last);
-  const dot = age < LIVE_MS ? 'bg-nkz-success' : age < LATE_MS ? 'bg-nkz-warning' : 'bg-nkz-danger';
-  const lastAge = ageText(last);
+  const last = newestTime(readings ?? []);
+  const dot = { live: 'bg-nkz-success', late: 'bg-nkz-warning', old: 'bg-nkz-danger' }[ageBand(last, now)];
+  const lastAge = ageText(t, last, now);
 
   return (
     <div className="space-y-2">
@@ -61,7 +42,7 @@ export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => 
               aria-pressed={r === shown} className={`w-full text-left rounded-nkz-md ${r === shown ? 'ring-2 ring-nkz-info' : ''}`}>
               <MetricCard label={label(r.channel)} value={formatValue(r.value, language)} unit={r.unit ?? undefined} />
             </button>
-            <p className="text-xs text-nkz-text-secondary mt-0.5">{ageText(r.observedAt) ?? t('viewer.telemetry.no_time')}</p>
+            <p className="text-xs text-nkz-text-secondary mt-0.5">{ageText(t, r.observedAt, now) ?? t('viewer.telemetry.no_time')}</p>
           </div>
         ))}
       </div>

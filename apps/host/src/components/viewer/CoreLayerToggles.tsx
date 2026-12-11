@@ -91,6 +91,17 @@ const CoreLayerToggles: React.FC<CoreLayerTogglesProps> = ({ compact = false }) 
                         }`} />
                 </Button>
             ))}
+            {isLayerActive('sensors') && (
+                <div className="px-3 pt-1 text-xs text-nkz-text-secondary">
+                    <p>{t('viewer.sensor_age.legend')}</p>
+                    {([['live', 'bg-nkz-success'], ['late', 'bg-nkz-warning'], ['old', 'bg-nkz-danger']] as const).map(([band, color]) => (
+                        <p key={band} className="flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full ${color}`} />
+                            {t(`viewer.sensor_age.${band}`)}
+                        </p>
+                    ))}
+                </div>
+            )}
         </div>
     );
 };

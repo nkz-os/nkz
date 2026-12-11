@@ -1,3 +1,4 @@
+import { ageBand, measurementsByDevice } from '../deviceMeasurement';
 import { describe, expect, it } from 'vitest';
 import { deviceReadings, formatValue, readingAge, unitSymbol } from '../deviceMeasurement';
 
@@ -74,4 +75,17 @@ describe('units, values and ages', () => {
       .toEqual(['2 minutes', '59 minutes', '1 hours', '47 hours', '3 days', '0 now', '0 now']);
     expect([readingAge(null, now), readingAge('nope', now)]).toEqual([null, null]);
   });
+});
+
+describe('ageBand', () => {
+  it.each([[0, 'live'], [14, 'live'], [15, 'late'], [61, 'late'], [179, 'late'], [180, 'old']])('%i min is %s', (min, band) => {
+    expect(ageBand(new Date(1e12 - min * 60_000).toISOString(), 1e12)).toBe(band);
+  });
+  it('no time is old', () => { expect(ageBand(null, 1e12)).toBe('old'); });
+});
+
+it('measurementsByDevice reads each form of the link', () => {
+  const es = [{ refDevice: { object: 'd' } }, { refDevice: 'd' }, { 'https://smartdatamodels.org/dataModel.Device/refDevice': { object: 'e' } }, {}, null];
+  const by = measurementsByDevice(es);
+  expect([by.get('d'), by.get('e'), by.size]).toEqual([es.slice(0, 2), [es[2]], 2]);
 });

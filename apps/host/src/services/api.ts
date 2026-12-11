@@ -565,11 +565,12 @@ class ApiService {
   }
 
   /** The `DeviceMeasurement` of a sensor: the current reading of each of its channels. */
-  async getDeviceMeasurements(deviceUrn: string): Promise<unknown[]> {
+  /** Current measurements of one sensor, or of all of them. Throws. */
+  async getDeviceMeasurements(deviceUrn?: string): Promise<unknown[]> {
     return fetchAllPages<unknown>(
       async (offset, limit) => {
         const response = await this.client.get('/ngsi-ld/v1/entities', {
-          params: { type: 'DeviceMeasurement', q: `refDevice=="${deviceUrn}"`, limit, offset },
+          params: { type: 'DeviceMeasurement', ...(deviceUrn ? { q: `refDevice=="${deviceUrn}"` } : {}), limit, offset },
         });
         if (!Array.isArray(response.data)) throw new Error('DeviceMeasurement did not answer a list');
         return response.data;
