@@ -19,4 +19,4 @@ import app  # noqa: E402
 
 
 def test_water_consumption_is_a_valid_telemetry_attribute():
-    assert "waterConsumption" in app._telemetry_measurement_whitelist()
+    assert app._resolve_telemetry_measurement_key("waterConsumption") == "waterConsumption"

@@ -163,56 +163,9 @@ def _resolve_weather_attribute(requested: str) -> Optional[str]:
     return _WEATHER_ATTRIBUTE_MAP.get(r)
 
 
-# Whitelist for telemetry payload.measurements object keys (bound as %s via ->>; restricted to known names).
-# Extend via env TIMESERIES_V2_TELEMETRY_ATTR_WHITELIST_EXTRA=comma,separated,keys
-_VALID_TELEMETRY_BASE = frozenset(
-    {
-        "soilMoisture",
-        "soilTemperature",
-        "airTemperature",
-        "relativeHumidity",
-        "atmosphericPressure",
-        "windSpeed",
-        "windDirection",
-        "solarRadiation",
-        "rainGauge",
-        "illuminance",
-        "depth",
-        "conductance",
-        "batteryLevel",
-        "humidity",
-        "temperature",
-        "panelInclination",
-        # WeatherObserved NGSI-LD measurement keys (telemetry_events payload.measurements)
-        "precipitation",
-        "et0",
-        "deltaT",
-        "sourceConfidence",
-        "municipalityCode",
-        # Per-parcel virtual weather station keys (WeatherObserved written by
-        # weather-worker; same names land in telemetry_events measurements)
-        "soilMoistureTop",
-        "soilMoistureSub",
-        "tempCurrent",
-        "tempMin",
-        "tempMax",
-        "windGusts",
-        "windSpeedMax",
-        "gddAccumulated",
-        "gustSpeed",
-        # Crop Health Assessment attributes
-        "cwsiValue",
-        "mdsValue",
-        "mdsRatio",
-        "vpdKpa",
-        "waterBalanceDeficit",
-        "vigorIndex",
-        "compositeStressIndex",
-        "yieldUtilizationPct",
-        # Irrigation flowmeter (cumulative litres, Device water_meter profile)
-        "waterConsumption",
-    }
-)
+# Form of a payload.measurements key. The key is always bound as a SQL parameter; the sensor
+# profiles decide which keys exist, so a list here would refuse real measurements.
+_MEASUREMENT_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,127}")
 
 # Legacy weather column -> telemetry_events payload.measurements key of a
 # WeatherObserved row (per-parcel entity `...:parcel-<id>`; `...-daily` rows carry
@@ -246,29 +199,36 @@ _TELEMETRY_MEASUREMENT_UI_ALIASES: Dict[str, str] = {
 }
 
 
-def _telemetry_measurement_whitelist() -> frozenset:
-    extra = os.getenv("TIMESERIES_V2_TELEMETRY_ATTR_WHITELIST_EXTRA", "")
-    if not extra.strip():
-        return _VALID_TELEMETRY_BASE
-    more = frozenset(x.strip() for x in extra.split(",") if x.strip())
-    return _VALID_TELEMETRY_BASE | more
-
-
 def _resolve_telemetry_measurement_key(requested: str) -> Optional[str]:
-    """
-    Map a requested attribute (from Orion/Data BFF) to the key inside payload.measurements.
-    Returns None if neither the request nor a known alias targets a whitelisted key.
-    """
-    twl = _telemetry_measurement_whitelist()
+    """Map a requested attribute to its key inside payload.measurements, or None when it
+    is not a well-formed key."""
     r = (requested or "").strip()
-    if not r:
-        return None
-    if r in twl:
-        return r
-    canonical = _TELEMETRY_MEASUREMENT_UI_ALIASES.get(r)
-    if canonical and canonical in twl:
-        return canonical
-    return None
+    r = _TELEMETRY_MEASUREMENT_UI_ALIASES.get(r, r)
+    return r if _MEASUREMENT_KEY.fullmatch(r) else None
+
+
+# SQL aggregate of each value of a series' `agg` in POST /v2/query.
+_SERIES_AGGREGATES: Dict[str, str] = {"avg": "AVG", "min": "MIN", "max": "MAX"}
+
+_DEVICE_URN = re.compile(r"urn:ngsi-ld:[A-Za-z0-9]+:(.+)")
+
+
+def _measurement_entity_ids(
+    tenant_id: str, candidates: List[str], attr: str
+) -> List[str]:
+    """Ids under which telemetry_measurements and its aggregates keep a device's series.
+
+    They have no device key: a sensor reading is stored under its DeviceMeasurement id,
+    `urn:ngsi-ld:DeviceMeasurement:{tenant}:{externalId}:{attr}`
+    (common.device_measurement_shape). Other entities are stored under their own id.
+    """
+    ids = list(candidates)
+    for c in candidates:
+        m = _DEVICE_URN.fullmatch(c)
+        ids.append(
+            f"urn:ngsi-ld:DeviceMeasurement:{m.group(1) if m else f'{tenant_id}:{c}'}:{attr}"
+        )
+    return list(dict.fromkeys(ids))
 
 
 def _telemetry_series_spec(
@@ -277,7 +237,7 @@ def _telemetry_series_spec(
     """Build a telemetry ordered_spec for POST /v2/query, or (None, error)."""
     storage_attr = _resolve_telemetry_measurement_key(attr)
     if storage_attr is None:
-        return None, f"Unknown telemetry attribute (not in whitelist): {attr}"
+        return None, f"Invalid telemetry attribute: {attr}"
     candidates = [
         str(c).strip()
         for c in (plan.get("device_candidates") or [])
@@ -683,6 +643,7 @@ def _execute_v2_align_unified_sql(
     ordered_specs: List[Dict[str, Any]],
     bucket_interval_override: Optional[str] = None,
     daily_local: bool = USE_TENANT_LOCAL_DAILY,
+    fill_previous: bool = True,
 ) -> pa.Table:
     """
     Single SQL for POST /v2/query: dynamic CTEs per series, then chained
@@ -691,7 +652,9 @@ def _execute_v2_align_unified_sql(
     ordered_specs:
       - weather: {"kind":"weather","key":<station_or_municipality>,"attr":<weather_column>}
       - telemetry: {"kind":"telemetry","candidates":[...], "attr":<measurement_key>}
-    Weather attr must be in VALID_ATTRIBUTES (identifier-safe). Telemetry attr is a whitelisted measurement key.
+      Either may carry "agg": "avg" (default), "min" or "max".
+    fill_previous: an empty bucket repeats the value before it; otherwise it is NULL.
+    Weather attr must be in VALID_ATTRIBUTES (identifier-safe). Telemetry attr is a well-formed measurement key.
 
     Output timestamp: Float64 epoch seconds for Arrow / uPlot.
     """
@@ -712,6 +675,9 @@ def _execute_v2_align_unified_sql(
     cte_sql_parts: List[str] = []
     params: List[Any] = []
 
+    def bucket_value(aggregate: str) -> str:
+        return (f"locf({aggregate})" if fill_previous else aggregate) + "::float8"
+
     def telemetry_cagg_source(
         interval: str, prefer_local_daily: bool
     ) -> Optional[Tuple[str, str]]:
@@ -729,7 +695,9 @@ def _execute_v2_align_unified_sql(
     for i, spec in enumerate(ordered_specs):
         kind = spec.get("kind")
         attr = str(spec.get("attr") or "").strip()
-        # SAFE: i is an integer from enumerate(), immune to SQLi.
+        agg = spec.get("agg") or "avg"
+        agg_sql = _SERIES_AGGREGATES[agg]
+        # SAFE: i is an integer from enumerate() and agg_sql a constant, immune to SQLi.
         if kind == "weather":
             key = str(spec.get("key") or "").strip()
             if attr not in VALID_ATTRIBUTES:
@@ -738,7 +706,7 @@ def _execute_v2_align_unified_sql(
             cte_sql_parts.append(
                 f"""series_{i} AS (
   SELECT time_bucket_gapfill(%s::interval, e.observed_at) AS bucket,
-         locf(AVG({_weather_value_sql(attr)}))::float8 AS value_{i}
+         {bucket_value(f"{agg_sql}({_weather_value_sql(attr)})")} AS value_{i}
   FROM telemetry_events e
   WHERE {_WEATHER_ROW_FILTER}
   GROUP BY time_bucket_gapfill(%s::interval, e.observed_at)
@@ -764,10 +732,15 @@ def _execute_v2_align_unified_sql(
             )
             if cagg_source:
                 table_name, bucket_col = cagg_source
+                value_sql = "AVG(average(stats_summary))"
+                if agg != "avg":
+                    # The summaries only approximate the extremes.
+                    table_name, bucket_col = "telemetry_measurements", "observed_at"
+                    value_sql = f"{agg_sql}(value)"
                 cte_sql_parts.append(
                     f"""series_{i} AS (
   SELECT time_bucket_gapfill(%s::interval, {bucket_col}) AS bucket,
-         locf(AVG(average(stats_summary)))::float8 AS value_{i}
+         {bucket_value(value_sql)} AS value_{i}
   FROM {table_name}
   WHERE tenant_id = %s
     AND {bucket_col} >= %s AND {bucket_col} < %s
@@ -783,7 +756,7 @@ def _execute_v2_align_unified_sql(
                         start_dt,
                         end_dt,
                         attr,
-                        candidates,
+                        _measurement_entity_ids(tenant_id, candidates, attr),
                         bucket_interval,
                     ]
                 )
@@ -791,7 +764,7 @@ def _execute_v2_align_unified_sql(
                 cte_sql_parts.append(
                     f"""series_{i} AS (
   SELECT time_bucket_gapfill(%s::interval, e.observed_at) AS bucket,
-         locf(AVG({_MEASUREMENT_AS_FLOAT_SQL}))::float8 AS value_{i}
+         {bucket_value(f"{agg_sql}({_MEASUREMENT_AS_FLOAT_SQL})")} AS value_{i}
   FROM telemetry_events e
   WHERE e.tenant_id = %s AND e.observed_at >= %s AND e.observed_at < %s
     AND (e.entity_id = ANY(%s) OR e.device_id = ANY(%s))
@@ -2095,11 +2068,6 @@ def get_v2_entity_timeseries(entity_urn: str):
                     # (legacy weather columns → telemetry_events payload.measurements keys)
                     sk = _resolve_telemetry_measurement_key(a)
                     if sk is None:
-                        # Reverse lookup: weather column like 'temp_avg' might map to 'temperature'
-                        rev = _TELEMETRY_MEASUREMENT_UI_ALIASES.get(a)
-                        if rev:
-                            sk = rev if rev in _telemetry_measurement_whitelist() else None
-                    if sk is None:
                         return jsonify(
                             {"error": f"Unknown telemetry attribute: {a}"}
                         ), 400
@@ -2182,7 +2150,9 @@ def post_v2_timeseries_query():
     Multi-series align in one SQL round-trip: dynamic CTEs per series, then chained
     FULL OUTER JOIN ... USING (bucket) (Postgres merges bucket); at most MAX_V2_QUERY_SERIES series (413).
 
-    Body: time_from, time_to, resolution, series: [{ entity_urn | entity_id, attribute }, ...].
+    Body: time_from, time_to, resolution, series: [{ entity_urn | entity_id, attribute, agg? }, ...],
+    fill?. ``agg``: avg (default) | min | max. ``fill``: previous (default: an empty bucket
+    repeats the value before it) | none (it is null).
 
     Arrow IPC: timestamp is Float64 epoch seconds (mandate §6 / uPlot worker).
     """
@@ -2219,6 +2189,10 @@ def post_v2_timeseries_query():
     if start_dt >= end_dt:
         return jsonify({"error": "time_from must be before time_to"}), 400
 
+    fill = body.get("fill", "previous")
+    if fill not in ("previous", "none"):
+        return jsonify({"error": "fill must be previous or none"}), 400
+
     ordered_specs: List[Dict[str, Any]] = []
 
     for i, item in enumerate(series):
@@ -2230,6 +2204,9 @@ def post_v2_timeseries_query():
             return jsonify(
                 {"error": f"series[{i}] needs entity_urn and attribute"}
             ), 400
+        agg = item.get("agg", "avg")
+        if not isinstance(agg, str) or agg not in _SERIES_AGGREGATES:
+            return jsonify({"error": f"series[{i}]: agg must be avg, min or max"}), 400
         attr_s = str(attr).strip()
         plan = plan_timeseries_read(tenant_id, str(urn).strip())
         mode = plan.get("mode")
@@ -2238,7 +2215,9 @@ def post_v2_timeseries_query():
             wcol = _resolve_weather_attribute(attr_s)
             wk = str(plan.get("weather_key") or "").strip()
             if wcol and wk and _SAFE_WEATHER_ENTITY_KEY.match(wk):
-                ordered_specs.append({"kind": "weather", "key": wk, "attr": wcol})
+                ordered_specs.append(
+                    {"kind": "weather", "key": wk, "attr": wcol, "agg": agg}
+                )
                 continue
             # Attributes without a legacy weather
             # column (or entities without a key) are served from telemetry_events
@@ -2246,7 +2225,7 @@ def post_v2_timeseries_query():
         spec, err = _telemetry_series_spec(plan, str(urn).strip(), attr_s)
         if err:
             return jsonify({"error": f"series[{i}]: {err}"}), 400
-        ordered_specs.append(spec)
+        ordered_specs.append({**spec, "agg": agg})
 
     accept = (request.headers.get("Accept") or "").split(",")[0].strip().lower()
     kinds = {str(s.get("kind")) for s in ordered_specs}
@@ -2267,6 +2246,7 @@ def post_v2_timeseries_query():
                 resolution,
                 ordered_specs,
                 daily_local=USE_TENANT_LOCAL_DAILY,
+                fill_previous=fill == "previous",
             )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400

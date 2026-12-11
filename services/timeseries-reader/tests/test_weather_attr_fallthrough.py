@@ -58,7 +58,7 @@ def _telemetry_row(measurements, when=None):
 
 
 # ---------------------------------------------------------------------------
-# Whitelist: real WeatherObserved measurement keys must resolve as telemetry
+# Any well-formed measurement key resolves as telemetry
 # ---------------------------------------------------------------------------
 
 
@@ -72,14 +72,17 @@ def _telemetry_row(measurements, when=None):
         "windSpeedMax",
         "gddAccumulated",
         "gustSpeed",
+        "photosyntheticPhotonFluxDensity",
+        "stemDiameterVariation1Min",
     ],
 )
-def test_weather_station_keys_in_telemetry_whitelist(attr):
+def test_measurement_keys_resolve(attr):
     assert app._resolve_telemetry_measurement_key(attr) == attr
 
 
-def test_unknown_attribute_still_rejected():
-    assert app._resolve_telemetry_measurement_key("fooBar") is None
+@pytest.mark.parametrize("attr", ["", "1a", "a b", "a'b", "a\"b", "a%", "a;b", "a,b", "a.b", "á", "a\x00", "a" * 129])
+def test_malformed_attribute_is_rejected(attr):
+    assert app._resolve_telemetry_measurement_key(attr) is None
 
 
 # ---------------------------------------------------------------------------
@@ -141,10 +144,10 @@ def test_get_weather_mode_unknown_attr_still_400(plan, db_conn, weather_q, fetch
     db_conn.return_value.__enter__.return_value = MagicMock()
 
     with app.app.test_client() as c:
-        r = c.get(QUERY + "&attrs=fooBar", headers=HEADERS)
+        r = c.get(QUERY + "&attrs=foo%27Bar", headers=HEADERS)
 
     assert r.status_code == 400
-    assert "fooBar" in r.get_json()["error"]
+    assert "foo'Bar" in r.get_json()["error"]
 
 
 @patch("app._fetch_telemetry_rows")
@@ -221,6 +224,6 @@ def test_batch_unknown_attr_still_400(plan):
     plan.return_value = dict(WEATHER_PLAN)
 
     with app.app.test_client() as c:
-        r = c.post("/api/timeseries/v2/query", json=_batch_body("fooBar"), headers=HEADERS)
+        r = c.post("/api/timeseries/v2/query", json=_batch_body("foo'Bar"), headers=HEADERS)
 
     assert r.status_code == 400
