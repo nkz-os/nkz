@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('@/services/api', () => ({ default: { getDeviceMeasurements: get } }));
@@ -8,6 +8,8 @@ vi.mock('@/context/I18nContext', () => ({
   useI18n: () => ({ language: 'en', t: (k: string, v?: { age?: string; n?: number }) =>
     (v?.age ? `last ${v.age}` : v?.n !== undefined ? `${v.n} ${k.split('_').pop()}` : WORDS[k] ?? k) }),
 }));
+
+vi.mock('../SensorChart', () => ({ SensorChart: (p: { name: string }) => <p>chart of {p.name}</p> }));
 
 import { SensorReadings } from '../SensorReadings';
 
@@ -45,6 +47,16 @@ describe('SensorReadings', () => {
     expect(get.mock.calls.length).toBeGreaterThan(15);
     expect(screen.getByText('last 22 minutes')).toBeTruthy();
     expect(dot(container)).toContain('bg-nkz-warning');
+  });
+
+  it('charts the magnitude that is pressed', async () => {
+    get.mockResolvedValue([dm('airTemperature', 14, 'CEL', 2), dm('x', 1, 'CEL', 2), { ...dm('y', 0, 'CEL', 2), numValue: undefined, textValue: { value: 'open' } }]);
+    await show();
+    expect(screen.getByText('chart of Air temperature')).toBeTruthy();
+    fireEvent.click(screen.getByText('x'));
+    expect(screen.getByText('chart of x')).toBeTruthy();
+    fireEvent.click(screen.getByText('y'));
+    expect(screen.getByText('chart of x')).toBeTruthy();
   });
 
   it('no data is said, without a light', async () => {

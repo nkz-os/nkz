@@ -578,6 +578,23 @@ class ApiService {
     );
   }
 
+  /** Mean, minimum and maximum of one magnitude of a sensor over time; gaps come as nulls. */
+  async getSensorSeries(deviceUrn: string, reading: { channel: string; low?: string; high?: string },
+    range: { from: number; to: number }, resolution: number, extremes: boolean): Promise<unknown> {
+    const of = (attribute: string, agg: 'avg' | 'min' | 'max') => ({ entity_urn: deviceUrn, attribute, agg });
+    const response = await this.client.post('/api/timeseries/v2/query', {
+      time_from: new Date(range.from).toISOString(),
+      time_to: new Date(range.to).toISOString(),
+      resolution,
+      fill: 'none',
+      series: [
+        of(reading.channel, 'avg'),
+        ...(extremes ? [of(reading.low ?? reading.channel, 'min'), of(reading.high ?? reading.channel, 'max')] : []),
+      ],
+    });
+    return response.data;
+  }
+
   async getDeviceTelemetryStats(deviceId: string, params?: {
     start_time?: string;
     end_time?: string;

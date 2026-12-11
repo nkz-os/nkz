@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button, MetricCard, Spinner } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { SensorChart } from './SensorChart';
 import { useDeviceReadings } from '@/hooks/useDeviceReadings';
 import { DeviceReading, formatValue, readingAge, timeOf } from '@/utils/deviceMeasurement';
 
@@ -18,6 +19,10 @@ const inWords = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
 export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => {
   const { t, language } = useI18n();
   const { readings, failed, now, refresh } = useDeviceReadings(deviceId);
+  const [chosen, setChosen] = useState<string | null>(null);
+
+  const charted = readings?.filter((r) => typeof r.value === 'number') ?? [];
+  const shown = charted.find((r) => r.channel === chosen) ?? charted[0];
 
   const label = (channel: string) => {
     const key = `viewer.magnitude.${channel}`;
@@ -38,7 +43,7 @@ export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-sm text-slate-600">
+        <span className="flex items-center gap-2 text-sm text-nkz-text-secondary">
           {lastAge !== null && <span className={`w-2 h-2 rounded-full ${dot}`} />}
           {lastAge !== null && t('viewer.telemetry.last_reading', { age: lastAge })}
         </span>
@@ -48,15 +53,19 @@ export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => 
       </div>
       {failed && <p role="alert" className="text-sm text-nkz-danger-strong">{t('viewer.telemetry.load_error')}</p>}
       {readings === null && !failed && <Spinner />}
-      {readings?.length === 0 && <p className="text-sm text-slate-500">{t('viewer.telemetry.no_data')}</p>}
+      {readings?.length === 0 && <p className="text-sm text-nkz-text-secondary">{t('viewer.telemetry.no_data')}</p>}
       <div className="grid grid-cols-2 gap-2">
         {readings?.map((r) => (
           <div key={r.channel} className="min-w-0 break-words" title={r.observedAt ? new Date(r.observedAt).toLocaleString(language) : undefined}>
-            <MetricCard label={label(r.channel)} value={formatValue(r.value, language)} unit={r.unit ?? undefined} />
-            <p className="text-xs text-slate-500 mt-0.5">{ageText(r.observedAt) ?? t('viewer.telemetry.no_time')}</p>
+            <button type="button" onClick={() => setChosen(r.channel)} disabled={typeof r.value !== 'number'}
+              aria-pressed={r === shown} className={`w-full text-left rounded-nkz-md ${r === shown ? 'ring-2 ring-nkz-info' : ''}`}>
+              <MetricCard label={label(r.channel)} value={formatValue(r.value, language)} unit={r.unit ?? undefined} />
+            </button>
+            <p className="text-xs text-nkz-text-secondary mt-0.5">{ageText(r.observedAt) ?? t('viewer.telemetry.no_time')}</p>
           </div>
         ))}
       </div>
+      {shown && <SensorChart deviceId={deviceId} reading={shown} name={label(shown.channel)} />}
     </div>
   );
 };

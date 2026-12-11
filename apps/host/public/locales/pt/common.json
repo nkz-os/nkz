@@ -2056,6 +2056,20 @@
       "age_hours": "há {{n}} h",
       "age_days": "há {{n}} d"
     },
+    "chart": {
+      "range_2h": "2 h",
+      "range_24h": "24 h",
+      "range_7d": "7 d",
+      "range_30d": "30 d",
+      "range_custom": "Personalizado",
+      "from": "De",
+      "to": "Até",
+      "apply": "Aplicar",
+      "no_data": "Sem dados neste período",
+      "load_error": "Não foi possível ler o histórico",
+      "extremes": "mín. {{low}} · máx. {{high}}",
+      "bad_range": "Período inválido"
+    },
     "magnitude": {
       "airTemperature": "Temperatura do ar",
       "relativeHumidity": "Humidade relativa",

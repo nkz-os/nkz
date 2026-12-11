@@ -19,7 +19,7 @@ describe('deviceReadings', () => {
       legacy('airTemperatureMin', 'airTemperature', 14, 'CEL'),
       legacy('airTemperatureMax', 'airTemperature', 14.1, 'CEL'),
       legacy('airTemperatureStdDev', 'airTemperature', 0.04, 'CEL'),
-    ])).toEqual([{ channel: 'airTemperature', value: 14.0667, unit: '°C', observedAt: AT }]);
+    ])).toEqual([{ channel: 'airTemperature', value: 14.0667, unit: '°C', observedAt: AT, low: 'airTemperatureMin', high: 'airTemperatureMax' }]);
   });
 
   it('reads the SDM shape the same way', () => {
