@@ -2527,6 +2527,11 @@
           "profile_missing": "Falta el perfil de este sensor en la plataforma. Contacta con soporte.",
           "saved": "Cambios guardados.",
           "routing": "Los cambios están guardados, pero el datalogger no los ha recibido. Usa Reintentar en su panel."
+        },
+        "medium": {
+          "current": "Mide: {{medium}}.",
+          "none": "No consta qué mide este sensor, así que algunos módulos no usan sus lecturas. Indícalo en Assets, en el historial de despliegues del sensor.",
+          "unusual": "No encaja con lo que mide el sensor: {{parameters}}. Corrígelo en Assets, en el historial de despliegues del sensor."
         }
       },
       "stop": {
@@ -2584,7 +2589,8 @@
         "error": {
           "generic": "No se ha podido colocar el sensor. Inténtalo de nuevo",
           "in_progress": "Otro cambio de este sensor está en curso. Inténtalo de nuevo en unos segundos.",
-          "link_not_active": "La plataforma aún no configura este datalogger. Configúralo primero."
+          "link_not_active": "La plataforma aún no configura este datalogger. Configúralo primero.",
+          "medium_required": "Indica qué mide el sensor antes de colocarlo."
         },
         "toast": {
           "resumed": "Se ha terminado el intento anterior.",
@@ -2615,11 +2621,17 @@
           "name": "el nombre",
           "location": "la ubicación",
           "parcel": "al menos una parcela",
+          "medium": "qué mide el sensor (aire, suelo, planta…)",
           "output": "al menos una salida marcada",
           "output_incomplete": "parámetro o estadística de una salida marcada",
           "parameter_gone": "una salida usa un parámetro que ya no se ofrece",
           "duplicate_parameter": "dos salidas usan el mismo parámetro",
           "undeclared": "una salida marcada que el datalogger ya no declara"
+        },
+        "medium": {
+          "title": "Qué mide el sensor",
+          "placeholder": "Elige",
+          "hint": "Los módulos solo usan las lecturas del medio que les corresponde."
         }
       },
       "assigned_problem": {

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { LinkOutput, LinkSensor } from '@/services/dataloggersApi';
+import type { Parameter } from '../link/outputRows';
 
 const api = vi.hoisted(() => ({ placeSensor: vi.fn(), changeSensorOutputs: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
@@ -14,6 +15,7 @@ vi.mock('@/services/dataloggersApi', async () => {
   const actual = await vi.importActual<typeof import('@/services/dataloggersApi')>('@/services/dataloggersApi');
   return { ...actual, ...api };
 });
+vi.mock('@/services/api', () => ({ default: { getSDMEntityInstances: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/context/ToastContext', () => ({ useToastContext: () => toast }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -60,9 +62,16 @@ const K = 'dataloggers.link.place';
 const WS = 'uid-ws';
 const WD = 'uid-wd';
 const PARAMS = [
-  { sdmAttribute: 'windSpeed', unitCode: 'MTS' },
-  { sdmAttribute: 'windDirection', unitCode: 'DD' },
-  { sdmAttribute: 'airTemperature', unitCode: 'CEL' },
+  { sdmAttribute: 'windSpeed', unitCode: 'MTS', defaultMedium: 'ambientAir' },
+  { sdmAttribute: 'windDirection', unitCode: 'DD', defaultMedium: 'ambientAir' },
+  { sdmAttribute: 'airTemperature', unitCode: 'CEL', defaultMedium: 'ambientAir' },
+];
+/** Parameters with no usual medium, or with several. */
+const MEDIA_PARAMS = [
+  { sdmAttribute: 'windSpeed', unitCode: 'MTS', defaultMedium: null },
+  { sdmAttribute: 'airTemperature', unitCode: 'CEL', defaultMedium: 'ambientAir' },
+  { sdmAttribute: 'soilMoisture', unitCode: 'P1', defaultMedium: 'soil' },
+  { sdmAttribute: 'stemDiameter', unitCode: 'MMT', defaultMedium: 'plant' },
 ];
 
 function output(over: Partial<LinkOutput> & Pick<LinkOutput, 'outputUid' | 'name'>): LinkOutput {
@@ -85,7 +94,7 @@ function sensor(outputs: LinkOutput[] = WIND_OUTPUTS, over: Partial<LinkSensor> 
 
 const onClose = vi.fn();
 const onSaved = vi.fn();
-function open(s: LinkSensor = sensor(), parameters = PARAMS, mode: 'place' | 'edit' = 'place') {
+function open(s: LinkSensor = sensor(), parameters: Parameter[] = PARAMS, mode: 'place' | 'edit' = 'place') {
   return render(
     <PlaceSensorDialog dataloggerId="dl-1" sensor={s} parameters={parameters} mode={mode} onClose={onClose} onSaved={onSaved} />,
   );
@@ -166,7 +175,7 @@ describe('PlaceSensorDialog', () => {
       api.placeSensor.mockRejectedValue(axiosError(422, { error: 'output_invalid', outputUid: WD, problem: 'unit_mismatch' }));
       open(sensor(WIND_OUTPUTS.map((o) => (o.outputUid === WD ? { ...o, unit: 'gon' } : o))), [
         ...PARAMS.filter((p) => p.sdmAttribute !== 'windDirection'),
-        { sdmAttribute: 'windDirection', unitCode: 'DD', unit: '°' },
+        { sdmAttribute: 'windDirection', unitCode: 'DD', unit: '°', defaultMedium: 'ambientAir' },
       ] as any);
       ready();
       fireEvent.click(save());
@@ -178,9 +187,9 @@ describe('PlaceSensorDialog', () => {
     it('a 422 unit_mismatch names the parameter chosen on the row, not the proposed one', async () => {
       api.placeSensor.mockRejectedValue(axiosError(422, { error: 'output_invalid', outputUid: WD, problem: 'unit_mismatch' }));
       open(sensor(WIND_OUTPUTS.map((o) => (o.outputUid === WD ? { ...o, unit: 'gon' } : o))), [
-        { sdmAttribute: 'windSpeed', unitCode: 'MTS', unit: 'm/s' },
-        { sdmAttribute: 'windDirection', unitCode: 'DD', unit: '°' },
-        { sdmAttribute: 'airTemperature', unitCode: 'CEL', unit: '°C' },
+        { sdmAttribute: 'windSpeed', unitCode: 'MTS', unit: 'm/s', defaultMedium: 'ambientAir' },
+        { sdmAttribute: 'windDirection', unitCode: 'DD', unit: '°', defaultMedium: 'ambientAir' },
+        { sdmAttribute: 'airTemperature', unitCode: 'CEL', unit: '°C', defaultMedium: 'ambientAir' },
       ] as any);
       ready();
       fireEvent.change(combo(`param-${WD}`), { target: { value: 'airTemperature' } });
@@ -291,6 +300,8 @@ describe('PlaceSensorDialog', () => {
         { outputUid: WS, sdmAttribute: 'windSpeed', statistics: ['mean', 'max'] },
         { outputUid: WD, sdmAttribute: 'windDirection', statistics: ['last'] },
       ],
+      observationContext: { medium: 'ambientAir' },
+      channelOverrides: {},
     });
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(onClose).toHaveBeenCalled();
@@ -472,6 +483,128 @@ describe('PlaceSensorDialog', () => {
       fireEvent.click(screen.getByText('pick-one'));
       fillLocation('-90', '180');
       expect(save().disabled).toBe(false);
+    });
+  });
+
+  describe('what the sensor measures', () => {
+    const out = (outputUid: string, name: string, sdmAttribute: string | null) =>
+      output({ outputUid, name, proposal: sdmAttribute ? { sdmAttribute, unitCode: null, statistics: ['mean'] } : null });
+    const AIR = out('u-air', 'airTemperature', 'airTemperature');
+    const SOIL = out('u-soil', 'soilMoisture', 'soilMoisture');
+    const STEM = out('u-stem', 'Canal 1', null);
+    const missing = () => screen.queryByTestId('place-missing')?.textContent ?? '';
+    const alerts = () => screen.queryAllByRole('alert').map((a) => a.textContent);
+    const sent = async () => {
+      fireEvent.click(save());
+      await waitFor(() => expect(api.placeSensor).toHaveBeenCalled());
+      return api.placeSensor.mock.calls[0][2];
+    };
+    beforeEach(() => {
+      api.placeSensor.mockResolvedValue({ entity_id: 'e', externalId: 'x' });
+    });
+
+    it('shows the proposal and sends what is shown', async () => {
+      open(sensor([AIR]), MEDIA_PARAMS);
+      ready();
+      expect(combo('medium-sensor').value).toBe('ambientAir');
+      expect(await sent()).toMatchObject({ observationContext: { medium: 'ambientAir' }, channelOverrides: {} });
+    });
+
+    it('sends the medium chosen instead of the proposal', async () => {
+      open(sensor([AIR]), MEDIA_PARAMS);
+      ready();
+      fireEvent.change(combo('medium-sensor'), { target: { value: 'equipment' } });
+      expect(await sent()).toMatchObject({ observationContext: { medium: 'equipment' } });
+    });
+
+    it('asks when the platform has nothing to propose: Save waits', async () => {
+      open(sensor([out('u-wind', 'windSpeed', 'windSpeed')]), MEDIA_PARAMS);
+      ready();
+      expect(combo('medium-sensor').value).toBe('');
+      expect(save().disabled).toBe(true);
+      expect(missing()).toContain(`${K}.missing_item.medium`);
+      fireEvent.change(combo('medium-sensor'), { target: { value: 'ambientAir' } });
+      expect(save().disabled).toBe(false);
+    });
+
+    it('an output without a proposal starts unticked; once assigned, its medium is proposed and completed', async () => {
+      open(sensor([STEM]), MEDIA_PARAMS);
+      ready();
+      expect(publish('u-stem').getAttribute('aria-checked')).toBe('false');
+      expect(combo('param-u-stem').value).toBe('');
+      expect(screen.queryByTestId('place-medium')).toBeNull();
+      fireEvent.click(publish('u-stem'));
+      fireEvent.change(combo('param-u-stem'), { target: { value: 'stemDiameter' } });
+      fireEvent.change(combo('stat-u-stem-base'), { target: { value: 'mean' } });
+      expect(combo('medium-sensor').value).toBe('plant');
+      expect(save().disabled).toBe(true);
+      expect(alerts()).toContain('wizard.observation.error.organ_required');
+      const organ = within(screen.getByTestId('place-medium')).getAllByRole('combobox')[1];
+      fireEvent.change(organ, { target: { value: 'stem' } });
+      expect(await sent()).toMatchObject({
+        outputs: [{ outputUid: 'u-stem', sdmAttribute: 'stemDiameter', statistics: ['mean'] }],
+        observationContext: { medium: 'plant', organ: 'stem' }, channelOverrides: {},
+      });
+    });
+
+    it('an output in another medium has its own, in view, and it must be complete', async () => {
+      open(sensor([AIR, SOIL]), MEDIA_PARAMS);
+      ready();
+      expect(combo('medium-sensor').value).toBe('ambientAir');
+      expect(combo('medium-airTemperature').value).toBe('same');
+      expect(combo('medium-soilMoisture').value).toBe('soil');
+      expect(save().disabled).toBe(true);
+      fireEvent.change(screen.getByTestId('medium-soilMoisture-depthFrom'), { target: { value: '10' } });
+      fireEvent.change(screen.getByTestId('medium-soilMoisture-depthTo'), { target: { value: '20' } });
+      expect(await sent()).toMatchObject({
+        observationContext: { medium: 'ambientAir' },
+        channelOverrides: { soilMoisture: { observationContext: { medium: 'soil', depthFrom: 10, depthTo: 20 } } },
+      });
+    });
+
+    it('an output can be put back in the medium of the sensor', async () => {
+      open(sensor([AIR, SOIL]), MEDIA_PARAMS);
+      ready();
+      fireEvent.change(combo('medium-soilMoisture'), { target: { value: 'same' } });
+      expect(await sent()).toMatchObject({ observationContext: { medium: 'ambientAir' }, channelOverrides: {} });
+    });
+
+    it('a refusal for lack of medium says so', async () => {
+      api.placeSensor.mockRejectedValue(axiosError(422, { error: 'medium_required' }));
+      open(sensor([AIR]), MEDIA_PARAMS);
+      ready();
+      fireEvent.click(save());
+      await waitFor(() => expect(alerts()).toContain(`${K}.error.medium_required`));
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    describe('of a sensor already placed', () => {
+      const E = 'dataloggers.link.edit.medium';
+      const placed = (observation: LinkSensor['observation']) => sensor(
+        [{ ...AIR, assigned: { sdmAttribute: 'airTemperature', statistics: ['mean'] } }, SOIL],
+        { state: 'connected', outputsEditable: true, windowSeconds: 60, externalId: 'x', observation });
+      const note = () => screen.queryByTestId('edit-medium')?.textContent ?? null;
+
+      it('is shown, and an added output measured elsewhere is pointed out', () => {
+        open(placed({ observationContext: { medium: 'ambientAir' }, channelOverrides: {} }), MEDIA_PARAMS, 'edit');
+        expect(note()).toContain(`${E}.current`);
+        expect(note()).not.toContain(`${E}.unusual`);
+        fireEvent.click(publish('u-soil'));
+        expect(note()).toContain(`${E}.unusual`);
+        expect(note()).toContain('soilMoisture');
+      });
+
+      it('says when none was saved, and does not block the edit', () => {
+        open(placed({ observationContext: {}, channelOverrides: {} }), MEDIA_PARAMS, 'edit');
+        expect(note()).toContain(`${E}.none`);
+        expect(screen.queryByTestId('place-medium')).toBeNull();
+        expect((screen.getByRole('button', { name: 'dataloggers.link.edit.save' }) as HTMLButtonElement).disabled).toBe(false);
+      });
+
+      it('says nothing with an older server', () => {
+        open(placed(undefined), MEDIA_PARAMS, 'edit');
+        expect(note()).toBeNull();
+      });
     });
   });
 

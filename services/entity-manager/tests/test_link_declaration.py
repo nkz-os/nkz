@@ -257,21 +257,21 @@ def test_status_lists_pending_and_connected_with_proposals(monkeypatch):
     assert wind["assigned"] is None
     by_name = {o["name"]: o for o in sensors["probe-a"]["outputs"]}
     assert by_name["xq_17"]["proposal"] is None and by_name["xq_17"]["problem"] == "unit_unknown"
-    temp = by_name["temp"]  # no name match; its unit belongs to exactly one catalogue attribute
-    assert temp["problem"] is None and temp["proposal"]["sdmAttribute"] == "airTemperature"
+    temp = by_name["temp"]  # no name match: nothing is proposed, and a person can still assign it
+    assert temp["problem"] is None and temp["proposal"] is None
 
 
 def test_status_problem_precedence(monkeypatch):
     st = seeded()
     doc = decl()
     doc["sensors"][0]["outputs"][0].update(name="airTemperature", unit="m/s")   # proposal + mismatch
-    doc["sensors"][0]["outputs"][1].update(name="xq_17", unit="L")              # no parameter, unit known
+    doc["sensors"][0]["outputs"][1].update(name="xq_17", unit="L")              # no name match, unit known
     status = run(st, monkeypatch, lambda c: (put(c, doc), get_status(c))[1])
     probe = [s for s in status["sensors"] if s["name"] == "probe-a"][0]
     outs = {o["name"]: o for o in probe["outputs"]}
     assert outs["airTemperature"]["problem"] == "unit_mismatch"
     assert outs["airTemperature"]["proposal"]["sdmAttribute"] == "airTemperature"
-    assert outs["xq_17"]["problem"] == "no_parameter" and outs["xq_17"]["proposal"] is None
+    assert outs["xq_17"]["problem"] is None and outs["xq_17"]["proposal"] is None
 
 
 def test_status_offers_only_context_parameters(monkeypatch):
@@ -283,7 +283,7 @@ def test_status_offers_only_context_parameters(monkeypatch):
         dataloggers.validate_profile_mappings(
             [{"type": p["sdmAttribute"], "incomingKey": p["sdmAttribute"], "sdmAttribute": p["sdmAttribute"]}])
     assert {p["sdmAttribute"] for p in status["parameters"]} == set(link_proposals.candidates())
-    assert all(set(p) == {"sdmAttribute", "unitCode", "unit"} for p in status["parameters"])
+    assert all(set(p) == {"sdmAttribute", "unitCode", "unit", "defaultMedium"} for p in status["parameters"])
 
 
 def test_status_without_context_file_has_no_parameter_problem(monkeypatch):

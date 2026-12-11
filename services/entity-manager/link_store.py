@@ -43,6 +43,7 @@ from typing import Optional
 from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
+import deployments
 import link_auth
 import link_db
 import link_proposals
@@ -700,15 +701,27 @@ def _iso(value):
     return value.isoformat() if isinstance(value, datetime) else value
 
 
-def _problem(out: dict, proposal, unit_problem: Optional[str]) -> Optional[str]:
-    """duplicate_name, then unit_unknown, then no_parameter, then unit_mismatch."""
+def _problem(out: dict, assignable: bool, unit_problem: Optional[str]) -> Optional[str]:
+    """duplicate_name, then unit_unknown, then no_parameter, then unit_mismatch.
+
+    `no_parameter`: no offered parameter accepts the output. Having no proposal is not a problem, a
+    person chooses the parameter.
+    """
     if out["duplicate_name"]:
         return "duplicate_name"
     if unit_problem == "unit_unknown":
         return "unit_unknown"
-    if proposal is None:
+    if not assignable:
         return "no_parameter"
     return unit_problem
+
+
+def _observation(deployment: Optional[dict]) -> Optional[dict]:
+    """The medium a placed sensor measures; null when it is not placed. An empty context: none was declared."""
+    if deployment is None:
+        return None
+    return {"observationContext": deployment["observationContext"] or {},
+            "channelOverrides": deployment["channelOverrides"] or {}}
 
 
 def _assigned(profile: Optional[dict], sensor: dict, out: dict) -> Optional[dict]:
@@ -801,6 +814,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
 
     legacy_profiles, assigned_unavailable = _legacy_profiles(tenant, sensors)
     records = link_proposals.catalogue(tenant)
+    placed = deployments.current_by_device(tenant, [s["device_urn"] for s in sensors if s["device_urn"]])
     by_sensor = {}
     for out in outputs:
         by_sensor.setdefault(out["sensor_uid"], []).append(out)
@@ -813,7 +827,8 @@ def link_status(tenant: str, dl_id: str) -> dict:
                 tenant, out["name"], out["unit"], records)
             if proposal is not None and unit_problem is None:
                 unit_problem = link_proposals.check_unit(tenant, proposal["sdmAttribute"], out["unit"], records)
-            problem = _problem(out, proposal, unit_problem)
+            problem = _problem(out, proposal is not None or link_proposals.assignable(tenant, out["unit"], records),
+                               unit_problem)
             if problem in ("duplicate_name", "no_parameter"):
                 proposal = None
             assigned = _assigned(profiles.get(sensor["profile_code"]) if sensor["profile_code"]
@@ -835,6 +850,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
                          if sensor["profile_code"] else None,
                          "outputsEditable": sensor["state"] == "connected" and bool(sensor["profile_code"])
                          and bool(sensor["device_urn"]),
+                         "observation": _observation(placed.get(sensor["device_urn"])),
                          "outputs": items})
     link = link or {}
     return {"paired": paired, "assignedUnavailable": assigned_unavailable, "routingState": link.get("routing_state"),

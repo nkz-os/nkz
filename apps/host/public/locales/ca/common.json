@@ -2527,6 +2527,11 @@
           "profile_missing": "Falta el perfil d'aquest sensor a la plataforma. Contacta amb el suport.",
           "saved": "Canvis desats.",
           "routing": "Els canvis estan desats, però el datalogger no els ha rebut. Fes servir Torna-ho a provar al seu panell."
+        },
+        "medium": {
+          "current": "Mesura: {{medium}}.",
+          "none": "No consta què mesura aquest sensor, així que alguns mòduls no fan servir les seves lectures. Indica-ho a Assets, a l'historial de desplegaments del sensor.",
+          "unusual": "No encaixa amb el que mesura el sensor: {{parameters}}. Corregeix-ho a Assets, a l'historial de desplegaments del sensor."
         }
       },
       "stop": {
@@ -2584,7 +2589,8 @@
         "error": {
           "generic": "No s'ha pogut col·locar el sensor. Torna-ho a provar",
           "in_progress": "Un altre canvi d'aquest sensor està en curs. Torna-ho a provar d'aquí a uns segons.",
-          "link_not_active": "La plataforma encara no configura aquest datalogger. Configura'l primer."
+          "link_not_active": "La plataforma encara no configura aquest datalogger. Configura'l primer.",
+          "medium_required": "Indica què mesura el sensor abans de col·locar-lo."
         },
         "toast": {
           "resumed": "S'ha acabat l'intent anterior.",
@@ -2615,11 +2621,17 @@
           "name": "el nom",
           "location": "la ubicació",
           "parcel": "almenys una parcel·la",
+          "medium": "què mesura el sensor (aire, sòl, planta…)",
           "output": "almenys una sortida marcada",
           "output_incomplete": "paràmetre o estadística d'una sortida marcada",
           "parameter_gone": "una sortida fa servir un paràmetre que ja no s'ofereix",
           "duplicate_parameter": "dues sortides fan servir el mateix paràmetre",
           "undeclared": "una sortida marcada que el datalogger ja no declara"
+        },
+        "medium": {
+          "title": "Què mesura el sensor",
+          "placeholder": "Tria",
+          "hint": "Els mòduls només fan servir les lectures del medi que els correspon."
         }
       },
       "assigned_problem": {

@@ -15,7 +15,8 @@ export interface OutputRow {
 
 export type OutputRows = Record<string, OutputRow>;
 /** `unit`: the unit text of record (what the logger must be configured with); older servers omit it. */
-export type Parameter = { sdmAttribute: string; unitCode: string | null; unit?: string | null };
+/** `defaultMedium`: the medium it is usually measured in, only a proposal; null = ask. */
+export type Parameter = { sdmAttribute: string; unitCode: string | null; unit?: string | null; defaultMedium?: string | null };
 
 /** Windows an installer can choose, in seconds; every one divides a day. */
 export const WINDOW_SECONDS = [60, 120, 300, 600, 900, 1800, 3600] as const;
