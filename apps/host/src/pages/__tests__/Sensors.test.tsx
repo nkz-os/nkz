@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-const { get, del, toastError, wizard } = vi.hoisted(() => ({
+const { get, del, toastError, wizard, navigate } = vi.hoisted(() => ({
+  navigate: vi.fn(),
   get: vi.fn(), del: vi.fn(), toastError: vi.fn(), wizard: vi.fn(),
 }));
 vi.mock('@/utils/logger', () => ({
@@ -15,7 +16,7 @@ vi.mock('axios', () => {
   };
   return { default: { create: () => client }, create: () => client };
 });
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
 vi.mock('@/context/KeycloakAuthContext', () => ({ useAuth: () => ({ hasAnyRole: () => true }) }));
 vi.mock('@/context/ToastContext', () => ({ useToastContext: () => ({ success: vi.fn(), error: toastError }) }));
@@ -166,6 +167,20 @@ describe('Sensors page', () => {
     fireEvent.click(screen.getByText('common.refresh'));
     expect(await screen.findByText('sensors.load_error')).toBeTruthy();
     expect(screen.getByText('Probe a')).toBeTruthy();
+  });
+
+  it('opens the map on the sensor', async () => {
+    held = [device('a')];
+    await show('Probe a');
+    fireEvent.click(screen.getByTitle('sensors.view_on_map'));
+    // ViewerContext reads this very parameter.
+    expect(navigate).toHaveBeenCalledWith(`/entities?selectedEntity=${encodeURIComponent(urn('a'))}`);
+  });
+
+  it('a small reading keeps its digits', async () => {
+    held = [device('a', { soilMoisture: prop(0.231, new Date().toISOString()) })];
+    await show('Probe a');
+    expect(screen.getByText('0.231')).toBeTruthy();
   });
 
   it('with no sensors, says so', async () => {
