@@ -36,6 +36,7 @@ import {
     Pencil,
 } from 'lucide-react';
 import { isGatewayDevice } from '@/utils/deviceIds';
+import { SensorReadings } from './SensorReadings';
 import { openEntityEditor } from '@/components/EntityEditor/events';
 
 interface CoreContextPanelProps {
@@ -46,7 +47,7 @@ interface CoreContextPanelProps {
 // Sensor Details Panel - Specialized view for a sensor (Device, AgriSensor)
 // =============================================================================
 
-const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
+const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode }> = ({ entityData, children }) => {
     const { t } = useI18n();
     // Filter out technical/internal fields
     const ignoredFields = [
@@ -127,6 +128,8 @@ const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
                 </div>
             </div>
 
+            {children}
+
             {/* Location */}
             {location && (
                 <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
@@ -183,8 +186,6 @@ const SensorDetailsPanel: React.FC<{ entityData: any }> = ({ entityData }) => {
                     </div>
                 </div>
             )}
-
-            {/* Telemetry Section handled by parent */}
         </div>
     );
 };
@@ -411,19 +412,14 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                         onClose={clearSelection}
                     />
                 ) : isSensor && entityData ? (
-                    <div className="">
-                        <SensorDetailsPanel entityData={entityData} />
-
-                        {/* Telemetry Section appended for Sensors */}
-                        <div className="px-4 pb-4">
-                            <TelemetryTabsSection
-                                entityId={selectedEntityId}
-                                entityType={selectedEntityType}
-                                entityName={entityData?.name}
-                                entityData={entityData}
-                            />
-                        </div>
-                    </div>
+                    <SensorDetailsPanel entityData={entityData}>
+                        <TelemetryTabsSection
+                            entityId={selectedEntityId}
+                            entityType={selectedEntityType}
+                            entityName={entityData?.name}
+                            entityData={entityData}
+                        />
+                    </SensorDetailsPanel>
                 ) : selectedEntityType === 'WeatherObserved' && entityData ? (
                     <div className="p-4 space-y-4">
                         {/* Entity Header for WeatherObserved */}
@@ -820,7 +816,9 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
 
             {/* Tab Content */}
             <div className="mt-2">
-                {activeTab === 'realtime' ? (
+                {activeTab === 'realtime' && entityType === 'Device' ? (
+                    <SensorReadings deviceId={entityId} />
+                ) : activeTab === 'realtime' ? (
                     <EntityTelemetrySection
                         entityId={entityId}
                         entityType={entityType}
