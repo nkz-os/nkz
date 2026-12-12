@@ -1,7 +1,7 @@
 /** What still blocks Save in the placement dialog (final-review M5), as codes of `place.missing_item.*`. */
 import type { LinkOutput } from '@/services/dataloggersApi';
 import { undeclaredStillTicked } from './editRows';
-import type { OutputRows, Parameter } from './outputRows';
+import { hasBase, type OutputRows, type Parameter } from './outputRows';
 
 export type MissingItem =
   | 'name'
@@ -41,7 +41,7 @@ export function missingForSave(input: MissingInput): MissingItem[] {
   const used = new Set<string>();
   for (const o of ticked) {
     const row = rows[o.outputUid];
-    if (row.sdmAttribute === '' || row.statistics.length === 0) missing.add('output_incomplete');
+    if (row.sdmAttribute === '' || !hasBase(row.statistics)) missing.add('output_incomplete');
     else if (!offered.has(row.sdmAttribute)) missing.add('parameter_gone');
     else if (used.has(row.sdmAttribute)) missing.add('duplicate_parameter');
     used.add(row.sdmAttribute);

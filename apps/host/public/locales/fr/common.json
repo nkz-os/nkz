@@ -2578,7 +2578,7 @@
           "max": "Max.",
           "stddev": "Écart-type"
         },
-        "stats_needed": "Choisissez au moins une statistique.",
+        "stats_needed": "Choisissez la valeur principale : moyenne, dernière ou somme.",
         "fix_in_datalogger": "Corrigez l'unité dans le datalogger.",
         "more": "Afficher {{count}} de plus",
         "fewer": "Afficher moins",

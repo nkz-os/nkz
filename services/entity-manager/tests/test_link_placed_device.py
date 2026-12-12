@@ -87,7 +87,7 @@ def test_a_legacy_sensors_device_still_switches_and_the_routing_follows(monkeypa
 
 def outputs_body():
     return {"windowSeconds": 60, "outputs": [
-        {"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]}
+        {"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["mean", "max"]}]}
 
 
 def test_change_outputs_needs_the_device_in_the_reprovisioned_list_and_converges(monkeypatch):
@@ -183,7 +183,7 @@ def two_sensor_world(st):
     return doc
 
 
-def payload(uid, outs, stats=("max",)):
+def payload(uid, outs, stats=("mean", "max")):
     return {"name": "Wind probe" if uid == U1 else "Second", "location": {"lat": 42.0, "lon": -2.0},
             "controlledAsset": [PARCEL], "windowSeconds": 60, "observationContext": {"medium": "ambientAir"},
             "outputs": [{"outputUid": o, "sdmAttribute": a, "statistics": list(stats)} for o, a in outs]}

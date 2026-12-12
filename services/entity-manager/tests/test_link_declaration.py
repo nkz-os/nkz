@@ -259,6 +259,18 @@ def test_status_lists_pending_and_connected_with_proposals(monkeypatch):
     assert by_name["xq_17"]["proposal"] is None and by_name["xq_17"]["problem"] == "unit_unknown"
     temp = by_name["temp"]  # no name match: nothing is proposed, and a person can still assign it
     assert temp["problem"] is None and temp["proposal"] is None
+    assert wind["unitStatistic"] is None and by_name["xq_17"]["unitStatistic"] is None
+
+
+def test_status_marks_an_angle_output_last_without_a_proposal(monkeypatch):
+    """An output named nothing the platform knows, declared in degrees, still starts at `last` once assigned."""
+    st = seeded()
+    doc = decl()
+    doc["sensors"][1]["outputs"][0].update(name="Channel 3", unit="deg")
+    status = run(st, monkeypatch, lambda c: (put(c, doc), get_status(c))[1])
+    out = {s["name"]: s for s in status["sensors"]}["meter-b"]["outputs"][0]
+    assert out["proposal"] is None and out["problem"] is None
+    assert out["unitStatistic"] == "last"
 
 
 def test_status_problem_precedence(monkeypatch):
@@ -283,7 +295,8 @@ def test_status_offers_only_context_parameters(monkeypatch):
         dataloggers.validate_profile_mappings(
             [{"type": p["sdmAttribute"], "incomingKey": p["sdmAttribute"], "sdmAttribute": p["sdmAttribute"]}])
     assert {p["sdmAttribute"] for p in status["parameters"]} == set(link_proposals.candidates())
-    assert all(set(p) == {"sdmAttribute", "unitCode", "unit", "defaultMedium"} for p in status["parameters"])
+    assert all(set(p) == {"sdmAttribute", "unitCode", "unit", "defaultMedium",
+                                                       "defaultStatistic"} for p in status["parameters"])
 
 
 def test_status_without_context_file_has_no_parameter_problem(monkeypatch):

@@ -839,6 +839,7 @@ def link_status(tenant: str, dl_id: str) -> dict:
             items.append({"outputUid": out["output_uid"], "name": out["name"], "unit": out["unit"],
                           "valueType": out["value_type"], "declared": out["declared"],
                           "duplicateName": out["duplicate_name"], "proposal": proposal, "problem": problem,
+                          "unitStatistic": link_proposals.unit_statistic(out["unit"]),
                           "assigned": assigned, "assignedProblem": assigned_problem})
         rendered.append({"sensorUid": sensor["sensor_uid"], "name": sensor["name"],
                          "description": sensor["description"], "state": sensor["state"],

@@ -2578,7 +2578,7 @@
           "max": "Màx.",
           "stddev": "Desv. tip."
         },
-        "stats_needed": "Tria almenys una estadística.",
+        "stats_needed": "Tria el valor principal: mitjana, últim o suma.",
         "fix_in_datalogger": "Corregeix la unitat al datalogger.",
         "more": "Mostrar {{count}} més",
         "fewer": "Mostrar-ne menys",

@@ -11,7 +11,7 @@ export interface StatisticsControlProps {
   disabled?: boolean;
 }
 
-/** One base statistic (mean, last, sum or none) and independent min, max and stddev. */
+/** One main value (mean, last or sum; required to save) and independent min, max and stddev. */
 export function StatisticsControl({ idPrefix, statistics, onChange, disabled }: StatisticsControlProps) {
   const { t } = useTranslation();
   const base = baseOf(statistics);
@@ -25,9 +25,10 @@ export function StatisticsControl({ idPrefix, statistics, onChange, disabled }: 
         <Select
           size="sm"
           value={base}
+          placeholder={t(`${LINK_KEY}.place.stat.none`)}
           disabled={disabled}
           onValueChange={(value) => onChange(withStatistics(value, extras))}
-          options={['none', ...BASE_STATISTICS].map((s) => ({ value: s, label: t(`${LINK_KEY}.place.stat.${s}`) }))}
+          options={BASE_STATISTICS.map((s) => ({ value: s, label: t(`${LINK_KEY}.place.stat.${s}`) }))}
         />
       </div>
       {EXTRA_STATISTICS.map((s) => (
