@@ -996,3 +996,17 @@ def test_finished_gives_the_same_timeline_as_completed_in_both_shapes(name):
     live = [c for c in crops if c.get("provenance") != "placeholder"]
     new_data, idmap = to_new(live, done)
     assert strip(resolve_parcel_crops(new_data, at).to_dict(), idmap) == strip(want, {})
+
+
+def test_a_use_of_treated_seed_neither_opens_nor_closes_a_cycle():
+    # A `pesticide` use linked to its sowing (treated seed) is not an end: the cycle reads as without it.
+    s_ = sow("s", WHEAT, "2025-11-05", cropLifecycle="annual")
+    use = op("s-seed-es-00599", "pesticide", "2025-11-05", WHEAT, hasSowingOperation=oid("s"),
+             hasAgriProductType="urn:ngsi-ld:AgriProductType:acme:ppp-es-00599")
+    at = date(2026, 3, 1)
+    with_use, without = run(data([s_, use]), at=at), run(data([s_]), at=at)
+    assert with_use.to_dict() == without.to_dict()
+    assert with_use.current.crop_id == oid("s") and end(with_use, "s") == (None, None)
+    # Negative control: a harvest with the same link does close it.
+    closed = run(data([s_, harvest("h", "2025-11-06", sowing="s")]), at=at)
+    assert end(closed, "s") == ("2025-11-06", "actual")

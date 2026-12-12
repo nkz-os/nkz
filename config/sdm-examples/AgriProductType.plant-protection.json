@@ -1,0 +1,27 @@
+{
+  "id": "urn:ngsi-ld:AgriProductType:acme:ppp-es-00000",
+  "type": "AgriProductType",
+  "name": {
+    "type": "Property",
+    "value": "Example seed treatment"
+  },
+  "category": {
+    "type": "Property",
+    "value": [
+      "cropProtection"
+    ]
+  },
+  "root": {
+    "type": "Property",
+    "value": true
+  },
+  "relatedSource": {
+    "type": "Property",
+    "value": [
+      {
+        "application": "urn:ngsi-ld:AgriApp:acme:mapa-rpf",
+        "applicationEntityId": "ES-00000"
+      }
+    ]
+  }
+}
