@@ -87,3 +87,14 @@ type `AgriCrop` (deprecated) but still creates it.
 - A harvest no longer closes an unknown-lifecycle perennial species.
 - No equivalent for `actualPlantingDate`, `actualTerminationDate`, `terminationDate` or closed status without an end.
 - Legacy-only parcels give today's timeline (differential test against the previous resolver and broker calls).
+
+## Plant protection products and treated seed
+- `AgriProductType` with `category` `["cropProtection"]`, `root` `true`, one per tenant and product:
+  `ppp-{normalized MAPA number}` with the number in `relatedSource` (application `AgriApp:{tenant}:mapa-rpf`),
+  or `ppp-x-{normalized name}` without a number. Dose and unit never go on the product.
+- `ensure_plant_protection_product(client, tenant, name, registry_number=None)`: POST, 409 = exists, never patched;
+  creates the MAPA `AgriApp` first when there is a number. `registry_number_of(product)` reads the number back.
+- A use of treated seed is its own `AgriParcelOperation` (`operationType` `pesticide`, `hasSowingOperation` -> the
+  sowing, `hasAgriProductType` -> the product), id `seed_use_key(sowing_key, product_urn)`
+  = `{sowing}-seed-{number or x-name}`. The sowing's own `hasAgriProductType` stays the variety. Readers here do
+  not read `pesticide` operations, so a use never opens or closes a cycle.

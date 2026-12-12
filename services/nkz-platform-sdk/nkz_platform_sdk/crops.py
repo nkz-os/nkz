@@ -20,9 +20,13 @@ from typing import Any
 
 FALLOW_KEY = "c_34007"
 EPPO_APP = "eppo-gd"
+# The MAPA register of plant protection products (Spain): source of a product's registry number.
+MAPA_APP = "mapa-rpf"
+CROP_PROTECTION = "cropProtection"
 
 _FALLOW_AGROVOC = "http://aims.fao.org/aos/agrovoc/c_34007"
 _EPPO_APP_NAME = "EPPO Global Database"
+_MAPA_APP_NAME = "Registro de Productos Fitosanitarios (MAPA)"
 _EPPO_CODE = re.compile(r"^[A-Z0-9]{5,6}$")
 
 
@@ -191,6 +195,78 @@ def build_variety(tenant: str, crop_key: str, name: str) -> dict:
     }
 
 
+# ---- plant protection products (treated seed, and later sprayings) -------------
+# One ``AgriProductType`` (category ``cropProtection``) per tenant and product. With a MAPA registry
+# number: ``ppp-{normalized number}``, the number in ``relatedSource`` (never read back from the id).
+# Without one (product outside the catalogue, seed treated in another country): ``ppp-x-{normalized name}``.
+# Dose and unit never go on the product: they belong to the record of each use.
+
+def mapa_app_urn(tenant: str) -> str:
+    return f"urn:ngsi-ld:AgriApp:{tenant}:{MAPA_APP}"
+
+
+def build_mapa_app(tenant: str) -> dict:
+    return {"id": mapa_app_urn(tenant), "type": "AgriApp", "name": _prop(_MAPA_APP_NAME)}
+
+
+def plant_protection_key(name: str, registry_number: str | None = None) -> str:
+    """Local key of a plant protection product: by its registry number, else by its name."""
+    if registry_number is not None:
+        slug = _normalize_name(registry_number) if isinstance(registry_number, str) else ""
+        if not slug:
+            raise ValueError("registry number has no alphanumeric character")
+        return f"ppp-{slug}"
+    slug = _normalize_name(name) if isinstance(name, str) else ""
+    if not slug:
+        raise ValueError("product name has no alphanumeric character")
+    return f"ppp-x-{slug}"
+
+
+def build_plant_protection_product(tenant: str, name: str, registry_number: str | None = None) -> dict:
+    """``AgriProductType`` of a plant protection product; ``name`` and the number kept as written (trimmed)."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("a plant protection product needs a name")
+    number = registry_number.strip() if isinstance(registry_number, str) else registry_number
+    entity: dict[str, Any] = {
+        "id": f"urn:ngsi-ld:AgriProductType:{tenant}:{plant_protection_key(name, number)}",
+        "type": "AgriProductType",
+        "name": _prop(name.strip()),
+        "category": _prop([CROP_PROTECTION]),
+        "root": _prop(True),
+    }
+    if number is not None:
+        entity["relatedSource"] = _prop([{"application": mapa_app_urn(tenant), "applicationEntityId": number}])
+    return entity
+
+
+def registry_number_of(product: dict) -> str | None:
+    """MAPA registry number of a product, from ``relatedSource`` (one object or a list; normalized or keyValues)."""
+    if not isinstance(product, dict):
+        return None
+    source = _unwrap(_attr(product, "relatedSource"))
+    for item in source if isinstance(source, list) else [source]:
+        item = _unwrap(item)
+        if not isinstance(item, dict):
+            continue
+        app = _scalar(item.get("application"))
+        if app is None or not app.endswith(f":{MAPA_APP}"):
+            continue
+        number = _scalar(item.get("applicationEntityId"))
+        if number and number.strip() and not _is_url(number):
+            return number.strip()
+    return None
+
+
+def seed_use_key(sowing_key: str, product_urn: str) -> str:
+    """Local key of the use of one treated-seed product in one sowing: ``{sowing}-seed-{product key}``."""
+    if not isinstance(sowing_key, str) or not _KEY.fullmatch(sowing_key):
+        raise ValueError("sowing_key must match ^[A-Za-z0-9_-]+$")
+    product_key = product_urn.rsplit(":", 1)[-1] if isinstance(product_urn, str) else ""
+    if not product_key.startswith("ppp-") or not _KEY.fullmatch(product_key):
+        raise ValueError("not a plant protection product URN")
+    return f"{sowing_key}-seed-{product_key[len('ppp-'):]}"
+
+
 # ---- writers -----------------------------------------------------------------
 
 _TENANT = re.compile(r"[a-z0-9_-]+")
@@ -242,6 +318,21 @@ async def ensure_crop(client: Any, tenant: str, code_or_name: str, *, role: str)
         if not slug:
             raise ValueError("crop name has no alphanumeric character")
         entity = {"id": crop_urn(tenant, f"x-{slug}"), "type": "AgriCrop", "name": _prop(text)}
+    await _create_once(client, entity)
+    return entity["id"]
+
+
+async def ensure_plant_protection_product(
+    client: Any, tenant: str, name: str, registry_number: str | None = None,
+) -> str:
+    """Make sure the plant protection ``AgriProductType`` (and, with a number, the MAPA ``AgriApp``) exists.
+
+    Returns its URN. Never checks the number against a catalogue: that is the caller's (cue's) job.
+    """
+    _check_tenant(tenant)
+    entity = build_plant_protection_product(tenant, name, registry_number)
+    if registry_number is not None:
+        await _create_once(client, build_mapa_app(tenant))
     await _create_once(client, entity)
     return entity["id"]
 
