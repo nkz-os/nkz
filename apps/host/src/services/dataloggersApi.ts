@@ -324,6 +324,8 @@ export interface LinkOutput {
   assigned: { sdmAttribute: string; statistics: string[] } | null;
   /** The declared unit checked against the parameter it is assigned to; routing is not changed by it. */
   assignedProblem: 'unit_unknown' | 'unit_mismatch' | null;
+  /** The main value the declared unit imposes whatever the parameter (an angle: `last`); null or absent = none. */
+  unitStatistic?: 'last' | null;
 }
 
 export interface LinkSensor {
@@ -405,7 +407,13 @@ export interface LinkStatus {
     } | null;
   };
   /** The only parameters an output can be assigned to; empty = nothing can be assigned. */
-  parameters: Array<{ sdmAttribute: string; unitCode: string | null; unit?: string | null; defaultMedium?: string | null }>;
+  parameters: Array<{
+    sdmAttribute: string;
+    unitCode: string | null;
+    unit?: string | null;
+    defaultMedium?: string | null;
+    defaultStatistic?: string | null;
+  }>;
   sensors: LinkSensor[];
 }
 

@@ -16,7 +16,14 @@ export interface OutputRow {
 export type OutputRows = Record<string, OutputRow>;
 /** `unit`: the unit text of record (what the logger must be configured with); older servers omit it. */
 /** `defaultMedium`: the medium it is usually measured in, only a proposal; null = ask. */
-export type Parameter = { sdmAttribute: string; unitCode: string | null; unit?: string | null; defaultMedium?: string | null };
+/** `defaultStatistic`: the main value an output starts with once this parameter is chosen; older servers omit it. */
+export type Parameter = {
+  sdmAttribute: string;
+  unitCode: string | null;
+  unit?: string | null;
+  defaultMedium?: string | null;
+  defaultStatistic?: string | null;
+};
 
 /** Windows an installer can choose, in seconds; every one divides a day. */
 export const WINDOW_SECONDS = [60, 120, 300, 600, 900, 1800, 3600] as const;
@@ -28,13 +35,41 @@ export const EXTRA_STATISTICS = ['min', 'max', 'stddev'] as const;
 /** More outputs than this: the ones that cannot be placed collapse behind a button. */
 export const COLLAPSE_AFTER = 8;
 
+const isBase = (s: string | null | undefined): s is string => (BASE_STATISTICS as readonly string[]).includes(s ?? '');
+
+/** The main value (mean, last or sum) of a choice; '' when there is none. */
 export function baseOf(statistics: string[]): string {
-  return statistics.find((s) => (BASE_STATISTICS as readonly string[]).includes(s)) ?? 'none';
+  return statistics.find(isBase) ?? '';
+}
+
+/** A published output always carries its parameter's own value: min, max and stddev alone are not enough. */
+export function hasBase(statistics: string[]): boolean {
+  return baseOf(statistics) !== '';
 }
 
 /** The base choice and the extras, in canonical order; a second base statistic is dropped. */
 export function withStatistics(base: string, extras: string[]): string[] {
-  return [...(base === 'none' ? [] : [base]), ...EXTRA_STATISTICS.filter((s) => extras.includes(s))];
+  return [...(isBase(base) ? [base] : []), ...EXTRA_STATISTICS.filter((s) => extras.includes(s))];
+}
+
+/**
+ * The main value an output starts with once a parameter is chosen: the one its declared unit imposes (an angle
+ * takes `last`), else the parameter's own. It never depends on the output's name. '' when the server says
+ * nothing (an older server).
+ */
+export function defaultBase(output: LinkOutput, parameter: Parameter | undefined): string {
+  if (isBase(output.unitStatistic)) return output.unitStatistic;
+  return isBase(parameter?.defaultStatistic) ? parameter.defaultStatistic : '';
+}
+
+/**
+ * Choosing a parameter for a row: its main value becomes the parameter's default and the extras are kept. When the
+ * server gives no default the row keeps what it had; a row with no main value stays without one and Save waits.
+ */
+export function withParameter(output: LinkOutput, row: OutputRow, parameters: Parameter[], sdmAttribute: string): Partial<OutputRow> {
+  const base = defaultBase(output, parameters.find((p) => p.sdmAttribute === sdmAttribute));
+  if (base === '') return { sdmAttribute };
+  return { sdmAttribute, statistics: withStatistics(base, row.statistics) };
 }
 
 export function normalizeStatistics(statistics: string[]): string[] {
@@ -74,9 +109,9 @@ export function rowsFromProposals(outputs: LinkOutput[], parameters: Parameter[]
   return rows;
 }
 
-/** A ticked row needs a parameter the platform offers and at least one statistic. */
+/** A ticked row needs a parameter the platform offers and a main value (mean, last or sum). */
 export function rowIsComplete(row: OutputRow, parameters: Parameter[]): boolean {
-  return parameters.some((p) => p.sdmAttribute === row.sdmAttribute) && row.statistics.length > 0;
+  return parameters.some((p) => p.sdmAttribute === row.sdmAttribute) && hasBase(row.statistics);
 }
 
 /** The body's `outputs`: exactly the ticked rows of publishable outputs, in the order the logger declared them. */

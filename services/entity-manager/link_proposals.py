@@ -133,16 +133,34 @@ def _default_medium(row):
     return medium if isinstance(medium, str) and medium in MEDIA else None
 
 
+def _parameter_statistic(row) -> str:
+    """The base statistic a parameter starts with: `last` for a cumulative quantity (a counter), else `mean`."""
+    return "last" if (row or {}).get("temporal_semantics") == "cumulative" else "mean"
+
+
+def unit_statistic(unit_text) -> Optional[str]:
+    """The base statistic a declared unit imposes, or None: `last` for an angle (a mean of angles is wrong at 0/360)."""
+    return "last" if _code(unit_text) == _ANGLE_CODE else None
+
+
+def default_statistic(unit_text, row) -> str:
+    """The base statistic an output starts with once its parameter is chosen: the unit's, else the parameter's."""
+    return unit_statistic(unit_text) or _parameter_statistic(row)
+
+
 def parameters(tenant: str, records: Optional[dict] = None) -> list:
-    """The offered parameters: `{"sdmAttribute", "unitCode", "unit", "defaultMedium"}`.
+    """The offered parameters: `{"sdmAttribute", "unitCode", "unit", "defaultMedium", "defaultStatistic"}`.
 
     `unit` is the human-readable unit of record. `defaultMedium` is the medium the parameter is usually
     measured in, a proposal for the person who places the sensor; null means they are asked.
+    `defaultStatistic` is the base statistic the parameter starts with (`mean` or `last`); an output whose
+    declared unit imposes one (`unitStatistic` of the output) takes that instead.
     """
     records = catalogue(tenant) if records is None else records
     return [{"sdmAttribute": name, "unitCode": _record_code(records.get(name)),
              "unit": _record_unit(records.get(name)),
-             "defaultMedium": _default_medium(records.get(name))} for name in candidates()]
+             "defaultMedium": _default_medium(records.get(name)),
+             "defaultStatistic": _parameter_statistic(records.get(name))} for name in candidates()]
 
 
 def assignable(tenant: str, unit_text: Optional[str], records: Optional[dict] = None) -> bool:
@@ -162,11 +180,9 @@ def propose(tenant: str, name: str, unit_text: Optional[str], records: Optional[
     chosen = next((c for c in names if _normal(c) == wanted), None)
     if chosen is None:
         return None
-    row = records.get(chosen) or {}
-    last = declared == _ANGLE_CODE or row.get("temporal_semantics") == "cumulative"
     return {"sdmAttribute": chosen,
             "unitCode": None if declared is _UNKNOWN else declared,
-            "statistics": ["last"] if last else ["mean"]}
+            "statistics": [default_statistic(unit_text, records.get(chosen))]}
 
 
 def check_unit(tenant: str, sdm_attribute: str, unit_text: Optional[str],

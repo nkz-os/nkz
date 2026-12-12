@@ -2578,7 +2578,7 @@
           "max": "Máx.",
           "stddev": "Desvio padrão"
         },
-        "stats_needed": "Escolha pelo menos uma estatística.",
+        "stats_needed": "Escolha o valor principal: média, último ou soma.",
         "fix_in_datalogger": "Corrija a unidade no datalogger.",
         "more": "Mostrar mais {{count}}",
         "fewer": "Mostrar menos",

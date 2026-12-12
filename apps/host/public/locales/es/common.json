@@ -2578,7 +2578,7 @@
           "max": "Máx.",
           "stddev": "Desv. típ."
         },
-        "stats_needed": "Elige al menos una estadística.",
+        "stats_needed": "Elige el valor principal: media, último o suma.",
         "fix_in_datalogger": "Corrige la unidad en el datalogger.",
         "more": "Mostrar {{count}} más",
         "fewer": "Mostrar menos",

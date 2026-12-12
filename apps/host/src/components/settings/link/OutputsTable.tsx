@@ -4,7 +4,7 @@ import { Button, Checkbox, Select } from '@nekazari/ui-kit';
 import type { LinkOutput } from '@/services/dataloggersApi';
 import { ASSIGNED_PROBLEMS, enumKey, LINK_KEY, PLACE_PROBLEMS } from './linkText';
 import {
-  COLLAPSE_AFTER, isTickable, parametersInUse, type OutputRow, type OutputRows, type Parameter,
+  COLLAPSE_AFTER, hasBase, isTickable, parametersInUse, withParameter, type OutputRow, type OutputRows, type Parameter,
 } from './outputRows';
 import { StatisticsControl } from './StatisticsControl';
 import { unitMismatchText } from './unitMismatch';
@@ -111,7 +111,7 @@ export function OutputsTable({
                     value={row.sdmAttribute}
                     placeholder={t(`${LINK_KEY}.place.parameter_placeholder`)}
                     disabled={frozen}
-                    onValueChange={(value) => onRowChange(o.outputUid, { sdmAttribute: value })}
+                    onValueChange={(value) => onRowChange(o.outputUid, withParameter(o, row, parameters, value))}
                     options={parameters.map((p) => ({
                       value: p.sdmAttribute,
                       label: p.sdmAttribute,
@@ -125,7 +125,7 @@ export function OutputsTable({
                   disabled={frozen}
                   onChange={(statistics) => onRowChange(o.outputUid, { statistics })}
                 />
-                {row.ticked && row.statistics.length === 0 && (
+                {row.ticked && !hasBase(row.statistics) && (
                   <span className="text-xs text-nkz-danger-strong">{t(`${LINK_KEY}.place.stats_needed`)}</span>
                 )}
               </div>

@@ -644,13 +644,13 @@ def test_an_output_change_produces_a_new_routing_version(monkeypatch):
     with placed(st, monkeypatch) as (c, w):
         assert confirm(c).status_code == 201
         r = change(c, {"windowSeconds": None, "outputs": [
-            {"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]})
+            {"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["mean", "max"]}]})
         assert r.status_code == 200, r.get_json()
     assert link(st)["routing_version"] == 2
     device = stored(st)["devices"][0]
     assert device["windowSeconds"] is None
     assert device["outputs"] == [{"outputUid": f"{SENSOR}-speed", "sensorUid": SENSOR, "key": "windSpeed",
-                                  "statistics": {"max": "windSpeedMax"}}]
+                                  "statistics": {"mean": "windSpeed", "max": "windSpeedMax"}}]
     assert stored(st)["removed"] == [f"{SENSOR}-direction"]
 
 

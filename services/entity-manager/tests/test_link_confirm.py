@@ -266,6 +266,12 @@ def _first_output(**over):
       {"outputUid": "o2", "sdmAttribute": "windSpeed", "statistics": ["mean"]}], "duplicate_parameter", "o2"),
     ("statistics", [("o1", "windSpeed", "m/s", False)],
      [{"outputUid": "o1", "sdmAttribute": "windSpeed", "statistics": ["median"]}], "statistics_invalid", "o1"),
+    # min/max/stddev alone would publish neither the parameter itself nor anything the context knows
+    ("extras_without_base", [("o1", "windSpeed", "m/s", False)],
+     [{"outputUid": "o1", "sdmAttribute": "windSpeed", "statistics": ["min", "max", "stddev"]}],
+     "statistics_invalid", "o1"),
+    ("no_statistics", [("o1", "windSpeed", "m/s", False)],
+     [{"outputUid": "o1", "sdmAttribute": "windSpeed", "statistics": []}], "statistics_invalid", "o1"),
     ("repeated_output", [("o1", "windSpeed", "m/s", False)],
      [{"outputUid": "o1", "sdmAttribute": "windSpeed", "statistics": ["mean"]},
       {"outputUid": "o1", "sdmAttribute": "windDirection", "statistics": ["last"]}], "duplicate_output", "o1"),
@@ -412,12 +418,12 @@ def test_change_outputs_updates_only_that_device_and_writes_history(monkeypatch)
         st.log.clear()
         st.iota_attrs.clear()
         r = change(c, {"windowSeconds": None, "outputs": [
-            {"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]})
+            {"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["mean", "max"]}]})
         assert r.status_code == 200, r.get_json()
         status = c.get(STATUS, headers=AUTH).get_json()
     profile = st.profiles[one["profile_code"]]
     assert [m["sdmAttribute"] for m in profile["mapping"]["measurements"]] == ["windSpeed"]
-    assert profile["mapping"]["measurements"][0]["statistics"] == ["max"]
+    assert profile["mapping"]["measurements"][0]["statistics"] == ["mean", "max"]
     assert "windowSeconds" not in profile["mapping"]
     assert profile["metadata"] == {"linkOutputs": {f"{SENSOR}-speed": "windSpeed"}}
     assert profile["instance_device_urn"] == one["device_urn"]
@@ -431,7 +437,7 @@ def test_change_outputs_updates_only_that_device_and_writes_history(monkeypatch)
     assert len([h for h in st.profile_history if h["code"] == two["profile_code"]]) == 1
     first = next(s for s in status["sensors"] if s["sensorUid"] == SENSOR)
     by_uid = {o["outputUid"]: o["assigned"] for o in first["outputs"]}
-    assert by_uid == {f"{SENSOR}-speed": {"sdmAttribute": "windSpeed", "statistics": ["max"]},
+    assert by_uid == {f"{SENSOR}-speed": {"sdmAttribute": "windSpeed", "statistics": ["mean", "max"]},
                       f"{SENSOR}-direction": None}
 
 
@@ -457,7 +463,7 @@ def test_change_outputs_reports_a_device_that_could_not_be_updated(monkeypatch):
         assert confirm(c).status_code == 201
         st.fail["iota_update"] = True
         r = change(c, {"outputs": [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
-                                    "statistics": ["max"]}]})
+                                    "statistics": ["mean", "max"]}]})
     assert r.status_code == 502 and r.get_json()["step"] == "device_update"
 
 
@@ -501,7 +507,7 @@ def test_change_outputs_while_another_holder_places_the_sensor_is_409_and_writes
         history, log = list(st.profile_history), list(st.log)
         w.locks.held.add(w.locks.key())
         r = change(c, {"outputs": [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
-                                    "statistics": ["max"]}]})
+                                    "statistics": ["mean", "max"]}]})
     assert r.status_code == 409 and r.get_json() == {"error": "placement_in_progress"}
     assert json.dumps(st.profiles, sort_keys=True, default=str) == profiles
     assert st.profile_history == history and st.log == log
@@ -518,7 +524,7 @@ def test_the_lock_is_released_after_success_registration_failure_and_validation_
         st.fail.clear()
         assert confirm(c).status_code == 201 and w.locks.held == set()
         assert change(c, {"outputs": [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
-                                       "statistics": ["max"]}]}).status_code == 200
+                                       "statistics": ["mean", "max"]}]}).status_code == 200
         assert w.locks.held == set()
         assert change(c, {"outputs": []}).status_code == 400 and w.locks.held == set()
     assert len(w.locks.queries) == 5  # one per call
@@ -568,7 +574,7 @@ def test_confirm_resumed_with_other_outputs_finishes_and_answers_409(monkeypatch
         history = list(st.profile_history)
         other = body()
         other["outputs"] = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
-                             "statistics": ["max"]}]
+                             "statistics": ["mean", "max"]}]
         r = confirm(c, payload=other)
     row = st.declared_sensors[(DL, SENSOR)]
     assert r.status_code == 409 and r.get_json() == {
@@ -700,7 +706,7 @@ def test_confirm_accepts_a_valid_or_null_window(monkeypatch, window):
 def test_change_outputs_applies_the_profile_save_window_rule(monkeypatch, window):
     st = FakeState()
     declare(st)
-    outputs = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]
+    outputs = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["mean", "max"]}]
     with placed(st, monkeypatch) as (c, w):
         assert confirm(c).status_code == 201
         before = json.dumps(st.profiles, sort_keys=True, default=str)
@@ -714,7 +720,7 @@ def test_change_outputs_applies_the_profile_save_window_rule(monkeypatch, window
 def test_change_outputs_accepts_a_valid_or_null_window(monkeypatch, window):
     st = FakeState()
     declare(st)
-    outputs = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["max"]}]
+    outputs = [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed", "statistics": ["mean", "max"]}]
     with placed(st, monkeypatch) as (c, w):
         assert confirm(c).status_code == 201
         r = change(c, {"windowSeconds": window, "outputs": outputs})

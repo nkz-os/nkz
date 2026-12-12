@@ -2578,7 +2578,7 @@
           "max": "Gehien.",
           "stddev": "Desb. tip."
         },
-        "stats_needed": "Aukeratu gutxienez estatistika bat.",
+        "stats_needed": "Aukeratu balio nagusia: batezbestekoa, azkena edo batura.",
         "fix_in_datalogger": "Zuzendu unitatea datalogger-ean.",
         "more": "Erakutsi {{count}} gehiago",
         "fewer": "Erakutsi gutxiago",

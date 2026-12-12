@@ -63,7 +63,7 @@ import link_db
 import link_proposals
 import link_routing
 import writer_move_lock
-from common.window_statistics import STATISTICS
+from common.window_statistics import BASE_NAME_STATISTICS, STATISTICS
 from dataloggers import ApiError
 from db_helper import get_db_connection_with_tenant
 
@@ -227,7 +227,10 @@ def _output_specs(tenant: str, declared: list, body: dict) -> list:
             raise OutputProblem(uid, "duplicate_parameter")
         seen_attributes.add(attribute)
         if (not isinstance(statistics, list) or not statistics
-                or not all(isinstance(s, str) and s in STATISTICS for s in statistics)):
+                or not all(isinstance(s, str) and s in STATISTICS for s in statistics)
+                or not any(s in BASE_NAME_STATISTICS for s in statistics)):
+            # A placed output always publishes its parameter itself (mean, last or sum): min/max/stddev alone
+            # would leave the parameter without a value.
             raise OutputProblem(uid, "statistics_invalid")
         specs.append((row, attribute, list(statistics)))
     return specs

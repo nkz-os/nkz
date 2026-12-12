@@ -2578,7 +2578,7 @@
           "max": "Max",
           "stddev": "Std. dev."
         },
-        "stats_needed": "Choose at least one statistic.",
+        "stats_needed": "Choose the main value: mean, last or sum.",
         "fix_in_datalogger": "Fix the unit in the datalogger.",
         "more": "Show {{count}} more",
         "fewer": "Show fewer",

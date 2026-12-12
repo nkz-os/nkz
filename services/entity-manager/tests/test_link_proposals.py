@@ -87,6 +87,26 @@ def test_parameters_carry_the_catalogue_medium_or_none():
     assert got["relativeHumidity"] is None and got["windSpeed"] is None
 
 
+def test_parameters_carry_their_own_default_statistic():
+    """The base a row starts with comes from the parameter chosen, not from a name-matched proposal."""
+    records = {"precipitation": {"temporal_semantics": "cumulative"}, "airTemperature": {"temporal_semantics": "instant"}}
+    got = {p["sdmAttribute"]: p["defaultStatistic"] for p in link_proposals.parameters(TENANT, records)}
+    assert got["precipitation"] == "last"
+    assert got["airTemperature"] == "mean"
+    assert got["windSpeed"] == "mean"  # no catalogue row
+    assert set(got.values()) <= {"mean", "last"}
+
+
+def test_an_angle_unit_imposes_last_whatever_the_parameter():
+    assert link_proposals.unit_statistic("deg") == "last"
+    assert link_proposals.unit_statistic("m/s") is None
+    assert link_proposals.unit_statistic(None) is None
+    assert link_proposals.unit_statistic("furlongs") is None
+    assert link_proposals.default_statistic("deg", {"temporal_semantics": "instant"}) == "last"
+    assert link_proposals.default_statistic("mm", {"temporal_semantics": "cumulative"}) == "last"
+    assert link_proposals.default_statistic("m/s", None) == "mean"
+
+
 def test_check_unit():
     assert link_proposals.check_unit(TENANT, "airTemperature", "°C") is None
     assert link_proposals.check_unit(TENANT, "airTemperature", "m/s") == "unit_mismatch"

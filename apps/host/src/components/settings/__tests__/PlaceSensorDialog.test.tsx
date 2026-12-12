@@ -71,7 +71,7 @@ const MEDIA_PARAMS = [
   { sdmAttribute: 'windSpeed', unitCode: 'MTS', defaultMedium: null },
   { sdmAttribute: 'airTemperature', unitCode: 'CEL', defaultMedium: 'ambientAir' },
   { sdmAttribute: 'soilMoisture', unitCode: 'P1', defaultMedium: 'soil' },
-  { sdmAttribute: 'stemDiameter', unitCode: 'MMT', defaultMedium: 'plant' },
+  { sdmAttribute: 'stemDiameter', unitCode: 'MMT', defaultMedium: 'plant', defaultStatistic: 'mean' },
 ];
 
 function output(over: Partial<LinkOutput> & Pick<LinkOutput, 'outputUid' | 'name'>): LinkOutput {
@@ -246,7 +246,7 @@ describe('PlaceSensorDialog', () => {
       expect(missing()).toContain(`${K}.missing_item.output`);
       expect(missing()).not.toContain('missing_item.output_incomplete');
       fireEvent.click(publish(WS));
-      fireEvent.change(combo(`stat-${WS}-base`), { target: { value: 'none' } });
+      fireEvent.change(combo(`stat-${WS}-base`), { target: { value: '' } });
       expect(missing()).toContain(`${K}.missing_item.output_incomplete`);
     });
   });
@@ -396,14 +396,23 @@ describe('PlaceSensorDialog', () => {
       expect(api.placeSensor.mock.calls[0][2].outputs[0].statistics).toEqual(['sum', 'stddev']);
     });
 
-    it('a ticked row without any statistic blocks Save and says so; an extra alone is enough', () => {
+    it('a ticked row without a main value blocks Save and says so; min, max and stddev alone are not enough', () => {
       open();
       ready();
-      fireEvent.change(combo(`stat-${WS}-base`), { target: { value: 'none' } });
+      fireEvent.change(combo(`stat-${WS}-base`), { target: { value: '' } });
       expect(save().disabled).toBe(true);
       expect(within(row(WS)).getByText(`${K}.stats_needed`)).toBeTruthy();
-      fireEvent.click(within(row(WS)).getByLabelText(`${K}.stat.min`));
+      for (const extra of ['min', 'max', 'stddev']) fireEvent.click(within(row(WS)).getByLabelText(`${K}.stat.${extra}`));
+      expect(save().disabled).toBe(true);
+      expect(within(row(WS)).getByText(`${K}.stats_needed`)).toBeTruthy();
+      fireEvent.change(combo(`stat-${WS}-base`), { target: { value: 'mean' } });
       expect(save().disabled).toBe(false);
+    });
+
+    it('the main value has no "none" choice', () => {
+      open();
+      const values = Array.from(combo(`stat-${WS}-base`).options).map((o) => o.value);
+      expect(values).toEqual(['', 'mean', 'last', 'sum']); // '' is the mock's empty placeholder
     });
   });
 
@@ -535,7 +544,8 @@ describe('PlaceSensorDialog', () => {
       expect(screen.queryByTestId('place-medium')).toBeNull();
       fireEvent.click(publish('u-stem'));
       fireEvent.change(combo('param-u-stem'), { target: { value: 'stemDiameter' } });
-      fireEvent.change(combo('stat-u-stem-base'), { target: { value: 'mean' } });
+      // the main value comes from the parameter chosen, not from a proposal (the output's name matches nothing)
+      expect(combo('stat-u-stem-base').value).toBe('mean');
       expect(combo('medium-sensor').value).toBe('plant');
       expect(save().disabled).toBe(true);
       expect(alerts()).toContain('wizard.observation.error.organ_required');
@@ -545,6 +555,37 @@ describe('PlaceSensorDialog', () => {
         outputs: [{ outputUid: 'u-stem', sdmAttribute: 'stemDiameter', statistics: ['mean'] }],
         observationContext: { medium: 'plant', organ: 'stem' }, channelOverrides: {},
       });
+    });
+
+    it('an output without a proposal declared in degrees starts at last whatever the parameter', () => {
+      const angle = output({ outputUid: 'u-angle', name: 'Canal 2', unit: 'deg', unitStatistic: 'last' });
+      open(sensor([angle]), MEDIA_PARAMS);
+      fireEvent.click(publish('u-angle'));
+      fireEvent.change(combo('param-u-angle'), { target: { value: 'stemDiameter' } });
+      expect(combo('stat-u-angle-base').value).toBe('last');
+    });
+
+    it('changing the parameter resets the main value to the new one and keeps min, max and stddev', () => {
+      const params = [...MEDIA_PARAMS, { sdmAttribute: 'precipitation', unitCode: 'MMT', defaultMedium: null, defaultStatistic: 'last' }];
+      open(sensor([STEM]), params);
+      fireEvent.click(publish('u-stem'));
+      fireEvent.change(combo('param-u-stem'), { target: { value: 'precipitation' } });
+      expect(combo('stat-u-stem-base').value).toBe('last');
+      fireEvent.click(within(row('u-stem')).getByLabelText(`${K}.stat.max`));
+      fireEvent.change(combo('param-u-stem'), { target: { value: 'stemDiameter' } });
+      expect(combo('stat-u-stem-base').value).toBe('mean');
+      expect(within(row('u-stem')).getByLabelText(`${K}.stat.max`).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('a server that does not say the default main value never invents one: Save waits', () => {
+      const params = MEDIA_PARAMS.map(({ defaultStatistic: _d, ...p }: Parameter) => p);
+      open(sensor([STEM]), params);
+      ready();
+      fireEvent.click(publish('u-stem'));
+      fireEvent.change(combo('param-u-stem'), { target: { value: 'stemDiameter' } });
+      expect(combo('stat-u-stem-base').value).toBe('');
+      expect(save().disabled).toBe(true);
+      expect(within(row('u-stem')).getByText(`${K}.stats_needed`)).toBeTruthy();
     });
 
     it('an output in another medium has its own, in view, and it must be complete', async () => {
