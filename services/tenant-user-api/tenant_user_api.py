@@ -74,6 +74,17 @@ class KeycloakService:
 
 keycloak = KeycloakService()
 
+# Canonical Keycloak token validation (JWKS + RS256 + exp/iss/aud) shared
+# with the api-gateway. tenant-user-api is reached through its own IngressRoute,
+# not only through the gateway, so it MUST validate signatures itself (PND-680).
+try:
+    from common.keycloak_auth import validate_keycloak_token, TokenValidationError
+    KEYCLOAK_AUTH_AVAILABLE = True
+except ImportError as e:
+    logger.error(f"Failed to import keycloak_auth: {e}")
+    KEYCLOAK_AUTH_AVAILABLE = False
+    TokenValidationError = Exception
+
 
 def validate_tenant_admin(f):
     """Decorator to validate that the user is a TenantAdmin"""
@@ -146,8 +157,11 @@ def validate_tenant_admin(f):
 def validate_authenticated_user(f):
     """Decorator to validate that the user is authenticated (any user, not just TenantAdmin)
     
-    Decodes JWT token directly without calling userinfo endpoint (which may not be available).
-    The token is already validated by the API Gateway before reaching this service.
+    Verifies the JWT signature with the canonical Keycloak validator (JWKS,
+    RS256, exp, iss, aud). The service is exposed through its own IngressRoute
+    (gitops overlays/core/networking/ingress.yaml), so requests can arrive
+    WITHOUT passing through the API Gateway — trusting the gateway to have
+    validated the token leaves the direct route open (PND-680). Fail-closed.
     """
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -159,12 +173,15 @@ def validate_authenticated_user(f):
         token = auth_header.split(' ')[1]
         
         try:
-            # Decode token directly (token is already validated by API Gateway)
-            # We only decode to extract user ID, not to validate (API Gateway already did that)
-            decoded = jwt.decode(token, options={"verify_signature": False, "verify_exp": True})
-            
-            # Log decoded token structure for debugging
-            logger.debug(f"Decoded token keys: {list(decoded.keys())}")
+            if not KEYCLOAK_AUTH_AVAILABLE:
+                logger.error("keycloak_auth unavailable; rejecting token (fail-closed)")
+                return jsonify({'error': 'Invalid token'}), 401
+
+            # Verify the signature here — never decode with verify_signature=False
+            # (the gateway is not the only entry point to this service).
+            decoded = validate_keycloak_token(token)
+            if decoded is None:
+                return jsonify({'error': 'Invalid token'}), 401
             
             # Extract user ID from 'sub' claim (standard JWT claim)
             # Keycloak tokens should always have 'sub', but if missing, try alternatives
@@ -192,12 +209,9 @@ def validate_authenticated_user(f):
             logger.debug(f"Authenticated user: {user_id}")
             return f(user_info, user_id, *args, **kwargs)
             
-        except jwt.ExpiredSignatureError:
-            logger.error("Token has expired")
-            return jsonify({'error': 'Token has expired'}), 401
-        except jwt.DecodeError as e:
-            logger.error(f"Token decode error: {e}")
-            return jsonify({'error': 'Invalid token format'}), 401
+        except TokenValidationError as e:
+            logger.warning("Rejected token on authenticated route: %s", e)
+            return jsonify({'error': 'Invalid token'}), 401
         except Exception as e:
             logger.error(f"Token validation error: {e}")
             import traceback
