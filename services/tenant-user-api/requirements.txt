@@ -4,4 +4,9 @@ python-dotenv==1.2.3
 gunicorn==22.0.0
 flask-cors
 PyJWT==2.14.0
+# RS256 signature verification (validate_keycloak_token via PyJWKClient)
+# — without this PyJWT raises has_crypto errors and every authenticated
+# route 401s. CI installs requirements-test.txt first, which masks a missing
+# entry here: keep this pinned (same pin as api-gateway/tenant-webhook).
+cryptography==50.0.1
 psycopg2-binary==2.9.13

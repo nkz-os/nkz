@@ -111,6 +111,26 @@ def client(monkeypatch, trusted_key):
     return api.app.test_client()
 
 
+# ── Dependency guard: RS256 verification needs `cryptography` ──────────────
+
+
+def test_pyjwt_has_crypto_available():
+    """The production image installs ONLY requirements.txt.
+
+    PyJWT cannot verify RS256 signatures (PyJWKClient included) without the
+    `cryptography` package: with has_crypto False every authenticated route
+    fail-closes to 401 (profile editing included). CI masks a missing entry
+    because requirements-test.txt also installs cryptography, so this guard
+    is the failure you see FIRST in a clean environment.
+    """
+    from jwt import algorithms
+
+    assert algorithms.has_crypto is True, (
+        "PyJWT lacks RS256 support: add `cryptography` to "
+        "services/tenant-user-api/requirements.txt (pinned)"
+    )
+
+
 # ── Negative controls: forged / unsigned / expired / foreign issuer ─────────
 
 
