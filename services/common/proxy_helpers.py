@@ -36,10 +36,12 @@ _FILENAME_IN_DISPOSITION = re.compile(r'filename="([^"]*)"')
 
 def _download_disposition(upstream: str, extension: str) -> str:
     """Always ``attachment`` (never shown inline). The module's filename only when it is plain (letters, digits,
-    dot, dash, underscore): anything else, a quote or CR/LF above all, gives a generic name."""
+    dot, dash, underscore) and ends in the type's extension: anything else, a quote or CR/LF above all, gives a
+    generic name."""
     found = _FILENAME_IN_DISPOSITION.search(upstream or "")
     name = found.group(1) if found else ""
-    if not _SAFE_FILENAME.fullmatch(name):
+    # The extension must be the type's: a .html or .hta under application/pdf would open as something else.
+    if not _SAFE_FILENAME.fullmatch(name) or not name.lower().endswith(f".{extension}"):
         name = f"download.{extension}"
     return f'attachment; filename="{name}"'
 

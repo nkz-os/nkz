@@ -34,14 +34,14 @@ def _resp(app, upstream, extra=None):
         return r if not isinstance(r, tuple) else app.make_response(r)
 
 
-@pytest.mark.parametrize("ctype", ["application/pdf", XLSX, "text/csv; charset=utf-8"])
-def test_a_module_file_download_passes_as_an_attachment(app, ctype):
-    up = Upstream(ctype, headers={"Content-Disposition": 'attachment; filename="cuaderno-cue-2026.xlsx"',
+@pytest.mark.parametrize("ctype,ext", [("application/pdf", "pdf"), (XLSX, "xlsx"), ("text/csv; charset=utf-8", "csv")])
+def test_a_module_file_download_passes_as_an_attachment(app, ctype, ext):
+    up = Upstream(ctype, headers={"Content-Disposition": f'attachment; filename="cuaderno-cue-2026.{ext}"',
                                   "Set-Cookie": "x=1", "Content-Security-Policy": "none"})
     r = _resp(app, up, {"Access-Control-Allow-Origin": "https://app.example.test"})
     assert r.status_code == 200 and r.get_data() == b"PK\x03\x04data"
     assert r.headers["Content-Type"].split(";")[0] == ctype.split(";")[0]
-    assert r.headers["Content-Disposition"] == 'attachment; filename="cuaderno-cue-2026.xlsx"'
+    assert r.headers["Content-Disposition"] == f'attachment; filename="cuaderno-cue-2026.{ext}"'
     assert r.headers["X-Content-Type-Options"] == "nosniff"
     assert r.headers["Access-Control-Allow-Origin"] == "https://app.example.test"
     assert "Set-Cookie" not in r.headers
@@ -104,7 +104,32 @@ def test_an_oversized_file_is_refused(app, monkeypatch):
     ('attachment; filename="a b.pdf"', "download.pdf"),
     ('attachment; filename=""', "download.pdf"),
     ("attachment; filename*=UTF-8''x.pdf", "download.pdf"),
+    ('attachment; filename="report.html"', "download.pdf"),
+    ('attachment; filename="report.hta"', "download.pdf"),
+    ('attachment; filename="REPORT.PDF"', "REPORT.PDF"),
+    ('attachment; filename="a.pdf\nX: 1"', "download.pdf"),
 ])
 def test_only_a_plain_filename_is_kept(app, disposition, name):
     r = _resp(app, Upstream("application/pdf", headers={"Content-Disposition": disposition}))
     assert r.headers["Content-Disposition"] == f'attachment; filename="{name}"'
+
+
+@pytest.mark.parametrize("ctype", ["application/pdf, text/html", "text/html, application/pdf"])
+def test_a_multi_valued_content_type_is_refused(app, ctype):
+    assert _resp(app, Upstream(ctype)).status_code == 502
+
+
+@pytest.mark.parametrize("status", [301, 302, 304])
+def test_a_redirect_with_a_listed_type_is_still_refused(app, status):
+    assert _resp(app, Upstream("application/pdf", status=status)).status_code == 502
+
+
+def test_upstream_headers_never_ride_along_with_a_download(app):
+    up = Upstream("  text/csv ; charset=utf-8", headers={
+        "Set-Cookie": "s=1", "Content-Encoding": "gzip", "Cache-Control": "public, max-age=3600", "X-Upstream": "1"})
+    r = _resp(app, up, {"Access-Control-Allow-Origin": "https://app.example.test"})
+    assert r.status_code == 200 and r.headers["Content-Type"].startswith("text/csv")
+    for h in ("Set-Cookie", "Content-Encoding", "X-Upstream"):
+        assert h not in r.headers
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.headers["Access-Control-Allow-Origin"] == "https://app.example.test"
