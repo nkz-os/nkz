@@ -20,6 +20,7 @@ from typing import Dict, Any, List, Optional, Tuple, Union
 from flask import Flask, request, jsonify, g, Response, make_response
 from flask_cors import CORS
 import psycopg2
+import psycopg2.errors
 from psycopg2 import sql
 from psycopg2.extras import RealDictCursor
 from dateutil.parser import isoparse
@@ -49,6 +50,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
 # Imported unguarded: a missing module_auth must crash, never fall into the
 # auth-disabled branch below.
 from module_auth import accept_module_signature
+from common.context_aliases import canonical_attribute
+from common.controlled_property import MAPPING as CONTROLLED_PROPERTY_MAPPING
+from common.window_statistics import SUFFIXES as STATISTIC_SUFFIXES, base_attribute
+from observations.catalogue import visible_properties
 
 try:
     import auth_middleware as _auth_middleware
@@ -220,6 +225,18 @@ _DEVICE_URN = re.compile(
 )
 
 
+def _device_measurement_tails(tenant_id: str, candidates: List[str]) -> List[str]:
+    """`{tenant}:{externalId}` of the devices among the candidates (see _measurement_entity_ids)."""
+    tails = [m.group(1) for m in map(_DEVICE_URN.fullmatch, candidates) if m]
+    if not tails:
+        # A bare device id. Next to a URN it is left out: it is only the URN's last
+        # segment, and another device may be called that.
+        tails = [f"{tenant_id}:{c}" for c in candidates if ":" not in c]
+        if len(tails) != len(candidates):
+            tails = []  # the URN of something that is not a device
+    return tails
+
+
 def _measurement_entity_ids(
     tenant_id: str, candidates: List[str], attr: str
 ) -> List[str]:
@@ -229,13 +246,7 @@ def _measurement_entity_ids(
     `urn:ngsi-ld:DeviceMeasurement:{tenant}:{externalId}:{attr}`
     (common.device_measurement_shape). Other entities are stored under their own id.
     """
-    tails = [m.group(1) for m in map(_DEVICE_URN.fullmatch, candidates) if m]
-    if not tails:
-        # A bare device id. Next to a URN it is left out: it is only the URN's last
-        # segment, and another device may be called that.
-        tails = [f"{tenant_id}:{c}" for c in candidates if ":" not in c]
-        if len(tails) != len(candidates):
-            tails = []  # the URN of something that is not a device
+    tails = _device_measurement_tails(tenant_id, candidates)
     return candidates + [f"urn:ngsi-ld:DeviceMeasurement:{t}:{attr}" for t in tails]
 
 
@@ -1921,12 +1932,390 @@ def _weather_query_columnar(
     return {"timestamps": timestamps, "attributes": attributes}
 
 
+# --- v2 entity read with `aggregation` -------------------------------------------------------
+# The requested aggregation and its bucket (seconds, time_bucket interval). Daily and coarser
+# buckets follow the tenant's clock when USE_TENANT_LOCAL_DAILY (as telemetry_1d_tenant_localized).
+_V2_AGGREGATIONS: Dict[str, Tuple[int, str]] = {
+    "hourly": (3600, "1 hour"),
+    "daily": (86400, "1 day"),
+    "weekly": (604800, "1 week"),
+    "monthly": (2592000, "1 month"),
+}
+_INTERVAL_SECONDS: Dict[str, int] = {pg: sec for sec, pg in STANDARD_INTERVALS}
+# Properties measured as an angle in degrees: a linear mean of 350 and 10 is 180, the opposite
+# direction, so they get the circular mean. An explicit set, not a name pattern.
+_ANGULAR_PROPERTIES = frozenset({"windDirection"})
+# A circular mean whose mean resultant length is below this has no direction (opposite readings
+# or calm): the bucket gets null instead of an arbitrary angle.
+_MIN_RESULTANT_LENGTH = 0.05
+_STATISTIC_FN = {suffix: stat for stat, suffix in STATISTIC_SUFFIXES.items() if stat in ("min", "max")}
+# Functions the continuous aggregates give exactly; the others read the measurement rows, scattered
+# on disk, whose cost grows with the window (measured on a dense logger with a cold cache: under a
+# second for two days, more than 10 s for a week), so they are served for windows up to
+# _V2_EXACT_RANGE and listed in `omitted` beyond it, or when their statement times out.
+_V2_SUMMARY_FNS = frozenset({"avg"})
+_V2_EXACT_RANGE = timedelta(hours=48)
+_V2_STATEMENT_TIMEOUT_MS = 15000
+_V2_ROW_STATEMENT_TIMEOUT_MS = 8000
+_V2_LOCAL_CLOCK_BUCKETS = frozenset({"1 day", "1 week", "1 month"})
+
+
+def _v2_bucket(start_dt: datetime, end_dt: datetime, aggregation: str, limit: int) -> str:
+    """The requested bucket, or the smallest standard one that keeps the window within `limit`
+    buckets when the requested one does not; never finer than requested."""
+    requested_sec, requested = _V2_AGGREGATIONS[aggregation]
+    dynamic = calculate_dynamic_bucket(start_dt, end_dt, limit)
+    return dynamic if _INTERVAL_SECONDS[dynamic] > requested_sec else requested
+
+
+def _v2_property_names(attr: str) -> List[str]:
+    """Catalogue names an attribute may stand for, most specific first: its base name (window
+    statistic suffix stripped), the canonical alias, then the official controlled property."""
+    base = base_attribute(attr)
+    names = [base, canonical_attribute(base)]
+    for name in list(names):
+        row = CONTROLLED_PROPERTY_MAPPING.get(name)
+        if row is not None and row.value:
+            names.append(row.value)
+    return list(dict.fromkeys(names))
+
+
+def _v2_aggregation_fn(attr: str, semantics: Dict[str, str]) -> Tuple[str, bool]:
+    """(bucket function, whether the catalogue semantics of the property was known).
+
+    Angles: circular mean. A counter (`cumulative`): its last reading, so the series shows the
+    counter as the device measured it (increments per period are /api/observations/best's job).
+    Otherwise the window statistic of the channel: Min -> min, Max -> max, anything else -> avg.
+    """
+    names = _v2_property_names(attr)
+    known_semantics = None
+    for name in names:
+        if name in semantics:
+            known_semantics = semantics[name]
+            break
+    known = known_semantics in ("instant", "rate", "cumulative")
+    if any(name in _ANGULAR_PROPERTIES for name in names):
+        return "circular_mean", known
+    if known_semantics == "cumulative":
+        return "last", True
+    for suffix, fn in _STATISTIC_FN.items():
+        if attr.endswith(suffix) and len(attr) > len(suffix):
+            return fn, known
+    return "avg", known
+
+
+def _v2_catalogue_semantics(conn, tenant_id: str) -> Dict[str, str]:
+    """name -> temporal_semantics of the observable properties the tenant sees (a tenant row
+    shadows the global one; deprecated ones are left out)."""
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    try:
+        cur.execute("SELECT set_config('app.current_tenant', %s, true)", (tenant_id,))
+        return {
+            row["name"]: row["temporal_semantics"]
+            for row in visible_properties(cur, tenant_id)
+        }
+    finally:
+        cur.close()
+
+
+def _v2_dm_prefixes(tenant_id: str, candidates: List[str]) -> List[str]:
+    """Id prefixes of the DeviceMeasurement series of the devices among the candidates."""
+    return [f"urn:ngsi-ld:DeviceMeasurement:{t}:" for t in _device_measurement_tails(tenant_id, candidates)]
+
+
+def _v2_tenant_timezone(conn, tenant_id: str) -> str:
+    """The tenant's clock (admin_platform.tenant_timezones, as telemetry_1d_tenant_localized); UTC if unset."""
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT timezone FROM admin_platform.tenant_timezones WHERE tenant_id = %s", (tenant_id,))
+        row = cur.fetchone()
+    finally:
+        cur.close()
+    if not row:
+        return "UTC"
+    value = row["timezone"] if isinstance(row, dict) else row[0]
+    return value or "UTC"
+
+
+def _v2_start_statement(cur, tenant_id: str, timeout_ms: int = _V2_STATEMENT_TIMEOUT_MS) -> None:
+    """Bound every aggregated statement (a timeout must not hold a worker for the gunicorn minute)
+    and set the tenant for row-level security, both for this transaction only."""
+    cur.execute("SET LOCAL statement_timeout = %s", (timeout_ms,))
+    cur.execute("SELECT set_config('app.current_tenant', %s, true)", (tenant_id,))
+
+
+def _v2_series_predicate(prefixes: List[str]) -> Tuple[str, List[str]]:
+    """SQL (after `entity_id = ANY(%s)`) and parameters naming the series under the id prefixes.
+
+    The range lets the entity_id indexes of the aggregates and the compression segments serve the
+    prefix (starts_with alone cannot). ASSUMPTION: the database collation orders by bytes (C.UTF-8,
+    verified 2026-12-14); starts_with keeps the match exact under any collation, so another one
+    could only make the range miss rows, never add foreign ones. Every prefix ends with ':'."""
+    sql = "".join(" OR (entity_id >= %s AND entity_id < %s AND starts_with(entity_id, %s))" for _ in prefixes)
+    params: List[str] = []
+    for prefix in prefixes:
+        params += [prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1), prefix]
+    return sql, params
+
+
+def _v2_bucket_sql(column: str, tz: Optional[str]) -> str:
+    """time_bucket over `column`; with a time zone, the buckets follow that clock (DST-aware)."""
+    return f"time_bucket(%s::interval, {column}, %s)" if tz else f"time_bucket(%s::interval, {column})"
+
+
+def _fetch_v2_summaries(
+    conn,
+    tenant_id: str,
+    *,
+    candidates: List[str],
+    prefixes: List[str],
+    attrs: Optional[List[str]],
+    start: datetime,
+    end: datetime,
+    bucket: str,
+    tz: Optional[str],
+) -> List[Dict[str, Any]]:
+    """Mean per (bucket, attribute) from the hourly continuous aggregate (telemetry_1h), plus the
+    exact series ids found, for the candidates' own ids and their DeviceMeasurement series."""
+    if bucket not in STANDARD_INTERVAL_STRINGS:
+        raise ValueError(f"non-standard bucket: {bucket}")
+    prefix_sql, prefix_params = _v2_series_predicate(prefixes)
+    series = "entity_id = ANY(%s)" + prefix_sql
+    attr_filter = "AND attribute_name = ANY(%s)" if attrs else ""
+    bucket_sql = _v2_bucket_sql("bucket", tz)
+    params: List[Any] = [bucket] + ([tz] if tz else [])
+    params += [tenant_id, list(candidates), *prefix_params, start, end] + ([list(attrs)] if attrs else [])
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    try:
+        _v2_start_statement(cur, tenant_id)
+        cur.execute(
+            f"""
+            SELECT {bucket_sql} AS b,
+                   attribute_name AS k,
+                   average(rollup(stats_summary)) AS avg,
+                   array_agg(DISTINCT entity_id) AS ids
+            FROM telemetry_1h
+            WHERE tenant_id = %s
+              AND ({series})
+              AND bucket >= %s AND bucket < %s
+              {attr_filter}
+            GROUP BY 1, 2
+            ORDER BY 1, 2
+            """,
+            params,
+        )
+        return list(cur.fetchall())
+    finally:
+        cur.close()
+
+
+def _fetch_v2_raw_functions(
+    conn,
+    tenant_id: str,
+    *,
+    entity_ids: List[str],
+    prefixes: List[str],
+    attrs: Optional[List[str]],
+    start: datetime,
+    end: datetime,
+    bucket: str,
+    tz: Optional[str],
+    timeout_ms: int = _V2_STATEMENT_TIMEOUT_MS,
+) -> List[Dict[str, Any]]:
+    """Every row-level function per (bucket, attribute) from telemetry_measurements (the numeric
+    measurements of telemetry_events, written by its insert trigger): the extremes, a counter's
+    last reading and an angle's circular mean, which the summaries cannot give, and the mean.
+
+    The series are named by id (the compression segments), never by the device column, which
+    would decompress the whole tenant. A circular mean whose mean resultant length is below
+    _MIN_RESULTANT_LENGTH has no direction and is NULL."""
+    if bucket not in STANDARD_INTERVAL_STRINGS:
+        raise ValueError(f"non-standard bucket: {bucket}")
+    prefix_sql, prefix_params = _v2_series_predicate(prefixes)
+    series = "entity_id = ANY(%s)" + prefix_sql
+    attr_filter = "AND attribute_name = ANY(%s)" if attrs else ""
+    bucket_sql = _v2_bucket_sql("observed_at", tz)
+    params: List[Any] = [bucket] + ([tz] if tz else [])
+    params += [tenant_id, list(entity_ids), *prefix_params, start, end] + ([list(attrs)] if attrs else [])
+    params.append(_MIN_RESULTANT_LENGTH)
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    try:
+        _v2_start_statement(cur, tenant_id, timeout_ms)
+        cur.execute(
+            f"""
+            WITH agg AS (
+                SELECT {bucket_sql} AS b,
+                       attribute_name AS k,
+                       avg(value) AS avg,
+                       min(value) AS min,
+                       max(value) AS max,
+                       last(value, observed_at) AS last,
+                       avg(sin(radians(value))) AS s,
+                       avg(cos(radians(value))) AS c
+                FROM telemetry_measurements
+                WHERE tenant_id = %s
+                  AND ({series})
+                  AND observed_at >= %s AND observed_at < %s
+                  {attr_filter}
+                GROUP BY 1, 2
+            )
+            SELECT b, k, avg, min, max, last,
+                   CASE WHEN sqrt(s * s + c * c) < %s THEN NULL
+                        ELSE (degrees(atan2(s, c)) + 360.0)::numeric %% 360 END AS circular_mean
+            FROM agg
+            ORDER BY b, k
+            """,
+            params,
+        )
+        return list(cur.fetchall())
+    finally:
+        cur.close()
+
+
+def _v2_aggregated_columnar(rows: List[Dict[str, Any]], fns: Dict[str, str]) -> Dict[str, Any]:
+    """Columnar series from the bucket rows, each attribute with its own function. A bucket where
+    no attribute has a value is left out (a device born mid-window starts at its first bucket)."""
+    by_bucket: Dict[datetime, Dict[str, float]] = {}
+    for row in rows:
+        fn = fns.get(row["k"])
+        value = row.get(fn) if fn else None
+        if value is None:
+            continue
+        by_bucket.setdefault(row["b"], {})[row["k"]] = float(value)
+    buckets_sorted = sorted(by_bucket)
+    names = sorted({k for values in by_bucket.values() for k in values})
+    return {
+        "timestamps": [b.isoformat() for b in buckets_sorted],
+        "attributes": {k: [by_bucket[b].get(k) for b in buckets_sorted] for k in names},
+    }
+
+
+def _v2_aggregated_read(
+    conn,
+    tenant_id: str,
+    entity_urn: str,
+    candidates: List[str],
+    start_dt: datetime,
+    end_dt: datetime,
+    aggregation: str,
+    limit: int,
+    attrs: Optional[List[str]],
+) -> Tuple[Dict[str, Any], int]:
+    """(body, status) of a v2 telemetry read with `aggregation`: the whole window in buckets.
+
+    Means come from the continuous aggregates (summary engine v2) and cover any window. The
+    functions they cannot give (min, max, a counter's last reading, an angle's circular mean) read
+    the measurement rows, only up to _V2_EXACT_RANGE and under their own statement timeout; beyond
+    it, or on that timeout, those attributes are listed in `omitted` instead of being approximated
+    (the means are still returned). Without the summary engine every function reads rows, so the
+    whole read is limited to _V2_EXACT_RANGE.
+    """
+    bucket = _v2_bucket(start_dt, end_dt, aggregation, limit)
+    tz = (
+        _v2_tenant_timezone(conn, tenant_id)
+        if USE_TENANT_LOCAL_DAILY and bucket in _V2_LOCAL_CLOCK_BUCKETS
+        else None
+    )
+    prefixes = _v2_dm_prefixes(tenant_id, candidates)
+    within_exact_range = end_dt - start_dt <= _V2_EXACT_RANGE
+    max_hours = int(_V2_EXACT_RANGE.total_seconds() // 3600)
+    omitted: Dict[str, Dict[str, Any]] = {}
+
+    def omit(names: List[str], reason: str) -> None:
+        for k in names:
+            omitted[k] = {"fn": fns[k], "reason": reason, "max_window_hours": max_hours}
+
+    if TIMESERIES_STATS_ENGINE == "v2":
+        summaries = _fetch_v2_summaries(
+            conn, tenant_id, candidates=candidates, prefixes=prefixes, attrs=attrs,
+            start=start_dt, end=end_dt, bucket=bucket, tz=tz,
+        )
+        ids_by_attr: Dict[str, set] = {}
+        for row in summaries:
+            ids_by_attr.setdefault(row["k"], set()).update(row.get("ids") or [])
+        keys = sorted(ids_by_attr)
+    else:
+        if not within_exact_range:
+            return {
+                "error": f"Aggregation reaches {max_hours} hours at most without the summary engine",
+            }, 400
+        summaries = []
+        keys = []
+
+    semantics = _v2_catalogue_semantics(conn, tenant_id)
+    fns: Dict[str, str] = {}
+    unclassified: List[str] = []
+
+    def classify(names: List[str]) -> None:
+        for key in names:
+            if key not in fns:
+                fns[key], known = _v2_aggregation_fn(key, semantics)
+                if not known:
+                    unclassified.append(key)
+
+    classify(keys)
+    raw_rows: List[Dict[str, Any]] = []
+    if TIMESERIES_STATS_ENGINE == "v2":
+        row_attrs = [k for k in keys if fns[k] not in _V2_SUMMARY_FNS]
+        if row_attrs and within_exact_range:
+            try:
+                # The summaries hold whole hours that begin inside the window: read the same span.
+                raw_rows = _fetch_v2_raw_functions(
+                    conn, tenant_id,
+                    entity_ids=sorted(set().union(*(ids_by_attr[k] for k in row_attrs))),
+                    prefixes=[], attrs=row_attrs,
+                    start=_ceil_time(start_dt, 3600), end=_ceil_time(end_dt, 3600),
+                    bucket=bucket, tz=tz, timeout_ms=_V2_ROW_STATEMENT_TIMEOUT_MS,
+                )
+            except psycopg2.errors.QueryCanceled:
+                conn.rollback()
+                logger.warning(
+                    "v2_aggregation_row_functions_timeout",
+                    extra={"tenant_id": tenant_id, "entity_urn": entity_urn, "attributes": row_attrs},
+                )
+                omit(row_attrs, "statement_timeout")
+        else:
+            omit(row_attrs, "exact_range_exceeded")
+    else:
+        raw_rows = _fetch_v2_raw_functions(
+            conn, tenant_id, entity_ids=list(candidates), prefixes=prefixes, attrs=attrs,
+            start=start_dt, end=end_dt, bucket=bucket, tz=tz,
+        )
+        classify(sorted({row["k"] for row in raw_rows}))
+
+    if unclassified:
+        logger.info(
+            "v2_aggregation_without_catalogue_semantics",
+            extra={
+                "tenant_id": tenant_id,
+                "entity_urn": entity_urn,
+                "attributes": unclassified,
+                "functions": {k: fns[k] for k in unclassified},
+            },
+        )
+    col = _v2_aggregated_columnar(summaries + raw_rows, fns)
+    return {
+        "entity_urn": entity_urn,
+        "series_kind": "telemetry",
+        "aggregation": aggregation,
+        "bucket": bucket,
+        "aggregation_fn": {k: fns[k] for k in col["attributes"]},
+        "omitted": omitted,
+        "timestamps": col["timestamps"],
+        "attributes": col["attributes"],
+    }, 200
+
+
 @app.route("/api/timeseries/v2/entities/<path:entity_urn>/data", methods=["GET"])
 @require_auth
 def get_v2_entity_timeseries(entity_urn: str):
     """
     Unified historical read by canonical NGSI-LD URN (or passthrough id).
-    Query: time_from, time_to (or start_time, end_time), attrs (comma-separated), limit.
+    Query: time_from, time_to (or start_time, end_time), attrs (comma-separated), limit,
+    aggregation (none | hourly | daily | weekly | monthly; default none = raw rows, first `limit`).
+    With an aggregation, a telemetry series covers the whole window in buckets (at most `limit`,
+    coarser than requested only when needed); the response adds `aggregation`, `bucket` and
+    `aggregation_fn` (the function of each attribute). Weather series ignore it.
     Accept: application/json (columnar) or application/vnd.apache.arrow.stream (single attr or first attr only for telemetry multi-attr returns JSON).
     """
     ctx = _resolve_tenant_context()
@@ -1941,6 +2330,9 @@ def get_v2_entity_timeseries(entity_urn: str):
     time_to = request.args.get("time_to") or request.args.get("end_time")
     attrs_raw = request.args.get("attrs") or request.args.get("attribute")
     limit = int(request.args.get("limit", 5000))
+    aggregation = (request.args.get("aggregation") or "none").strip().lower()
+    if aggregation != "none" and aggregation not in _V2_AGGREGATIONS:
+        return jsonify({"error": f"Unknown aggregation: {aggregation}"}), 400
 
     if not time_from or not time_to:
         return jsonify({"error": "time_from and time_to are required"}), 400
@@ -1961,6 +2353,8 @@ def get_v2_entity_timeseries(entity_urn: str):
         .lower()
     )
     want_arrow = accept == ARROW_STREAM_TYPE or "arrow" in accept
+    if want_arrow and aggregation != "none":
+        return jsonify({"error": "Arrow stream is not available with aggregation"}), 400
 
     plan = plan_timeseries_read(tenant_id, entity_urn)
     mode = plan.get("mode")
@@ -1977,6 +2371,31 @@ def get_v2_entity_timeseries(entity_urn: str):
                         ), 400
                     resolved_attrs.append(sk)
                 attrs_list = list(dict.fromkeys(resolved_attrs))
+            if aggregation != "none":
+                try:
+                    body, status = _v2_aggregated_read(
+                        conn,
+                        tenant_id,
+                        entity_urn,
+                        plan.get("device_candidates") or [],
+                        start_dt,
+                        end_dt,
+                        aggregation,
+                        limit,
+                        attrs_list,
+                    )
+                except psycopg2.errors.QueryCanceled:
+                    conn.rollback()
+                    logger.warning(
+                        "v2_aggregation_statement_timeout",
+                        extra={"tenant_id": tenant_id, "entity_urn": entity_urn,
+                               "aggregation": aggregation, "window_s": (end_dt - start_dt).total_seconds()},
+                    )
+                    return jsonify({
+                        "error": "The aggregated read took too long; try a shorter window or a coarser aggregation",
+                        "reason": "statement_timeout",
+                    }), 503
+                return jsonify(body), status
             rows = _fetch_telemetry_rows(
                 conn,
                 tenant_id,
