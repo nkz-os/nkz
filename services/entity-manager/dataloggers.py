@@ -799,12 +799,20 @@ def declared_sensors_on_device(tenant: str, urn: str, placed_only: bool = False,
 
 
 @in_step('link', 'Could not link the device to the datalogger')
-def link_device(tenant: str, dl_id: str, urn: str, external_id: str) -> None:
+def link_device(tenant: str, dl_id: str, urn: str, external_id: str,
+                state: tuple = ('em', None)) -> None:
+    """Link a new device to its datalogger with its writer state in the same INSERT.
+
+    `state` is the one its IoT Agent device was provisioned with (`birth_dm_state`), so the row
+    never says `iota` for a device whose agent holds Device-only mappings.
+    """
+    writer, shape = state
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        cur.execute("INSERT INTO iot_datalogger_devices (datalogger_id, tenant_id, device_urn, external_id) "
-                    "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING device_urn",
-                    (dl_id, tenant, urn, external_id))
+        cur.execute("INSERT INTO iot_datalogger_devices "
+                    "(datalogger_id, tenant_id, device_urn, external_id, dm_writer, dm_shape) "
+                    "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING device_urn",
+                    (dl_id, tenant, urn, external_id, writer, shape))
         if not cur.fetchone():
             conn.rollback()
             raise ApiError(409, 'Device is already on a datalogger')
@@ -853,6 +861,24 @@ def undo_link(tenant: str, urn: str) -> None:
         except ApiError:
             logger.critical("INCONSISTENCY: ACL of datalogger %s not rebuilt after undoing %s; "
                             "reconcile it", link['datalogger_id'], urn)
+
+
+# Moving devices to the IoT Agent, and new devices born on it, is switched off in the source until a
+# move has been run and verified against a live broker; only a code change turns it on (no flag, no
+# environment). One gate for both: `dm_writer_cutover --apply --to iota` and `birth_dm_state`.
+IOTA_WRITER_ENABLED = False
+
+
+def birth_dm_state() -> tuple:
+    """`(dm_writer, dm_shape)` of a device registered now.
+
+    Behind the gate, `("iota", shape in force)`: the IoT Agent writes its DeviceMeasurement entities
+    from the first reading. Otherwise `("em", None)`, the column default.
+    """
+    if not IOTA_WRITER_ENABLED:
+        return 'em', None
+    from blueprints.measurements import shape_in_force
+    return 'iota', shape_in_force()
 
 
 @in_step('db', 'Database error')
@@ -999,10 +1025,17 @@ def check_entity_type(entity_type: str) -> None:
 
 def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
                           entity_type: str, measurements: list,
-                          profile_code: Optional[str] = None) -> None:
+                          profile_code: Optional[str] = None,
+                          state: Optional[tuple] = None) -> None:
+    """Create the IoT Agent device. `state`: the writer state a new device is about to be linked
+    with (`birth_dm_state`); without it, the stored row decides (`iota_attributes_for`)."""
     check_entity_type(entity_type)
     try:
-        attributes = iota_attributes_for(tenant, urn, external_id, profile_code, measurements)
+        if state is None:
+            attributes = iota_attributes_for(tenant, urn, external_id, profile_code, measurements)
+        else:
+            attributes = _attributes_for_state(state, tenant, urn, external_id, profile_code,
+                                               measurements)
     except ValueError as exc:
         raise ApiError(400, str(exc))
     try:
@@ -1197,6 +1230,11 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
                                   lock) -> None:
     import device_models  # it imports this module
 
+    if IOTA_WRITER_ENABLED and not device_link(tenant, urn):
+        # Behind the gate a registration may be in flight: agent device made on `iota`, row not yet
+        # written. A Device-only PUT now would leave it without its DeviceMeasurement mappings once
+        # its row says `iota`. Every registration links its device, so no row is refused.
+        raise ApiError(409, 'Device is not on a datalogger', 'link')
     if declared_sensors_on_device(tenant, urn, placed_only=True, external_id=external_id):
         # Its outputs belong to the instance profile the logger was told about: twin of `move_device`.
         raise ApiError(409, 'Device is declared by its datalogger; change its outputs through the datalogger link',

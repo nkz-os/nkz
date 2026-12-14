@@ -189,6 +189,29 @@ def test_confirm_creates_profile_device_and_history(monkeypatch):
     assert outputs[f"{SENSOR}-direction"] == {"sdmAttribute": "windDirection", "statistics": ["last"]}
 
 
+def test_with_the_gate_open_a_placed_sensor_is_born_on_iota_with_its_instance_profile(monkeypatch):
+    # The datalogger link places sensors through `_register_core`: born on iota in the shape in force,
+    # the agent holding the DeviceMeasurement mappings of the instance profile (window statistics).
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
+    monkeypatch.setenv("DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED", "true")
+    st = FakeState()
+    declare(st)
+    with placed(st, monkeypatch) as (c, w):
+        r = confirm(c)
+        assert r.status_code == 201, r.get_json()
+        got = r.get_json()
+        urn, ext = got["entity_id"], got["externalId"]
+        (code, profile), = instance_profiles(st).items()
+        expected = dataloggers.iota_attributes_for(TENANT, urn, ext, code,
+                                                   profile["mapping"]["measurements"])
+    (row,) = st.devices
+    assert (row["dm_writer"], row["dm_shape"]) == ("iota", "sdm")
+    ((device_id, attrs),) = [(d, a) for d, a in st.iota_attrs if d == ext]
+    assert attrs == expected
+    dm_entities = {a["entity_name"] for a in attrs if a.get("entity_type") == "DeviceMeasurement"}
+    assert len(dm_entities) >= 3  # windSpeed mean and max, windDirection last
+
+
 @pytest.mark.parametrize("name", ["Wind probe", "", "   ", "ñandú — caseta", "gw-station", "GW", "x" * 200,
                                   "A/B+C#D", "---"])
 def test_confirm_generates_external_id_within_rule(name):

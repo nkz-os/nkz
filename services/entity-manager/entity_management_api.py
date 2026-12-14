@@ -255,9 +255,10 @@ app.register_blueprint(calibration_bp)
 app.register_blueprint(diagnostics_bp)
 app.register_blueprint(notify_bp)
 
-from blueprints.measurements import log_sdm_shape_flag  # noqa: E402
+from blueprints.measurements import check_retired_shape_env, log_sdm_shape_flag  # noqa: E402
 
 log_sdm_shape_flag()
+check_retired_shape_env()
 
 # Register the unified notifications blueprint (Alert subs + channels + config)
 try:

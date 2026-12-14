@@ -150,6 +150,48 @@ def test_profile_change_invalid_mapping_is_400_before_anything_is_touched():
     assert not any(e[0] in ("iota", "orion") for e in st.log)
 
 
+def test_with_the_gate_open_a_profile_change_on_a_device_with_no_link_row_is_409(monkeypatch):
+    # A registration in flight (agent device made, row not yet written): a Device-only PUT here
+    # would leave a device born on iota without its DeviceMeasurement mappings.
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
+    st, urn = _state("em")
+    st.devices.clear()
+    with wired(st) as w:
+        _orion_device(w, urn)
+        r = _put_profile(urn)
+    assert r.status_code == 409, r.get_json()
+    assert not any(e[0] in ("iota", "orion") for e in st.log)
+
+
+def test_with_the_gate_closed_a_profile_change_on_a_device_with_no_link_row_is_unchanged(monkeypatch):
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
+    st, urn = _state("em")
+    st.devices.clear()
+    with wired(st) as w:
+        _orion_device(w, urn)
+        r = _put_profile(urn)
+    assert r.status_code == 200, r.get_json()
+
+
+def test_a_profile_save_pushes_only_to_linked_devices(monkeypatch):
+    # The device list comes from the link rows: a device whose registration is in flight (no row
+    # yet) gets no Device-only PUT from a profile save.
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
+    st, linked = _state("iota", "sdm")
+    in_flight = f"urn:ngsi-ld:Device:{TENANT}:S9"
+    body = {"code": "p", "name": "P", "sdm_entity_type": "Device",
+            "mapping": {"measurements": PROFILE["mapping"]["measurements"]}}
+    st.profiles["p"]["tenant_id"] = TENANT
+    with wired(st) as w:
+        for u in (linked, in_flight):
+            _orion_device(w, u)
+        r = client().put("/api/sensors/profiles/p", headers=AUTH,
+                         content_type="application/json", data=json.dumps(body))
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["reprovisioned"] == [linked]
+    assert [d for d, _ in st.iota_attrs] == ["S1"]
+
+
 def test_profile_change_state_read_failure_is_502_and_touches_nothing():
     st, urn = _state("iota", "legacy")
     st.fail["dm_state"] = True
@@ -196,6 +238,50 @@ def test_register_provisions_an_em_device():
     ((_, attrs),) = st.iota_attrs
     assert not _dm(attrs)
     assert st.devices[0]["dm_writer"] == "em"
+
+
+# -- birth: the writer state of a new device ----------------------------------------------
+
+SDM_FLAG = "DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED"
+
+
+def _register_new(monkeypatch, gate, flag):
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", gate)
+    monkeypatch.setenv(SDM_FLAG, flag)
+    st = FakeState()
+    seed_datalogger(st, dl_id=DL)
+    st.profiles["p"] = dict(PROFILE)
+    with wired(st):
+        r = post_json(client(), "/api/sensors/register", BASE)
+    assert r.status_code == 201, r.get_json()
+    return st
+
+
+def test_with_the_gate_closed_a_new_device_is_born_on_em_even_with_the_sdm_flag(monkeypatch):
+    st = _register_new(monkeypatch, False, "true")
+    ((_, attrs),) = st.iota_attrs
+    assert not _dm(attrs)
+    assert (st.devices[0]["dm_writer"], st.devices[0]["dm_shape"]) == ("em", None)
+
+
+@pytest.mark.parametrize("flag,shape", [("false", "legacy"), ("true", "sdm")])
+def test_with_the_gate_open_a_new_device_is_born_on_iota_in_the_shape_in_force(monkeypatch, flag, shape):
+    st = _register_new(monkeypatch, True, flag)
+    ((_, attrs),) = st.iota_attrs
+    row = st.devices[0]
+    assert (row["dm_writer"], row["dm_shape"]) == ("iota", shape)
+    assert _dm(attrs)
+    assert any(a["name"] == "name" for a in _dm(attrs)) == (shape == "sdm")
+    # the agent holds exactly what the single helper builds from the stored row
+    with wired(st):
+        assert attrs == dataloggers.iota_attributes_for(
+            TENANT, row["device_urn"], "S1", "p", PROFILE["mapping"]["measurements"])
+
+
+def test_a_device_born_on_iota_has_its_dm_mappings_before_its_row(monkeypatch):
+    st = _register_new(monkeypatch, True, "true")
+    steps = [e[:2] for e in st.log if e[:2] in (("iota", "provision"), ("db", "link"))]
+    assert steps == [("iota", "provision"), ("db", "link")]
 
 
 # -- write-time validation ---------------------------------------------------------------

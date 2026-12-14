@@ -305,10 +305,11 @@ def test_registration_provisions_the_agent_for_the_profile_code():
     st.devices.clear()
     provisioned = []
     with wired(st), patch.object(dataloggers, "provision_iota_device",
-                                 lambda *a: provisioned.append(a)):
+                                 lambda *a, **kw: provisioned.append((a, kw))):
         r = _register()
     assert r.status_code == 201, r.get_json()
-    assert provisioned == [(TENANT, "KEY123", "S1", URN, "Device", OLD, "p")]
+    # the gate is closed in the source: born on em
+    assert provisioned == [((TENANT, "KEY123", "S1", URN, "Device", OLD, "p"), {"state": ("em", None)})]
 
 
 @pytest.mark.parametrize("profile", [

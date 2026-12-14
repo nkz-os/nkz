@@ -341,8 +341,8 @@ def real_tenant_normaliser(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def move_enabled(monkeypatch):
-    """The shipped constant is off; the tests of the move itself switch it on."""
-    monkeypatch.setattr(cut, "MOVE_TO_IOTA_ENABLED", True)
+    """The shipped gate is off; the tests of the move itself switch it on."""
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
 
 
 @pytest.fixture(autouse=True)
@@ -361,7 +361,19 @@ def sleeps(world, monkeypatch):
     return seen
 
 
+SDM_FLAG = "DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED"
+
+
+@pytest.fixture(autouse=True)
+def shape_env(monkeypatch):
+    """No shape variable leaks in; `run` puts in force the `--shape` a test moves to."""
+    monkeypatch.setenv(SDM_FLAG, "false")
+    monkeypatch.delenv("IOTA_DM_SHAPE", raising=False)
+
+
 def run(*argv):
+    if "--shape" in argv:
+        os.environ[SDM_FLAG] = "true" if argv[argv.index("--shape") + 1] == "sdm" else "false"
     return cut.main(list(argv))
 
 
@@ -1798,7 +1810,7 @@ def test_value_time_equal_to_since_counts_in_every_format(world, http, capsys, s
 # -- the move to iota is disabled ---------------------------------------------------------
 
 def test_apply_to_iota_is_refused_by_default(world, monkeypatch, capsys):
-    monkeypatch.setattr(cut, "MOVE_TO_IOTA_ENABLED", False)
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
     world.add("S1")
     with pytest.raises(SystemExit) as e:
         run(*BASE, "--to", "iota", "--shape", "legacy", "--apply")
@@ -1807,18 +1819,19 @@ def test_apply_to_iota_is_refused_by_default(world, monkeypatch, capsys):
     assert "disabled" in capsys.readouterr().err
 
 
-def test_the_constant_is_off_in_the_source():
+def test_the_gate_is_off_in_the_source():
     import ast
     import pathlib
-    tree = ast.parse(pathlib.Path(cut.__file__).read_text())
+    tree = ast.parse(pathlib.Path(dataloggers.__file__).read_text())
     values = [n.value.value for n in tree.body if isinstance(n, ast.Assign)
-              and any(getattr(t, "id", None) == "MOVE_TO_IOTA_ENABLED" for t in n.targets)]
+              and any(getattr(t, "id", None) == "IOTA_WRITER_ENABLED" for t in n.targets)]
     assert values == [False]
     assert "disabled" in cut.__doc__
+    assert not hasattr(cut, "MOVE_TO_IOTA_ENABLED")  # one gate: births and moves
 
 
 def test_dry_run_verify_and_to_em_keep_working_while_disabled(world, http, monkeypatch):
-    monkeypatch.setattr(cut, "MOVE_TO_IOTA_ENABLED", False)
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
     world.add("S1")
     assert run(*BASE, "--to", "iota", "--shape", "legacy", "--dry-run") == 0
     world.add("S2", writer="iota", shape="legacy", code="p", ms=ONE_MS)
@@ -2012,7 +2025,7 @@ def test_non_canonical_tenant_exits_2(world, tenant):
 
 
 def test_to_em_is_allowed_while_the_constant_is_off(world, monkeypatch):
-    monkeypatch.setattr(cut, "MOVE_TO_IOTA_ENABLED", False)
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
     urn = world.add("S1", writer="iota", shape="sdm")
     world.settle_agent()
     assert run(*BASE, "--to", "em", "--apply") == 0
@@ -3217,3 +3230,35 @@ def test_the_catch_all_log_names_the_failing_frame_and_nothing_it_said(world, ca
     assert re.search(r"at test_dm_writer_cutover\.py:\d+ ", line[0].getMessage())
     assert "SECRET-TEXT-IN-A-MESSAGE" not in caplog.text
     assert not any(r.exc_info for r in line)
+
+
+# -- one shape in force ---------------------------------------------------------------------
+
+@pytest.mark.parametrize("mode", ["--dry-run", "--apply"])
+@pytest.mark.parametrize("flag,shape", [("false", "sdm"), ("true", "legacy")])
+def test_the_shape_must_be_the_one_in_force(world, monkeypatch, capsys, flag, shape, mode):
+    monkeypatch.setenv(SDM_FLAG, flag)
+    world.add("S1")
+    with pytest.raises(SystemExit) as e:
+        cut.main([*BASE, "--to", "iota", "--shape", shape, mode])
+    assert e.value.code == 2
+    assert world.puts == 0 and not world.events("update")
+    assert "shape in force" in capsys.readouterr().err
+
+
+def test_a_retired_shape_variable_that_contradicts_the_flag_stops_the_move(world, monkeypatch, capsys):
+    monkeypatch.setenv("IOTA_DM_SHAPE", "sdm")
+    world.add("S1")
+    with pytest.raises(SystemExit) as e:
+        cut.main([*BASE, "--to", "iota", "--shape", "legacy", "--dry-run"])
+    assert e.value.code == 2
+    assert world.puts == 0
+    assert "IOTA_DM_SHAPE" in capsys.readouterr().err
+
+
+def test_the_way_back_ignores_the_shape_variables(world, http, monkeypatch):
+    monkeypatch.setenv(SDM_FLAG, "true")
+    monkeypatch.setenv("IOTA_DM_SHAPE", "legacy")
+    world.add("S2", writer="iota", shape="legacy", code="p", ms=ONE_MS)
+    world.settle_agent()
+    assert cut.main([*BASE, "--to", "em", "--dry-run"]) == 0

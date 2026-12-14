@@ -5,7 +5,9 @@
     python -m dm_writer_cutover --tenant T [--device URN] --verify --since TIME
 
 `--to iota` makes the IoT Agent write the DeviceMeasurement entities of a device in the
-given `--shape` (required); `--to em` gives them back to the entity-manager (no shape).
+given `--shape` (required), which must be the shape in force (`blueprints.measurements.shape_in_force`,
+from the environment the command runs with: give it the entity-manager's; a retired shape variable that
+contradicts it is refused too, exit 2); `--to em` gives them back to the entity-manager (no shape, no check).
 After a move to `iota` that moved at least one device, `--apply` prints the line to run later:
 `verify in a few minutes with: --tenant T [--device URN] --verify --since TIME` (TIME = UTC, right
 after the last device moved, rounded up to the second).
@@ -48,7 +50,8 @@ a compare-and-set on the state the plan read). A profile change or another move 
 lock makes it stop with exit 1 and nothing written. `--dry-run` and `--verify` take no lock and never write.
 `--apply --to iota` is refused for a tenant with no `tenants` row or with `deleted_at` set;
 `--to em` is the way back and is always allowed. The tenant must be given in canonical form.
-`--apply --to iota` itself is still disabled (refused with exit 2, see MOVE_TO_IOTA_ENABLED);
+`--apply --to iota` itself is still disabled (refused with exit 2, see `dataloggers.IOTA_WRITER_ENABLED`,
+the same gate that keeps new devices born on `em`);
 `--dry-run`, `--verify` and `--to em --apply` work. Each outcome is printed when it happens.
 
 Exit codes: 0 done, 1 a validation, device or verification failure, 2 bad arguments.
@@ -119,6 +122,7 @@ from psycopg2.extras import RealDictCursor
 
 import dataloggers
 import writer_move_lock
+from blueprints.measurements import SDM_SHAPE_FLAG, check_retired_shape_env, shape_in_force
 from common import iot_agent
 from common.tenant_utils import normalize_tenant_id
 from common.device_measurement_shape import SHAPES, measurement_channels
@@ -136,11 +140,9 @@ DEFAULT_SETTLE = 120.0
 # agent applies late, after its own calls.
 MIN_SETTLE = 120.0
 MAX_SETTLE = 600.0
-# Moving devices to the IoT Agent is switched off in the source until a move has been run and
-# verified against a live broker; only a code change turns it on (no flag, no environment).
+# The move to iota is gated by `dataloggers.IOTA_WRITER_ENABLED` (off in the source).
 # Profile changes and profile saves take the shared writer-move lock, so a move waits for them and
 # they are refused (409) while it runs; the windows that remain are described above.
-MOVE_TO_IOTA_ENABLED = False
 _sleep = time.sleep
 SYSTEM_KEYS = frozenset({"id", "type", "@context", "createdAt", "modifiedAt"})
 DEFAULT_VOCABULARY = "https://uri.etsi.org/ngsi-ld/default-context/"
@@ -1437,7 +1439,15 @@ def _args(argv: Optional[List[str]]) -> argparse.Namespace:
             p.error("--to is required with --dry-run/--apply")
         if a.to == 'iota' and not a.shape:
             p.error("--shape is required with --to iota")
-        if a.apply and a.to == 'iota' and not MOVE_TO_IOTA_ENABLED:
+        if a.to == 'iota':
+            try:
+                check_retired_shape_env()
+            except RuntimeError as exc:
+                p.error(str(exc))
+            if a.shape != shape_in_force():
+                p.error(f"--shape {a.shape} is not the shape in force ({shape_in_force()}, from "
+                        f"{SDM_SHAPE_FLAG}); run the command with the entity-manager's environment")
+        if a.apply and a.to == 'iota' and not dataloggers.IOTA_WRITER_ENABLED:
             p.error("moving devices to the IoT Agent is disabled in this build "
                     "(--dry-run, --verify and --to em still work)")
         if a.to == 'em' and a.shape:
