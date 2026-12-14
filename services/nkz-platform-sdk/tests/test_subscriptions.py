@@ -665,3 +665,75 @@ async def test_create_posts_a_different_token_per_tenant():
     }
     assert len(tokens) == 2
     assert "s3cret" not in {json.dumps(json.loads(c.request.content)) for c in post.calls}
+
+
+# --- jsonldContext: the context notifications are compacted with -------------------------
+
+def test_body_declares_the_registrar_context_as_jsonldcontext():
+    registrar = SubscriptionRegistrar(
+        orion_url=ORION, notification_url=NOTIFY, subscriptions=SUBS,
+        module_name="crop-health", context_url="http://ctx.example/platform.jsonld",
+    )
+    body = registrar._body(registrar._subs[0])
+    assert body["jsonldContext"] == "http://ctx.example/platform.jsonld"
+    # Top-level member of the Subscription, not of the notification.
+    assert "jsonldContext" not in body["notification"]
+
+
+def test_body_falls_back_to_the_client_context(monkeypatch):
+    # The same URL OrionClient puts in the Link header when the registrar has none.
+    monkeypatch.setattr(
+        "nkz_platform_sdk.subscriptions.CONTEXT_URL", "http://ctx.example/env.jsonld"
+    )
+    body = make_registrar()._body(make_registrar()._subs[0])
+    assert body["jsonldContext"] == "http://ctx.example/env.jsonld"
+
+
+def test_body_omits_jsonldcontext_without_any_context(monkeypatch):
+    # Negative control: no context anywhere -> no member (the broker keeps its default).
+    monkeypatch.setattr("nkz_platform_sdk.subscriptions.CONTEXT_URL", "")
+    assert "jsonldContext" not in make_registrar()._body(make_registrar()._subs[0])
+
+
+def test_fragment_carries_jsonldcontext_so_a_patch_corrects_existing_subscriptions():
+    registrar = SubscriptionRegistrar(
+        orion_url=ORION, notification_url=NOTIFY, subscriptions=SUBS,
+        module_name="crop-health", context_url="http://ctx.example/platform.jsonld",
+    )
+    fragment = registrar._fragment(registrar._subs[0])
+    assert fragment["jsonldContext"] == "http://ctx.example/platform.jsonld"
+    assert "id" not in fragment
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_created_subscription_jsonldcontext_matches_the_link_header():
+    respx.get(f"{ORION}/ngsi-ld/v1/subscriptions").mock(return_value=Response(200, json=[]))
+    post = respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
+        return_value=Response(201, headers={"Location": "/x"})
+    )
+    await _one_sub_registrar().ensure_all(["acmefarm"])
+    req = post.calls[0].request
+    link_url = req.headers["Link"].split(">")[0].lstrip("<")
+    assert json.loads(req.content)["jsonldContext"] == link_url
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_a_converge_patch_never_carries_the_context_alone():
+    """The context travels inside the whole declared fragment, never as a lone member."""
+    patch = respx.patch(url__regex=rf"{ORION}/ngsi-ld/v1/subscriptions/.+").mock(return_value=Response(204))
+    respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
+        return_value=Response(409, json={"type": "AlreadyExists", "title": "duplicate"})
+    )
+    registrar = SubscriptionRegistrar(
+        orion_url=ORION, notification_url=NOTIFY, subscriptions=SUBS,
+        module_name="crop-health", context_url="http://ctx.example/platform.jsonld",
+    )
+    result = await registrar.ensure_all(["acmefarm"])
+    assert result["converged"] == len(SUBS) == patch.call_count
+    for call in patch.calls:
+        body = json.loads(call.request.content)
+        assert body["jsonldContext"] == "http://ctx.example/platform.jsonld"
+        assert {"type", "notification"} <= set(body), sorted(body)
+        assert "id" not in body

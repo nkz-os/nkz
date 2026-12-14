@@ -30,7 +30,7 @@ from nkz_platform_sdk.notify_auth import (
     receiver_host_from_url,
 )
 from nkz_platform_sdk.installations import InstalledTenantsUnavailable, installed_tenants
-from nkz_platform_sdk.orion import OrionClient
+from nkz_platform_sdk.orion import CONTEXT_URL, OrionClient
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +188,13 @@ class SubscriptionRegistrar:
             },
             "isActive": True,
         }
+        # The context notifications are compacted with. Brokers differ on
+        # whether a Link header on the create request sets it, so it is
+        # declared explicitly; the PATCH in _converge_existing carries it
+        # too, which corrects subscriptions created without it.
+        context = self.context_url or CONTEXT_URL
+        if context:
+            body["jsonldContext"] = context
         if sub.throttling is not None:
             body["throttling"] = sub.throttling
         if sub.watched_attributes:
