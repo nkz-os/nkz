@@ -84,8 +84,38 @@ CREATE TABLE public.sensor_profiles (
     mapping jsonb NOT NULL,
     manufacturer_name text,
     brand_name text,
-    model_name text
+    model_name text,
+    instance_device_urn text,
+    metadata jsonb
 );
+CREATE TABLE public.iot_datalogger_declared_sensors (
+    datalogger_id uuid NOT NULL,
+    tenant_id text NOT NULL CHECK (tenant_id <> ''),
+    sensor_uid text NOT NULL,
+    external_id text,
+    device_urn text,
+    profile_code text,
+    state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'incomplete', 'connected')),
+    device_update_pending boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (datalogger_id, sensor_uid)
+);
+CREATE TABLE public.iot_datalogger_links (
+    datalogger_id uuid PRIMARY KEY,
+    tenant_id text NOT NULL CHECK (tenant_id <> ''),
+    routing_state text NOT NULL CHECK (routing_state IN ('declared_only', 'platform'))
+);
+ALTER TABLE public.iot_datalogger_links OWNER TO {role};
+ALTER TABLE public.iot_datalogger_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.iot_datalogger_links FORCE ROW LEVEL SECURITY;
+CREATE POLICY iot_datalogger_links_tenant_isolation ON public.iot_datalogger_links
+  USING (tenant_id = current_setting('app.current_tenant', true))
+  WITH CHECK (tenant_id = current_setting('app.current_tenant', true));
+ALTER TABLE public.iot_datalogger_declared_sensors OWNER TO {role};
+ALTER TABLE public.iot_datalogger_declared_sensors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.iot_datalogger_declared_sensors FORCE ROW LEVEL SECURITY;
+CREATE POLICY iot_datalogger_declared_sensors_tenant_isolation ON public.iot_datalogger_declared_sensors
+  USING (tenant_id = current_setting('app.current_tenant', true))
+  WITH CHECK (tenant_id = current_setting('app.current_tenant', true));
 CREATE UNIQUE INDEX ON public.sensor_profiles (COALESCE(tenant_id, '__global__'), code);
 ALTER TABLE public.iot_datalogger_devices OWNER TO {role};
 ALTER TABLE public.sensor_profiles OWNER TO {role};
