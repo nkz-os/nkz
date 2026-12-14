@@ -41,7 +41,7 @@ from common.unit_codes import to_unit_code
 logger = logging.getLogger(__name__)
 
 FLAG = "NKZ_GATEWAY_DEVICES"
-SHAPE_ENV = "IOTA_DM_SHAPE"
+# Entity ids do not depend on the shape; the removal builds them with this one.
 DEFAULT_SHAPE = "legacy"
 BEACON_INTERVAL_S = 300
 
@@ -99,14 +99,6 @@ def enabled(tenant: str) -> bool:
     names = {n.strip() for n in os.environ.get(FLAG, "").split(",")}
     names.discard("")
     return "*" in names or tenant in names
-
-
-def iota_dm_shape() -> str:
-    """The DeviceMeasurement shape in force (`IOTA_DM_SHAPE`, default `legacy`)."""
-    shape = os.environ.get(SHAPE_ENV, "") or DEFAULT_SHAPE
-    if shape not in SHAPES:
-        raise ValueError(f"{SHAPE_ENV}={shape!r}; expected one of {SHAPES}")
-    return shape
 
 
 def beacon_topic(apikey: str, external_id: str) -> str:
@@ -380,9 +372,10 @@ def _sync_agent_device(tenant: str, apikey: str, external_id: str, urn: str) -> 
     `_AgentGone` when the device is gone or could not be made right after a delete/POST failed.
     """
     import dataloggers
+    from blueprints.measurements import shape_in_force
     iot_agent = dataloggers.iot_agent
     url, headers = dataloggers.iota_url(), dataloggers.iota_headers(tenant)
-    attributes = build_iota_attributes(tenant, external_id, iota_dm_shape())
+    attributes = build_iota_attributes(tenant, external_id, shape_in_force())
     replaced = False
     for _ in range(2):
         try:

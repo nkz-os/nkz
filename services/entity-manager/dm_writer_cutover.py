@@ -5,7 +5,9 @@
     python -m dm_writer_cutover --tenant T [--device URN] --verify --since TIME
 
 `--to iota` makes the IoT Agent write the DeviceMeasurement entities of a device in the
-given `--shape` (required); `--to em` gives them back to the entity-manager (no shape).
+given `--shape` (required), which must be the shape in force (`blueprints.measurements.shape_in_force`,
+from the environment the command runs with: give it the entity-manager's; a retired shape variable that
+contradicts it is refused too, exit 2); `--to em` gives them back to the entity-manager (no shape, no check).
 After a move to `iota` that moved at least one device, `--apply` prints the line to run later:
 `verify in a few minutes with: --tenant T [--device URN] --verify --since TIME` (TIME = UTC, right
 after the last device moved, rounded up to the second).
@@ -119,6 +121,7 @@ from psycopg2.extras import RealDictCursor
 
 import dataloggers
 import writer_move_lock
+from blueprints.measurements import SDM_SHAPE_FLAG, check_retired_shape_env, shape_in_force
 from common import iot_agent
 from common.tenant_utils import normalize_tenant_id
 from common.device_measurement_shape import SHAPES, measurement_channels
@@ -1437,6 +1440,14 @@ def _args(argv: Optional[List[str]]) -> argparse.Namespace:
             p.error("--to is required with --dry-run/--apply")
         if a.to == 'iota' and not a.shape:
             p.error("--shape is required with --to iota")
+        if a.to == 'iota':
+            try:
+                check_retired_shape_env()
+            except RuntimeError as exc:
+                p.error(str(exc))
+            if a.shape != shape_in_force():
+                p.error(f"--shape {a.shape} is not the shape in force ({shape_in_force()}, from "
+                        f"{SDM_SHAPE_FLAG}); run the command with the entity-manager's environment")
         if a.apply and a.to == 'iota' and not MOVE_TO_IOTA_ENABLED:
             p.error("moving devices to the IoT Agent is disabled in this build "
                     "(--dry-run, --verify and --to em still work)")

@@ -21,7 +21,7 @@ CREATED = datetime.datetime(2026, 11, 20, 8, 30, tzinfo=datetime.timezone.utc)
 @pytest.fixture(autouse=True)
 def flag(monkeypatch):
     monkeypatch.setenv(gateways.FLAG, TENANT)
-    monkeypatch.delenv(gateways.SHAPE_ENV, raising=False)
+    monkeypatch.delenv("DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED", raising=False)
 
 
 def seed(st, *, gw=GW, marker=None, status="active", sensors=("S1",)):

@@ -113,20 +113,6 @@ class TestFlag:
             monkeypatch.setenv("NKZ_GATEWAY_DEVICES", raw)
         assert gateways.enabled(tenant) is expected
 
-    @pytest.mark.parametrize("raw,expected", [(None, "legacy"), ("", "legacy"), ("legacy", "legacy"), ("sdm", "sdm")])
-    def test_shape_in_force(self, monkeypatch, raw, expected):
-        if raw is None:
-            monkeypatch.delenv("IOTA_DM_SHAPE", raising=False)
-        else:
-            monkeypatch.setenv("IOTA_DM_SHAPE", raw)
-        assert gateways.iota_dm_shape() == expected
-
-    @pytest.mark.parametrize("raw", ["SDM", "new", "true", " sdm"])
-    def test_shape_in_force_refuses_anything_else(self, monkeypatch, raw):
-        monkeypatch.setenv("IOTA_DM_SHAPE", raw)
-        with pytest.raises(ValueError):
-            gateways.iota_dm_shape()
-
 
 # ── the entity the entity-manager writes ────────────────────────────────────
 

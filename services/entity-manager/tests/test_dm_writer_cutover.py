@@ -361,7 +361,19 @@ def sleeps(world, monkeypatch):
     return seen
 
 
+SDM_FLAG = "DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED"
+
+
+@pytest.fixture(autouse=True)
+def shape_env(monkeypatch):
+    """No shape variable leaks in; `run` puts in force the `--shape` a test moves to."""
+    monkeypatch.setenv(SDM_FLAG, "false")
+    monkeypatch.delenv("IOTA_DM_SHAPE", raising=False)
+
+
 def run(*argv):
+    if "--shape" in argv:
+        os.environ[SDM_FLAG] = "true" if argv[argv.index("--shape") + 1] == "sdm" else "false"
     return cut.main(list(argv))
 
 
@@ -3217,3 +3229,35 @@ def test_the_catch_all_log_names_the_failing_frame_and_nothing_it_said(world, ca
     assert re.search(r"at test_dm_writer_cutover\.py:\d+ ", line[0].getMessage())
     assert "SECRET-TEXT-IN-A-MESSAGE" not in caplog.text
     assert not any(r.exc_info for r in line)
+
+
+# -- one shape in force ---------------------------------------------------------------------
+
+@pytest.mark.parametrize("mode", ["--dry-run", "--apply"])
+@pytest.mark.parametrize("flag,shape", [("false", "sdm"), ("true", "legacy")])
+def test_the_shape_must_be_the_one_in_force(world, monkeypatch, capsys, flag, shape, mode):
+    monkeypatch.setenv(SDM_FLAG, flag)
+    world.add("S1")
+    with pytest.raises(SystemExit) as e:
+        cut.main([*BASE, "--to", "iota", "--shape", shape, mode])
+    assert e.value.code == 2
+    assert world.puts == 0 and not world.events("update")
+    assert "shape in force" in capsys.readouterr().err
+
+
+def test_a_retired_shape_variable_that_contradicts_the_flag_stops_the_move(world, monkeypatch, capsys):
+    monkeypatch.setenv("IOTA_DM_SHAPE", "sdm")
+    world.add("S1")
+    with pytest.raises(SystemExit) as e:
+        cut.main([*BASE, "--to", "iota", "--shape", "legacy", "--dry-run"])
+    assert e.value.code == 2
+    assert world.puts == 0
+    assert "IOTA_DM_SHAPE" in capsys.readouterr().err
+
+
+def test_the_way_back_ignores_the_shape_variables(world, http, monkeypatch):
+    monkeypatch.setenv(SDM_FLAG, "true")
+    monkeypatch.setenv("IOTA_DM_SHAPE", "legacy")
+    world.add("S2", writer="iota", shape="legacy", code="p", ms=ONE_MS)
+    world.settle_agent()
+    assert cut.main([*BASE, "--to", "em", "--dry-run"]) == 0

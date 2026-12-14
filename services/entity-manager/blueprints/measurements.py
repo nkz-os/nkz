@@ -28,6 +28,8 @@ _NON_MEASUREMENT_KEYS = frozenset({"id", "type", "@context"})
 logger = logging.getLogger(__name__)
 
 SDM_SHAPE_FLAG = "DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED"
+# Retired: the shape used to be read from it by the gateway projection.
+RETIRED_SHAPE_ENV = "IOTA_DM_SHAPE"
 # The shape of each DeviceMeasurement (id, fixed attributes, unit) comes from
 # `common.device_measurement_shape`; this module only adds the reading itself.
 
@@ -39,6 +41,32 @@ def sdm_shape_enabled() -> bool:
     (including unparseable ones) is off. Read on every call so the effective value is never stale.
     """
     return os.getenv(SDM_SHAPE_FLAG, "false").lower() == "true"
+
+
+def shape_in_force() -> str:
+    """The DeviceMeasurement shape in force: `sdm` when the flag is on, else `legacy`.
+
+    The only source of the shape for every writer of the entity-manager: this builder, the IoT
+    Agent mappings of a newborn device, the gateway projection and the cutover command.
+    """
+    return "sdm" if sdm_shape_enabled() else "legacy"
+
+
+def check_retired_shape_env() -> None:
+    """Refuse a start where the retired `IOTA_DM_SHAPE` contradicts the shape in force.
+
+    The variable is no longer read. Absent or empty is fine; equal to the shape in force only
+    logs that it can be removed; any other value raises, so two shapes never run side by side.
+    """
+    raw = os.environ.get(RETIRED_SHAPE_ENV, "")
+    if not raw:
+        return
+    shape = shape_in_force()
+    if raw != shape:
+        raise RuntimeError(f"{RETIRED_SHAPE_ENV}={raw!r} contradicts {SDM_SHAPE_FLAG} "
+                           f"(shape in force: {shape}); remove {RETIRED_SHAPE_ENV}")
+    logger.warning("%s is retired and ignored; remove it", RETIRED_SHAPE_ENV,
+                   extra={"variable": RETIRED_SHAPE_ENV})
 
 
 def log_sdm_shape_flag() -> None:
@@ -127,7 +155,7 @@ def build_measurements(entity: Dict[str, Any], profile: Dict[str, Any]) -> List[
     # loaded outside this service too, so the code that calls it does the logging.
     profile_code = entity_profile(tenant, entity)[0]
 
-    shape = "sdm" if sdm_shape_enabled() else "legacy"
+    shape = shape_in_force()
     results: List[Dict[str, Any]] = []
     # One reading per canonical name: when the entity carries both aliases, the canonical
     # attribute wins.
