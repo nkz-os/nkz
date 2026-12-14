@@ -100,3 +100,22 @@ def test_without_empty_lists_drops_keys_and_empty_properties():
 
 def test_without_empty_lists_keeps_scalars_and_empty_objects():
     assert without_empty_lists({"a": {}, "b": 0, "c": None, "d": ""}) == {"a": {}, "b": 0, "c": None, "d": ""}
+
+
+@pytest.mark.parametrize("attr", [
+    {"type": "Relationship", "object": "urn:ngsi-ld:AgriParcel:tenant-a:p1"},
+    {"type": "GeoProperty", "value": {"type": "Point", "coordinates": [0.0, 0.0]}},
+    {"type": "LanguageProperty", "languageMap": {"es": "a"}},
+])
+def test_normalize_leaves_a_non_property_attribute_untouched(attr):
+    """Only a Property value (or a keyValues value) is reshaped; another attribute
+    type is never wrapped into an invalid list."""
+    e = {"id": "urn:ngsi-ld:AgriSoil:tenant-a:p1", "type": "AgriSoil", "x": copy.deepcopy(attr)}
+    assert normalize_list_paths(e, ["x"])["x"] == attr
+    assert normalize_list_paths(e, ["x.k"])["x"] == attr
+
+
+def test_normalize_wraps_a_keyvalues_element_that_has_its_own_type_member():
+    e = {"id": "urn:ngsi-ld:AgriSoil:tenant-a:p1", "type": "AgriSoil",
+         "horizons": {"type": "topsoil", "depthTo": 5}}
+    assert normalize_list_paths(e, ["horizons"])["horizons"] == [{"type": "topsoil", "depthTo": 5}]

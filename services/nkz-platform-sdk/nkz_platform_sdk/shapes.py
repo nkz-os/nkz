@@ -38,14 +38,24 @@ def _parse(path: str) -> list[tuple[str, bool]]:
     return out
 
 
+# NGSI-LD attribute types other than Property: their payload is not a value to reshape.
+_OTHER_ATTRIBUTE_TYPES = frozenset({
+    "Relationship", "GeoProperty", "LanguageProperty", "VocabProperty",
+    "JsonProperty", "ListProperty", "ListRelationship",
+})
+
+
 def _attribute_holder(entity: dict, name: str) -> tuple[dict, str] | None:
     """Where the attribute's value lives: the Property's ``value`` (normalized form)
-    or the entity key itself (keyValues form). None when absent."""
+    or the entity key itself (keyValues form). None when absent, and None for
+    another attribute type (Relationship, GeoProperty, ...): it is not reshaped."""
     if name not in entity:
         return None
     attr = entity[name]
     if isinstance(attr, dict) and attr.get("type") in ("Property", None) and "value" in attr:
         return attr, "value"
+    if isinstance(attr, dict) and attr.get("type") in _OTHER_ATTRIBUTE_TYPES:
+        return None
     return entity, name
 
 
