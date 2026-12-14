@@ -150,6 +150,48 @@ def test_profile_change_invalid_mapping_is_400_before_anything_is_touched():
     assert not any(e[0] in ("iota", "orion") for e in st.log)
 
 
+def test_with_the_gate_open_a_profile_change_on_a_device_with_no_link_row_is_409(monkeypatch):
+    # A registration in flight (agent device made, row not yet written): a Device-only PUT here
+    # would leave a device born on iota without its DeviceMeasurement mappings.
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
+    st, urn = _state("em")
+    st.devices.clear()
+    with wired(st) as w:
+        _orion_device(w, urn)
+        r = _put_profile(urn)
+    assert r.status_code == 409, r.get_json()
+    assert not any(e[0] in ("iota", "orion") for e in st.log)
+
+
+def test_with_the_gate_closed_a_profile_change_on_a_device_with_no_link_row_is_unchanged(monkeypatch):
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
+    st, urn = _state("em")
+    st.devices.clear()
+    with wired(st) as w:
+        _orion_device(w, urn)
+        r = _put_profile(urn)
+    assert r.status_code == 200, r.get_json()
+
+
+def test_a_profile_save_pushes_only_to_linked_devices(monkeypatch):
+    # The device list comes from the link rows: a device whose registration is in flight (no row
+    # yet) gets no Device-only PUT from a profile save.
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
+    st, linked = _state("iota", "sdm")
+    in_flight = f"urn:ngsi-ld:Device:{TENANT}:S9"
+    body = {"code": "p", "name": "P", "sdm_entity_type": "Device",
+            "mapping": {"measurements": PROFILE["mapping"]["measurements"]}}
+    st.profiles["p"]["tenant_id"] = TENANT
+    with wired(st) as w:
+        for u in (linked, in_flight):
+            _orion_device(w, u)
+        r = client().put("/api/sensors/profiles/p", headers=AUTH,
+                         content_type="application/json", data=json.dumps(body))
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["reprovisioned"] == [linked]
+    assert [d for d, _ in st.iota_attrs] == ["S1"]
+
+
 def test_profile_change_state_read_failure_is_502_and_touches_nothing():
     st, urn = _state("iota", "legacy")
     st.fail["dm_state"] = True

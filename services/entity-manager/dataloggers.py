@@ -1230,6 +1230,11 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
                                   lock) -> None:
     import device_models  # it imports this module
 
+    if IOTA_WRITER_ENABLED and not device_link(tenant, urn):
+        # Behind the gate a registration may be in flight: agent device made on `iota`, row not yet
+        # written. A Device-only PUT now would leave it without its DeviceMeasurement mappings once
+        # its row says `iota`. Every registration links its device, so no row is refused.
+        raise ApiError(409, 'Device is not on a datalogger', 'link')
     if declared_sensors_on_device(tenant, urn, placed_only=True, external_id=external_id):
         # Its outputs belong to the instance profile the logger was told about: twin of `move_device`.
         raise ApiError(409, 'Device is declared by its datalogger; change its outputs through the datalogger link',
