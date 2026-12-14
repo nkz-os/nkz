@@ -418,6 +418,15 @@ def _wrap_single_values(validator: Any, values: dict) -> list[str]:
     return sorted(set(wrapped))
 
 
+def _required_names(schema: dict) -> set[str]:
+    """Attribute names an official schema requires at its top level or in one of its `allOf` parts."""
+    names = set(schema.get("required", []))
+    for part in schema.get("allOf", []):
+        if isinstance(part, dict):
+            names.update(part.get("required", []))
+    return names
+
+
 class Validator:
     """Checks entities against the pinned official files and the platform context."""
 
@@ -438,8 +447,16 @@ class Validator:
         self._subject_terms = {subject: context_terms(files[f"context:{subject}"]) for subject in pins["subjects"]}
         accepted = {(type_name, name) for kind, name, type_name, _ in deviation_keys(recorded or {})
                     if kind == "attribute"}
-        self._unrecorded = {pair: iris for pair, iris in attribute_iris(pins, files, platform_context, pins["types"]).items()
-                            if iris[0] != iris[1] and pair not in accepted}
+        iris = attribute_iris(pins, files, platform_context, pins["types"])
+        self._unrecorded = {pair: pair_iris for pair, pair_iris in iris.items()
+                            if pair_iris[0] != pair_iris[1] and pair not in accepted}
+        # Per type, the IRI each required official attribute is stored under -> its official name: the broker
+        # returns it under the last term the context defines for that IRI, which may be another one. Only
+        # required ones: reading optional values under a second term would judge them for the first time.
+        self._official_name: dict[str, dict[str, str]] = {}
+        for (type_name, term), (stored, _) in iris.items():
+            if term in _required_names(self._schemas[type_name]):
+                self._official_name.setdefault(type_name, {})[stored] = term
 
         def refuse(uri: str):
             raise NoSuchResource(ref=uri)
@@ -500,6 +517,20 @@ class Validator:
                                              f"stored under the default vocabulary; the platform context maps it to {iri}"))
         return found
 
+    def _by_official_name(self, type_name: str, values: dict) -> dict:
+        """The values with each required attribute stored under its official IRI renamed to its official name.
+
+        The schema names attributes, the broker stores IRIs: a second term for the same IRI is the same
+        attribute. The official name wins when both are present.
+        """
+        official_name = self._official_name.get(type_name, {})
+        renamed = dict(values)
+        for key in values:
+            term = official_name.get(self.core.get(key, self.platform.get(key, "")))
+            if term is not None and term != key and term not in renamed:
+                renamed[term] = renamed.pop(key)
+        return renamed
+
     def check_entity(self, entity: dict, single_for_array: bool = False) -> list[Finding]:
         from jsonschema import Draft7Validator
 
@@ -543,7 +574,7 @@ class Validator:
                     add("attribute-not-official-iri", attr_name,
                         f"mapped to {stored}, official is {official_attr}; not in the recorded deviations")
             validator = Draft7Validator(self._schemas[name], registry=self._registry, format_checker=self._formats)
-            values = key_values(entity)
+            values = self._by_official_name(name, key_values(entity))
             if single_for_array:
                 for where in _wrap_single_values(validator, values):
                     add("single-value-for-array", where, "one value where the schema asks for an array")
