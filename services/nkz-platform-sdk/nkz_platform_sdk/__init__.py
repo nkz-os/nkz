@@ -87,6 +87,7 @@ from nkz_platform_sdk.device_measurement import (
     DeviceMeasurementReading,
     read_device_measurement,
 )
+from nkz_platform_sdk.shapes import as_list, normalize_list_paths, without_empty_lists
 from nkz_platform_sdk.eo import (
     EO_FAMILIES,
     EO_VALUE_NAMES,
@@ -98,6 +99,9 @@ from nkz_platform_sdk.eo import (
 )
 
 __all__ = [
+    "as_list",
+    "normalize_list_paths",
+    "without_empty_lists",
     "MEASUREMENT_TYPES",
     "DeviceMeasurementReading",
     "read_device_measurement",
