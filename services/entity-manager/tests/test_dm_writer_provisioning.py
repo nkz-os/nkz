@@ -198,6 +198,50 @@ def test_register_provisions_an_em_device():
     assert st.devices[0]["dm_writer"] == "em"
 
 
+# -- birth: the writer state of a new device ----------------------------------------------
+
+SDM_FLAG = "DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED"
+
+
+def _register_new(monkeypatch, gate, flag):
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", gate)
+    monkeypatch.setenv(SDM_FLAG, flag)
+    st = FakeState()
+    seed_datalogger(st, dl_id=DL)
+    st.profiles["p"] = dict(PROFILE)
+    with wired(st):
+        r = post_json(client(), "/api/sensors/register", BASE)
+    assert r.status_code == 201, r.get_json()
+    return st
+
+
+def test_with_the_gate_closed_a_new_device_is_born_on_em_even_with_the_sdm_flag(monkeypatch):
+    st = _register_new(monkeypatch, False, "true")
+    ((_, attrs),) = st.iota_attrs
+    assert not _dm(attrs)
+    assert (st.devices[0]["dm_writer"], st.devices[0]["dm_shape"]) == ("em", None)
+
+
+@pytest.mark.parametrize("flag,shape", [("false", "legacy"), ("true", "sdm")])
+def test_with_the_gate_open_a_new_device_is_born_on_iota_in_the_shape_in_force(monkeypatch, flag, shape):
+    st = _register_new(monkeypatch, True, flag)
+    ((_, attrs),) = st.iota_attrs
+    row = st.devices[0]
+    assert (row["dm_writer"], row["dm_shape"]) == ("iota", shape)
+    assert _dm(attrs)
+    assert any(a["name"] == "name" for a in _dm(attrs)) == (shape == "sdm")
+    # the agent holds exactly what the single helper builds from the stored row
+    with wired(st):
+        assert attrs == dataloggers.iota_attributes_for(
+            TENANT, row["device_urn"], "S1", "p", PROFILE["mapping"]["measurements"])
+
+
+def test_a_device_born_on_iota_has_its_dm_mappings_before_its_row(monkeypatch):
+    st = _register_new(monkeypatch, True, "true")
+    steps = [e[:2] for e in st.log if e[:2] in (("iota", "provision"), ("db", "link"))]
+    assert steps == [("iota", "provision"), ("db", "link")]
+
+
 # -- write-time validation ---------------------------------------------------------------
 
 @pytest.mark.parametrize("m", [

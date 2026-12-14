@@ -686,11 +686,15 @@ def _register_core(tenant: str, data: dict) -> tuple:
                                        'orion_entity')
         undo.push('orion_entity', lambda: dataloggers.delete_orion_entity(tenant_id, orion_entity_id))
 
+        # One writer state for the agent device and the row: the agent holds its mappings before
+        # the row says so, never a row the entity-manager skips over Device-only mappings.
+        birth = dataloggers.birth_dm_state()
         dataloggers.provision_iota_device(tenant_id, apikey, external_id, orion_entity_id,
-                                          sdm_entity_type, measurements, profile_code)
+                                          sdm_entity_type, measurements, profile_code, state=birth)
         undo.push('iota_device', lambda: dataloggers.delete_iota_device(tenant_id, external_id))
 
-        dataloggers.link_device(tenant_id, datalogger['id'], orion_entity_id, external_id)
+        dataloggers.link_device(tenant_id, datalogger['id'], orion_entity_id, external_id,
+                                state=birth)
         undo.push('link', lambda: dataloggers.undo_link(tenant_id, orion_entity_id))
 
         acl = dataloggers.reconcile_datalogger_acl(tenant_id, datalogger['id'])

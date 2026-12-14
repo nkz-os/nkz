@@ -209,13 +209,14 @@ class _Cursor:
                 rows = [r for r in rows if str(r["datalogger_id"]) == str(params[1])]
             self._rows = [dict(r) for r in rows]
         elif sql.startswith("INSERT INTO iot_datalogger_devices"):
-            dl, tenant, urn, ext = params
+            dl, tenant, urn, ext, *state = params
+            writer, shape = state if state else ("em", None)
             if any(r["tenant_id"] == tenant and r["device_urn"] == urn for r in w["devices"]):
                 self._rows = []
             else:
                 w["devices"].append(dict(datalogger_id=str(dl), tenant_id=tenant,
                                          device_urn=urn, external_id=ext,
-                                         dm_writer="em", dm_shape=None))
+                                         dm_writer=writer, dm_shape=shape))
                 self._rows = [{"device_urn": urn}]
                 log.append(("db", "link"))
         elif sql.startswith("DELETE FROM iot_datalogger_devices"):

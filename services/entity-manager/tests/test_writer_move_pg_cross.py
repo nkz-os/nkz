@@ -9,7 +9,7 @@ database and a NON-superuser role that owns FORCE ROW LEVEL SECURITY tables shap
 Real: PostgreSQL, `writer_move_lock` (advisory locks, dedicated connections, the compare-and-set row
 write), the row and profile reads and writes (a pool of the non-superuser role through
 `set_current_tenant`), `dataloggers.change_device_profile`, `update_sensor_profile`'s locked body
-through the Flask routes, `dm_writer_cutover.main` with MOVE_TO_IOTA_ENABLED patched True here only.
+through the Flask routes, `dm_writer_cutover.main` with the IOTA_WRITER_ENABLED gate patched True here only.
 Fake, thread-safe, with one ordered event log: the IoT Agent (per-device attributes, blocks on a gate
 at a given PUT, can fail), Orion and its DeviceModel writes (the suite's FakeOrion). `_sleep` of the
 cutover and `time` of `writer_move_lock` are Event-controlled shims.
@@ -180,7 +180,7 @@ def real_tenant_normaliser(monkeypatch):
 @pytest.fixture(autouse=True)
 def move_enabled(monkeypatch):
     """The shipped constant is off; these tests switch it on in their own process only."""
-    monkeypatch.setattr(cut, "MOVE_TO_IOTA_ENABLED", True)
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
 
 
 # ---- the fake IoT Agent ----------------------------------------------------------------------
@@ -397,6 +397,8 @@ class Cross:
         argv = ["--tenant", TENANT, "--to", to, "--apply"]
         if to == "iota":
             argv += ["--shape", shape, "--settle", settle]
+            # the command refuses a shape that is not the one in force
+            self.mp.setenv("DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED", "true" if shape == "sdm" else "false")
         if device:
             argv += ["--device", device]
         return cut.main(argv)
@@ -1021,3 +1023,13 @@ def test_11_a_restore_that_meets_a_move_that_skips_its_device_says_so_and_saving
     status, body = w.thread("P", lambda: w.change_profile("p2", urn=urn2)).result()   # save again
     assert status == 200, body
     assert_no_silent_device(w)
+
+
+def test_12_a_device_is_born_with_its_writer_state_in_one_insert(w):
+    dl = "22222222-2222-2222-2222-222222222222"
+    born = f"urn:ngsi-ld:Device:{TENANT}:N1"
+    dataloggers.link_device(TENANT, dl, born, "N1", state=("iota", "sdm"))
+    assert dataloggers.device_dm_state(TENANT, born) == ("iota", "sdm")
+    default = f"urn:ngsi-ld:Device:{TENANT}:N2"
+    dataloggers.link_device(TENANT, dl, default, "N2")
+    assert dataloggers.device_dm_state(TENANT, default) == ("em", None)

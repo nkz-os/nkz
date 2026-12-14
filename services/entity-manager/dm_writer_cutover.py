@@ -50,7 +50,8 @@ a compare-and-set on the state the plan read). A profile change or another move 
 lock makes it stop with exit 1 and nothing written. `--dry-run` and `--verify` take no lock and never write.
 `--apply --to iota` is refused for a tenant with no `tenants` row or with `deleted_at` set;
 `--to em` is the way back and is always allowed. The tenant must be given in canonical form.
-`--apply --to iota` itself is still disabled (refused with exit 2, see MOVE_TO_IOTA_ENABLED);
+`--apply --to iota` itself is still disabled (refused with exit 2, see `dataloggers.IOTA_WRITER_ENABLED`,
+the same gate that keeps new devices born on `em`);
 `--dry-run`, `--verify` and `--to em --apply` work. Each outcome is printed when it happens.
 
 Exit codes: 0 done, 1 a validation, device or verification failure, 2 bad arguments.
@@ -139,11 +140,9 @@ DEFAULT_SETTLE = 120.0
 # agent applies late, after its own calls.
 MIN_SETTLE = 120.0
 MAX_SETTLE = 600.0
-# Moving devices to the IoT Agent is switched off in the source until a move has been run and
-# verified against a live broker; only a code change turns it on (no flag, no environment).
+# The move to iota is gated by `dataloggers.IOTA_WRITER_ENABLED` (off in the source).
 # Profile changes and profile saves take the shared writer-move lock, so a move waits for them and
 # they are refused (409) while it runs; the windows that remain are described above.
-MOVE_TO_IOTA_ENABLED = False
 _sleep = time.sleep
 SYSTEM_KEYS = frozenset({"id", "type", "@context", "createdAt", "modifiedAt"})
 DEFAULT_VOCABULARY = "https://uri.etsi.org/ngsi-ld/default-context/"
@@ -1448,7 +1447,7 @@ def _args(argv: Optional[List[str]]) -> argparse.Namespace:
             if a.shape != shape_in_force():
                 p.error(f"--shape {a.shape} is not the shape in force ({shape_in_force()}, from "
                         f"{SDM_SHAPE_FLAG}); run the command with the entity-manager's environment")
-        if a.apply and a.to == 'iota' and not MOVE_TO_IOTA_ENABLED:
+        if a.apply and a.to == 'iota' and not dataloggers.IOTA_WRITER_ENABLED:
             p.error("moving devices to the IoT Agent is disabled in this build "
                     "(--dry-run, --verify and --to em still work)")
         if a.to == 'em' and a.shape:
