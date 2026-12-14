@@ -300,7 +300,8 @@ def _register():
         "validFrom": "2026-03-01T08:00:00+00:00"})
 
 
-def test_registration_provisions_the_agent_for_the_profile_code():
+def test_registration_provisions_the_agent_for_the_profile_code(monkeypatch):
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
     st = _state(("em", None))
     st.devices.clear()
     provisioned = []
@@ -308,7 +309,7 @@ def test_registration_provisions_the_agent_for_the_profile_code():
                                  lambda *a, **kw: provisioned.append((a, kw))):
         r = _register()
     assert r.status_code == 201, r.get_json()
-    # the gate is closed in the source: born on em
+    # with the gate off: born on em
     assert provisioned == [((TENANT, "KEY123", "S1", URN, "Device", OLD, "p"), {"state": ("em", None)})]
 
 

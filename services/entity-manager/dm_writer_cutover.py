@@ -50,9 +50,9 @@ a compare-and-set on the state the plan read). A profile change or another move 
 lock makes it stop with exit 1 and nothing written. `--dry-run` and `--verify` take no lock and never write.
 `--apply --to iota` is refused for a tenant with no `tenants` row or with `deleted_at` set;
 `--to em` is the way back and is always allowed. The tenant must be given in canonical form.
-`--apply --to iota` itself is still disabled (refused with exit 2, see `dataloggers.IOTA_WRITER_ENABLED`,
-the same gate that keeps new devices born on `em`);
-`--dry-run`, `--verify` and `--to em --apply` work. Each outcome is printed when it happens.
+`--apply --to iota` is enabled by `dataloggers.IOTA_WRITER_ENABLED`, the same gate that makes new
+devices born on `iota`; with it off, the move is disabled (refused with exit 2) and
+`--dry-run`, `--verify` and `--to em --apply` still work. Each outcome is printed when it happens.
 
 Exit codes: 0 done, 1 a validation, device or verification failure, 2 bad arguments.
 
@@ -140,7 +140,7 @@ DEFAULT_SETTLE = 120.0
 # agent applies late, after its own calls.
 MIN_SETTLE = 120.0
 MAX_SETTLE = 600.0
-# The move to iota is gated by `dataloggers.IOTA_WRITER_ENABLED` (off in the source).
+# The move to iota is gated by `dataloggers.IOTA_WRITER_ENABLED`.
 # Profile changes and profile saves take the shared writer-move lock, so a move waits for them and
 # they are refused (409) while it runs; the windows that remain are described above.
 _sleep = time.sleep

@@ -341,7 +341,7 @@ def real_tenant_normaliser(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def move_enabled(monkeypatch):
-    """The shipped gate is off; the tests of the move itself switch it on."""
+    """The tests of the move run with the gate on (the shipped value); the gate-off ones switch it off."""
     monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", True)
 
 
@@ -1809,7 +1809,7 @@ def test_value_time_equal_to_since_counts_in_every_format(world, http, capsys, s
 
 # -- the move to iota is disabled ---------------------------------------------------------
 
-def test_apply_to_iota_is_refused_by_default(world, monkeypatch, capsys):
+def test_apply_to_iota_is_refused_with_the_gate_off(world, monkeypatch, capsys):
     monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
     world.add("S1")
     with pytest.raises(SystemExit) as e:
@@ -1819,14 +1819,14 @@ def test_apply_to_iota_is_refused_by_default(world, monkeypatch, capsys):
     assert "disabled" in capsys.readouterr().err
 
 
-def test_the_gate_is_off_in_the_source():
+def test_the_gate_is_on_in_the_source():
     import ast
     import pathlib
     tree = ast.parse(pathlib.Path(dataloggers.__file__).read_text())
     values = [n.value.value for n in tree.body if isinstance(n, ast.Assign)
               and any(getattr(t, "id", None) == "IOTA_WRITER_ENABLED" for t in n.targets)]
-    assert values == [False]
-    assert "disabled" in cut.__doc__
+    assert values == [True]
+    assert "IOTA_WRITER_ENABLED" in cut.__doc__
     assert not hasattr(cut, "MOVE_TO_IOTA_ENABLED")  # one gate: births and moves
 
 
