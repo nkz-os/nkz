@@ -1435,3 +1435,49 @@ def test_the_entity_manager_image_carries_every_file_the_broker_mode_reads():
     for path in (".github/scripts/check_sdm_conformance.py", "config/sdm/pins.json", "config/ngsi-ld-context.json",
                  "config/sdm/deviations.json"):
         assert f"COPY {path} /app/sdm-conformance/{path}" in dockerfile
+
+
+# ── a second term for an official IRI ────────────────────────────────────────
+# The broker compacts an IRI to the last term the context defines for it, so an official
+# attribute can come back under another name: the schema is checked by IRI, not by name.
+
+ALIAS_CONTEXT = {"@context": {**PLATFORM_CONTEXT["@context"], "stateAlias": OFFICIAL + "status"}}
+
+
+@pytest.fixture
+def alias_validator(tmp_path):
+    pins, served = make_pins()
+    return checker.Validator(pins, checker.fetch(pins, tmp_path, downloader(served)), ALIAS_CONTEXT)
+
+
+def test_a_required_attribute_under_another_term_for_its_iri_is_present(alias_validator):
+    assert alias_validator.check_entity(thing(status=None, stateAlias=prop("ok"))) == []
+
+
+def test_a_required_attribute_missing_under_every_term_is_still_reported(alias_validator):
+    findings = alias_validator.check_entity(thing(status=None))
+    assert [(f.kind, f.where, f.rule) for f in findings] == [("schema", "(entity)", "required status")]
+
+
+def test_a_term_with_another_iri_does_not_stand_for_the_official_attribute(alias_validator):
+    findings = alias_validator.check_entity(thing(status=None, level=prop(3)))
+    assert [(f.kind, f.rule) for f in findings] == [("schema", "required status")]
+
+
+def test_the_value_under_the_other_term_is_validated_as_the_official_attribute(alias_validator):
+    findings = alias_validator.check_entity(thing(status=None, stateAlias=prop("weird")))
+    assert [(f.kind, f.where, f.rule) for f in findings] == [("schema", "status", "enum")]
+
+
+def test_the_official_term_wins_when_both_are_present(alias_validator):
+    findings = alias_validator.check_entity(thing(stateAlias=prop("weird")))
+    assert findings == []
+
+
+def test_an_optional_attribute_under_another_term_is_left_as_it_is(tmp_path, monkeypatch):
+    # Only `required` is read by IRI for now: validating optional values under a second term is its own change.
+    monkeypatch.setitem(SUBJECT_CONTEXT["@context"], "dateIssued", OFFICIAL + "dateIssued")
+    context = {"@context": {**PLATFORM_CONTEXT["@context"], "issuedAlias": OFFICIAL + "dateIssued"}}
+    pins, served = make_pins()
+    validator = checker.Validator(pins, checker.fetch(pins, tmp_path, downloader(served)), context)
+    assert validator.check_entity(thing(issuedAlias=prop("not a date"))) == []
