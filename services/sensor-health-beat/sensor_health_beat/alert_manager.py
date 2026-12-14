@@ -49,7 +49,8 @@ class AlertManager:
             "category": {"type": "Property", "value": "sensor_failure"},
             "alertType": {"type": "Property", "value": alert_type},
             "description": {"type": "Property", "value": description},
-            "observedAt": {"type": "Property", "value": now},
+            # SDM Alert issue time (observedAt is a reserved NGSI-LD name).
+            "dateIssued": {"type": "Property", "value": {"@type": "DateTime", "@value": now}},
             "severity": {"type": "Property", "value": "high"},
             "refSourceSensor": {"type": "Relationship", "object": sensor_id},
             "affectedVariables": {"type": "Property", "value": variables},
