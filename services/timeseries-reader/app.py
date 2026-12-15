@@ -503,12 +503,14 @@ _MEASUREMENT_AS_FLOAT_SQL = (
 # totals must not be averaged with the live instantaneous rows) or a
 # municipality INE code, which selects the WeatherObserved entities of the tenant
 # whose nearest catalog municipality is that code (catalog geom is a Point).
+# The patterns alone would read every row of the tenant in the compressed chunks, which are kept by
+# (tenant_id, device_id): the filter also names the devices of the entities it looks for.
 _MUNICIPALITY_KEY_RE = re.compile(r"^\d{4,6}$")
 _WEATHER_LOCATION_LOOKBACK_DAYS = 30
 _WEATHER_ROW_FILTER = (
     "e.tenant_id = %s AND e.entity_type = ANY(%s)"
     " AND e.observed_at >= %s AND e.observed_at < %s"
-    " AND e.entity_id LIKE ANY(%s)"
+    " AND e.entity_id LIKE ANY(%s) AND e.device_id = ANY(%s)"
 )
 
 
@@ -526,6 +528,12 @@ def _weather_value_sql(column: str) -> str:
 
 def _like_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _weather_device_ids(patterns: List[str]) -> List[str]:
+    """device_id of the entities a weather pattern selects: the last segment of their id, as the
+    telemetry worker stores it. Every pattern spells it whole, escaped for LIKE; here it is plain."""
+    return sorted({re.sub(r"\\(.)", r"\1", p.rsplit(":", 1)[-1]) for p in patterns})
 
 
 def _weather_entity_patterns(
@@ -566,7 +574,14 @@ def _weather_entity_patterns(
 def _weather_row_params(
     tenant_id: str, start_dt: datetime, end_dt: datetime, patterns: List[str]
 ) -> List[Any]:
-    return [tenant_id, list(WEATHER_OBSERVED_ENTITY_TYPES), start_dt, end_dt, patterns]
+    return [
+        tenant_id,
+        list(WEATHER_OBSERVED_ENTITY_TYPES),
+        start_dt,
+        end_dt,
+        patterns,
+        _weather_device_ids(patterns),
+    ]
 
 
 def _resolve_weather_patterns(
@@ -681,6 +696,8 @@ def _execute_v2_align_unified_sql(
       - telemetry: {"kind":"telemetry","candidates":[...], "attr":<measurement_key>}
       Either may carry "agg": "avg" (default), "min" or "max".
     fill_previous: an empty bucket repeats the value before it; otherwise it is NULL.
+    Steps of a day, a week or a month are calendar steps (_execute_v2_calendar_query), on the
+    tenant's clock when daily_local.
     Weather attr must be in VALID_ATTRIBUTES (identifier-safe). Telemetry attr is a well-formed measurement key.
 
     Output timestamp: Float64 epoch seconds for Arrow / uPlot.
@@ -704,8 +721,20 @@ def _execute_v2_align_unified_sql(
             raise ValueError(
                 f"min and max reach {_MAX_EXTREMES_RANGE.days} days at most"
             )
-        if bucket_interval in {"1 day", "1 week", "1 month"}:
+        if bucket_interval in _CALENDAR_STEPS:
             raise ValueError("min and max need steps shorter than a day")
+
+    if bucket_interval in _CALENDAR_STEPS:
+        return _execute_v2_calendar_query(
+            conn,
+            tenant_id,
+            start_dt,
+            end_dt,
+            ordered_specs,
+            bucket_interval,
+            tz=_v2_tenant_timezone(conn, tenant_id) if daily_local else "UTC",
+            fill_previous=fill_previous,
+        )
 
     cte_sql_parts: List[str] = []
     params: List[Any] = []
@@ -713,18 +742,12 @@ def _execute_v2_align_unified_sql(
     def bucket_value(aggregate: str) -> str:
         return (f"locf({aggregate})" if fill_previous else aggregate) + "::float8"
 
-    def telemetry_cagg_source(
-        interval: str, prefer_local_daily: bool
-    ) -> Optional[Tuple[str, str]]:
+    def telemetry_cagg_source(interval: str) -> Optional[Tuple[str, str]]:
         # Mapping is intentionally explicit to avoid accidental heavy scans.
         if interval in {"10 minutes", "15 minutes", "30 minutes"}:
             return ("telemetry_10m", "bucket")
         if interval in {"1 hour", "2 hours", "6 hours", "12 hours"}:
             return ("telemetry_1h", "bucket")
-        if interval in {"1 day", "1 week", "1 month"}:
-            if prefer_local_daily:
-                return ("telemetry_1d_tenant_localized", "local_day_bucket")
-            return ("telemetry_1d", "bucket")
         return None
 
     for i, spec in enumerate(ordered_specs):
@@ -761,7 +784,7 @@ def _execute_v2_align_unified_sql(
             if not candidates:
                 raise ValueError("Invalid telemetry series: no candidates")
             cagg_source = (
-                telemetry_cagg_source(bucket_interval, daily_local)
+                telemetry_cagg_source(bucket_interval)
                 if TIMESERIES_STATS_ENGINE == "v2"
                 else None
             )
@@ -874,6 +897,131 @@ ORDER BY timestamp ASC
             [r[f"value_{idx}"] for r in rows], type=pa.float64()
         )
     return pa.table(cols_out)
+
+
+# Steps that follow a calendar, and their date_trunc field (weeks start on Monday).
+_CALENDAR_STEPS: Dict[str, str] = {"1 day": "day", "1 week": "week", "1 month": "month"}
+
+
+def _execute_v2_calendar_query(
+    conn,
+    tenant_id: str,
+    start_dt: datetime,
+    end_dt: datetime,
+    ordered_specs: List[Dict[str, Any]],
+    step: str,
+    *,
+    tz: str,
+    fill_previous: bool,
+) -> pa.Table:
+    """Means of POST /v2/query per calendar day, week or month of the clock `tz`.
+
+    Every series is grouped by its local wall time and laid on one grid of local steps, so a day of
+    23 or 25 hours is one step and the series of a query meet on the same labels (the instant each
+    step begins). Telemetry comes from the hourly summaries, every reading with the same weight, in
+    ONE read for all the series: planning a read of the real-time aggregate visits every chunk below
+    it, and costs more than the read. The summaries hold whole UTC hours: on a clock that is not a
+    whole number of hours from UTC a step takes the hours that begin inside it, which is logged.
+    """
+    field = _CALENDAR_STEPS[step]
+    local = "date_trunc(%s, {} AT TIME ZONE %s)"
+    parts: List[str] = []
+    params: List[Any] = []
+    wanted: List[Tuple[int, str, str]] = []     # (series, entity id, attribute) in the summaries
+    patterns: Dict[str, List[str]] = {}         # of each weather key: a municipality's is a slow lookup
+
+    cursor = conn.cursor()
+    try:
+        _v2_start_statement(cursor, tenant_id, _V2_STATEMENT_TIMEOUT_MS)
+        for i, spec in enumerate(ordered_specs):
+            kind = spec.get("kind")
+            attr = str(spec.get("attr") or "").strip()
+            # SAFE: i is an integer from enumerate(), immune to SQLi.
+            if kind == "weather":
+                if attr not in VALID_ATTRIBUTES:
+                    raise ValueError(f"Invalid weather attribute: {attr}")
+                key = str(spec.get("key") or "").strip()
+                if key not in patterns:
+                    patterns[key] = _resolve_weather_patterns(conn, tenant_id, key, start_dt, end_dt)
+                parts.append(
+                    f"""SELECT {i} AS series, {local.format("e.observed_at")} AS b,
+       AVG({_weather_value_sql(attr)}) AS value
+FROM telemetry_events e
+WHERE {_WEATHER_ROW_FILTER}
+GROUP BY 2"""
+                )
+                params += [field, tz, *_weather_row_params(tenant_id, start_dt, end_dt, patterns[key])]
+            elif kind == "telemetry":
+                candidates = [str(c).strip() for c in (spec.get("candidates") or []) if str(c).strip()]
+                if not candidates:
+                    raise ValueError("Invalid telemetry series: no candidates")
+                if TIMESERIES_STATS_ENGINE == "v2":
+                    ids = dict.fromkeys(_measurement_entity_ids(tenant_id, candidates, attr))
+                    wanted += [(i, entity_id, attr) for entity_id in ids]
+                    continue
+                parts.append(
+                    f"""SELECT {i} AS series, {local.format("e.observed_at")} AS b,
+       AVG({_MEASUREMENT_AS_FLOAT_SQL}) AS value
+FROM telemetry_events e
+WHERE e.tenant_id = %s AND e.observed_at >= %s AND e.observed_at < %s
+  AND (e.entity_id = ANY(%s) OR e.device_id = ANY(%s))
+GROUP BY 2"""
+                )
+                params += [field, tz, attr, attr, tenant_id, start_dt, end_dt, candidates, candidates]
+            else:
+                raise ValueError(f"Unknown series kind: {kind}")
+        if wanted:
+            series, ids, attrs = (list(column) for column in zip(*wanted))
+            parts.append(
+                f"""SELECT w.series, h.b, average(rollup(h.summary)) AS value
+FROM (
+  SELECT {local.format("bucket")} AS b, entity_id, attribute_name, rollup(stats_summary) AS summary
+  FROM telemetry_1h
+  WHERE tenant_id = %s AND bucket >= %s AND bucket < %s
+    AND entity_id = ANY(%s) AND attribute_name = ANY(%s)
+  GROUP BY 1, 2, 3
+) h
+JOIN unnest(%s::int[], %s::text[], %s::text[]) AS w(series, entity_id, attribute_name)
+  USING (entity_id, attribute_name)
+GROUP BY 1, 2"""
+            )
+            params += [field, tz, tenant_id, start_dt, end_dt, sorted(set(ids)), sorted(set(attrs)),
+                       series, ids, attrs]
+        cursor.execute(
+            f"""
+WITH grid AS (
+  SELECT generate_series({local.format("%s::timestamptz")},
+                         (%s::timestamptz - interval '1 microsecond') AT TIME ZONE %s,
+                         %s::interval) AS b
+), series_values AS (
+{" UNION ALL ".join(parts)}
+)
+SELECT EXTRACT(EPOCH FROM g.b AT TIME ZONE %s)::float8 AS timestamp, v.series, v.value::float8 AS value
+FROM grid g LEFT JOIN series_values v USING (b)
+ORDER BY g.b
+""",
+            [field, start_dt, tz, end_dt, tz, step, *params, tz],
+        )
+        rows = cursor.fetchall()
+    finally:
+        cursor.close()
+
+    labels = list(dict.fromkeys(row["timestamp"] for row in rows))
+    if wanted and any(label % 3600 for label in labels):
+        logger.warning(
+            "v2_daily_zone_not_whole_hour",
+            extra={"tenant_id": tenant_id, "timezone": tz, "step": step},
+        )
+    read = {(row["series"], row["timestamp"]): row["value"] for row in rows}
+    columns: Dict[str, pa.Array] = {"timestamp": pa.array(labels, type=pa.float64())}
+    for i in range(len(ordered_specs)):
+        values = [read.get((i, label)) for label in labels]
+        if fill_previous:
+            for n in range(1, len(values)):
+                if values[n] is None:
+                    values[n] = values[n - 1]
+        columns[f"value_{i}"] = pa.array(values, type=pa.float64())
+    return pa.table(columns)
 
 
 def calculate_dynamic_bucket(
@@ -1934,7 +2082,7 @@ def _weather_query_columnar(
 
 # --- v2 entity read with `aggregation` -------------------------------------------------------
 # The requested aggregation and its bucket (seconds, time_bucket interval). Daily and coarser
-# buckets follow the tenant's clock when USE_TENANT_LOCAL_DAILY (as telemetry_1d_tenant_localized).
+# buckets follow the tenant's clock when USE_TENANT_LOCAL_DAILY.
 _V2_AGGREGATIONS: Dict[str, Tuple[int, str]] = {
     "hourly": (3600, "1 hour"),
     "daily": (86400, "1 day"),
@@ -1957,7 +2105,7 @@ _V2_SUMMARY_FNS = frozenset({"avg"})
 _V2_EXACT_RANGE = timedelta(hours=48)
 _V2_STATEMENT_TIMEOUT_MS = 15000
 _V2_ROW_STATEMENT_TIMEOUT_MS = 8000
-_V2_LOCAL_CLOCK_BUCKETS = frozenset({"1 day", "1 week", "1 month"})
+_V2_LOCAL_CLOCK_BUCKETS = frozenset(_CALENDAR_STEPS)
 
 
 def _v2_bucket(start_dt: datetime, end_dt: datetime, aggregation: str, limit: int) -> str:
@@ -2024,17 +2172,26 @@ def _v2_dm_prefixes(tenant_id: str, candidates: List[str]) -> List[str]:
 
 
 def _v2_tenant_timezone(conn, tenant_id: str) -> str:
-    """The tenant's clock (admin_platform.tenant_timezones, as telemetry_1d_tenant_localized); UTC if unset."""
+    """The tenant's clock (admin_platform.tenant_timezones); UTC if unset, and also if the database
+    does not know it (logged: the stored name is wrong, and no read must fail for it)."""
     cur = conn.cursor()
     try:
         cur.execute("SELECT timezone FROM admin_platform.tenant_timezones WHERE tenant_id = %s", (tenant_id,))
         row = cur.fetchone()
+        value = (row["timezone"] if isinstance(row, dict) else row[0]) if row else None
+        if not value:
+            return "UTC"
+        cur.execute("SAVEPOINT tenant_clock")
+        try:
+            cur.execute("SELECT now() AT TIME ZONE %s", (value,))
+        except psycopg2.errors.InvalidParameterValue:
+            cur.execute("ROLLBACK TO SAVEPOINT tenant_clock")
+            logger.warning("v2_tenant_timezone_invalid", extra={"tenant_id": tenant_id, "timezone": value})
+            return "UTC"
+        cur.execute("RELEASE SAVEPOINT tenant_clock")
+        return value
     finally:
         cur.close()
-    if not row:
-        return "UTC"
-    value = row["timezone"] if isinstance(row, dict) else row[0]
-    return value or "UTC"
 
 
 def _v2_start_statement(cur, tenant_id: str, timeout_ms: int = _V2_STATEMENT_TIMEOUT_MS) -> None:
@@ -2600,7 +2757,8 @@ def post_v2_timeseries_query():
     Body: time_from, time_to, resolution, series: [{ entity_urn | entity_id, attribute, agg? }, ...],
     fill?. ``agg``: avg (default) | min | max
     (these two within 92 days and with steps shorter than a day). ``fill``: previous (default: an empty bucket
-    repeats the value before it) | none (it is null).
+    repeats the value before it) | none (it is null). Steps of a day, a week or a month follow the
+    tenant's clock; if they take too long the answer is 503 with ``reason``: statement_timeout.
 
     Arrow IPC: timestamp is Float64 epoch seconds (mandate §6 / uPlot worker).
     """
@@ -2698,6 +2856,16 @@ def post_v2_timeseries_query():
             )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
+    except psycopg2.errors.QueryCanceled:
+        logger.warning(
+            "v2_query_statement_timeout",
+            extra={"tenant_id": tenant_id, "series": len(ordered_specs),
+                   "window_s": (end_dt - start_dt).total_seconds()},
+        )
+        return jsonify({
+            "error": "The read took too long; try a shorter window or fewer series",
+            "reason": "statement_timeout",
+        }), 503
 
     if accept == ARROW_STREAM_TYPE:
         sink = pa.BufferOutputStream()
