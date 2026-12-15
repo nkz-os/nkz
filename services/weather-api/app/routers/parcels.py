@@ -973,7 +973,11 @@ def get_parcel_agro_status(
         weather_observation = {}
         weather_3d = []
         station_altitude = parcel_altitude
-        parcel_bare = _escape_like(parcel_id.split(":")[-1])
+        # The pattern alone would read the whole history of the tenant: the compressed
+        # chunks are kept by (tenant_id, device_id), and the telemetry worker stores the
+        # last segment of the entity id as device_id. Compared by equality: not escaped.
+        weather_device = f"parcel-{parcel_id.split(':')[-1]}"
+        weather_pattern = f"%:{_escape_like(weather_device)}"
 
         try:
             conn = get_db_connection(tenant_id)
@@ -988,11 +992,12 @@ def get_parcel_agro_status(
                     FROM telemetry_events
                     WHERE tenant_id = %s
                       AND entity_type IN (%s, %s)
+                      AND device_id = %s
                       AND entity_id LIKE %s ESCAPE '\\'
                     ORDER BY observed_at DESC
                     LIMIT 1
                     """,
-                    (tenant_id, *_WEATHER_ENTITY_TYPES, f"%:parcel-{parcel_bare}"),
+                    (tenant_id, *_WEATHER_ENTITY_TYPES, weather_device, weather_pattern),
                 )
                 row = cur.fetchone()
                 if row:
@@ -1012,6 +1017,7 @@ def get_parcel_agro_status(
                     FROM telemetry_events
                     WHERE tenant_id = %s
                       AND entity_type IN (%s, %s)
+                      AND device_id = %s
                       AND entity_id LIKE %s ESCAPE '\\'
                       AND observed_at >= %s AND observed_at < %s
                     ORDER BY observed_at DESC
@@ -1019,7 +1025,8 @@ def get_parcel_agro_status(
                     (
                         tenant_id,
                         *_WEATHER_ENTITY_TYPES,
-                        f"%:parcel-{parcel_bare}-daily",
+                        f"{weather_device}-daily",
+                        f"{weather_pattern}-daily",
                         today - timedelta(days=3),
                         today,
                     ),
