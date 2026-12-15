@@ -80,6 +80,12 @@ def test_every_source_is_filtered_by_the_tenant(monkeypatch):
     assert sql.count("tenant_id = %s") == params.count("tenant-a") == 4
 
 
+def test_a_weather_key_is_looked_up_once(monkeypatch):
+    with patch("app._weather_entity_patterns", return_value=["%:st-1"]) as lookup:
+        _built(monkeypatch, [WEATHER, {**WEATHER, "attr": "precip_mm"}, {**WEATHER, "key": "st-2"}])
+    assert [c.args[2] for c in lookup.call_args_list] == ["st-1", "st-2"]
+
+
 def test_without_the_tenant_clock_the_days_are_utc(monkeypatch):
     _, params, _ = _built(monkeypatch, [_telemetry()], daily_local=False)
     assert "UTC" in params and "Europe/Madrid" not in params
@@ -151,8 +157,8 @@ def db():
             if (t.astimezone(MADRID).month, day) != (10, 27):          # a day without readings
                 for tenant in ("tenant-a", "tenant-c", "tenant-d"):
                     put(tenant, t, "dev-1", "airTemperature", day)
-                cur.execute("INSERT INTO telemetry_events (tenant_id, observed_at, entity_id, entity_type, payload) "
-                            "VALUES ('tenant-a', %s, 'urn:ngsi-ld:WeatherObserved:tenant-a:st-1', 'WeatherObserved', %s)",
+                cur.execute("INSERT INTO telemetry_events (tenant_id, observed_at, device_id, entity_id, entity_type, payload) "
+                            "VALUES ('tenant-a', %s, 'st-1', 'urn:ngsi-ld:WeatherObserved:tenant-a:st-1', 'WeatherObserved', %s)",
                             (t, Json({"measurements": {"airTemperature": day + 100}})))
             # Another tenant with the very same ids: only the tenant predicate keeps it out.
             put("tenant-b", t, "dev-1", "airTemperature", 1000 + t.day)

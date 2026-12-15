@@ -503,12 +503,14 @@ _MEASUREMENT_AS_FLOAT_SQL = (
 # totals must not be averaged with the live instantaneous rows) or a
 # municipality INE code, which selects the WeatherObserved entities of the tenant
 # whose nearest catalog municipality is that code (catalog geom is a Point).
+# The patterns alone would read every row of the tenant in the compressed chunks, which are kept by
+# (tenant_id, device_id): the filter also names the devices of the entities it looks for.
 _MUNICIPALITY_KEY_RE = re.compile(r"^\d{4,6}$")
 _WEATHER_LOCATION_LOOKBACK_DAYS = 30
 _WEATHER_ROW_FILTER = (
     "e.tenant_id = %s AND e.entity_type = ANY(%s)"
     " AND e.observed_at >= %s AND e.observed_at < %s"
-    " AND e.entity_id LIKE ANY(%s)"
+    " AND e.entity_id LIKE ANY(%s) AND e.device_id = ANY(%s)"
 )
 
 
@@ -526,6 +528,12 @@ def _weather_value_sql(column: str) -> str:
 
 def _like_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _weather_device_ids(patterns: List[str]) -> List[str]:
+    """device_id of the entities a weather pattern selects: the last segment of their id, as the
+    telemetry worker stores it. Every pattern spells it whole, escaped for LIKE; here it is plain."""
+    return sorted({re.sub(r"\\(.)", r"\1", p.rsplit(":", 1)[-1]) for p in patterns})
 
 
 def _weather_entity_patterns(
@@ -566,7 +574,14 @@ def _weather_entity_patterns(
 def _weather_row_params(
     tenant_id: str, start_dt: datetime, end_dt: datetime, patterns: List[str]
 ) -> List[Any]:
-    return [tenant_id, list(WEATHER_OBSERVED_ENTITY_TYPES), start_dt, end_dt, patterns]
+    return [
+        tenant_id,
+        list(WEATHER_OBSERVED_ENTITY_TYPES),
+        start_dt,
+        end_dt,
+        patterns,
+        _weather_device_ids(patterns),
+    ]
 
 
 def _resolve_weather_patterns(
@@ -913,6 +928,7 @@ def _execute_v2_calendar_query(
     parts: List[str] = []
     params: List[Any] = []
     wanted: List[Tuple[int, str, str]] = []     # (series, entity id, attribute) in the summaries
+    patterns: Dict[str, List[str]] = {}         # of each weather key: a municipality's is a slow lookup
 
     cursor = conn.cursor()
     try:
@@ -924,9 +940,9 @@ def _execute_v2_calendar_query(
             if kind == "weather":
                 if attr not in VALID_ATTRIBUTES:
                     raise ValueError(f"Invalid weather attribute: {attr}")
-                patterns = _resolve_weather_patterns(
-                    conn, tenant_id, str(spec.get("key") or "").strip(), start_dt, end_dt
-                )
+                key = str(spec.get("key") or "").strip()
+                if key not in patterns:
+                    patterns[key] = _resolve_weather_patterns(conn, tenant_id, key, start_dt, end_dt)
                 parts.append(
                     f"""SELECT {i} AS series, {local.format("e.observed_at")} AS b,
        AVG({_weather_value_sql(attr)}) AS value
@@ -934,7 +950,7 @@ FROM telemetry_events e
 WHERE {_WEATHER_ROW_FILTER}
 GROUP BY 2"""
                 )
-                params += [field, tz, *_weather_row_params(tenant_id, start_dt, end_dt, patterns)]
+                params += [field, tz, *_weather_row_params(tenant_id, start_dt, end_dt, patterns[key])]
             elif kind == "telemetry":
                 candidates = [str(c).strip() for c in (spec.get("candidates") or []) if str(c).strip()]
                 if not candidates:
