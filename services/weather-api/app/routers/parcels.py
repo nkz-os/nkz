@@ -992,12 +992,12 @@ def get_parcel_agro_status(
                     FROM telemetry_events
                     WHERE tenant_id = %s
                       AND entity_type IN (%s, %s)
-                      AND entity_id LIKE %s ESCAPE '\\'
                       AND device_id = %s
+                      AND entity_id LIKE %s ESCAPE '\\'
                     ORDER BY observed_at DESC
                     LIMIT 1
                     """,
-                    (tenant_id, *_WEATHER_ENTITY_TYPES, weather_pattern, weather_device),
+                    (tenant_id, *_WEATHER_ENTITY_TYPES, weather_device, weather_pattern),
                 )
                 row = cur.fetchone()
                 if row:
@@ -1017,16 +1017,16 @@ def get_parcel_agro_status(
                     FROM telemetry_events
                     WHERE tenant_id = %s
                       AND entity_type IN (%s, %s)
-                      AND entity_id LIKE %s ESCAPE '\\'
                       AND device_id = %s
+                      AND entity_id LIKE %s ESCAPE '\\'
                       AND observed_at >= %s AND observed_at < %s
                     ORDER BY observed_at DESC
                     """,
                     (
                         tenant_id,
                         *_WEATHER_ENTITY_TYPES,
-                        f"{weather_pattern}-daily",
                         f"{weather_device}-daily",
+                        f"{weather_pattern}-daily",
                         today - timedelta(days=3),
                         today,
                     ),
