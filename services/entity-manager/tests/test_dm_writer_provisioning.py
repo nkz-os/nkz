@@ -228,7 +228,8 @@ def test_reprovision_pushes_dm_and_device_for_iota_devices_only():
     assert _dm(by_dev["S1"]) and not _dm(by_dev["S2"])
 
 
-def test_register_provisions_an_em_device():
+def test_register_provisions_an_em_device(monkeypatch):
+    monkeypatch.setattr(dataloggers, "IOTA_WRITER_ENABLED", False)
     st = FakeState()
     seed_datalogger(st, dl_id=DL)
     st.profiles["p"] = dict(PROFILE)

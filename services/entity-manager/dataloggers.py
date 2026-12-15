@@ -863,10 +863,10 @@ def undo_link(tenant: str, urn: str) -> None:
                             "reconcile it", link['datalogger_id'], urn)
 
 
-# Moving devices to the IoT Agent, and new devices born on it, is switched off in the source until a
-# move has been run and verified against a live broker; only a code change turns it on (no flag, no
-# environment). One gate for both: `dm_writer_cutover --apply --to iota` and `birth_dm_state`.
-IOTA_WRITER_ENABLED = False
+# Moving devices to the IoT Agent, and new devices born on it: one gate for both
+# (`dm_writer_cutover --apply --to iota` and `birth_dm_state`). Only a code change turns it off
+# (no flag, no environment); the way back for devices already on it is `--to em`.
+IOTA_WRITER_ENABLED = True
 
 
 def birth_dm_state() -> tuple:
