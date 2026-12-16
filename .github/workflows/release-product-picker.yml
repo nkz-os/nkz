@@ -1,0 +1,75 @@
+name: Release product-picker
+
+# The package is installed from the file of its release. A published version never changes: a change is a new version.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/product-picker/**"
+      - ".github/workflows/release-product-picker.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: release-product-picker
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check whether this version is already released
+        id: version
+        run: |
+          VERSION=$(node -p "require('./packages/product-picker/package.json').version")
+          TAG="product-picker-v${VERSION}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "file=nekazari-product-picker-${VERSION}.tgz" >> "$GITHUB_OUTPUT"
+          # 0: the tag exists; 2: it does not; anything else is a failure, never taken for "not released".
+          CODE=0
+          git ls-remote --exit-code --tags origin "refs/tags/${TAG}" || CODE=$?
+          case "$CODE" in
+            0) echo "released=true" >> "$GITHUB_OUTPUT"
+               echo "::notice::${TAG} is already released: nothing to do. A change needs a new version." ;;
+            2) echo "released=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$CODE" ;;
+          esac
+
+      - uses: pnpm/action-setup@v6
+        if: steps.version.outputs.released == 'false'
+
+      - uses: actions/setup-node@v7
+        if: steps.version.outputs.released == 'false'
+        with:
+          node-version: "22"
+
+      - name: Typecheck, test, build and pack
+        if: steps.version.outputs.released == 'false'
+        env:
+          FILE: ${{ steps.version.outputs.file }}
+        run: |
+          pnpm install --frozen-lockfile --filter "@nekazari/product-picker..."
+          pnpm --filter @nekazari/product-picker typecheck
+          pnpm --filter @nekazari/product-picker test
+          pnpm --filter @nekazari/product-picker build
+          mkdir -p release
+          (cd packages/product-picker && pnpm pack --pack-destination "$GITHUB_WORKSPACE/release")
+          cd release
+          sha256sum "$FILE" > "$FILE.sha256"
+          cat "$FILE.sha256"
+
+      - name: Create the release
+        if: steps.version.outputs.released == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          FILE: ${{ steps.version.outputs.file }}
+        run: |
+          gh release create "$TAG" "release/$FILE" "release/$FILE.sha256" \
+            --target "$GITHUB_SHA" --title "$TAG" --notes "@nekazari/product-picker" --latest=false

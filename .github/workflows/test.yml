@@ -46,6 +46,13 @@ jobs:
         run: pnpm --filter @nekazari/viewer-kit test
         working-directory: .
 
+      - name: product-picker typecheck, tests and build
+        run: |
+          pnpm --filter @nekazari/product-picker typecheck
+          pnpm --filter @nekazari/product-picker test
+          pnpm --filter @nekazari/product-picker build
+        working-directory: .
+
       - name: Lint
         run: pnpm lint
 
