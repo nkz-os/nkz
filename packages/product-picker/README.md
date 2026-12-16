@@ -8,13 +8,14 @@ every key answers at once, also without a connection. Name and number are chosen
 | `@nekazari/product-picker` | Pure TypeScript: search and order, the rules of the field, the catalogue store, the texts. For the web and React Native. |
 | `@nekazari/product-picker/react` | The web field, its hooks and the browser's copy of the catalogue. |
 | `@nekazari/product-picker/cases.json` | Searches every consumer must answer alike. |
+| `@nekazari/product-picker/cases-catalogue.json` | The catalogue those searches are made on. For tests only: products change every week. |
 
 ## Install
 
 From the file of its release, with the version in full:
 
 ```bash
-pnpm add https://github.com/nkz-os/nkz/releases/download/product-picker-v0.1.0/nekazari-product-picker-0.1.0.tgz
+pnpm add https://github.com/nkz-os/nkz/releases/download/product-picker-v0.1.1/nekazari-product-picker-0.1.1.tgz
 ```
 
 A push to `main` releases the version in `package.json` when it has no release yet. A released version never changes:

@@ -224,6 +224,23 @@ test('a new catalogue without the product marked: the mark goes and Enter choose
   expect(await value(page)).toEqual({ name: 'cobre nordox', number: '' });
 });
 
+test('a press released outside the list does not spoil the next click without a press', async ({ mount, page, isMobile }) => {
+  test.skip(isMobile, 'a mouse gesture');
+  await mount(<Harness />);
+  await ready(page);
+  await name(page).pressSequentially('cobre nordox');
+  const row = (await page.getByRole('option', { name: /ES-01053/ }).boundingBox())!;
+  await page.mouse.move(row.x + 30, row.y + row.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(row.x + 30, 2);
+  await page.mouse.up();
+  expect(await value(page)).toEqual({ name: 'cobre nordox', number: '' });
+  await page.waitForTimeout(700);
+  // As a screen reader does it: a click and no pointer.
+  await page.getByRole('option', { name: /22560/ }).evaluate((el: HTMLElement) => el.click());
+  expect(await value(page)).toEqual({ name: 'COBRE NORDOX 75 WG', number: '22560' });
+});
+
 test('the form emptied from outside empties the field', async ({ mount, page }) => {
   await mount(<Harness initial={{ name: 'ARGES', number: '13248' }} />);
   await ready(page);

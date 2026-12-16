@@ -29,6 +29,8 @@ export interface ProductPickerProps {
   required?: { name?: boolean; number?: boolean };
   maxLength?: number;
   disabled?: boolean;
+  /** Classes of the labels, when the form's own look different. */
+  labelClassName?: string;
 }
 
 const LABEL = 'text-xs font-medium text-nkz-text-muted';
@@ -73,6 +75,9 @@ function usePress(): { isDown: () => boolean; afterRelease: (act: () => void) =>
   return { isDown: () => press.current.down, afterRelease: (act) => { press.current.waiting.push(act); } };
 }
 
+/** A finger's click comes after its release: later than this, there was none. */
+const CLICK_WAIT_MS = 500;
+
 /** What the register says of a product, in words: never only a colour, and never a verdict. */
 function facts(product: Product, standing: Group, t: Translate): string {
   if (!product.state) return t('productPicker.state.unknown');
@@ -85,7 +90,7 @@ function facts(product: Product, standing: Group, t: Translate): string {
 }
 
 export function ProductPicker(props: ProductPickerProps): ReactNode {
-  const { id, label, value, t, required = {}, maxLength = 200, disabled } = props;
+  const { id, label, value, t, required = {}, maxLength = 200, disabled, labelClassName = LABEL } = props;
   const catalogue = props.catalogue.catalogue;
   const coverageState = props.coverage ?? NO_COVERAGE;
   const { coverage } = coverageState;
@@ -148,7 +153,13 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
   const expanded = open && rows.length > 0;
   // The product a press began on (undefined: no press, as a screen reader clicks). The list ordered again under the
   // finger puts another one there: then nothing is chosen.
-  const pressed = useRef<string | null | undefined>(undefined);
+  const pressed = useRef<{ number: string | null } | undefined>(undefined);
+  const pressRow = (target: EventTarget) => {
+    const mine = { number: rows[rowOf(target)]?.number ?? null };
+    pressed.current = mine;
+    // Released away from the list there is no click to end it: the next click without a press must not be judged by it.
+    press.afterRelease(() => setTimeout(() => { if (pressed.current === mine) pressed.current = undefined; }, CLICK_WAIT_MS));
+  };
   const optionId = (index: number) => `${listId}-${index}`;
   useEffect(() => {
     if (active >= 0) list.current?.querySelector(`[data-row="${active}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -178,7 +189,7 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
     const product = catalogue?.byNumber.get(shown.value.number);
     return (
       <div>
-        <span className={LABEL} id={`${id}-label`}>{label}{star(required.name)}</span>
+        <span className={labelClassName} id={`${id}-label`}>{label}{star(required.name)}</span>
         <div role="group" aria-labelledby={`${id}-label`} id={id}
           className="mt-0.5 flex items-center gap-2 rounded-md border border-nkz-border bg-nkz-surface-sunken px-2 py-1.5">
           <div className="min-w-0 flex-1">
@@ -202,7 +213,7 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
   let index = -1;
   return (
     <div>
-      <label className={LABEL} htmlFor={id}>{label}{star(required.name)}</label>
+      <label className={labelClassName} htmlFor={id}>{label}{star(required.name)}</label>
       <input ref={input} id={id} type="text" role="combobox" autoComplete="off" spellCheck={false} disabled={disabled} maxLength={maxLength}
         aria-expanded={expanded} aria-controls={listId} aria-autocomplete="list" aria-describedby={noticeId}
         aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
@@ -215,11 +226,11 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
       <div onMouseDown={(e) => e.preventDefault()} hidden={!expanded}
         className="mt-1 overflow-hidden rounded-md border border-nkz-border bg-nkz-surface">
         <div ref={list} id={listId} role="listbox" aria-label={t('productPicker.results')} className="max-h-64 overflow-y-auto"
-          onPointerDown={(e) => { pressed.current = rows[rowOf(e.target)]?.number ?? null; }}
+          onPointerDown={(e) => pressRow(e.target)}
           onPointerCancel={() => { pressed.current = undefined; }}
           onClick={(e) => {
             const product = rows[rowOf(e.target)];
-            const same = pressed.current === undefined || pressed.current === product?.number;
+            const same = pressed.current === undefined || pressed.current.number === product?.number;
             pressed.current = undefined;
             if (product && same) pick(product);
           }}
@@ -272,7 +283,7 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
         ))}
       </div>
 
-      <label className={`mt-2 block ${LABEL}`} htmlFor={`${id}-number`}>{t('productPicker.number')}{star(required.number)}</label>
+      <label className={`mt-2 block ${labelClassName}`} htmlFor={`${id}-number`}>{t('productPicker.number')}{star(required.number)}</label>
       <input id={`${id}-number`} type="text" autoComplete="off" spellCheck={false} disabled={disabled} maxLength={maxLength}
         value={shown.value.number} className={`mt-0.5 ${INPUT}`} aria-describedby={noticeId}
         onChange={(e) => step(typeNumber(field, e.target.value))}
