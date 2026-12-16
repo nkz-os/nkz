@@ -80,13 +80,15 @@ LATEST_OBS_ROW = {
 # Test doubles
 # ---------------------------------------------------------------------------
 class FakeCursor:
-    """Scripted cursor: one result per execute(), consumed in call order."""
+    """Scripted cursor: one result per query, consumed in call order."""
 
     def __init__(self, script):
         self._script = script
         self._current = None
 
     def execute(self, query, params=None):
+        if "SAVEPOINT" in query:
+            return  # transaction control: returns no rows
         self._current = self._script.pop(0) if self._script else None
 
     def fetchone(self):
@@ -682,7 +684,8 @@ def recording_db(script, executed):
 
     class _Cur(FakeCursor):
         def execute(self, query, params=None):
-            executed.append((query, params))
+            if "SAVEPOINT" not in query:
+                executed.append((query, params))
             super().execute(query, params)
 
     class _Conn(FakeConn):
