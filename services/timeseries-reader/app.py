@@ -1342,6 +1342,29 @@ def get_entity_timeseries(entity_id: str):
 # ---------------------------------------------------------------------------
 # Query timeseries by entity type + parcel ID (CropHealthAssessment, etc.)
 # ---------------------------------------------------------------------------
+# Longest range whose days are listed one by one; a longer one is read without the device filter.
+ASSESSMENT_MAX_LISTED_DAYS = 3660
+
+
+def _assessment_devices(parcel_id: str, start: datetime, end: datetime) -> Optional[List[str]]:
+    """Every device_id a parcel's CropHealthAssessment rows can carry in a range, or None when too long.
+
+    The telemetry worker stores the last segment of the entity id: `<parcel>-<YYYYMMDD>` (UTC day of
+    the assessment), and `aggregated` for the roll-up of a parent parcel, which every parent shares.
+    The day comes from `assessedAt` and the row's time from its notification, hence one day of margin.
+    `telemetry_events` is compressed by (tenant_id, device_id): naming them skips the other devices.
+    """
+    first, last = (
+        (d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)).date()
+        for d in (start, end)
+    )
+    days = (last - first).days + 1
+    if days > ASSESSMENT_MAX_LISTED_DAYS:
+        return None
+    short = parcel_id.rsplit(":", 1)[-1]
+    return [f"{short}-{first + timedelta(days=i):%Y%m%d}" for i in range(-1, days + 1)] + ["aggregated"]
+
+
 @app.route("/api/timeseries/type/<entity_type>/parcel/<parcel_id>/data", methods=["GET"])
 @require_auth
 def get_timeseries_by_type_and_parcel(entity_type: str, parcel_id: str):
@@ -1385,6 +1408,12 @@ def get_timeseries_by_type_and_parcel(entity_type: str, parcel_id: str):
     # Build LIKE pattern: entity_id contains the parcel_id fragment
     # Entity IDs follow pattern: urn:ngsi-ld:<Type>:<parcel>-<date>
     parcel_like = f"%{parcel_id}%"
+    devices = (
+        _assessment_devices(parcel_id, start_dt, end_dt)
+        if entity_type == "CropHealthAssessment"
+        else None
+    )
+    device_filter = "" if devices is None else "\n                  AND device_id = ANY(%s)"
 
     try:
         with get_db_connection() as conn:
@@ -1400,7 +1429,7 @@ def get_timeseries_by_type_and_parcel(entity_type: str, parcel_id: str):
             # telemetry_events stores entity payload as JSONB.
             # Filter by entity_type + entity_id LIKE parcel for all assessments
             # belonging to a given parcel.
-            query = """
+            query = f"""
                 SELECT
                     entity_id,
                     entity_type,
@@ -1409,13 +1438,16 @@ def get_timeseries_by_type_and_parcel(entity_type: str, parcel_id: str):
                 FROM telemetry_events
                 WHERE tenant_id = %s
                   AND entity_type = %s
-                  AND entity_id LIKE %s
+                  AND entity_id LIKE %s{device_filter}
                   AND observed_at >= %s
                   AND observed_at < %s
                 ORDER BY observed_at DESC
                 LIMIT %s
             """
-            params: list = [tenant_id, entity_type, parcel_like, start_dt, end_dt, limit]
+            params: list = [tenant_id, entity_type, parcel_like]
+            if devices is not None:
+                params.append(devices)
+            params += [start_dt, end_dt, limit]
 
             cursor.execute(query, params)
             rows = cursor.fetchall()
