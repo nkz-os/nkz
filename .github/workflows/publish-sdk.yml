@@ -6,7 +6,7 @@ on:
       packages:
         description: "Packages to publish (space-separated, default: all)"
         required: false
-        default: "sdk ui-kit viewer-kit design-tokens module-builder"
+        default: "sdk ui-kit viewer-kit design-tokens module-builder product-picker"
   push:
     branches:
       - main
@@ -17,6 +17,7 @@ on:
       - "packages/design-tokens/**"
       - "packages/module-builder/**"
       - "packages/module-kit/**"
+      - "packages/product-picker/**"
       - ".github/workflows/publish-sdk.yml"
 
 jobs:
@@ -33,6 +34,7 @@ jobs:
           - design-tokens
           - module-builder
           - module-kit
+          - product-picker
     permissions:
       contents: write
       id-token: write

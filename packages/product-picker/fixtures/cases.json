@@ -1,0 +1,205 @@
+{
+ "about": "Searches every consumer of this package must answer alike (web and app). Catalogue: fixtures/catalogue.json. `used`: numbers used before. `authorised`/`doubtful`: the crop's, absent = no crop. `starts`: the first products of each group, in order; `total`: products found.",
+ "cases": [
+  {
+   "name": "by name or substance, any case",
+   "query": "cobre nor",
+   "groups": [
+    "authorised"
+   ],
+   "starts": {
+    "authorised": [
+     "ES-01053",
+     "22560",
+     "ES-00591"
+    ]
+   },
+   "total": 3
+  },
+  {
+   "name": "without accents or ñ",
+   "query": "cuna duo",
+   "groups": [
+    "authorised"
+   ],
+   "starts": {
+    "authorised": [
+     "ES-00471"
+    ]
+   },
+   "total": 1
+  },
+  {
+   "name": "words in any order",
+   "query": "nordox cobre 75",
+   "groups": [
+    "authorised"
+   ],
+   "starts": {
+    "authorised": [
+     "22560"
+    ]
+   },
+   "total": 1
+  },
+  {
+   "name": "signs and spaces do not count",
+   "query": "actiseal f60",
+   "groups": [
+    "authorised"
+   ],
+   "starts": {
+    "authorised": [
+     "ES-00206"
+    ]
+   },
+   "total": 1
+  },
+  {
+   "name": "number in full",
+   "query": "ES-00849",
+   "groups": [
+    "number"
+   ],
+   "starts": {
+    "number": [
+     "ES-00849"
+    ]
+   },
+   "total": 1
+  },
+  {
+   "name": "a cancelled product by its number comes first",
+   "query": "18176",
+   "groups": [
+    "number"
+   ],
+   "starts": {
+    "number": [
+     "18176"
+    ]
+   },
+   "total": 1
+  },
+  {
+   "name": "cancelled after authorised",
+   "query": "roundup",
+   "used": [],
+   "groups": [
+    "authorised",
+    "retired"
+   ],
+   "starts": {
+    "authorised": [
+     "ES-01438"
+    ]
+   }
+  },
+  {
+   "name": "used first",
+   "query": "cobre nor",
+   "used": [
+    "22560"
+   ],
+   "groups": [
+    "used",
+    "authorised"
+   ],
+   "starts": {
+    "used": [
+     "22560"
+    ],
+    "authorised": [
+     "ES-01053"
+    ]
+   },
+   "total": 3
+  },
+  {
+   "name": "by the crop chosen",
+   "query": "actiseal i",
+   "authorised": [
+    "21082"
+   ],
+   "doubtful": [
+    "ES-00170"
+   ],
+   "groups": [
+    "crop",
+    "doubtful",
+    "unlisted"
+   ],
+   "starts": {
+    "crop": [
+     "21082"
+    ],
+    "doubtful": [
+     "ES-00170"
+    ],
+    "unlisted": [
+     "ES-00611"
+    ]
+   }
+  },
+  {
+   "name": "one letter wrong is found, apart and last",
+   "query": "argoz",
+   "groups": [
+    "similar"
+   ],
+   "starts": {
+    "similar": [
+     "ES-01272"
+    ]
+   }
+  },
+  {
+   "name": "the product typed never mixes with the one a letter away",
+   "query": "arges",
+   "groups": [
+    "authorised",
+    "similar"
+   ],
+   "starts": {
+    "authorised": [
+     "13248"
+    ],
+    "similar": [
+     "ES-01272"
+    ]
+   }
+  },
+  {
+   "name": "nothing typed shows the used ones",
+   "query": "",
+   "used": [
+    "22560",
+    "ES-00849"
+   ],
+   "groups": [
+    "used"
+   ],
+   "starts": {
+    "used": [
+     "22560",
+     "ES-00849"
+    ]
+   },
+   "total": 2
+  },
+  {
+   "name": "one letter is not a search",
+   "query": "a",
+   "groups": [],
+   "starts": {},
+   "total": 0
+  },
+  {
+   "name": "no product",
+   "query": "zzqxw",
+   "groups": [],
+   "starts": {},
+   "total": 0
+  }
+ ]
+}
