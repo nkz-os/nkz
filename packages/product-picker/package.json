@@ -1,6 +1,6 @@
 {
   "name": "@nekazari/product-picker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pick a phytosanitary product from the official register: search on the device, name and number kept together",
   "license": "Apache-2.0",
   "repository": {
@@ -25,12 +25,14 @@
       "require": "./dist/react/index.cjs"
     },
     "./cases.json": "./fixtures/cases.json",
+    "./cases-catalogue.json": "./fixtures/catalogue.json",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "src",
     "fixtures/cases.json",
+    "fixtures/catalogue.json",
     "README.md",
     "LICENSE"
   ],

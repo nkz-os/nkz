@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **product-picker 0.1.1**: the catalogue of the shared searches is published with them; `labelClassName` sets the look of the labels; a press released outside the list no longer affects the next click.
 - **product-picker 0.1.0**: new package to pick a phytosanitary product from the official register, searched on the device.
 - **SDK 0.17.0**: `HarvestCampaign.display` is always `"YYYY/YY"` (e.g. `"2025/26"`), also before any January harvest.
 - **SDK 0.16.0**: `gis.read_geofile` reads KML/KMZ/GPX/GeoJSON into WGS84 features (XML through defusedxml);
