@@ -1,4 +1,4 @@
-"""agro-status names the device of the weather rows it reads: same rows, without reading the rest of the tenant."""
+"""The weather of a parcel is read by its device: same rows, without reading the rest of the tenant."""
 
 import os
 import re
@@ -15,7 +15,7 @@ for _p in (_SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from app.routers import parcels  # noqa: E402
+from app.routers import parcel_daily, parcels  # noqa: E402
 
 PGTEST_URL = os.environ.get("PGTEST_URL", "")
 TODAY = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -137,3 +137,58 @@ def test_the_history_of_the_tenant_is_not_decompressed(monkeypatch, cur, parcel)
     assert _discarded(cur, *_by_pattern_alone(sql, params))[0] >= NOISE      # what it cost before
     discarded, plan = _discarded(cur, sql, params)
     assert discarded < NOISE // 100, plan                  # at most one entry per compressed segment
+
+
+# --- the daily series --------------------------------------------------------------------------------
+
+def _daily_query(monkeypatch, parcel):
+    """The (sql, params) the daily route really runs for this parcel over the stored days."""
+    executed = []
+    cur = MagicMock()
+    cur.execute.side_effect = lambda q, p=None: executed.append((q, p))
+    cur.fetchall.return_value = []
+    conn = MagicMock()
+    conn.cursor.return_value = cur
+    monkeypatch.setattr(parcel_daily, "get_db_connection", lambda t: conn)
+    monkeypatch.setattr(parcel_daily, "_fetch_parcel_entity", lambda u, t: {"id": u})
+    monkeypatch.setattr(parcel_daily, "_parcel_devices", lambda u, t: {})
+    day = lambda n: (TODAY - timedelta(days=n)).strftime("%Y-%m-%d")  # noqa: E731
+    from fastapi.testclient import TestClient
+    from app.auth import require_auth
+    from app.main import app
+    app.dependency_overrides[require_auth] = lambda: "tenant-a"
+    try:
+        r = TestClient(app).get(f"/api/weather/parcel/{parcel}/daily", params={"start": day(DAYS), "end": day(1)})
+    finally:
+        app.dependency_overrides.pop(require_auth, None)
+    assert r.status_code == 200, r.text
+    series = [(q, p) for q, p in executed if "'WeatherObserved'" in q]
+    assert len(series) == 1
+    return series[0]
+
+
+@pytest.mark.parametrize("parcel", ["p1", "p_1", "0a1b-2c"])
+def test_the_daily_series_names_its_device(monkeypatch, parcel):
+    sql, params = _daily_query(monkeypatch, parcel)
+    assert "device_id = %s" in sql and f"parcel-{parcel}-daily" in params and params[0] == "tenant-a"
+    assert sql.count("%s") == len(params)
+
+
+@pytest.mark.pg_integration
+@pytest.mark.parametrize("parcel, days", [("p_1", DAYS), ("p1", DAYS), ("nobody", 0)])
+def test_the_daily_rows_are_those_of_the_pattern_alone(monkeypatch, cur, parcel, days):
+    sql, params = _daily_query(monkeypatch, parcel)
+    sql = sql.replace("ingested_at ASC, id ASC", "entity_id ASC")            # columns this table does without
+    cur.execute(sql, params)
+    rows = cur.fetchall()
+    cur.execute(*_by_pattern_alone(sql, params))
+    assert rows == cur.fetchall() and len(rows) == days
+
+
+@pytest.mark.pg_integration
+def test_the_daily_series_does_not_read_the_rest_of_the_tenant(monkeypatch, cur):
+    sql, params = _daily_query(monkeypatch, "p_1")
+    sql = sql.replace("ingested_at ASC, id ASC", "entity_id ASC")
+    before = _discarded(cur, *_by_pattern_alone(sql, params))[0]
+    discarded, plan = _discarded(cur, sql, params)
+    assert discarded < max(before, 1) // 10, (before, plan)
