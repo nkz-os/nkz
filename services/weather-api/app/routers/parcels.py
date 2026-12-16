@@ -764,6 +764,150 @@ def get_parcel_weather(
         )
 
 
+def _read_nearby_sensors(cur, tenant_id: str, lon: float, lat: float) -> Optional[dict]:
+    """Last reading of the sensors within 5 km, cross-validated when there are several."""
+    cur.execute(
+        """
+        SELECT
+            s.external_id,
+            s.name,
+            ST_X(s.installation_location::geometry) as lon,
+            ST_Y(s.installation_location::geometry) as lat,
+            ST_Distance(
+                s.installation_location::geography,
+                ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+            ) as distance_m,
+            te.observed_at,
+            te.payload
+        FROM sensors s
+        LEFT JOIN LATERAL (
+            SELECT observed_at, payload
+            FROM telemetry_events
+            WHERE tenant_id = %s
+            AND device_id = s.external_id
+            ORDER BY observed_at DESC
+            LIMIT 1
+        ) te ON true
+        WHERE s.tenant_id = %s
+        AND ST_Distance(
+            s.installation_location::geography,
+            ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+        ) <= 5000
+        ORDER BY distance_m ASC
+        """,
+        (lon, lat, tenant_id, tenant_id, lon, lat),
+    )
+    all_sensors = []
+    for row in cur.fetchall():
+        if row["payload"]:
+            payload = (
+                row["payload"]
+                if isinstance(row["payload"], dict)
+                else json.loads(row["payload"])
+            )
+            all_sensors.append(
+                {
+                    "external_id": row["external_id"],
+                    "name": row["name"],
+                    "distance_m": float(row["distance_m"])
+                    if row["distance_m"]
+                    else None,
+                    "observed_at": row["observed_at"].isoformat()
+                    if row["observed_at"]
+                    else None,
+                    "payload": payload,
+                }
+            )
+
+    # Cross-validate: if 2+ sensors, compare and flag outliers (>30% from median)
+    if len(all_sensors) >= 2:
+        return _cross_validate_sensors(all_sensors)
+    if all_sensors:
+        return {**all_sensors[0], "validation": {"status": "single"}}
+    return None
+
+
+def _weather_series(parcel_id: str) -> tuple:
+    """(device_id, entity_id pattern) of the parcel's own weather series.
+
+    The pattern alone would read the whole history of the tenant: the compressed
+    chunks are kept by (tenant_id, device_id), and the telemetry worker stores the
+    last segment of the entity id as device_id. Compared by equality: not escaped.
+    """
+    device = f"parcel-{parcel_id.split(':')[-1]}"
+    return device, f"%:{_escape_like(device)}"
+
+
+def _read_latest_weather(cur, tenant_id: str, parcel_id: str) -> dict:
+    """Latest live observation, or {} (the "-daily" series does not match this pattern)."""
+    weather_device, weather_pattern = _weather_series(parcel_id)
+    cur.execute(
+        """
+        SELECT observed_at, payload->'measurements' AS measurements
+        FROM telemetry_events
+        WHERE tenant_id = %s
+          AND entity_type IN (%s, %s)
+          AND device_id = %s
+          AND entity_id LIKE %s ESCAPE '\\'
+        ORDER BY observed_at DESC
+        LIMIT 1
+        """,
+        (tenant_id, *_WEATHER_ENTITY_TYPES, weather_device, weather_pattern),
+    )
+    row = cur.fetchone()
+    if not row:
+        return {}
+    return _live_weather_observation(
+        row["observed_at"], _measurements_dict(row.get("measurements"))
+    )
+
+
+def _read_closed_days(cur, tenant_id: str, parcel_id: str) -> list:
+    """Closed days D-3..D-1 (UTC day label) for water balance aggregation.
+
+    Days without a record are simply absent: they are neither filled with zero nor
+    interpolated.
+    """
+    weather_device, weather_pattern = _weather_series(parcel_id)
+    weather_3d = []
+    today = datetime.now(timezone.utc).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    cur.execute(
+        """
+        SELECT observed_at, payload->'measurements' AS measurements
+        FROM telemetry_events
+        WHERE tenant_id = %s
+          AND entity_type IN (%s, %s)
+          AND device_id = %s
+          AND entity_id LIKE %s ESCAPE '\\'
+          AND observed_at >= %s AND observed_at < %s
+        ORDER BY observed_at DESC
+        """,
+        (
+            tenant_id,
+            *_WEATHER_ENTITY_TYPES,
+            f"{weather_device}-daily",
+            f"{weather_pattern}-daily",
+            today - timedelta(days=3),
+            today,
+        ),
+    )
+    seen_days = set()
+    for r in cur.fetchall():
+        day = r["observed_at"].date() if hasattr(r["observed_at"], "date") else None
+        if day in seen_days:
+            continue  # one record per day, latest wins
+        seen_days.add(day)
+        m = _measurements_dict(r.get("measurements"))
+        weather_3d.append({
+            "observed_at": r["observed_at"],
+            "precip_mm": _measurement(m, "precipitation"),
+            "eto_mm": _measurement(m, "et0"),
+        })
+    return weather_3d
+
+
 @router.get("/parcel/{parcel_id}/agro-status")
 def get_parcel_agro_status(
     parcel_id: str,
@@ -810,79 +954,35 @@ def get_parcel_agro_status(
             )
         lon, lat = loc
 
-        # 3. Try to get sensor data near the parcel (within 5km radius)
-        #    Fetch all nearby sensors for cross-validation
+        # 3. Everything read from the database, on one connection: a new one plans
+        # its first query over every chunk of telemetry_events again, which costs
+        # more than the query. Closed before any other service is called.
+        #   - sensors within 5 km, for cross-validation;
+        #   - the parcel's OWN WeatherObserved series: the latest live row for current
+        #     conditions and the closed-day ("...-daily") rows of the last 3 days for
+        #     the water balance. The series is fetched at the parcel centroid, so there
+        #     is no regional station and no altitude gap to correct.
         sensor_data = None
+        weather_observation = {}
+        weather_3d = []
         try:
             conn = get_db_connection(tenant_id)
             try:
                 cur = conn.cursor(cursor_factory=RealDictCursor)
-                cur.execute(
-                    """
-                    SELECT
-                        s.external_id,
-                        s.name,
-                        ST_X(s.installation_location::geometry) as lon,
-                        ST_Y(s.installation_location::geometry) as lat,
-                        ST_Distance(
-                            s.installation_location::geography,
-                            ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
-                        ) as distance_m,
-                        te.observed_at,
-                        te.payload
-                    FROM sensors s
-                    LEFT JOIN LATERAL (
-                        SELECT observed_at, payload
-                        FROM telemetry_events
-                        WHERE tenant_id = %s
-                        AND device_id = s.external_id
-                        ORDER BY observed_at DESC
-                        LIMIT 1
-                    ) te ON true
-                    WHERE s.tenant_id = %s
-                    AND ST_Distance(
-                        s.installation_location::geography,
-                        ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
-                    ) <= 5000
-                    ORDER BY distance_m ASC
-                    """,
-                    (lon, lat, tenant_id, tenant_id, lon, lat),
-                )
-                all_sensors = []
-                for row in cur.fetchall():
-                    if row["payload"]:
-                        payload = (
-                            row["payload"]
-                            if isinstance(row["payload"], dict)
-                            else json.loads(row["payload"])
-                        )
-                        all_sensors.append(
-                            {
-                                "external_id": row["external_id"],
-                                "name": row["name"],
-                                "distance_m": float(row["distance_m"])
-                                if row["distance_m"]
-                                else None,
-                                "observed_at": row["observed_at"].isoformat()
-                                if row["observed_at"]
-                                else None,
-                                "payload": payload,
-                            }
-                        )
-
-                # Cross-validate: if 2+ sensors, compare and flag outliers (>30% from median)
-                if len(all_sensors) >= 2:
-                    sensor_data = _cross_validate_sensors(all_sensors)
-                elif all_sensors:
-                    sensor_data = all_sensors[0]
-                    sensor_data["validation"] = {"status": "single"}
-                else:
-                    sensor_data = None
+                # The savepoint keeps the tenant of the transaction when the sensors fail.
+                cur.execute("SAVEPOINT sensors")
+                try:
+                    sensor_data = _read_nearby_sensors(cur, tenant_id, lon, lat)
+                except Exception as e:
+                    logger.warning(f"Error fetching sensor data: {e}")
+                    cur.execute("ROLLBACK TO SAVEPOINT sensors")
+                # One by one: the current reading stays when the closed days fail.
+                weather_observation = _read_latest_weather(cur, tenant_id, parcel_id)
+                weather_3d = _read_closed_days(cur, tenant_id, parcel_id)
             finally:
-                cur.close()
                 conn.close()
         except Exception as e:
-            logger.warning(f"Error fetching sensor data: {e}")
+            logger.warning(f"Could not fetch parcel weather from telemetry_events: {e}")
 
         # 4. Extract terrain attributes for spatial downscaling
         parcel_altitude = 0.0
@@ -965,89 +1065,7 @@ def get_parcel_agro_status(
         except Exception as e:
             logger.debug(f"Could not fetch AgriSoil for parcel {parcel_id}: {e}")
 
-        # 5. Read the parcel's OWN WeatherObserved series from telemetry_events:
-        # the latest live row for current conditions and the closed-day
-        # ("...-daily") rows of the last 3 days for the water balance. The
-        # series is fetched at the parcel centroid, so there is no regional
-        # station and no altitude gap to correct.
-        weather_observation = {}
-        weather_3d = []
         station_altitude = parcel_altitude
-        # The pattern alone would read the whole history of the tenant: the compressed
-        # chunks are kept by (tenant_id, device_id), and the telemetry worker stores the
-        # last segment of the entity id as device_id. Compared by equality: not escaped.
-        weather_device = f"parcel-{parcel_id.split(':')[-1]}"
-        weather_pattern = f"%:{_escape_like(weather_device)}"
-
-        try:
-            conn = get_db_connection(tenant_id)
-            try:
-                cur = conn.cursor(cursor_factory=RealDictCursor)
-
-                # 5a/5b. Latest live observation (the trailing "-daily" series
-                # entity does not match this pattern).
-                cur.execute(
-                    """
-                    SELECT observed_at, payload->'measurements' AS measurements
-                    FROM telemetry_events
-                    WHERE tenant_id = %s
-                      AND entity_type IN (%s, %s)
-                      AND device_id = %s
-                      AND entity_id LIKE %s ESCAPE '\\'
-                    ORDER BY observed_at DESC
-                    LIMIT 1
-                    """,
-                    (tenant_id, *_WEATHER_ENTITY_TYPES, weather_device, weather_pattern),
-                )
-                row = cur.fetchone()
-                if row:
-                    weather_observation = _live_weather_observation(
-                        row["observed_at"], _measurements_dict(row.get("measurements"))
-                    )
-
-                # 5c. Closed days D-3..D-1 (UTC day label) for water balance
-                # aggregation. Days without a record are simply absent: they are
-                # neither filled with zero nor interpolated.
-                today = datetime.now(timezone.utc).replace(
-                    hour=0, minute=0, second=0, microsecond=0
-                )
-                cur.execute(
-                    """
-                    SELECT observed_at, payload->'measurements' AS measurements
-                    FROM telemetry_events
-                    WHERE tenant_id = %s
-                      AND entity_type IN (%s, %s)
-                      AND device_id = %s
-                      AND entity_id LIKE %s ESCAPE '\\'
-                      AND observed_at >= %s AND observed_at < %s
-                    ORDER BY observed_at DESC
-                    """,
-                    (
-                        tenant_id,
-                        *_WEATHER_ENTITY_TYPES,
-                        f"{weather_device}-daily",
-                        f"{weather_pattern}-daily",
-                        today - timedelta(days=3),
-                        today,
-                    ),
-                )
-                seen_days = set()
-                for r in cur.fetchall():
-                    day = r["observed_at"].date() if hasattr(r["observed_at"], "date") else None
-                    if day in seen_days:
-                        continue  # one record per day, latest wins
-                    seen_days.add(day)
-                    m = _measurements_dict(r.get("measurements"))
-                    weather_3d.append({
-                        "observed_at": r["observed_at"],
-                        "precip_mm": _measurement(m, "precipitation"),
-                        "eto_mm": _measurement(m, "et0"),
-                    })
-            finally:
-                cur.close()
-                conn.close()
-        except Exception as e:
-            logger.warning(f"Could not fetch parcel weather from telemetry_events: {e}")
 
         # 5d. Fallback: if no telemetry data, query WeatherObserved directly from Orion-LD.
         # Query by locatedAt relationship only — DO NOT filter by type.
