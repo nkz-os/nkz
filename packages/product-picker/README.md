@@ -9,6 +9,19 @@ every key answers at once, also without a connection. Name and number are chosen
 | `@nekazari/product-picker/react` | The web field, its hooks and the browser's copy of the catalogue. |
 | `@nekazari/product-picker/cases.json` | Searches every consumer must answer alike. |
 
+## Install
+
+From the file of its release, with the version in full:
+
+```bash
+pnpm add https://github.com/nkz-os/nkz/releases/download/product-picker-v0.1.0/nekazari-product-picker-0.1.0.tgz
+```
+
+A push to `main` releases the version in `package.json` when it has no release yet. A released version never changes:
+raise the version with every change.
+
+## Use
+
 It never judges a treatment: it shows what the register says, and the verdict stays on the server.
 
 ```tsx
