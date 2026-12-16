@@ -101,7 +101,8 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
   const [held, setHeld] = useState<FieldState | null>(null);
   const press = usePress();
   const shown = held ?? field;
-  const [active, setActive] = useState(-1);
+  // The product marked, not its place: the list is ordered again when the crop's or the used products arrive.
+  const [marked, setMarked] = useState<string | null>(null);
   // Choosing and clearing swap the input and the button: the focus goes to the one that stays.
   const refocus = useRef(false);
 
@@ -127,7 +128,7 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
     sent.current = next.value;
     props.onChange(next.value);
   };
-  const close = () => { setOpen(false); setActive(-1); };
+  const close = () => { setOpen(false); setMarked(null); };
   const leaveField = () => {
     step(leave(field, catalogue));
     if (!press.isDown()) { close(); return; }
@@ -142,8 +143,12 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
     [open, catalogue, query, used, coverage],
   );
   const rows = found.groups.flatMap((g) => g.products);
+  const active = marked === null ? -1 : rows.findIndex((p) => p.number === marked);
   const searching = query.trim().length >= MIN_QUERY;
   const expanded = open && rows.length > 0;
+  // The product a press began on (undefined: no press, as a screen reader clicks). The list ordered again under the
+  // finger puts another one there: then nothing is chosen.
+  const pressed = useRef<string | null | undefined>(undefined);
   const optionId = (index: number) => `${listId}-${index}`;
   useEffect(() => {
     if (active >= 0) list.current?.querySelector(`[data-row="${active}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -153,7 +158,8 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) { setOpen(true); return; }
-      if (rows.length) setActive((a) => (e.key === 'ArrowDown' ? (a + 1) % rows.length : (a <= 0 ? rows.length : a) - 1));
+      const next = e.key === 'ArrowDown' ? (active + 1) % rows.length : (active <= 0 ? rows.length : active) - 1;
+      if (rows.length) setMarked(rows[next]!.number);
     } else if (e.key === 'Enter') {
       const product = expanded ? rows[active] : undefined;
       if (product) { e.preventDefault(); pick(product); }
@@ -202,16 +208,23 @@ export function ProductPicker(props: ProductPickerProps): ReactNode {
         aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
         placeholder={t('productPicker.search')} value={shown.value.name} className={`mt-0.5 ${INPUT}`}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
-        onChange={(e) => { step(typeName(field, e.target.value)); setOpen(true); setActive(-1); }}
+        onChange={(e) => { step(typeName(field, e.target.value)); setOpen(true); setMarked(null); }}
         onKeyDown={onKeyDown} onBlur={leaveField} />
 
       {/* In the flow of the form, not over it: a dialog never cuts it. Pressing on it keeps the focus in the input. */}
       <div onMouseDown={(e) => e.preventDefault()} hidden={!expanded}
         className="mt-1 overflow-hidden rounded-md border border-nkz-border bg-nkz-surface">
         <div ref={list} id={listId} role="listbox" aria-label={t('productPicker.results')} className="max-h-64 overflow-y-auto"
-          onClick={(e) => { const product = rows[rowOf(e.target)]; if (product) pick(product); }}
+          onPointerDown={(e) => { pressed.current = rows[rowOf(e.target)]?.number ?? null; }}
+          onPointerCancel={() => { pressed.current = undefined; }}
+          onClick={(e) => {
+            const product = rows[rowOf(e.target)];
+            const same = pressed.current === undefined || pressed.current === product?.number;
+            pressed.current = undefined;
+            if (product && same) pick(product);
+          }}
           // Moving, not being over: the list scrolling under a still pointer must not take the row from the keyboard.
-          onMouseMove={(e) => { const row = rowOf(e.target); if (row >= 0) setActive(row); }}>
+          onMouseMove={(e) => { const row = rowOf(e.target); if (row >= 0) setMarked(rows[row]?.number ?? null); }}>
           {expanded && found.groups.map(({ group, products }) => (
             <div key={group} role="group" aria-label={t(`productPicker.group.${group}`)}>
               <div aria-hidden="true" className="bg-nkz-surface-sunken px-2 py-1 text-xs font-medium text-nkz-text-muted">
