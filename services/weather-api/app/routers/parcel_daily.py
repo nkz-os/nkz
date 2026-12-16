@@ -305,6 +305,9 @@ def get_parcel_daily(
     parcel_urn = _normalize_parcel_id(parcel_id)
     bare = parcel_urn.split(":")[-1]
     pattern = f"%:parcel-{_escape_like(bare)}-daily"
+    # The worker stores the last segment of the entity id as device_id, and the history is
+    # compressed by it: without it every series of the tenant is decompressed.
+    device = f"parcel-{bare}-daily"
 
     lo = datetime(d0.year, d0.month, d0.day, tzinfo=timezone.utc)
     hi = datetime(d1.year, d1.month, d1.day, tzinfo=timezone.utc) + timedelta(days=1)
@@ -320,10 +323,11 @@ def get_parcel_daily(
             WHERE tenant_id = %s
               AND entity_type = 'WeatherObserved'
               AND entity_id LIKE %s ESCAPE '\\'
+              AND device_id = %s
               AND observed_at >= %s AND observed_at < %s
             ORDER BY observed_at ASC, ingested_at ASC, id ASC
             """,
-            (tenant_id, pattern, lo, hi),
+            (tenant_id, pattern, device, lo, hi),
         )
         rows = cur.fetchall()
     except Exception as e:
