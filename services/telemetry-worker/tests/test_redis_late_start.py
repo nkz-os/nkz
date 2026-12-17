@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 from telemetry_worker import dedup as dedup_module
 from telemetry_worker import profiles as profiles_module
+from telemetry_worker.calibration import CalibrationService
 from telemetry_worker.dedup import NotificationDedup
+from telemetry_worker.health_checker import HealthChecker
 from telemetry_worker.profiles import ProcessingProfile, ProfileService
 
 AT = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
@@ -109,3 +111,30 @@ def test_profile_cache_works_once_redis_is_up(monkeypatch):
     service._cache_profile(profile)
     assert service._get_from_cache("T", None, "tenant-a").config == {"a": 1}
     _assert_bounded(server)
+
+
+def test_a_redis_that_accepts_and_never_answers_does_not_hold_the_start():
+    """Notifications are only received after every start() has returned."""
+
+    async def scenario():
+        async def silent(_reader, writer):
+            try:
+                await asyncio.sleep(3600)
+            finally:
+                writer.close()
+
+        server = await asyncio.start_server(silent, "127.0.0.1", 0)
+        url = f"redis://127.0.0.1:{server.sockets[0].getsockname()[1]}/0"
+        services = [
+            HealthChecker(orion_url="http://broker", redis_url=url, context_url="http://context"),
+            CalibrationService(redis_url=url, pg_pool=None),
+            NotificationDedup(url),
+        ]
+        for service in services:
+            await asyncio.wait_for(service.start(), 5)
+            assert service._redis is not None
+        for service in services:
+            await service.stop()
+        server.close()
+
+    asyncio.run(scenario())

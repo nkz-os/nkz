@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 import asyncpg
 import redis
 
-from .config import Settings
+from .config import REDIS_TIMEOUT_SECONDS, Settings
 
 logger = logging.getLogger(__name__)
 
@@ -92,9 +92,8 @@ class ProfileService:
                 self.settings.redis_url,
                 decode_responses=True,
                 password=getattr(self.settings, "redis_password", "") or None,
-                # Synchronous calls, once per reading: never wait long for Redis.
-                socket_connect_timeout=2,
-                socket_timeout=2,
+                socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+                socket_timeout=REDIS_TIMEOUT_SECONDS,
             )
             self._redis.ping()
             logger.info("ProfileService connected to Redis")

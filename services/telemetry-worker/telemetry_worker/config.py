@@ -11,6 +11,11 @@ from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
+# Limit of every Redis connection and command. They run at start and once per reading:
+# a hung Redis must not hold either.
+REDIS_TIMEOUT_SECONDS = 2
+
+
 class Settings(BaseSettings):
     api_prefix: str = "/api"
     postgres_url: str

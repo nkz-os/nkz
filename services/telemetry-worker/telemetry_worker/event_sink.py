@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -18,6 +19,12 @@ import asyncpg
 from prometheus_client import Counter
 
 logger = logging.getLogger(__name__)
+
+# Startup: limit of one connection attempt (a frozen server accepts and never answers),
+# pause between attempts, and how often a long wait is repeated in the log.
+CONNECT_TIMEOUT_SECONDS = 10
+CONNECT_RETRY_SECONDS = 3
+WAIT_LOG_SECONDS = 30
 
 # Poison telemetry records isolated into telemetry_events_dlq instead of
 # failing the whole batch (see write_batch()). Labelled by tenant/entity_type
@@ -208,16 +215,53 @@ class PostgreSQLSink(EventSink):
         self._pool: Optional[asyncpg.Pool] = None
 
     async def start(self) -> None:
-        """Create the connection pool."""
-        self._pool = await asyncpg.create_pool(
+        """Create the connection pool, waiting for the database while it is not there yet.
+
+        After a restart of the server PostgreSQL may come up minutes after this service.
+        Exiting would leave the retry to the orchestrator, whose pause between restarts
+        doubles up to 5 minutes, and the broker does not repeat the notifications it could
+        not deliver meanwhile. Only is_connection_error() waits: a wrong password or an
+        unknown database is raised at once. An unknown host name waits too (after a
+        restart the DNS may also be missing): it shows in the log and the service is
+        never ready.
+        """
+        started = time.monotonic()
+        logged_at: Optional[float] = None
+        attempts = 1
+        while True:
+            try:
+                self._pool = await self._open_pool()
+                break
+            except Exception as err:
+                if not is_connection_error(err):
+                    raise
+                now = time.monotonic()
+                if logged_at is None or now - logged_at >= WAIT_LOG_SECONDS:
+                    logged_at = now
+                    logger.warning(
+                        f"postgres_not_ready attempts={attempts} waited_s={now - started:.0f} "
+                        f"retry_s={CONNECT_RETRY_SECONDS} error={type(err).__name__}: {err}"
+                    )
+            await asyncio.sleep(CONNECT_RETRY_SECONDS)
+            attempts += 1
+        logger.info(
+            f"postgres_ready attempts={attempts} waited_s={time.monotonic() - started:.0f} "
+            f"pool_min={self._min_pool} pool_max={self._max_pool}"
+        )
+
+    async def _open_pool(self) -> asyncpg.Pool:
+        pool = asyncpg.create_pool(
             dsn=self._dsn,
             min_size=self._min_pool,
             max_size=self._max_pool,
+            timeout=CONNECT_TIMEOUT_SECONDS,
             command_timeout=30,
         )
-        logger.info(
-            f"PostgreSQLSink pool started (min={self._min_pool}, max={self._max_pool})"
-        )
+        try:
+            return await pool
+        except BaseException:
+            pool.terminate()
+            raise
 
     async def stop(self) -> None:
         """Close the connection pool."""

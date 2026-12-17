@@ -31,6 +31,7 @@ from typing import Any, Dict, Optional
 
 import redis.asyncio as aioredis
 
+from .config import REDIS_TIMEOUT_SECONDS
 from .log_throttle import ThrottledWarnings
 
 logger = logging.getLogger(__name__)
@@ -59,10 +60,6 @@ def _observed_at_key(observed_at: datetime) -> str:
         return observed_at.isoformat()
     except AttributeError:
         return str(observed_at)
-
-
-# Calls run once per reading: a hung Redis must not hold ingestion.
-REDIS_TIMEOUT_SECONDS = 2
 
 
 class NotificationDedup:
