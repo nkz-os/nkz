@@ -94,3 +94,54 @@ def test_parcel_alerts_no_location_returns_empty():
 def test_parcel_alerts_requires_tenant():
     r = _client().get("/api/weather/parcel/urn:ngsi-ld:AgriParcel:t:3/alerts")
     assert r.status_code == 401
+
+
+_PARCEL = {"id": "urn:ngsi-ld:AgriParcel:t:1", "location": {"type": "Point", "coordinates": [-1.64, 42.81]}}
+
+
+def _status_of(parcel, alerts):
+    def fake_get(url, **kw):
+        return _resp(*parcel) if "/entities/" in url else _resp(*alerts)
+
+    with patch("app.routers.alerts.requests.get", side_effect=fake_get):
+        r = _client().get(
+            "/api/weather/parcel/urn:ngsi-ld:AgriParcel:t:1/alerts", headers={"X-Tenant-ID": "acmefarm"}
+        )
+    return r.status_code, r.json().get("alerts")
+
+
+def test_parcel_alerts_empty_only_when_the_broker_says_so():
+    assert _status_of((200, _PARCEL), (200, [])) == (200, [])
+
+
+def test_parcel_alerts_broker_error_is_not_an_empty_list():
+    assert _status_of((503, {}), (200, [])) == (502, None)
+    assert _status_of((200, _PARCEL), (500, {})) == (502, None)
+
+
+def test_parcel_alerts_unknown_parcel_is_404():
+    assert _status_of((404, {}), (200, [])) == (404, None)
+
+
+# Orion-LD's answer to a query on a tenant that holds nothing yet (captured from a real broker).
+_NO_TENANT = {
+    "type": "https://uri.etsi.org/ngsi-ld/errors/NonExistingTenant",
+    "title": "No such tenant",
+    "detail": "shared",
+}
+
+
+def test_no_alert_ever_stored_is_an_empty_list():
+    assert _status_of((200, _PARCEL), (404, _NO_TENANT)) == (200, [])
+    with patch("app.routers.alerts.requests.get", return_value=_resp(404, _NO_TENANT)):
+        r = _client().get("/api/weather/alerts", headers={"X-Tenant-ID": "acmefarm"})
+    assert (r.status_code, r.json()["alerts"]) == (200, [])
+
+
+def test_another_404_on_the_alert_query_is_an_error():
+    assert _status_of((200, _PARCEL), (404, {"title": "x"})) == (502, None)
+    assert _status_of((200, _PARCEL), (404, ["x"])) == (502, None)
+
+
+def test_parcel_read_on_an_unknown_tenant_is_404():
+    assert _status_of((404, _NO_TENANT), (200, [])) == (404, None)

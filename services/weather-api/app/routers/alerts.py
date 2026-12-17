@@ -28,6 +28,21 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/weather", tags=["alerts"])
 
 
+def _broker_error(status: int) -> JSONResponse:
+    """The broker refused the read: unknown, never "no alerts" (readers close alerts on an empty list)."""
+    return JSONResponse({"error": f"Context broker returned {status}"}, status_code=502)
+
+
+def _no_alert_store(resp) -> bool:
+    """The broker creates a tenant with its first entity: no shared tenant means no alert was ever stored."""
+    if resp.status_code != 404:
+        return False
+    try:
+        return str(resp.json().get("type", "")).endswith("/NonExistingTenant")
+    except (ValueError, AttributeError):
+        return False
+
+
 def _orion_headers(tenant_id: str) -> dict:
     """Build Orion-LD headers with tenant context and JSON-LD Link header."""
     return inject_fiware_headers({}, tenant=tenant_id, has_context_in_body=False)
@@ -70,11 +85,13 @@ def get_weather_alerts(
             timeout=10,
         )
 
+        if _no_alert_store(resp):
+            return {"alerts": [], "count": 0, "source": "orion-ld"}
         if resp.status_code != 200:
             logger.warning(
                 f"Orion-LD alerts query returned {resp.status_code}: {resp.text[:200]}"
             )
-            return {"alerts": [], "count": 0, "source": "orion-ld"}
+            return _broker_error(resp.status_code)
 
         raw = resp.json()
         if isinstance(raw, dict):
@@ -149,8 +166,15 @@ def get_parcel_alerts(
             headers=p_headers,
             timeout=10,
         )
+        if p_resp.status_code == 404:
+            return JSONResponse({"error": "Parcel not found"}, status_code=404)
         if p_resp.status_code != 200:
-            return {"alerts": [], "count": 0, "source": "orion-ld"}
+            logger.warning(
+                "parcel-alerts parcel read %s: %s",
+                p_resp.status_code,
+                p_resp.text[:200],
+            )
+            return _broker_error(p_resp.status_code)
 
         centroid = parcel_centroid(p_resp.json())
         if not centroid:
@@ -175,13 +199,15 @@ def get_parcel_alerts(
             headers=a_headers,
             timeout=10,
         )
+        if _no_alert_store(a_resp):
+            return {"alerts": [], "count": 0, "source": "orion-ld"}
         if a_resp.status_code != 200:
             logger.warning(
                 "parcel-alerts geo-query %s: %s",
                 a_resp.status_code,
                 a_resp.text[:200],
             )
-            return {"alerts": [], "count": 0, "source": "orion-ld"}
+            return _broker_error(a_resp.status_code)
 
         raw = a_resp.json()
         if isinstance(raw, dict):
