@@ -24,7 +24,7 @@ from telemetry_worker.recompute import RecomputeLoop, recompute_interval_from_en
 from telemetry_worker.routers import health
 from telemetry_worker.subscription_manager import (
     ensure_subscriptions_for_all_tenants,
-    run_periodic_reconcile,
+    run_subscription_reconcile,
 )
 
 # Configure Logging
@@ -129,24 +129,24 @@ async def lifespan(app: FastAPI):
         )
         recompute_task = asyncio.create_task(recompute.run())
 
-    # Check/create NGSI-LD subscriptions for all tenants (sync, run in executor)
-    try:
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, ensure_subscriptions_for_all_tenants)
-    except Exception as e:
-        logger.warning(f"Auto-subscription failed (non-fatal): {e}")
-
-    # Periodic subscription self-healing: an extra pass 240 s after start (retires
-    # replaced subscriptions within minutes), then every 60 minutes.
-    periodic_task = asyncio.create_task(
-        run_periodic_reconcile(ensure_subscriptions_for_all_tenants)
+    # NGSI-LD subscriptions, in the background: the start pass once this service receives
+    # (it re-arms paused ones, see run_subscription_reconcile), retried until complete;
+    # then an extra pass 240 s later (retires replaced subscriptions within minutes) and
+    # one every 60 minutes.
+    subscriptions_started = asyncio.Event()
+    subscription_task = asyncio.create_task(
+        run_subscription_reconcile(ensure_subscriptions_for_all_tenants, started=subscriptions_started)
     )
 
     # The geometry subscription only fires on a create or a location change, so
     # features that already exist are backfilled here, in the background: readiness
-    # does not wait for it. After the subscriptions, so a change made while it runs
-    # is still notified.
-    backfill_task = asyncio.create_task(run_geometry_backfill(sink._pool))
+    # does not wait for it. After the first subscription pass, so a change made while
+    # it runs is still notified.
+    async def backfill_after_subscriptions():
+        await subscriptions_started.wait()
+        await run_geometry_backfill(sink._pool)
+
+    backfill_task = asyncio.create_task(backfill_after_subscriptions())
 
     yield
 
@@ -165,10 +165,10 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Inbox lock pool did not close cleanly: {e!r}")
         lock_pool.terminate()
 
-    # Cancel periodic task and close pool
-    periodic_task.cancel()
+    # Cancel the subscription task and close pool
+    subscription_task.cancel()
     try:
-        await periodic_task
+        await subscription_task
     except asyncio.CancelledError:
         pass
     backfill_task.cancel()

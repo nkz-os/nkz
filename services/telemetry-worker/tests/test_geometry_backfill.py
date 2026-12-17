@@ -305,8 +305,9 @@ def test_default_types_are_the_geometry_subscription_types():
 def test_worker_starts_the_backfill_in_the_background():
     with open(os.path.join(_SVC_DIR, "app.py"), encoding="utf-8") as f:
         src = f.read()
-    start = src.index("asyncio.create_task(run_geometry_backfill(sink._pool))")
-    assert src.index("ensure_subscriptions_for_all_tenants)") < start < src.index("yield")
+    after = src.index("await subscriptions_started.wait()")
+    assert after < src.index("await run_geometry_backfill(sink._pool)")
+    assert src.index("asyncio.create_task(backfill_after_subscriptions())") < src.index("    yield")
     assert "backfill_task.cancel()" in src
 
 

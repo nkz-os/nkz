@@ -1,0 +1,151 @@
+"""The start pass over the subscriptions re-arms the ones Orion paused. It runs in the
+background once this service receives: re-armed earlier, the notifications that follow
+fail and Orion pauses them again after three."""
+
+import asyncio
+import os
+import sys
+
+_SVC_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+if _SVC_DIR not in sys.path:
+    sys.path.insert(0, _SVC_DIR)
+
+from telemetry_worker import subscription_manager as sm  # noqa: E402
+
+
+def _drive(results, receiving=None, cap_sleeps=4):
+    """Run the loop with a fake clock; `results` are the outcomes of the passes in order."""
+    events, sleeps = [], []
+
+    async def scenario():
+        started = asyncio.Event()
+
+        async def fake_sleep(s):
+            sleeps.append(s)
+            if len(sleeps) == cap_sleeps:
+                raise asyncio.CancelledError
+
+        async def default_receiving():
+            events.append("receiving")
+            return True
+
+        def reconcile():
+            outcome = results[min(len([e for e in events if e.startswith("pass")]), len(results) - 1)]
+            events.append(f"pass started={started.is_set()}")
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        try:
+            await sm.run_subscription_reconcile(
+                reconcile, receiving or default_receiving, started=started,
+                sleep=fake_sleep, pending=lambda: False,
+            )
+        except asyncio.CancelledError:
+            pass
+        return started.is_set()
+
+    return asyncio.run(scenario()), events, sleeps
+
+
+def test_the_start_pass_runs_only_once_the_service_receives():
+    started, events, sleeps = _drive([True])
+    assert events[:2] == ["receiving", "pass started=False"]
+    assert started
+    assert sleeps[0] == sm.FIRST_EXTRA_PASS_DELAY_S  # then the periodic loop as before
+
+
+def test_an_incomplete_start_pass_is_retried_in_the_background():
+    started, events, sleeps = _drive([False, RuntimeError("orion down"), True], cap_sleeps=3)
+    assert [e for e in events if e.startswith("pass")] == [
+        "pass started=False", "pass started=True", "pass started=True",
+    ]
+    assert sleeps == [sm.START_RETRY_FIRST_S, 2 * sm.START_RETRY_FIRST_S, sm.FIRST_EXTRA_PASS_DELAY_S]
+    assert started  # the backfill does not wait for a complete pass, only for the first one
+
+
+def test_the_retry_pause_is_capped():
+    _, _, sleeps = _drive([False], cap_sleeps=12)
+    assert max(sleeps) == sm.START_RETRY_MAX_S
+    assert sleeps[-1] == sm.START_RETRY_MAX_S
+
+
+def test_the_start_pass_runs_even_when_receiving_was_never_seen():
+    async def never():
+        return False
+
+    started, events, _ = _drive([True], receiving=never)
+    assert "pass started=False" in events and started
+
+
+def _http_200(reader, writer):
+    async def answer():
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        await writer.drain()
+        writer.close()
+
+    return answer()
+
+
+def test_receiving_waits_for_the_notification_address_to_answer():
+    async def scenario():
+        probe = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)
+        port = probe.sockets[0].getsockname()[1]
+        probe.close()
+        await probe.wait_closed()  # closed: what Orion meets until the pod is ready
+
+        async def open_later():
+            await asyncio.sleep(0.6)
+            return await asyncio.start_server(_http_200, "127.0.0.1", port)
+
+        opener = asyncio.create_task(open_later())
+        t0 = asyncio.get_running_loop().time()
+        seen = await sm.wait_until_receiving(f"http://127.0.0.1:{port}/health", limit_s=10, every_s=0.1)
+        waited = asyncio.get_running_loop().time() - t0
+        (await opener).close()
+        return seen, waited
+
+    seen, waited = asyncio.run(scenario())
+    assert seen is True and 0.5 < waited < 5
+
+
+def test_receiving_gives_up_after_its_limit():
+    async def scenario():
+        silent = await asyncio.start_server(lambda r, w: asyncio.sleep(3600), "127.0.0.1", 0)
+        port = silent.sockets[0].getsockname()[1]
+        t0 = asyncio.get_running_loop().time()
+        seen = await sm.wait_until_receiving(f"http://127.0.0.1:{port}/health", limit_s=1, every_s=0.1)
+        waited = asyncio.get_running_loop().time() - t0
+        silent.close()
+        return seen, waited
+
+    seen, waited = asyncio.run(scenario())
+    assert seen is False and waited < 4
+
+
+def test_the_receiving_address_is_the_one_orion_notifies():
+    assert sm.RECEIVER_HEALTH_URL.rsplit("/", 1)[0] == sm.NOTIFICATION_URL.rsplit("/", 1)[0]
+
+
+def test_the_pass_says_whether_every_tenant_was_reconciled(monkeypatch):
+    outcomes = {}
+    monkeypatch.setattr(sm, "_get_active_tenants", lambda: ["tenant-a", "tenant-b"])
+    monkeypatch.setattr(sm, "_cleanup_broken_subscriptions", lambda tenant_id: None)
+    monkeypatch.setattr(sm, "_run_switch_deletes", lambda owed: None)
+    monkeypatch.setattr(sm, "_ensure_tenant_subscriptions", lambda tenant_id, state: outcomes[tenant_id])
+    run = sm.ensure_subscriptions_for_all_tenants.retry_with(stop=lambda *_: True)
+
+    outcomes.update({"tenant-a": [], "tenant-b": []})
+    assert run() is True
+    outcomes["tenant-b"] = None  # its reconcile failed (Orion down, for one)
+    assert run() is False
+
+
+def test_app_starts_the_pass_in_the_background_and_the_backfill_after_it():
+    with open(os.path.join(_SVC_DIR, "app.py"), encoding="utf-8") as f:
+        src = f.read()
+    lifespan = src[src.index("async def lifespan"):src.index("    yield")]
+    assert "run_in_executor(None, ensure_subscriptions_for_all_tenants)" not in lifespan
+    assert "run_subscription_reconcile(" in lifespan
+    assert "await subscriptions_started.wait()" in src

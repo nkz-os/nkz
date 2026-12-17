@@ -3,6 +3,7 @@ import os
 import logging
 import re
 import time
+import httpx
 import requests
 
 from prometheus_client import Counter
@@ -376,6 +377,14 @@ RETIRE_MIN_AGE_S = 180
 # One early extra reconcile pass, so old and new coexist minutes, not an hour.
 FIRST_EXTRA_PASS_DELAY_S = 240
 RECONCILE_INTERVAL_S = 3600
+# The start pass waits until the address Orion notifies (the Service) answers, so a
+# ready replica takes the notifications that follow a re-arm; at most this long.
+RECEIVER_HEALTH_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/health"
+RECEIVE_WAIT_LIMIT_S = 120
+RECEIVE_PROBE_EVERY_S = 2
+# An incomplete start pass is tried again after this pause, doubled up to the cap.
+START_RETRY_FIRST_S = 10
+START_RETRY_MAX_S = 300
 
 _monotonic = time.monotonic
 # (tenant, subscription id) -> monotonic time this process first saw or created it.
@@ -822,6 +831,71 @@ async def run_periodic_reconcile(reconcile, sleep=asyncio.sleep, pending=None):
             delay = RECONCILE_INTERVAL_S
 
 
+async def wait_until_receiving(url=None, limit_s=None, every_s=None) -> bool:
+    """True once ``GET url`` answers 200: Orion's notifications reach a ready replica.
+
+    False after ``limit_s`` (logged); the caller goes on anyway and the subscription
+    watchdog re-arms a pause every minute.
+    """
+    url = url or RECEIVER_HEALTH_URL
+    limit_s = RECEIVE_WAIT_LIMIT_S if limit_s is None else limit_s
+    every_s = RECEIVE_PROBE_EVERY_S if every_s is None else every_s
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    last = "none"
+    async with httpx.AsyncClient(timeout=2) as client:
+        while True:
+            try:
+                response = await client.get(url)
+                if response.status_code == 200:
+                    logger.info(f"notify_receiver_ready url={url} waited_s={loop.time() - started:.1f}")
+                    return True
+                last = f"http_{response.status_code}"
+            except httpx.HTTPError as e:
+                last = type(e).__name__
+            if loop.time() - started >= limit_s:
+                logger.warning(
+                    f"notify_receiver_not_seen url={url} waited_s={loop.time() - started:.0f} "
+                    f"last={last}: reconciling the subscriptions anyway"
+                )
+                return False
+            await asyncio.sleep(every_s)
+
+
+async def run_subscription_reconcile(reconcile, receiving=None, started=None,
+                                     sleep=asyncio.sleep, pending=None):
+    """The start pass, once this service receives, retried until complete; then
+    run_periodic_reconcile.
+
+    The start pass re-arms the subscriptions Orion paused (while this service was down,
+    for one). Run before a ready replica can take the notifications that follow, they
+    fail and Orion pauses those subscriptions again after three, so it waits for
+    ``receiving()`` first. ``started`` is set after the first attempt, complete or not:
+    the geometry backfill waits for it. An incomplete pass (``reconcile()`` not true, or
+    raising) is tried again after a growing pause; the service keeps running meanwhile.
+    """
+    await (receiving or wait_until_receiving)()
+    loop = asyncio.get_running_loop()
+    delay = START_RETRY_FIRST_S
+    attempts = 0
+    while True:
+        attempts += 1
+        try:
+            complete = await loop.run_in_executor(None, reconcile)
+        except Exception as e:
+            complete = False
+            logger.warning(f"subscription_start_pass_failed attempts={attempts} error={type(e).__name__}: {e}")
+        if started is not None:
+            started.set()
+        if complete:
+            logger.info(f"subscription_start_pass_done attempts={attempts}")
+            break
+        logger.warning(f"subscription_start_pass_incomplete attempts={attempts} retry_s={delay}")
+        await sleep(delay)
+        delay = min(delay * 2, START_RETRY_MAX_S)
+    await run_periodic_reconcile(reconcile, sleep=sleep, pending=pending)
+
+
 def managed_tenants() -> list:
     """Tenants this worker reconciles subscriptions for (the default one when the DB has none)."""
     tenants = _get_active_tenants()
@@ -879,8 +953,13 @@ def _run_switch_deletes(owed: dict) -> None:
 
 
 @retry(stop=stop_after_attempt(5), wait=wait_fixed(5))
-def ensure_subscriptions_for_all_tenants():
-    """Create NGSI-LD subscriptions for all active tenants."""
+def ensure_subscriptions_for_all_tenants() -> bool:
+    """Create NGSI-LD subscriptions for all active tenants.
+
+    True when every tenant was reconciled. A tenant list that could not be read gives
+    the default tenant only and still counts as complete: the periodic pass and the
+    watchdog read the list again.
+    """
     tenants = managed_tenants()
 
     logger.info(f"Ensuring subscriptions for {len(tenants)} tenants: {tenants}")
@@ -893,6 +972,7 @@ def ensure_subscriptions_for_all_tenants():
             tenant_id, state=satellite_state(tenant_id, history, retired),
         )
     _run_switch_deletes(owed)
+    return all(due is not None for due in owed.values())
 
 
 # Backwards compat alias for app.py import
