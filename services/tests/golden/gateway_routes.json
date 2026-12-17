@@ -148,7 +148,6 @@
   "POST /api/assets/<path:subpath>": 401,
   "POST /api/auth/session": 400,
   "POST /api/bioorchestrator/<path:path>": 401,
-  "POST /api/core/basemap/package": 401,
   "POST /api/core/sync/vectorial": 401,
   "POST /api/datahub/export": 401,
   "POST /api/datahub/timeseries/align": 401,
