@@ -575,12 +575,12 @@ class TestAlertsEndpoint:
         headers = orion_get.call_args.kwargs["headers"]
         assert headers["NGSILD-Tenant"] == "shared"
 
-    def test_orion_error_returns_empty_list(self):
+    def test_orion_error_is_not_an_empty_list(self):
         with patch("app.routers.alerts.requests.get",
                    return_value=orion_response(500, {"title": "boom"})):
             r = client.get("/api/weather/alerts", headers=AUTH)
-        assert r.status_code == 200
-        assert r.json() == {"alerts": [], "count": 0, "source": "orion-ld"}
+        assert r.status_code == 502
+        assert "alerts" not in r.json()
 
 
 # ---------------------------------------------------------------------------
