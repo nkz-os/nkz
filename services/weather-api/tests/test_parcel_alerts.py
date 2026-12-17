@@ -121,3 +121,27 @@ def test_parcel_alerts_broker_error_is_not_an_empty_list():
 
 def test_parcel_alerts_unknown_parcel_is_404():
     assert _status_of((404, {}), (200, [])) == (404, None)
+
+
+# Orion-LD's answer to a query on a tenant that holds nothing yet (captured from a real broker).
+_NO_TENANT = {
+    "type": "https://uri.etsi.org/ngsi-ld/errors/NonExistingTenant",
+    "title": "No such tenant",
+    "detail": "shared",
+}
+
+
+def test_no_alert_ever_stored_is_an_empty_list():
+    assert _status_of((200, _PARCEL), (404, _NO_TENANT)) == (200, [])
+    with patch("app.routers.alerts.requests.get", return_value=_resp(404, _NO_TENANT)):
+        r = _client().get("/api/weather/alerts", headers={"X-Tenant-ID": "acmefarm"})
+    assert (r.status_code, r.json()["alerts"]) == (200, [])
+
+
+def test_another_404_on_the_alert_query_is_an_error():
+    assert _status_of((200, _PARCEL), (404, {"title": "x"})) == (502, None)
+    assert _status_of((200, _PARCEL), (404, ["x"])) == (502, None)
+
+
+def test_parcel_read_on_an_unknown_tenant_is_404():
+    assert _status_of((404, _NO_TENANT), (200, [])) == (404, None)
