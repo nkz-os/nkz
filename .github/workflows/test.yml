@@ -107,7 +107,6 @@ jobs:
         service:
           - email-service
           - mqtt-credentials-manager
-          - pmtiles-packager
           - push-notification-service
           - sdm-integration
           - task-queue

@@ -96,9 +96,6 @@ jobs:
           - service: mqtt-credentials-manager
             context: .
             dockerfile: services/mqtt-credentials-manager/Dockerfile
-          - service: pmtiles-packager
-            context: .
-            dockerfile: services/pmtiles-packager/Dockerfile
           - service: push-notification-service
             context: .
             dockerfile: services/push-notification-service/Dockerfile
