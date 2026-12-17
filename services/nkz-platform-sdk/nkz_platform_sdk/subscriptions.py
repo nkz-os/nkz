@@ -75,6 +75,10 @@ class SubscriptionDef:
             )
 
 
+# First periodic cycle after a start; the following ones use the caller's interval.
+FIRST_CYCLE_SECONDS = 240
+
+
 class SubscriptionRegistrar:
     """Idempotent Orion-LD subscription manager.
 
@@ -504,11 +508,16 @@ class SubscriptionRegistrar:
     ) -> None:
         """Reconcile subscriptions periodically. Never exits, never raises.
 
+        The first cycle comes early (``FIRST_CYCLE_SECONDS``): the pass a service
+        makes at startup can run before the broker or the platform is up.
+
         `tenant_provider` may be a static list or an async callable returning
         the current tenant list (so tenants activated after startup are healed).
         """
+        delay = min(FIRST_CYCLE_SECONDS, interval_minutes * 60)
         while True:
-            await asyncio.sleep(interval_minutes * 60)
+            await asyncio.sleep(delay)
+            delay = interval_minutes * 60
             try:
                 tenants = (
                     await tenant_provider()
@@ -605,9 +614,14 @@ class SubscriptionRegistrar:
     async def periodic_reconcile(
         self, module_id: str, interval_minutes: int = 60, **installed_kwargs
     ) -> None:
-        """`reconcile_installations` every `interval_minutes`. Never exits, never raises."""
+        """`reconcile_installations` every `interval_minutes`, the first one early.
+
+        Never exits, never raises. See `periodic_heal` for the early first cycle.
+        """
+        delay = min(FIRST_CYCLE_SECONDS, interval_minutes * 60)
         while True:
-            await asyncio.sleep(interval_minutes * 60)
+            await asyncio.sleep(delay)
+            delay = interval_minutes * 60
             try:
                 result = await self.reconcile_installations(module_id, **installed_kwargs)
                 logger.info("Subscription reconcile for %s: %s", module_id, result)

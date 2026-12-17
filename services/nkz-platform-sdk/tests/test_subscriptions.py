@@ -737,3 +737,39 @@ async def test_a_converge_patch_never_carries_the_context_alone():
         assert body["jsonldContext"] == "http://ctx.example/platform.jsonld"
         assert {"type", "notification"} <= set(body), sorted(body)
         assert "id" not in body
+
+
+class _Stop(Exception):
+    pass
+
+
+async def _sleeps(monkeypatch, loop_factory, cycles):
+    waited = []
+
+    async def sleep(seconds):
+        if len(waited) == cycles:
+            raise _Stop
+        waited.append(seconds)
+
+    monkeypatch.setattr("nkz_platform_sdk.subscriptions.asyncio.sleep", sleep)
+    with pytest.raises(_Stop):
+        await loop_factory()
+    return waited
+
+
+@pytest.mark.parametrize("interval, expected", [(60, [240, 3600, 3600]), (1, [60, 60, 60])])
+@pytest.mark.asyncio
+async def test_first_periodic_cycle_comes_early(monkeypatch, interval, expected):
+    """A startup pass that ran before the broker was up is not left for an hour."""
+    registrar = SubscriptionRegistrar(
+        orion_url="http://orion:1026", notification_url="http://m/n",
+        subscriptions=[{"type": "EOProduct"}], module_name="m")
+    heal = await _sleeps(monkeypatch, lambda: registrar.periodic_heal([], interval_minutes=interval), 3)
+    assert heal == expected
+
+    async def reconcile(module_id, **_):
+        return {}
+
+    monkeypatch.setattr(registrar, "reconcile_installations", reconcile)
+    again = await _sleeps(monkeypatch, lambda: registrar.periodic_reconcile("m", interval_minutes=interval), 3)
+    assert again == expected
