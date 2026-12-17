@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -75,8 +76,13 @@ class SubscriptionDef:
             )
 
 
-# First periodic cycle after a start; the following ones use the caller's interval.
+# First full pass after a start; the following ones use the caller's interval.
 FIRST_CYCLE_SECONDS = 240
+# Between full passes, how often to look for paused or missing subscriptions: one
+# listing per tenant, and no write unless something is wrong.
+CHECK_SECONDS = 600
+# A finding is read again after this long: subscription reads lag writes by 5-10 s.
+CONFIRM_SECONDS = 20
 
 
 class SubscriptionRegistrar:
@@ -501,6 +507,82 @@ class SubscriptionRegistrar:
             "errors": errors,
         }
 
+    async def _not_firing(self, tenant_id: str) -> set[str]:
+        """Ids of this registrar's subscriptions that are paused or missing in a tenant."""
+        client = OrionClient(tenant_id, base_url=self.orion_url, context_url=self.context_url)
+        try:
+            listed = {s.get("id"): s for s in await client.query_all_subscriptions()}
+        finally:
+            await client.close()
+        wanted = {self._subscription_id(sub) for sub in self._subs}
+        return {
+            sub_id for sub_id in wanted
+            if sub_id not in listed
+            or listed[sub_id].get("isActive") is False
+            or listed[sub_id].get("status") == "paused"
+        }
+
+    async def repair_not_firing(self, get_tenants: Callable[[], Awaitable[list[str]]]) -> list[str]:
+        """Repair the tenants where a subscription is paused or missing; returns them.
+
+        Orion pauses a subscription after three failed deliveries and never resumes
+        it. One listing per tenant; a finding must show in a second reading, and the
+        tenant must still be wanted by then, before anything is written. Repairing
+        goes through `ensure_all`, whose deterministic ids rule out duplicates.
+        """
+        async def findings(tenants: list[str]) -> dict[str, set[str]]:
+            found = {}
+            for tenant_id in tenants:
+                try:
+                    not_firing = await self._not_firing(tenant_id)
+                except Exception as e:
+                    logger.debug("Subscription check skipped (tenant=%s): %s", tenant_id, e)
+                    continue
+                if not_firing:
+                    found[tenant_id] = not_firing
+            return found
+
+        first = await findings(await get_tenants())
+        if not first:
+            return []
+        await asyncio.sleep(CONFIRM_SECONDS)
+        still_wanted = set(await get_tenants())
+        second = await findings([t for t in first if t in still_wanted])
+        repaired = [t for t in second if first[t] & second[t]]
+        if repaired:
+            result = await self.ensure_all(repaired)
+            logger.warning(
+                "Subscriptions of %s were not firing in %d tenant(s): created=%d converged=%d errors=%d",
+                self.module_name, len(repaired),
+                result["created"], result["converged"], len(result["errors"]),
+            )
+        return repaired
+
+    async def _periodic(
+        self,
+        interval_minutes: int,
+        full_pass: Callable[[], Awaitable[object]],
+        check: Callable[[], Awaitable[object]],
+    ) -> None:
+        """Run `full_pass` every interval and `check` in between. Never exits, never raises.
+
+        The first full pass comes early: the one a service makes at startup can run
+        before the broker or the platform is up. Waits are spread at random so that
+        modules started together do not all call the broker at once.
+        """
+        until_full = min(FIRST_CYCLE_SECONDS * random.uniform(1, 1.25), interval_minutes * 60)
+        while True:
+            wait = min(CHECK_SECONDS * random.uniform(0.8, 1.2), until_full)
+            await asyncio.sleep(wait)
+            until_full -= wait
+            run = check
+            if until_full <= 0:
+                run, until_full = full_pass, interval_minutes * 60
+            try:
+                await run()
+            except Exception as e:
+                logger.warning("Subscription cycle failed for %s: %s", self.module_name, e)
+
     async def periodic_heal(
         self,
         tenant_provider: Callable[[], Awaitable[list[str]]] | list[str],
@@ -508,30 +590,21 @@ class SubscriptionRegistrar:
     ) -> None:
         """Reconcile subscriptions periodically. Never exits, never raises.
 
-        The first cycle comes early (``FIRST_CYCLE_SECONDS``): the pass a service
-        makes at startup can run before the broker or the platform is up.
-
         `tenant_provider` may be a static list or an async callable returning
         the current tenant list (so tenants activated after startup are healed).
         """
-        delay = min(FIRST_CYCLE_SECONDS, interval_minutes * 60)
-        while True:
-            await asyncio.sleep(delay)
-            delay = interval_minutes * 60
-            try:
-                tenants = (
-                    await tenant_provider()
-                    if callable(tenant_provider)
-                    else tenant_provider
-                )
-                result = await self.ensure_all(tenants)
-                logger.info(
-                    "Subscription heal: created=%d skipped=%d converged=%d errors=%d",
-                    result["created"], result["skipped"], result["converged"],
-                    len(result["errors"]),
-                )
-            except Exception as e:
-                logger.warning("Subscription heal cycle failed: %s", e)
+        async def tenants() -> list[str]:
+            return await tenant_provider() if callable(tenant_provider) else tenant_provider
+
+        async def full_pass() -> None:
+            result = await self.ensure_all(await tenants())
+            logger.info(
+                "Subscription heal: created=%d skipped=%d converged=%d errors=%d",
+                result["created"], result["skipped"], result["converged"],
+                len(result["errors"]),
+            )
+
+        await self._periodic(interval_minutes, full_pass, lambda: self.repair_not_firing(tenants))
 
     def _is_own_legacy(self, existing: dict, sub: SubscriptionDef) -> bool:
         """A copy of `sub` under a non-deterministic id, made by this module.
@@ -614,16 +687,20 @@ class SubscriptionRegistrar:
     async def periodic_reconcile(
         self, module_id: str, interval_minutes: int = 60, **installed_kwargs
     ) -> None:
-        """`reconcile_installations` every `interval_minutes`, the first one early.
+        """`reconcile_installations` every `interval_minutes`. Never exits, never raises.
 
-        Never exits, never raises. See `periodic_heal` for the early first cycle.
+        In between, `repair_not_firing` in the tenants where the module is enabled.
         """
-        delay = min(FIRST_CYCLE_SECONDS, interval_minutes * 60)
-        while True:
-            await asyncio.sleep(delay)
-            delay = interval_minutes * 60
-            try:
-                result = await self.reconcile_installations(module_id, **installed_kwargs)
-                logger.info("Subscription reconcile for %s: %s", module_id, result)
-            except Exception as e:
-                logger.warning("Subscription reconcile cycle failed for %s: %s", module_id, e)
+        async def full_pass() -> None:
+            result = await self.reconcile_installations(module_id, **installed_kwargs)
+            logger.info("Subscription reconcile for %s: %s", module_id, result)
+
+        async def enabled() -> list[str]:
+            return list((await installed_tenants(module_id, **installed_kwargs)).enabled)
+
+        async def check() -> None:
+            # Same lock as the full pass: a check must not undo an uninstall.
+            async with self._reconcile_lock:
+                await self.repair_not_firing(enabled)
+
+        await self._periodic(interval_minutes, full_pass, check)

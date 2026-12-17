@@ -739,37 +739,109 @@ async def test_a_converge_patch_never_carries_the_context_alone():
         assert "id" not in body
 
 
+
+# --- periodic loop ------------------------------------------------------------
+
+
 class _Stop(Exception):
     pass
 
 
-async def _sleeps(monkeypatch, loop_factory, cycles):
-    waited = []
+SUB_ID = "urn:ngsi-ld:Subscription:m:EOProduct"
+ACTIVE = {"id": SUB_ID, "isActive": True, "status": "active"}
+PAUSED = {"id": SUB_ID, "isActive": False, "status": "paused"}
+
+
+def _light_registrar():
+    return SubscriptionRegistrar(
+        orion_url=ORION, notification_url="http://m/n",
+        subscriptions=[{"type": "EOProduct"}], module_name="m")
+
+
+async def _run_loop(monkeypatch, interval, cycles):
+    """The loop's calls, as (seconds since start, pass)."""
+    registrar = _light_registrar()
+    clock, calls = [0.0], []
 
     async def sleep(seconds):
-        if len(waited) == cycles:
+        if len(calls) == cycles:
             raise _Stop
-        waited.append(seconds)
+        clock[0] += seconds
+
+    def record(name):
+        async def run():
+            calls.append((clock[0], name))
+            raise RuntimeError("a failing pass must not end the loop")
+        return run
 
     monkeypatch.setattr("nkz_platform_sdk.subscriptions.asyncio.sleep", sleep)
     with pytest.raises(_Stop):
-        await loop_factory()
-    return waited
+        await registrar._periodic(interval, record("full"), record("check"))
+    return calls
 
 
-@pytest.mark.parametrize("interval, expected", [(60, [240, 3600, 3600]), (1, [60, 60, 60])])
 @pytest.mark.asyncio
-async def test_first_periodic_cycle_comes_early(monkeypatch, interval, expected):
-    """A startup pass that ran before the broker was up is not left for an hour."""
-    registrar = SubscriptionRegistrar(
-        orion_url="http://orion:1026", notification_url="http://m/n",
-        subscriptions=[{"type": "EOProduct"}], module_name="m")
-    heal = await _sleeps(monkeypatch, lambda: registrar.periodic_heal([], interval_minutes=interval), 3)
-    assert heal == expected
+async def test_first_full_pass_comes_early_and_checks_fill_the_interval(monkeypatch):
+    calls = await _run_loop(monkeypatch, 60, 12)
+    full = [at for at, name in calls if name == "full"]
+    assert 240 <= full[0] <= 300
+    assert full[1] - full[0] == pytest.approx(3600)
+    assert max(b[0] - a[0] for a, b in zip(calls, calls[1:])) <= 720
 
-    async def reconcile(module_id, **_):
-        return {}
 
-    monkeypatch.setattr(registrar, "reconcile_installations", reconcile)
-    again = await _sleeps(monkeypatch, lambda: registrar.periodic_reconcile("m", interval_minutes=interval), 3)
-    assert again == expected
+@pytest.mark.asyncio
+async def test_short_intervals_only_run_full_passes(monkeypatch):
+    calls = await _run_loop(monkeypatch, 1, 3)
+    assert calls == [(60, "full"), (120, "full"), (180, "full")]
+
+
+@pytest.mark.asyncio
+async def test_modules_started_together_do_not_call_at_once(monkeypatch):
+    first = {(await _run_loop(monkeypatch, 60, 1))[0][0] for _ in range(5)}
+    assert len(first) > 1
+
+
+async def _repair(monkeypatch, readings, tenants=(["tenant-a"], ["tenant-a"])):
+    """Run one check; `readings` are the successive listings. Returns what was written."""
+    registrar = _light_registrar()
+    readings, tenants, ensured = list(readings), list(tenants), []
+
+    async def listing(self):
+        reading = readings.pop(0)
+        if isinstance(reading, Exception):
+            raise reading
+        return reading
+
+    async def ensure(tenant_ids):
+        ensured.extend(tenant_ids)
+        return {"created": 0, "skipped": 0, "converged": 1, "errors": []}
+
+    async def no_wait(_):
+        return None
+
+    async def get_tenants():
+        return tenants.pop(0)
+
+    monkeypatch.setattr("nkz_platform_sdk.subscriptions.OrionClient.query_all_subscriptions", listing)
+    monkeypatch.setattr("nkz_platform_sdk.subscriptions.asyncio.sleep", no_wait)
+    monkeypatch.setattr(registrar, "ensure_all", ensure)
+    await registrar.repair_not_firing(get_tenants)
+    assert readings == []
+    return ensured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("readings, expected", [
+    ([[ACTIVE]], []),
+    ([[PAUSED], [PAUSED]], ["tenant-a"]),
+    ([[], []], ["tenant-a"]),
+    ([[], [ACTIVE]], []),  # a lagging read, not a missing subscription
+    ([RuntimeError("broker down")], []),
+])
+async def test_check_writes_only_what_two_readings_confirm(monkeypatch, readings, expected):
+    assert await _repair(monkeypatch, readings) == expected
+
+
+@pytest.mark.asyncio
+async def test_check_leaves_a_tenant_that_just_uninstalled(monkeypatch):
+    assert await _repair(monkeypatch, [[PAUSED]], tenants=(["tenant-a"], [])) == []
