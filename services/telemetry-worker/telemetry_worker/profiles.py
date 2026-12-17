@@ -92,12 +92,16 @@ class ProfileService:
                 self.settings.redis_url,
                 decode_responses=True,
                 password=getattr(self.settings, "redis_password", "") or None,
+                # Synchronous calls, once per reading: never wait long for Redis.
+                socket_connect_timeout=2,
+                socket_timeout=2,
             )
             self._redis.ping()
             logger.info("ProfileService connected to Redis")
         except Exception as e:
-            logger.warning(f"Redis connection failed, using DB-only mode: {e}")
-            self._redis = None
+            # Keep the client: it reconnects on every command, so the cache starts
+            # working when Redis does.
+            logger.warning(f"Redis connection failed, using DB-only mode until it is back: {e}")
 
     def get_profile(
         self,

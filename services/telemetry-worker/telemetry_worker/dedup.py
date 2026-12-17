@@ -61,6 +61,10 @@ def _observed_at_key(observed_at: datetime) -> str:
         return str(observed_at)
 
 
+# Calls run once per reading: a hung Redis must not hold ingestion.
+REDIS_TIMEOUT_SECONDS = 2
+
+
 class NotificationDedup:
     """
     Redis-backed deduplication of Orion-LD notification events.
@@ -108,14 +112,17 @@ class NotificationDedup:
                 self._redis_url,
                 decode_responses=True,
                 password=self._redis_password or None,
+                socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+                socket_timeout=REDIS_TIMEOUT_SECONDS,
             )
             await self._redis.ping()
             logger.info("NotificationDedup connected to Redis")
         except Exception as e:
+            # Keep the client: it reconnects on every command, so dedup starts
+            # working when Redis does.
             logger.warning(
-                f"Redis unavailable, notification dedup runs fail-open (no dedup): {e}"
+                f"Redis unavailable, notification dedup runs fail-open until it is back: {e}"
             )
-            self._redis = None
 
     async def stop(self) -> None:
         """Close Redis connection."""
