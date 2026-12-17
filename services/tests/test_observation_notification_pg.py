@@ -90,7 +90,7 @@ def _notify(pg_dsn, pg_conn, profile_unit, shape="legacy", channel="temperature"
         def update_last_values(self, *a): pass
 
     async def main():
-        sink = PostgreSQLSink(dsn=pg_dsn, min_pool=1, max_pool=2)
+        sink = PostgreSQLSink(dsn=pg_dsn, max_pool=2)
         await sink.start()
         try:
             nh.init_handler(Settings(postgres_url=pg_dsn), _Profiles(), sink,

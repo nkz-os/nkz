@@ -206,11 +206,9 @@ class PostgreSQLSink(EventSink):
     def __init__(
         self,
         dsn: str,
-        min_pool: int = 5,
         max_pool: int = 20,
     ):
         self._dsn = dsn
-        self._min_pool = min_pool
         self._max_pool = max_pool
         self._pool: Optional[asyncpg.Pool] = None
 
@@ -222,8 +220,8 @@ class PostgreSQLSink(EventSink):
         doubles up to 5 minutes, and the broker does not repeat the notifications it could
         not deliver meanwhile. Only is_connection_error() waits: a wrong password or an
         unknown database is raised at once. An unknown host name waits too (after a
-        restart the DNS may also be missing): it shows in the log and the service is
-        never ready.
+        restart the DNS may also be missing), and so does a TLS fault: they show in the
+        log and the service is never ready.
         """
         started = time.monotonic()
         logged_at: Optional[float] = None
@@ -246,13 +244,16 @@ class PostgreSQLSink(EventSink):
             attempts += 1
         logger.info(
             f"postgres_ready attempts={attempts} waited_s={time.monotonic() - started:.0f} "
-            f"pool_min={self._min_pool} pool_max={self._max_pool}"
+            f"pool_max={self._max_pool}"
         )
 
     async def _open_pool(self) -> asyncpg.Pool:
         pool = asyncpg.create_pool(
             dsn=self._dsn,
-            min_size=self._min_pool,
+            # One connection tells whether the database answers; the rest open on demand.
+            # With more, asyncpg opens the others at once and, when one fails, leaves open
+            # the ones still on their way: each retry would take more slots of the server.
+            min_size=1,
             max_size=self._max_pool,
             timeout=CONNECT_TIMEOUT_SECONDS,
             command_timeout=30,

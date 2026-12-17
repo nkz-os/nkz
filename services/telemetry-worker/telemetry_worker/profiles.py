@@ -9,16 +9,23 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 import asyncpg
 import redis
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from .config import REDIS_TIMEOUT_SECONDS, Settings
 
 logger = logging.getLogger(__name__)
+
+# After a failure Redis is left alone this long. The calls below are synchronous: they hold
+# the event loop, and with it the reception of notifications.
+REDIS_PAUSE_SECONDS = 30
 
 # Default profile when none found
 DEFAULT_PROFILE_CONFIG = {
@@ -79,6 +86,7 @@ class ProfileService:
         self.settings = settings
         self._pool = pool
         self._redis: Optional[redis.Redis] = None
+        self._redis_paused_until = 0.0
         self._init_redis()
 
     def set_pool(self, pool: asyncpg.Pool) -> None:
@@ -98,9 +106,25 @@ class ProfileService:
             self._redis.ping()
             logger.info("ProfileService connected to Redis")
         except Exception as e:
-            # Keep the client: it reconnects on every command, so the cache starts
-            # working when Redis does.
-            logger.warning(f"Redis connection failed, using DB-only mode until it is back: {e}")
+            # Keep the client: it reconnects by itself, so the cache starts working when
+            # Redis does.
+            self._cache_failed("connect", e)
+
+    def _cache_client(self) -> Optional[redis.Redis]:
+        """The Redis client, or None without one or during the pause after a failure."""
+        if time.monotonic() < self._redis_paused_until:
+            return None
+        return self._redis
+
+    def _cache_failed(self, action: str, err: Exception) -> None:
+        if not isinstance(err, (RedisConnectionError, RedisTimeoutError)):
+            logger.debug(f"Profile cache error: action={action} error={type(err).__name__}: {err}")
+            return
+        self._redis_paused_until = time.monotonic() + REDIS_PAUSE_SECONDS
+        logger.warning(
+            f"profile_cache_unavailable action={action} pause_s={REDIS_PAUSE_SECONDS} "
+            f"error={type(err).__name__}: {err}"
+        )
 
     def get_profile(
         self,
@@ -169,12 +193,13 @@ class ProfileService:
         tenant_id: Optional[str],
     ) -> Optional[ProcessingProfile]:
         """Try to get profile from Redis cache."""
-        if not self._redis:
+        client = self._cache_client()
+        if client is None:
             return None
 
         try:
             key = self._get_cache_key(device_type, device_id, tenant_id)
-            data = self._redis.get(key)
+            data = client.get(key)
             if data:
                 config = json.loads(data)
                 return ProcessingProfile(
@@ -184,13 +209,14 @@ class ProfileService:
                     config=config,
                 )
         except Exception as e:
-            logger.debug(f"Cache miss or error: {e}")
+            self._cache_failed("get_profile", e)
 
         return None
 
     def _cache_profile(self, profile: ProcessingProfile) -> None:
         """Cache profile in Redis."""
-        if not self._redis:
+        client = self._cache_client()
+        if client is None:
             return
 
         try:
@@ -199,13 +225,13 @@ class ProfileService:
                 profile.device_id,
                 profile.tenant_id,
             )
-            self._redis.setex(
+            client.setex(
                 key,
                 self.CACHE_TTL,
                 json.dumps(profile.config),
             )
         except Exception as e:
-            logger.debug(f"Failed to cache profile: {e}")
+            self._cache_failed("cache_profile", e)
 
     async def _load_from_db(
         self,
@@ -307,12 +333,13 @@ class ProfileService:
 
     def _check_throttle(self, device_id: str, interval_seconds: int) -> bool:
         """Check if enough time has passed since last save."""
-        if not self._redis:
+        client = self._cache_client()
+        if client is None:
             return True  # No cache, allow all
 
         try:
             key = f"{self.LAST_VALUE_PREFIX}{device_id}:last_save"
-            last_save = self._redis.get(key)
+            last_save = client.get(key)
 
             if last_save:
                 last_time = datetime.fromisoformat(last_save)
@@ -320,7 +347,8 @@ class ProfileService:
                     return False
 
             return True
-        except Exception:
+        except Exception as e:
+            self._cache_failed("check_throttle", e)
             return True
 
     def _check_delta(
@@ -330,7 +358,8 @@ class ProfileService:
         thresholds: Dict[str, float],
     ) -> bool:
         """Check if any measurement exceeds its delta threshold."""
-        if not self._redis:
+        client = self._cache_client()
+        if client is None:
             return True  # No cache, allow all
 
         try:
@@ -343,7 +372,7 @@ class ProfileService:
                     continue
 
                 key = f"{self.LAST_VALUE_PREFIX}{device_id}:{attr}"
-                old_value = self._redis.get(key)
+                old_value = client.get(key)
 
                 if old_value is not None:
                     try:
@@ -357,7 +386,8 @@ class ProfileService:
                     return True
 
             return False
-        except Exception:
+        except Exception as e:
+            self._cache_failed("check_delta", e)
             return True
 
     def update_last_values(
@@ -366,11 +396,12 @@ class ProfileService:
         measurements: Dict[str, Any],
     ) -> None:
         """Update cached last values after successful persistence."""
-        if not self._redis:
+        client = self._cache_client()
+        if client is None:
             return
 
         try:
-            pipe = self._redis.pipeline()
+            pipe = client.pipeline()
 
             # Update last save time
             save_key = f"{self.LAST_VALUE_PREFIX}{device_id}:last_save"
@@ -384,7 +415,7 @@ class ProfileService:
 
             pipe.execute()
         except Exception as e:
-            logger.debug(f"Failed to update last values: {e}")
+            self._cache_failed("update_last_values", e)
 
     def filter_attributes(
         self,

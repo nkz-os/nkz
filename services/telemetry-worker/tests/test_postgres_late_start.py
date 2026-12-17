@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from telemetry_worker import event_sink
+from telemetry_worker import event_sink, subscription_manager
 from telemetry_worker.event_sink import PostgreSQLSink
 
 DSN = os.getenv("TELEMETRY_PG_TEST_DSN")
@@ -140,6 +140,51 @@ def test_a_shutdown_during_the_wait_is_not_swallowed(database, monkeypatch):
     asyncio.run(run())
 
 
+def test_one_free_connection_is_enough_and_nothing_stays_open(monkeypatch):
+    """A server with almost every connection taken. Opening several at once would fail and
+    leave open the ones still on their way, so the service itself would keep it full."""
+    free, opened = 1, []
+
+    class _Connection:
+        def terminate(self):
+            opened.remove(self)
+
+    async def connect(holder):
+        if len(opened) >= free:
+            await asyncio.sleep(0)
+            raise asyncpg.exceptions.TooManyConnectionsError("too many clients")
+        holder._con = _Connection()
+        opened.append(holder._con)
+
+    monkeypatch.setattr(asyncpg.pool.PoolConnectionHolder, "connect", connect)
+    monkeypatch.setattr(event_sink, "CONNECT_RETRY_SECONDS", 0.01)
+
+    async def run():
+        sink = PostgreSQLSink(dsn="postgresql://x")
+        await asyncio.wait_for(sink.start(), 1)
+        assert len(opened) == 1
+        sink._pool.terminate()
+
+    asyncio.run(run())
+
+
+def test_the_tenant_list_does_not_hang_on_a_silent_server(monkeypatch):
+    """It is read during the start, before the port opens."""
+    monkeypatch.setattr(subscription_manager, "POSTGRES_CONNECT_TIMEOUT_SECONDS", 2)
+
+    async def run():
+        gate = _Gate()
+        port = await gate.listen()
+        monkeypatch.setattr(
+            subscription_manager, "POSTGRES_URL", f"postgresql://u:p@127.0.0.1:{port}/x?sslmode=disable"
+        )
+        tenants = await asyncio.wait_for(asyncio.to_thread(subscription_manager._get_active_tenants), 8)
+        assert tenants == [] and gate.seen == 1
+        await gate.close()
+
+    asyncio.run(run())
+
+
 class _Gate:
     """A TCP port in front of the real server: closed, silent (accepts, never answers) or open."""
 
@@ -216,7 +261,7 @@ def test_real_server_closed_then_silent_then_up(monkeypatch):
         gate = _Gate((parts.hostname, parts.port or 5432))
         port = await gate.listen()
         await gate.close()
-        sink = PostgreSQLSink(dsn=_through(port), min_pool=2, max_pool=4)
+        sink = PostgreSQLSink(dsn=_through(port), max_pool=4)
         task = asyncio.create_task(sink.start())
         await asyncio.sleep(0.5)
         assert not task.done()

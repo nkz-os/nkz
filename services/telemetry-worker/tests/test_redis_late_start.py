@@ -4,6 +4,8 @@ import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+from redis.exceptions import ConnectionError as RedisConnectionError
+
 from telemetry_worker import dedup as dedup_module
 from telemetry_worker import profiles as profiles_module
 from telemetry_worker.calibration import CalibrationService
@@ -19,10 +21,12 @@ class _Server:
         self.up = False
         self.store = {}
         self.options = {}
+        self.calls = 0
 
     def _check(self):
+        self.calls += 1
         if not self.up:
-            raise ConnectionError("refused")
+            raise RedisConnectionError("refused")
 
     def do_ping(self):
         self._check()
@@ -99,8 +103,37 @@ def test_dedup_works_once_redis_is_up(monkeypatch):
     _assert_bounded(server)
 
 
+def _clock(monkeypatch):
+    clock = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(profiles_module, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    return clock
+
+
+def test_readings_do_not_wait_one_by_one_for_a_redis_that_fails(monkeypatch):
+    """The profile calls are synchronous: each one that times out also holds the reception
+    of notifications, and the broker does not repeat those."""
+    server = _serve(monkeypatch, profiles_module, "redis", _SyncClient)
+    clock = _clock(monkeypatch)
+    service = ProfileService(SimpleNamespace(redis_url="redis://cache:6379/0", redis_password=""))
+
+    def reading():
+        service.get_profile("T", "d1", "tenant-a")
+        assert service._check_delta("d1", {"t": 21}, {"t": 5}) is True  # stored, not filtered out
+        assert service._check_throttle("d1", 60) is True
+        service.update_last_values("d1", {"t": 21})
+
+    for _ in range(50):
+        reading()
+    assert server.calls == 1  # the one of the start
+    clock.now += profiles_module.REDIS_PAUSE_SECONDS
+    for _ in range(50):
+        reading()
+    assert server.calls == 2
+
+
 def test_profile_cache_works_once_redis_is_up(monkeypatch):
     server = _serve(monkeypatch, profiles_module, "redis", _SyncClient)
+    clock = _clock(monkeypatch)
     service = ProfileService(SimpleNamespace(redis_url="redis://cache:6379/0", redis_password=""))
     profile = ProcessingProfile(device_type="T", device_id=None, tenant_id="tenant-a", config={"a": 1})
 
@@ -108,6 +141,7 @@ def test_profile_cache_works_once_redis_is_up(monkeypatch):
     assert service._get_from_cache("T", None, "tenant-a") is None
 
     server.up = True
+    clock.now += profiles_module.REDIS_PAUSE_SECONDS
     service._cache_profile(profile)
     assert service._get_from_cache("T", None, "tenant-a").config == {"a": 1}
     _assert_bounded(server)

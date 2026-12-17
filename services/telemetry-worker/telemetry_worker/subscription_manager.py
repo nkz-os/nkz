@@ -35,6 +35,8 @@ SERVICE_PORT = os.getenv("SERVICE_PORT", "80")
 NOTIFICATION_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/notify"
 GEOMETRY_NOTIFICATION_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/notify/geometry"
 POSTGRES_URL = os.getenv("POSTGRES_URL", "")
+# The tenant list is read during the start, before the port opens.
+POSTGRES_CONNECT_TIMEOUT_SECONDS = 10
 DEFAULT_TENANT = os.getenv("DEFAULT_TENANT", "platform")
 
 # Entity types whose `location` feeds observation_geometry_cache (contract 1.4):
@@ -570,7 +572,7 @@ def _get_active_tenants() -> list:
     try:
         import psycopg2
 
-        conn = psycopg2.connect(POSTGRES_URL)
+        conn = psycopg2.connect(POSTGRES_URL, connect_timeout=POSTGRES_CONNECT_TIMEOUT_SECONDS)
         try:
             cur = conn.cursor()
             cur.execute(ACTIVE_TENANT_IDS_SQL)

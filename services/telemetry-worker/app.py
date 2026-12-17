@@ -65,7 +65,6 @@ async def lifespan(app: FastAPI):
     # Initialize async connection pool (shared between sink and profiles)
     sink = PostgreSQLSink(
         dsn=settings.postgres_url,
-        min_pool=5,
         max_pool=20,
     )
     await sink.start()
