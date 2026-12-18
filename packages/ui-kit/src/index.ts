@@ -13,6 +13,7 @@ export * from './components/Panel';
 export * from './components/Stack';
 export * from './components/Inline';
 export * from './components/IconButton';
+export * from './components/ListRow';
 export * from './components/Toggle';
 export * from './components/Switch';
 export * from './components/Tabs';

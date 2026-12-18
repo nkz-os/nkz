@@ -26,7 +26,7 @@ import { parcelApi } from '@/services/parcelApi';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
-import { Button, Input } from '@nekazari/ui-kit';
+import { Button, Input, ListRow } from '@nekazari/ui-kit';
 
 interface WeatherObservation {
   observed_at: string;
@@ -565,7 +565,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           {municipalities.length > 0 ? (
             <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-white shadow-lg">
               {municipalities.map((municipality) => (
-                <Button variant="ghost"
+                <ListRow
                   key={municipality.code}
                   onClick={() => {
                     const code = municipality.code;
@@ -587,13 +587,13 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                     setCurrentWeather(null);
                     setHistoricalWeather([]);
                   }}
-                  className="w-full px-4 py-2 text-left hover:bg-nkz-success-soft transition flex items-center gap-2 border-b border-gray-100 last:border-b-0"
+                  className="px-4 py-2 hover:bg-nkz-success-soft border-b border-gray-100 last:border-b-0"
+                  leading={<MapPin className="w-4 h-4 text-green-500" />}
                 >
-                  <MapPin className="w-4 h-4 text-green-500 flex-shrink-0" />
                   <span className="text-sm font-medium text-gray-900">
                     {municipality.fullName || municipality.name}
                   </span>
-                </Button>
+                </ListRow>
               ))}
             </div>
           ) : searchTerm.length >= 2 ? (

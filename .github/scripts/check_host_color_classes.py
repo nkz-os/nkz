@@ -15,10 +15,13 @@ buttons     A `<Button>` without `variant` is the accent-filled primary button.
             used as a plain clickable area and needs an explicit variant. A
             button whose own class string sets a background is left alone, and
             one whose class string is computed cannot be judged and is skipped.
+            With --base, the number of buttons whose children include a block
+            element (div, p, heading, list) may not increase either: Button
+            has a fixed height, so a clickable row is a ListRow.
 
 Usage: check_host_color_classes.py ratchet --base <git ref>
        check_host_color_classes.py guaranteed --base <git ref> [--css <file>]
-       check_host_color_classes.py buttons
+       check_host_color_classes.py buttons [--base <git ref>]
 Exit 1 with one line per offence.
 """
 
@@ -170,8 +173,51 @@ def button_offences(text: str) -> list[tuple[int, str]]:
     return found
 
 
-def cmd_buttons() -> int:
+_BLOCK_CHILD_RE = re.compile(r"<(?:div|p|h[1-6]|ul|ol|section)\b")
+
+
+def button_block_children(text: str) -> list[int]:
+    """Lines of each <Button> whose children include a block element.
+
+    Button has a fixed height and centres its content, so block children
+    overlap the neighbouring rows; a clickable row is a ListRow.
+    """
+    found = []
+    for m in re.finditer(r"<Button(?=[\s>/])", text):
+        end = _tag_end(text, m.end())
+        if text[m.end():end].rstrip().endswith("/>"):
+            continue
+        close = text.find("</Button>", end)
+        if close != -1 and _BLOCK_CHILD_RE.search(text[end:close]):
+            found.append(text.count("\n", 0, m.start()) + 1)
+    return found
+
+
+def _block_children_at(ref: str) -> int:
+    listing = _git("grep", "-l", "-I", "-e", "<Button", ref, "--", f"{SRC}/*.tsx")
+    if listing.returncode not in (0, 1):
+        raise SystemExit(f"git grep failed ({ref}): {listing.stderr.strip()}")
+    total = 0
+    for name in listing.stdout.splitlines():
+        path = name.split(":", 1)[1]
+        if "__tests__" in Path(path).parts:
+            continue
+        total += len(button_block_children(_git("show", f"{ref}:{path}").stdout))
+    return total
+
+
+def cmd_buttons(base: str | None = None) -> int:
     offences = 0
+    if base:
+        after = 0
+        for path in sorted(Path(SRC).rglob("*.tsx")):
+            if "__tests__" not in path.parts:
+                after += len(button_block_children(path.read_text(encoding="utf-8")))
+        before = _block_children_at(base)
+        print(f"buttons with block children: {before} -> {after}")
+        if after > before:
+            offences += 1
+            print(f"ERROR: buttons with block children in {SRC} went up from {before} to {after}: use ListRow for a clickable row.", file=sys.stderr)
     for path in sorted(Path(SRC).rglob("*.tsx")):
         if "__tests__" in path.parts:
             continue
@@ -191,10 +237,11 @@ def main() -> int:
     g = sub.add_parser("guaranteed")
     g.add_argument("--base", required=True)
     g.add_argument("--css")
-    sub.add_parser("buttons")
+    b = sub.add_parser("buttons")
+    b.add_argument("--base")
     args = parser.parse_args()
     if args.cmd == "buttons":
-        return cmd_buttons()
+        return cmd_buttons(args.base)
     if args.cmd == "ratchet":
         return cmd_ratchet(args.base)
     return cmd_guaranteed(args.base, args.css)
