@@ -135,6 +135,10 @@ module.exports = {
         'nkz-spring': 'var(--nkz-motion-ease-spring)',
       },
 
+      // Touch target floor: 0px by default, 48px on small screens and coarse pointers
+      minHeight: { 'nkz-control': 'var(--nkz-control-min-h)' },
+      minWidth: { 'nkz-control': 'var(--nkz-control-min-h)' },
+
       // Font size — FLAT keys with tuple [size, { lineHeight, letterSpacing, fontWeight }]
       fontSize: {
         'nkz-2xs': ['var(--nkz-type-2xs-size)', {
