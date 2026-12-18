@@ -32,6 +32,9 @@ WRONG = [
     asyncpg.exceptions.InvalidAuthorizationSpecificationError("no such role"),
     asyncpg.exceptions.InvalidCatalogNameError("database does not exist"),
     asyncpg.exceptions.ClientConfigurationError("bad DSN"),
+    # Raised by the protocol while authenticating: a configuration fault, never "not yet".
+    asyncpg.exceptions.InterfaceError("unsupported authentication method requested by the server: 'gss'"),
+    asyncpg.exceptions.InterfaceError("could not verify server signature for SCRAM authentication"),
 ]
 
 

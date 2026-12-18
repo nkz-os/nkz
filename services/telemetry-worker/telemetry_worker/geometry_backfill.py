@@ -190,9 +190,11 @@ async def _backfill_type(
         urn = entity.get("id") if isinstance(entity, dict) else None
         if isinstance(urn, str) and urn:
             listed.add(urn)
+    for entity in listing.entities:
         if not isinstance(entity, dict):
             summary.skipped += 1
             continue
+        urn = entity.get("id")
         try:
             if await upsert_geometry(pool, tenant_id, entity):
                 summary.upserted += 1
@@ -206,6 +208,10 @@ async def _backfill_type(
                 "geometry backfill upsert failed: tenant_id=%s entity_type=%s entity_urn=%s "
                 "will_retry=%s error=%s", tenant_id, entity_type, urn, "yes" if retry else "no", e,
             )
+            if retry:
+                # The database is gone: the rest would each wait out its own timeout.
+                # The whole type is listed and written again on the next attempt.
+                return
 
     if not listing.complete:
         if entity_type not in summary.retry_types + summary.gave_up_types:
@@ -335,9 +341,11 @@ async def run_geometry_backfill(
     (except cancellation at shutdown); returns each tenant's last summary.
     """
     if subscriptions_complete is not None:
+        # asyncio.timeout, not wait_for: on 3.11 wait_for can swallow a cancellation.
         try:
-            await asyncio.wait_for(subscriptions_complete.wait(), timeout=wait_limit_s)
-        except asyncio.TimeoutError:
+            async with asyncio.timeout(wait_limit_s):
+                await subscriptions_complete.wait()
+        except TimeoutError:
             logger.warning(
                 "geometry_backfill_wait_limit waited_s=%s: the subscription start pass is "
                 "not complete, backfilling anyway", wait_limit_s,

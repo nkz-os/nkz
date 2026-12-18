@@ -158,3 +158,38 @@ def test_app_starts_the_pass_in_the_background_and_the_backfill_after_it():
     flat = " ".join(src.split())
     assert "complete=subscriptions_complete" in flat
     assert "run_geometry_backfill(sink._pool, subscriptions_complete=subscriptions_complete)" in flat
+
+
+def test_a_background_task_that_ends_unexpectedly_is_logged(caplog):
+    """The subscription and backfill tasks only end at shutdown; anything else is an error."""
+    import importlib
+    import logging
+    app = importlib.import_module("app")
+
+    async def boom():
+        raise RuntimeError("bug")
+
+    async def scenario():
+        task = asyncio.create_task(boom())
+        try:
+            await task
+        except RuntimeError:
+            pass
+        caplog.set_level(logging.ERROR)
+        app._on_background_task_done(task, "subscription_task", shutting_down=False)
+        app._on_background_task_done(task, "subscription_task", shutting_down=True)
+
+    asyncio.run(scenario())
+    ended = [r for r in caplog.records if "background_task_ended" in r.getMessage()]
+    assert len(ended) == 1 and "subscription_task" in ended[0].getMessage()
+
+
+def test_shutdown_goes_on_when_a_background_task_failed():
+    with open(os.path.join(_SVC_DIR, "app.py"), encoding="utf-8") as f:
+        src = f.read()
+    shutdown = src[src.index("    yield"):]
+    for name in ("subscription_task", "backfill_task"):
+        block = shutdown[shutdown.index(f"await {name}"):]
+        assert block.index("except Exception") < block.index("\n\n"), name
+    flat = " ".join(src.split())
+    assert "subscription_task.add_done_callback(" in flat and "backfill_task.add_done_callback(" in flat

@@ -83,10 +83,12 @@ class FakeStore:
         self.fail_upsert = set(fail_upsert)
         self.fail_exc = lambda: RuntimeError("db down")
         self.fail_by_urn = {}
+        self.attempts = 0
         self.upserts = []
         self.deletes = []
 
     async def upsert(self, pool, tenant_id, entity):
+        self.attempts += 1
         if entity["id"] in self.fail_by_urn:
             raise self.fail_by_urn[entity["id"]]()
         if entity["id"] in self.fail_upsert:
@@ -622,3 +624,51 @@ def test_the_strict_tenant_read_raises_where_the_lenient_one_returns_nothing(mon
 def test_an_empty_tenant_table_still_backfills_the_default_tenant(monkeypatch):
     monkeypatch.setattr(sm, "_read_active_tenants", lambda: [])
     assert sm.read_managed_tenants() == [sm.DEFAULT_TENANT]
+
+
+def test_a_lost_database_stops_the_type_at_once_and_retries_it(store):
+    """Not one failed write per entity (a frozen database makes each take its timeout)."""
+    entities = [_parcel(i) for i in range(50)]
+    store.fail_by_urn = {e["id"]: (lambda: ConnectionRefusedError("connection refused")) for e in entities}
+    attempts_in_first_round = []
+
+    def recover(n):
+        attempts_in_first_round.append(store.attempts)
+        store.fail_by_urn = {}
+
+    _, sleeps = _until_done(FakeOrion({"AgriParcel": entities}, ), clock=Clock(on_sleep=recover))
+    assert attempts_in_first_round == [1]
+    assert sleeps == [sm.START_RETRY_FIRST_S]
+    assert {(T, e["id"]) for e in entities} <= set(store.rows)
+
+
+def test_the_backfill_gate_does_not_use_wait_for():
+    """On 3.11 asyncio.wait_for can swallow a cancellation (see run_periodic_reconcile)."""
+    with open(gb.__file__, encoding="utf-8") as f:
+        assert "wait_for(" not in f.read()
+
+
+def test_the_tenant_read_has_a_statement_time_limit(monkeypatch):
+    """A frozen database must not hold the start pass or the backfill for ever."""
+    seen = {}
+
+    class Conn:
+        def cursor(self):
+            c = type("C", (), {})()
+            c.execute = lambda sql: None
+            c.fetchall = lambda: [("acme",)]
+            c.close = lambda: None
+            return c
+
+        def close(self):
+            pass
+
+    def connect(dsn, **kwargs):
+        seen.update(kwargs)
+        return Conn()
+
+    monkeypatch.setattr(sm, "POSTGRES_URL", "postgresql://u:p@db/x")
+    monkeypatch.setattr(psycopg2, "connect", connect)
+    assert sm._read_active_tenants() == ["acme"]
+    assert seen["connect_timeout"] == sm.POSTGRES_CONNECT_TIMEOUT_SECONDS
+    assert f"statement_timeout={sm.POSTGRES_STATEMENT_TIMEOUT_MS}" in seen["options"]

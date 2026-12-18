@@ -35,6 +35,17 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _on_background_task_done(task: asyncio.Task, name: str, shutting_down: bool) -> None:
+    """Done-callback of the subscription and backfill tasks: they only end at shutdown
+    (the backfill also when it has finished). Ending by an exception is logged ERROR, so a
+    task that died is not mistaken for one still running."""
+    if shutting_down or task.cancelled() or task.exception() is None:
+        return
+    logger.error(
+        f"background_task_ended name={name} error={task.exception()!r}", exc_info=task.exception(),
+    )
+
+
 def _on_consumer_task_done(task: asyncio.Task, shutting_down: bool) -> None:
     """Done-callback of the inbox consumer task: it only ends at shutdown.
 
@@ -137,6 +148,10 @@ async def lifespan(app: FastAPI):
     subscription_task = asyncio.create_task(
         run_subscription_reconcile(ensure_subscriptions_for_all_tenants, complete=subscriptions_complete)
     )
+    subscription_task.add_done_callback(
+        lambda task: _on_background_task_done(
+            task, "subscription_task", shutting_down=consumer_stopping.is_set())
+    )
 
     # The geometry subscription only fires on a create or a location change, so
     # features that already exist are backfilled here, in the background: readiness
@@ -145,6 +160,10 @@ async def lifespan(app: FastAPI):
     # failed until Orion and the database answer (see run_geometry_backfill).
     backfill_task = asyncio.create_task(
         run_geometry_backfill(sink._pool, subscriptions_complete=subscriptions_complete)
+    )
+    backfill_task.add_done_callback(
+        lambda task: _on_background_task_done(
+            task, "backfill_task", shutting_down=consumer_stopping.is_set())
     )
 
     yield
@@ -165,16 +184,22 @@ async def lifespan(app: FastAPI):
         lock_pool.terminate()
 
     # Cancel the subscription task and close pool
+    # A task that already ended with an error must not stop the rest of the shutdown
+    # (its error was logged by _on_background_task_done).
     subscription_task.cancel()
     try:
         await subscription_task
     except asyncio.CancelledError:
         pass
+    except Exception as e:
+        logger.error(f"subscription_task ended with an error: {e!r}")
     backfill_task.cancel()
     try:
         await backfill_task
     except asyncio.CancelledError:
         pass
+    except Exception as e:
+        logger.error(f"backfill_task ended with an error: {e!r}")
     if recompute_task is not None:
         recompute_task.cancel()
         try:

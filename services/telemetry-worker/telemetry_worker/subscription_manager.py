@@ -36,8 +36,10 @@ SERVICE_PORT = os.getenv("SERVICE_PORT", "80")
 NOTIFICATION_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/notify"
 GEOMETRY_NOTIFICATION_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/notify/geometry"
 POSTGRES_URL = os.getenv("POSTGRES_URL", "")
-# The tenant list is read during the start, before the port opens.
+# The tenant list is read by the subscription passes and the geometry backfill, in the
+# background: both limits keep a silent or frozen database from holding them for ever.
 POSTGRES_CONNECT_TIMEOUT_SECONDS = 10
+POSTGRES_STATEMENT_TIMEOUT_MS = 10000
 DEFAULT_TENANT = os.getenv("DEFAULT_TENANT", "platform")
 
 # Entity types whose `location` feeds observation_geometry_cache (contract 1.4):
@@ -580,7 +582,10 @@ def _read_active_tenants() -> list:
         raise RuntimeError("POSTGRES_URL not set, cannot query tenants")
     import psycopg2
 
-    conn = psycopg2.connect(POSTGRES_URL, connect_timeout=POSTGRES_CONNECT_TIMEOUT_SECONDS)
+    conn = psycopg2.connect(
+        POSTGRES_URL, connect_timeout=POSTGRES_CONNECT_TIMEOUT_SECONDS,
+        options=f"-c statement_timeout={POSTGRES_STATEMENT_TIMEOUT_MS}",
+    )
     try:
         cur = conn.cursor()
         cur.execute(ACTIVE_TENANT_IDS_SQL)

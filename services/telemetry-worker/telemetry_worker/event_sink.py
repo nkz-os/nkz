@@ -219,9 +219,12 @@ class PostgreSQLSink(EventSink):
         Exiting would leave the retry to the orchestrator, whose pause between restarts
         doubles up to 5 minutes, and the broker does not repeat the notifications it could
         not deliver meanwhile. Only is_connection_error() waits: a wrong password or an
-        unknown database is raised at once. An unknown host name waits too (after a
-        restart the DNS may also be missing), and so does a TLS fault: they show in the
-        log and the service is never ready.
+        unknown database is raised at once, and so is a plain InterfaceError, which while
+        connecting comes from the authentication exchange (an unsupported method, a
+        server signature that does not verify). An unknown host name waits (after a
+        restart the DNS may also be missing), and so do a TLS fault and a refused TLS
+        upgrade (asyncpg raises the same plain ConnectionError for a dropped handshake):
+        they show in the log every WAIT_LOG_SECONDS and the service is never ready.
         """
         started = time.monotonic()
         logged_at: Optional[float] = None
@@ -231,7 +234,7 @@ class PostgreSQLSink(EventSink):
                 self._pool = await self._open_pool()
                 break
             except Exception as err:
-                if not is_connection_error(err):
+                if not is_connection_error(err) or type(err) is asyncpg.exceptions.InterfaceError:
                     raise
                 now = time.monotonic()
                 if logged_at is None or now - logged_at >= WAIT_LOG_SECONDS:
