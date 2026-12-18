@@ -606,8 +606,28 @@ def _get_active_tenants() -> list:
 ORION_PAGE_SIZE = 1000
 
 
+# The problem type Orion-LD answers for a tenant it has no database for yet.
+NON_EXISTING_TENANT = "https://uri.etsi.org/ngsi-ld/errors/NonExistingTenant"
+
+
+def _is_non_existing_tenant(response) -> bool:
+    """404 NonExistingTenant, and nothing else: any other 404 is still an error."""
+    if response.status_code != 404:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("type") == NON_EXISTING_TENANT
+
+
 def _fetch_all_subscriptions(headers: dict, timeout: float = 30) -> list:
-    """Return every subscription of a tenant, following Orion's pagination."""
+    """Return every subscription of a tenant, following Orion's pagination.
+
+    A tenant Orion has never seen (no entity, no subscription) answers 404
+    NonExistingTenant: it has no subscriptions yet, so this returns []. Creating the
+    first one makes Orion create the tenant; failing here left it with none.
+    """
     subs: list = []
     offset = 0
     while True:
@@ -617,6 +637,12 @@ def _fetch_all_subscriptions(headers: dict, timeout: float = 30) -> list:
             params={"limit": ORION_PAGE_SIZE, "offset": offset},
             timeout=timeout,
         )
+        if offset == 0 and _is_non_existing_tenant(response):
+            logger.info(
+                "tenant_not_in_orion_yet tenant=%s: no subscriptions yet, creating them creates it",
+                headers.get("NGSILD-Tenant"),
+            )
+            return []
         response.raise_for_status()
         page = response.json() or []
         subs.extend(page)
