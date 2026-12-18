@@ -53,6 +53,28 @@ jobs:
           pnpm --filter @nekazari/product-picker build
         working-directory: .
 
+      # The host is moving to design tokens: loose palette classes and dark:
+      # variants may not go up, and the bridge list of classes kept for
+      # federated modules may only shrink and must still be generated.
+      - name: Host colour-class guards
+        working-directory: .
+        run: |
+          BASE="${GITHUB_BASE_REF:-main}"
+          git fetch origin "$BASE" --depth=1 2>/dev/null || true
+          if ! git rev-parse --verify --quiet "origin/$BASE^{commit}" >/dev/null; then
+            echo "::error title=Host colour guards not run::Base ref origin/$BASE does not resolve."
+            exit 1
+          fi
+          python3 .github/scripts/check_host_color_classes.py ratchet --base "origin/$BASE"
+          pnpm --dir apps/host exec tailwindcss -c tailwind.config.js -i src/index.css -o "$RUNNER_TEMP/host-tailwind.css"
+          python3 .github/scripts/check_host_color_classes.py guaranteed --base "origin/$BASE" --css "$RUNNER_TEMP/host-tailwind.css"
+
+      - name: Host colour-class guard tests
+        working-directory: .
+        run: |
+          python3 -m pip install --quiet pytest
+          python3 -m pytest .github/scripts/tests/test_check_host_color_classes.py -q
+
       - name: Lint
         run: pnpm lint
 

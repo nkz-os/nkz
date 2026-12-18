@@ -77,6 +77,11 @@ export default {
   // module using a perfectly valid nkz token renders with no style and no
   // error. Emitting the whole token vocabulary is what makes the design system
   // usable across the module ecosystem.
-  safelist: [{ pattern: /-nkz-/ }],
+  //
+  // module-guaranteed-classes.json is a temporary bridge: palette classes that
+  // modules still use and that only exist because the host used them too. It
+  // keeps them generated while the host moves to tokens. The list may only
+  // shrink (check_host_color_classes.py); delete the file once it is empty.
+  safelist: [{ pattern: /-nkz-/ }, ...require('./module-guaranteed-classes.json')],
   plugins: [],
 }
