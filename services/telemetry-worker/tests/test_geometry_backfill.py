@@ -86,6 +86,9 @@ class FakeStore:
         self.attempts = 0
         self.listed_before = []
         self.clock = STARTED
+        self.in_orion = set()      # urns a by-id GET still finds
+        self.exists_error = None   # exception raised by that GET
+        self.exists_calls = []
         self.upserts = []
         self.deletes = []
 
@@ -114,6 +117,12 @@ class FakeStore:
         return {u for (t, u), (et, ts) in self.rows.items()
                 if t == tenant_id and et == entity_type and ts < before}
 
+    def exists(self, tenant_id, urn):
+        self.exists_calls.append(urn)
+        if self.exists_error is not None:
+            raise self.exists_error
+        return urn in self.in_orion
+
     async def now(self, pool):
         """The database clock: it moves with every read and write, so a listing started
         after a write is strictly later than it (as now() in a later transaction)."""
@@ -128,6 +137,7 @@ def store(monkeypatch):
     monkeypatch.setattr(gb, "delete_geometry", s.delete)
     monkeypatch.setattr(gb, "cached_urns", s.cached)
     monkeypatch.setattr(gb, "db_now", s.now)
+    monkeypatch.setattr(gb, "entity_exists", s.exists)
     return s
 
 
@@ -227,6 +237,7 @@ def test_backfill_deletes_rows_of_entities_gone_after_full_listing(store):
     summary = _run(store, FakeOrion({"AgriParcel": [_parcel(0), _parcel(1), _parcel(2)]}))
     assert summary.deleted == 1
     assert store.deletes == [(TENANT, gone)]
+    assert store.exists_calls == [gone]  # only candidates are checked, one GET each
     assert (TENANT, "urn:ngsi-ld:AgriPlant:x") in store.rows
     assert ("tenant_b", "urn:ngsi-ld:AgriParcel:tenant_b:p1") in store.rows
 
@@ -692,3 +703,52 @@ def test_the_listing_never_overwrites_a_geometry_a_live_notification_wrote_after
     assert store.upserts == [(TENANT, _parcel(1)["id"])]
     assert store.rows[(TENANT, _parcel(0)["id"])] == ("AgriParcel", live)
     assert summary.upserted == 1 and summary.skipped == 1
+
+
+def test_a_live_entity_a_shifted_page_hid_is_confirmed_and_kept(store):
+    """A delete plus a create between pages keeps the count and hides one live entity."""
+    hidden = _parcel(5)["id"]
+    store.rows[(TENANT, hidden)] = ("AgriParcel", OLD)
+    store.in_orion.add(hidden)
+    summary = _run(store, FakeOrion({"AgriParcel": [_parcel(0), _parcel(1)]}))
+    assert summary.deleted == 0 and store.deletes == []
+    assert (TENANT, hidden) in store.rows
+
+
+@pytest.mark.parametrize("retryable,owed", [(True, "retry_types"), (False, "gave_up_types")])
+def test_a_deletion_that_cannot_be_confirmed_keeps_the_row(store, retryable, owed):
+    gone = _parcel(9)["id"]
+    store.rows[(TENANT, gone)] = ("AgriParcel", OLD)
+    store.exists_error = gb.ListingFailed("HTTP 503", retryable=retryable)
+    summary = _run(store, FakeOrion({"AgriParcel": [_parcel(0)]}))
+    assert summary.deleted == 0 and (TENANT, gone) in store.rows
+    assert getattr(summary, owed) == ["AgriParcel"]
+
+
+@pytest.mark.parametrize("status,expected", [(200, True), (404, False)])
+def test_entity_exists_asks_the_broker_by_id(status, expected):
+    calls = []
+
+    def http_get(url, headers=None, timeout=None):
+        calls.append((url, headers))
+        return _Resp(status, {"id": "x"} if status == 200 else {"type": "ResourceNotFound"})
+
+    urn = "urn:ngsi-ld:AgriParcel:tenant_a:p1"
+    assert gb.entity_exists(TENANT, urn, http_get=http_get) is expected
+    (url, headers), = calls
+    assert url == f"{sm.ORION_URL}/ngsi-ld/v1/entities/{urn}"
+    assert headers["NGSILD-Tenant"] == T and headers["Fiware-Service"] == T
+
+
+@pytest.mark.parametrize("answer,retryable", [
+    (503, True), (500, True), (400, False), (requests.ConnectionError("down"), True),
+])
+def test_entity_exists_that_cannot_answer_raises(answer, retryable):
+    def http_get(url, headers=None, timeout=None):
+        if isinstance(answer, Exception):
+            raise answer
+        return _Resp(answer, {"detail": "boom"})
+
+    with pytest.raises(gb.ListingFailed) as e:
+        gb.entity_exists(TENANT, "urn:ngsi-ld:AgriParcel:tenant_a:p1", http_get=http_get)
+    assert e.value.retryable is retryable

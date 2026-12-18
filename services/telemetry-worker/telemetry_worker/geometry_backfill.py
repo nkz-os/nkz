@@ -15,7 +15,10 @@ Deletion is the dangerous half, so it is guarded:
   otherwise make a live entity look deleted);
 - any Orion error discards that listing entirely: nothing upserted, nothing deleted;
 - only rows last written before the listing started are candidates, so a row a
-  live notification wrote meanwhile is never removed.
+  live notification wrote meanwhile is never removed;
+- each candidate is asked for by id before its row goes: a delete plus a create
+  between two pages keeps the count and hides a live entity from the listing, so
+  only a 404 removes the row, and a broker that cannot answer keeps it.
 
 Re-running converges: upserts are idempotent and deletes only remove rows of
 entities Orion no longer has. Nothing here raises to the caller.
@@ -153,6 +156,27 @@ def list_entities(
     raise ListingFailed(f"no short page after {max_pages} pages (broker not paging?)")
 
 
+def entity_exists(
+    tenant_id: str, urn: str, *, http_get: Callable[..., Any] = requests.get,
+) -> bool:
+    """Whether the broker still has this entity: True on 200, False on 404.
+
+    Raises ListingFailed on any other answer (retryable on a transport error or a
+    5xx), so a row is never removed on an answer that does not say the entity is gone.
+    """
+    headers = inject_fiware_headers({}, tenant=tenant_id, has_context_in_body=False)
+    try:
+        resp = http_get(f"{sm.ORION_URL}/ngsi-ld/v1/entities/{urn}", headers=headers,
+                        timeout=ORION_TIMEOUT_S)
+    except requests.RequestException as e:
+        raise ListingFailed(f"transport error reading {urn}: {e}", retryable=True) from e
+    if resp.status_code == 200:
+        return True
+    if resp.status_code == 404:
+        return False
+    raise ListingFailed(f"HTTP {resp.status_code} reading {urn}", retryable=resp.status_code >= 500)
+
+
 def orion_tenant(tenant_id: str) -> str:
     """The tenant id Orion holds (and echoes in NGSILD-Tenant on every notification).
 
@@ -223,6 +247,22 @@ async def _backfill_type(
         return
 
     for urn in sorted(await cached_urns(pool, tenant_id, entity_type, started) - listed):
+        try:
+            still_there = await asyncio.to_thread(entity_exists, tenant_id, urn)
+        except ListingFailed as e:
+            summary.owe(summary.retry_types if e.retryable else summary.gave_up_types, entity_type)
+            logger.error(
+                "geometry backfill could not confirm a deletion, rows kept: tenant_id=%s "
+                "entity_type=%s entity_urn=%s will_retry=%s error=%s",
+                tenant_id, entity_type, urn, "yes" if e.retryable else "no", e,
+            )
+            return
+        if still_there:
+            logger.warning(
+                "geometry backfill kept the row of an entity the listing missed (it still "
+                "exists): tenant_id=%s entity_type=%s entity_urn=%s", tenant_id, entity_type, urn,
+            )
+            continue
         if await delete_geometry(pool, tenant_id, urn):
             summary.deleted += 1
             logger.info(
