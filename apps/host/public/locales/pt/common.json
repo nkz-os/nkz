@@ -72,6 +72,9 @@
   "saving": "Salvando...",
   "save_changes": "Salvar Alterações",
   "saved_successfully": "Salvo com sucesso",
+  "parcelAgroStatus": {
+    "load_error": "Não foi possível carregar o estado agronómico da parcela. Tente novamente mais tarde."
+  },
   "parcelModules": {
     "title": "Serviços da parcela",
     "loading": "A carregar módulos...",

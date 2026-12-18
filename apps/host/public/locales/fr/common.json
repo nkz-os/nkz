@@ -72,6 +72,9 @@
   "saving": "Enregistrement...",
   "save_changes": "Enregistrer les Modifications",
   "saved_successfully": "Enregistré avec succès",
+  "parcelAgroStatus": {
+    "load_error": "L'état agronomique de la parcelle n'a pas pu être chargé. Réessayez plus tard."
+  },
   "parcelModules": {
     "title": "Services de la parcelle",
     "loading": "Chargement des modules...",

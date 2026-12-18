@@ -2339,6 +2339,9 @@
   },
   "save_changes_error": "Error saving changes",
   "saved_successfully": "Saved successfully",
+  "parcelAgroStatus": {
+    "load_error": "The agronomic status of this parcel could not be loaded. Try again later."
+  },
   "parcelModules": {
     "title": "Parcel services",
     "loading": "Loading modules...",

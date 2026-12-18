@@ -2339,6 +2339,9 @@
     "labels_desc": "Hiri eta kaleen izenak mapan"
   },
   "save_changes_error": "Errorea aldaketak gordetzean",
+  "parcelAgroStatus": {
+    "load_error": "Ezin izan da lursailaren egoera agronomikoa kargatu. Saiatu berriro geroago."
+  },
   "parcelModules": {
     "title": "Lursailaren zerbitzuak",
     "loading": "Moduluak kargatzen...",

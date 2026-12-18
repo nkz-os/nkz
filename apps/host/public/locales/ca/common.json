@@ -72,6 +72,9 @@
   "saving": "Desant...",
   "save_changes": "Desar Canvis",
   "saved_successfully": "Desat correctament",
+  "parcelAgroStatus": {
+    "load_error": "No s'ha pogut carregar l'estat agronòmic de la parcel·la. Torna-ho a provar més tard."
+  },
   "parcelModules": {
     "title": "Serveis de la parcel·la",
     "loading": "Carregant mòduls...",
