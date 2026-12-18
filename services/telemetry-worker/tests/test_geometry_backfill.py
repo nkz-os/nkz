@@ -4,7 +4,7 @@ import asyncio
 import logging
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import asyncpg
 import psycopg2
@@ -84,19 +84,26 @@ class FakeStore:
         self.fail_exc = lambda: RuntimeError("db down")
         self.fail_by_urn = {}
         self.attempts = 0
+        self.listed_before = []
+        self.clock = STARTED
         self.upserts = []
         self.deletes = []
 
-    async def upsert(self, pool, tenant_id, entity):
+    async def upsert(self, pool, tenant_id, entity, listed_before=None):
         self.attempts += 1
+        self.listed_before.append(listed_before)
         if entity["id"] in self.fail_by_urn:
             raise self.fail_by_urn[entity["id"]]()
         if entity["id"] in self.fail_upsert:
             raise self.fail_exc()
         if not entity.get("location"):
             return False
+        cached = self.rows.get((tenant_id, entity["id"]))
+        if listed_before is not None and cached is not None and cached[1] >= listed_before:
+            return False  # as the SQL: a row written since the listing started is newer
         self.upserts.append((tenant_id, entity["id"]))
-        self.rows[(tenant_id, entity["id"])] = (entity["type"], STARTED.replace(hour=11))
+        self.clock += timedelta(seconds=1)
+        self.rows[(tenant_id, entity["id"])] = (entity["type"], self.clock)
         return True
 
     async def delete(self, pool, tenant_id, urn):
@@ -108,7 +115,10 @@ class FakeStore:
                 if t == tenant_id and et == entity_type and ts < before}
 
     async def now(self, pool):
-        return STARTED
+        """The database clock: it moves with every read and write, so a listing started
+        after a write is strictly later than it (as now() in a later transaction)."""
+        self.clock += timedelta(seconds=1)
+        return self.clock
 
 
 @pytest.fixture
@@ -672,3 +682,13 @@ def test_the_tenant_read_has_a_statement_time_limit(monkeypatch):
     assert sm._read_active_tenants() == ["acme"]
     assert seen["connect_timeout"] == sm.POSTGRES_CONNECT_TIMEOUT_SECONDS
     assert f"statement_timeout={sm.POSTGRES_STATEMENT_TIMEOUT_MS}" in seen["options"]
+
+
+def test_the_listing_never_overwrites_a_geometry_a_live_notification_wrote_after_it_started(store):
+    live = STARTED.replace(hour=11)  # written by a live notification after the listing started
+    store.rows[(TENANT, _parcel(0)["id"])] = ("AgriParcel", live)
+    summary = _run(store, FakeOrion({"AgriParcel": [_parcel(0), _parcel(1)]}))
+    assert store.listed_before == [STARTED + timedelta(seconds=1)] * 2
+    assert store.upserts == [(TENANT, _parcel(1)["id"])]
+    assert store.rows[(TENANT, _parcel(0)["id"])] == ("AgriParcel", live)
+    assert summary.upserted == 1 and summary.skipped == 1

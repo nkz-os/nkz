@@ -196,7 +196,7 @@ async def _backfill_type(
             continue
         urn = entity.get("id")
         try:
-            if await upsert_geometry(pool, tenant_id, entity):
+            if await upsert_geometry(pool, tenant_id, entity, listed_before=started):
                 summary.upserted += 1
             else:
                 summary.skipped += 1
