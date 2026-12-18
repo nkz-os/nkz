@@ -10,6 +10,8 @@ on:
       - 'docker/**'
       - 'docker-compose.yml'
       - 'docker-compose.ci.yml'
+      - 'packages/design-tokens/**'
+      - 'packages/ui-kit/**'
       - 'packages/sdk/**'
       - 'packages/module-kit/**'
       - '.github/workflows/e2e.yml'
