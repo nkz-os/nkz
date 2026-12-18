@@ -375,3 +375,18 @@ def test_seen_and_mark_disabled_do_not_touch_redis():
     m = {"temperature": 21.5}
     assert asyncio.run(dedup.seen(TENANT_ID, ENTITY_ID, OBSERVED_AT, m)) is False
     asyncio.run(dedup.mark(TENANT_ID, ENTITY_ID, OBSERVED_AT, m))
+
+
+def test_dedup_redis_errors_fail_open_and_log_once_per_action(caplog):
+    """A Redis outage is one condition: not two WARNING lines for every reading."""
+    dedup = NotificationDedup(redis_url="redis://localhost:6379/0", enabled=True)
+    dedup._redis = BrokenRedis()
+    with caplog.at_level(logging.WARNING):
+        for i in range(20):
+            entity = f"{ENTITY_ID}{i}"
+            assert asyncio.run(dedup.seen(TENANT_ID, entity, OBSERVED_AT, {"t": i})) is False
+            asyncio.run(dedup.mark(TENANT_ID, entity, OBSERVED_AT, {"t": i}))  # must not raise
+            assert asyncio.run(dedup.is_duplicate(TENANT_ID, entity, OBSERVED_AT, {"t": i})) is False
+    lines = [r.getMessage() for r in caplog.records if "dedup_unavailable" in r.getMessage()]
+    assert len(lines) == 3, lines
+    assert {m.split()[1] for m in lines} == {"action=check", "action=mark", "action=check_and_mark"}

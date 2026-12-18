@@ -103,6 +103,15 @@ class ProfileService:
                 socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
                 socket_timeout=REDIS_TIMEOUT_SECONDS,
             )
+        except Exception as e:
+            # No client at all (a malformed REDIS_URL): unlike an unreachable Redis, the
+            # cache never comes back on its own, so this is an error, not a debug line.
+            logger.error(
+                f"profile_cache_misconfigured: no Redis client, the profile cache stays "
+                f"off until REDIS_URL is fixed: {type(e).__name__}: {e}"
+            )
+            return
+        try:
             self._redis.ping()
             logger.info("ProfileService connected to Redis")
         except Exception as e:

@@ -1,6 +1,7 @@
 """Redis may come up after this service: its clients must start working by themselves."""
 
 import asyncio
+import logging
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -172,3 +173,12 @@ def test_a_redis_that_accepts_and_never_answers_does_not_hold_the_start():
         server.close()
 
     asyncio.run(scenario())
+
+
+def test_a_malformed_redis_url_is_an_error_not_a_debug_line(caplog):
+    """The client cannot even be built, so the cache never comes back: say it loudly."""
+    with caplog.at_level(logging.DEBUG):
+        service = ProfileService(SimpleNamespace(redis_url="http://cache:6379/0", redis_password=""))
+    assert service._redis is None
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1 and "profile_cache_misconfigured" in errors[0].getMessage()
