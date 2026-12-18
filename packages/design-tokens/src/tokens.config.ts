@@ -221,9 +221,9 @@ const accentBrand = { accentBase: '#1F4D38', accentSoft: '#DCEBE1', accentStrong
 // above AA on `surfaceSunken` too, and the -soft tones kept light under them.
 const semanticColorsLight = {
   ...semanticColors,
-  successSoft: '#E3F6E9', successStrong: '#116B32',
-  warningSoft: '#FFF1CC', warningStrong: '#8A3B00',
-  dangerSoft:  '#FDECEC', dangerStrong:  '#A31515',
+  successSoft: '#E6F6EA', successStrong: '#1C6B32',
+  warningSoft: '#FEF2CC', warningStrong: '#8A4B00',
+  dangerSoft:  '#FDEBEB', dangerStrong:  '#AE262C',
 };
 
 const accentDark = { accentBase: '#34D399', accentSoft: '#064E3B', accentStrong: '#6EE7B7' };
@@ -270,18 +270,18 @@ const shadowsHmi = {
 export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
   page: {
     colors: {
-      canvas: '#F3F5EF',
-      surface: '#FFFFFF',
-      surfaceRaised: '#FFFFFF',
-      surfaceSunken: '#E8ECE4',
+      canvas: '#F7F4EC',
+      surface: '#FFFEFB',
+      surfaceRaised: '#FFFEFB',
+      surfaceSunken: '#EDE7DA',
       surfaceInverse: '#1E293B',
       // `border` separates content and has no contrast floor; `borderStrong`
       // marks the edge of a control and must reach 3:1 (see contrast.test.ts).
-      border: '#C6CDC7',
-      borderStrong: '#76827A',
-      textPrimary: '#0B140F',
-      textSecondary: '#36413B',
-      textMuted: '#4F5A54',
+      border: '#DDD6C7',
+      borderStrong: '#7D7565',
+      textPrimary: '#1E1C16',
+      textSecondary: '#4A453B',
+      textMuted: '#60594C',
       textOnAccent: '#FFFFFF',
       textOnInverse: '#F8FAFC',
       ...accentBrand,
@@ -345,15 +345,15 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
   'viewer-light': {
     colors: {
       canvas: 'transparent',
-      surface: '#FFFFFF',
-      surfaceRaised: '#FFFFFF',
-      surfaceSunken: '#E8ECE4',
+      surface: '#FFFEFB',
+      surfaceRaised: '#FFFEFB',
+      surfaceSunken: '#EDE7DA',
       surfaceInverse: '#1E293B',
-      border: '#C6CDC7',
-      borderStrong: '#76827A',
-      textPrimary: '#0B140F',
-      textSecondary: '#36413B',
-      textMuted: '#4F5A54',
+      border: '#DDD6C7',
+      borderStrong: '#7D7565',
+      textPrimary: '#1E1C16',
+      textSecondary: '#4A453B',
+      textMuted: '#60594C',
       textOnAccent: '#FFFFFF',
       textOnInverse: '#F8FAFC',
       ...accentBrand,
