@@ -27,8 +27,8 @@ interface SelectProps {
 }
 
 const sizeTriggerClasses: Record<SelectSize, string> = {
-  sm: 'h-7 min-h-nkz-control px-nkz-inline text-nkz-xs',
-  md: 'h-9 min-h-nkz-control px-nkz-stack text-nkz-sm',
+  sm: 'h-7 min-h-nkz-control px-nkz-inline text-nkz-field-xs',
+  md: 'h-9 min-h-nkz-control px-nkz-stack text-nkz-field-sm',
 };
 
 const scrollHintClasses =
