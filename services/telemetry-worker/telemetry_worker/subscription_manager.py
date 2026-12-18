@@ -10,7 +10,7 @@ from prometheus_client import Counter
 from tenacity import retry, stop_after_attempt, wait_fixed
 from common.active_tenants import ACTIVE_TENANT_IDS_SQL
 from common.ngsi_headers import inject_fiware_headers
-from common.subscription_health import reactivate_if_paused
+from common.subscription_health import is_firing, reactivate_if_paused
 from nkz_platform_sdk.notify_auth import (
     MASTER_HEADER,
     TOKEN_HEADER,
@@ -520,8 +520,8 @@ def _delete_subscription(headers: dict, sub_id: str) -> bool:
         return False
 
 
-def _replace_subscription(headers: dict, sub_def: dict, tenant_id: str, sub_id: str) -> None:
-    """Update a subscription in place, so it is never briefly absent.
+def _replace_subscription(headers: dict, sub_def: dict, tenant_id: str, sub_id: str) -> bool:
+    """Update a subscription in place, so it is never briefly absent. True when done.
 
     PATCH carries the body minus the id, which Orion-LD rejects inside an
     update. Falling back to delete-then-create would reopen the gap this closes,
@@ -537,13 +537,14 @@ def _replace_subscription(headers: dict, sub_def: dict, tenant_id: str, sub_id: 
         )
         if res.status_code in (200, 204):
             logger.info("Subscription '%s' refreshed for %s", sub_def["description"], tenant_id)
-            return
+            return True
         logger.error(
             "Refresh failed: %s for %s: %s %s",
             sub_def["description"], tenant_id, res.status_code, res.text[:200],
         )
     except requests.RequestException as e:
         logger.error("Refresh failed: %s for %s: %s", sub_def["description"], tenant_id, e)
+    return False
 
 
 def _create_subscription(headers: dict, sub_def: dict, tenant_id: str) -> bool:
@@ -669,12 +670,16 @@ def _cleanup_broken_subscriptions(tenant_id: str):
         logger.warning(f"Error cleaning broken subscriptions for {tenant_id}: {e}")
 
 
-def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> list | None:
+def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE,
+                                 unarmed: list | None = None) -> list | None:
     """Reconcile this tenant's subscriptions against their deterministic ids.
 
     Returns the ids the satellite switch owes for this tenant (switch_deletes on the
     listing taken before any create), without deleting them: the caller decides,
     one tenant per pass. None when the reconcile failed: what it owes is unknown.
+    ``unarmed``, when given, receives the description of every declared subscription
+    this pass could not leave armed and current: a create or a refresh the broker
+    refused, or a paused one it could not re-arm.
     """
     due: list | None = None
     headers = _make_headers(tenant_id)
@@ -728,17 +733,21 @@ def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> lis
             ]
 
             if canonical is None:
-                if _create_subscription(headers, sub, tenant_id):
+                armed = _create_subscription(headers, sub, tenant_id)
+                if armed:
                     _FIRST_SEEN[(tenant_id, sub_id)] = _monotonic()
             elif _matches_are_stale([canonical], tenant_id):
                 logger.info(
                     "Refreshing subscription '%s' for %s", sub["description"], tenant_id
                 )
-                _replace_subscription(headers, sub, tenant_id, sub_id)
+                armed = _replace_subscription(headers, sub, tenant_id, sub_id)
             else:
                 # Existing is not the same as firing: Orion pauses a subscription
                 # after 3 consecutive notification failures and never resumes it.
-                reactivate_if_paused(ORION_URL, headers, canonical, logger)
+                rearmed = reactivate_if_paused(ORION_URL, headers, canonical, logger)
+                armed = rearmed or is_firing(canonical)
+            if not armed and unarmed is not None:
+                unarmed.append(sub["description"])
 
             # Only once the canonical one is accounted for: deleting first left a
             # window with no subscription, and notifications raised in it are lost.
@@ -996,23 +1005,36 @@ def _run_switch_deletes(owed: dict) -> None:
 def ensure_subscriptions_for_all_tenants() -> bool:
     """Create NGSI-LD subscriptions for all active tenants.
 
-    True when every tenant was reconciled. A tenant list that could not be read gives
-    the default tenant only and still counts as complete: the periodic pass and the
-    watchdog read the list again.
+    True when every tenant was reconciled and every declared subscription is armed.
+    A tenant list that could not be read reconciles nothing and returns False: falling
+    back to the default tenant would create it in the broker.
     """
-    tenants = managed_tenants()
+    try:
+        tenants = read_managed_tenants()
+    except Exception as e:
+        logger.error(f"Subscription pass: the tenant list could not be read, nothing reconciled: {e}")
+        return False
 
     logger.info(f"Ensuring subscriptions for {len(tenants)} tenants: {tenants}")
 
     history, retired = _satellite_lists(tenants)
     owed = {}
+    unarmed: dict = {}
     for tenant_id in tenants:
         _cleanup_broken_subscriptions(tenant_id)
+        missing: list = []
         owed[tenant_id] = _ensure_tenant_subscriptions(
-            tenant_id, state=satellite_state(tenant_id, history, retired),
+            tenant_id, state=satellite_state(tenant_id, history, retired), unarmed=missing,
         )
+        if missing:
+            unarmed[tenant_id] = missing
     _run_switch_deletes(owed)
-    return all(due is not None for due in owed.values())
+    if unarmed:
+        logger.warning(
+            "subscriptions_not_armed tenants=%d: %s", len(unarmed),
+            "; ".join(f"{t}: {', '.join(d)}" for t, d in unarmed.items()),
+        )
+    return all(due is not None for due in owed.values()) and not unarmed
 
 
 # Backwards compat alias for app.py import

@@ -136,10 +136,11 @@ def test_the_receiving_address_is_the_one_orion_notifies():
 
 def test_the_pass_says_whether_every_tenant_was_reconciled(monkeypatch):
     outcomes = {}
-    monkeypatch.setattr(sm, "_get_active_tenants", lambda: ["tenant-a", "tenant-b"])
+    monkeypatch.setattr(sm, "_read_active_tenants", lambda: ["tenant-a", "tenant-b"])
     monkeypatch.setattr(sm, "_cleanup_broken_subscriptions", lambda tenant_id: None)
     monkeypatch.setattr(sm, "_run_switch_deletes", lambda owed: None)
-    monkeypatch.setattr(sm, "_ensure_tenant_subscriptions", lambda tenant_id, state: outcomes[tenant_id])
+    monkeypatch.setattr(sm, "_ensure_tenant_subscriptions",
+                        lambda tenant_id, state, unarmed=None: outcomes[tenant_id])
     run = sm.ensure_subscriptions_for_all_tenants.retry_with(stop=lambda *_: True)
 
     outcomes.update({"tenant-a": [], "tenant-b": []})

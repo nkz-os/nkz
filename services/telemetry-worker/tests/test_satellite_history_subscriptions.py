@@ -119,6 +119,7 @@ def run(monkeypatch):
         monkeypatch.setenv(sm.SATELLITE_HISTORY_TENANTS_ENV, history)
         monkeypatch.setenv(sm.VEGETATION_INDEX_RETIRED_TENANTS_ENV, retired)
         monkeypatch.setattr(sm, "_get_active_tenants", lambda: list(active or broker.subs))
+        monkeypatch.setattr(sm, "_read_active_tenants", lambda: list(active or broker.subs))
         broker.writes.clear()
         broker.listings.clear()
         with patch.object(sm.requests, "get", side_effect=broker.get), \
