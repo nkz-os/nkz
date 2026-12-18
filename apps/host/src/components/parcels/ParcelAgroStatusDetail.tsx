@@ -86,23 +86,20 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
   const { t } = useTranslation();
   const [status, setStatus] = useState<AgroStatusResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     if (!parcelId) return;
     const load = async () => {
       setLoading(true);
-      setError(null);
+      setError(false);
       try {
         const resp = await api.getParcelAgroStatus(parcelId);
         setStatus(resp);
       } catch (err: any) {
+        // The response body can carry internal detail: log it, never show it.
         logger.error('Error loading parcel agro status:', err);
-        setError(
-          err?.response?.data?.error ||
-            err?.message ||
-            'No se pudo cargar el estado agronómico de la parcela'
-        );
+        setError(true);
       } finally {
         setLoading(false);
       }
@@ -123,7 +120,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
     return (
       <div className="flex items-center gap-2 text-sm text-nkz-danger-strong bg-nkz-danger-soft border border-red-200 rounded px-3 py-2">
         <AlertCircle className="w-4 h-4" />
-        <span>{error}</span>
+        <span>{t('parcelAgroStatus.load_error')}</span>
       </div>
     );
   }
