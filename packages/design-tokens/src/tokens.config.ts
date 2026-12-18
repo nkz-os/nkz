@@ -211,6 +211,21 @@ const semanticColorsHmi = {
 // passes AA in both states; accentSoft unchanged.
 const defaultAccent = { accentBase: '#047857', accentSoft: '#A7F3D0', accentStrong: '#065F46' };
 
+// Light web profiles (`page`, `viewer-light`): the brand green. White text on
+// accentBase measures 9.65:1 and on accentStrong (hover) more, so one text
+// colour passes AA in both states. `field` keeps `defaultAccent`: it also feeds
+// the mobile app and changes on its own schedule.
+const accentBrand = { accentBase: '#1F4D38', accentSoft: '#DCEBE1', accentStrong: '#123024' };
+
+// Same roles as `semanticColors`, with the -strong tones darkened so they stay
+// above AA on `surfaceSunken` too, and the -soft tones kept light under them.
+const semanticColorsLight = {
+  ...semanticColors,
+  successSoft: '#E3F6E9', successStrong: '#116B32',
+  warningSoft: '#FFF1CC', warningStrong: '#8A3B00',
+  dangerSoft:  '#FDECEC', dangerStrong:  '#A31515',
+};
+
 const accentDark = { accentBase: '#34D399', accentSoft: '#064E3B', accentStrong: '#6EE7B7' };
 
 // Roles invertidos respecto a `page`: aquí los -strong se ACLARAN (van sobre fondo
@@ -255,20 +270,22 @@ const shadowsHmi = {
 export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
   page: {
     colors: {
-      canvas: '#FAFAF9',
+      canvas: '#F3F5EF',
       surface: '#FFFFFF',
       surfaceRaised: '#FFFFFF',
-      surfaceSunken: '#F5F5F4',
+      surfaceSunken: '#E8ECE4',
       surfaceInverse: '#1E293B',
-      border: '#E7E5E4',
-      borderStrong: '#D6D3D1',
-      textPrimary: '#18181B',
-      textSecondary: '#52525B',
-      textMuted: '#A1A1AA',
+      // `border` separates content and has no contrast floor; `borderStrong`
+      // marks the edge of a control and must reach 3:1 (see contrast.test.ts).
+      border: '#C6CDC7',
+      borderStrong: '#76827A',
+      textPrimary: '#0B140F',
+      textSecondary: '#36413B',
+      textMuted: '#4F5A54',
       textOnAccent: '#FFFFFF',
       textOnInverse: '#F8FAFC',
-      ...defaultAccent,
-      ...semanticColors,
+      ...accentBrand,
+      ...semanticColorsLight,
     },
     type: typeScalePage,
     radii,
@@ -328,19 +345,19 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
   'viewer-light': {
     colors: {
       canvas: 'transparent',
-      surface: '#F8FAFC',
+      surface: '#FFFFFF',
       surfaceRaised: '#FFFFFF',
-      surfaceSunken: '#F1F5F9',
+      surfaceSunken: '#E8ECE4',
       surfaceInverse: '#1E293B',
-      border: 'rgba(15, 23, 42, 0.12)',
-      borderStrong: 'rgba(15, 23, 42, 0.20)',
-      textPrimary: '#0F172A',
-      textSecondary: '#475569',
-      textMuted: '#94A3B8',
+      border: '#C6CDC7',
+      borderStrong: '#76827A',
+      textPrimary: '#0B140F',
+      textSecondary: '#36413B',
+      textMuted: '#4F5A54',
       textOnAccent: '#FFFFFF',
       textOnInverse: '#F8FAFC',
-      ...defaultAccent,
-      ...semanticColors,
+      ...accentBrand,
+      ...semanticColorsLight,
     },
     type: typeScaleViewer,
     radii,
