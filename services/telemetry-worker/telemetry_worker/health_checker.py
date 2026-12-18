@@ -18,6 +18,7 @@ import httpx
 import redis.asyncio as aioredis
 
 from common.context_aliases import canonical_attribute
+from .config import REDIS_TIMEOUT_SECONDS
 from .log_throttle import ThrottledWarnings
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,8 @@ class HealthChecker:
                 self._redis_url,
                 decode_responses=True,
                 password=self._redis_password or None,
+                socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+                socket_timeout=REDIS_TIMEOUT_SECONDS,
             )
             await self._redis.ping()
             logger.info("HealthChecker connected to Redis")

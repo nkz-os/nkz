@@ -95,7 +95,7 @@ def test_a_scene_row_leaves_nothing_in_telemetry_measurements_and_a_dm_does(dsn)
     import asyncpg
 
     async def scenario():
-        sink = PostgreSQLSink(dsn=dsn, min_pool=1, max_pool=2)
+        sink = PostgreSQLSink(dsn=dsn, max_pool=2)
         await sink.start()
         try:
             nh.init_handler(

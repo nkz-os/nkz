@@ -24,7 +24,7 @@ from telemetry_worker.recompute import RecomputeLoop, recompute_interval_from_en
 from telemetry_worker.routers import health
 from telemetry_worker.subscription_manager import (
     ensure_subscriptions_for_all_tenants,
-    run_periodic_reconcile,
+    run_subscription_reconcile,
 )
 
 # Configure Logging
@@ -33,6 +33,17 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+
+def _on_background_task_done(task: asyncio.Task, name: str, shutting_down: bool) -> None:
+    """Done-callback of the subscription and backfill tasks: they only end at shutdown
+    (the backfill also when it has finished). Ending by an exception is logged ERROR, so a
+    task that died is not mistaken for one still running."""
+    if shutting_down or task.cancelled() or task.exception() is None:
+        return
+    logger.error(
+        f"background_task_ended name={name} error={task.exception()!r}", exc_info=task.exception(),
+    )
 
 
 def _on_consumer_task_done(task: asyncio.Task, shutting_down: bool) -> None:
@@ -65,7 +76,6 @@ async def lifespan(app: FastAPI):
     # Initialize async connection pool (shared between sink and profiles)
     sink = PostgreSQLSink(
         dsn=settings.postgres_url,
-        min_pool=5,
         max_pool=20,
     )
     await sink.start()
@@ -130,24 +140,31 @@ async def lifespan(app: FastAPI):
         )
         recompute_task = asyncio.create_task(recompute.run())
 
-    # Check/create NGSI-LD subscriptions for all tenants (sync, run in executor)
-    try:
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, ensure_subscriptions_for_all_tenants)
-    except Exception as e:
-        logger.warning(f"Auto-subscription failed (non-fatal): {e}")
-
-    # Periodic subscription self-healing: an extra pass 240 s after start (retires
-    # replaced subscriptions within minutes), then every 60 minutes.
-    periodic_task = asyncio.create_task(
-        run_periodic_reconcile(ensure_subscriptions_for_all_tenants)
+    # NGSI-LD subscriptions, in the background: the start pass once this service receives
+    # (it re-arms paused ones, see run_subscription_reconcile), retried until complete;
+    # then an extra pass 240 s later (retires replaced subscriptions within minutes) and
+    # one every 60 minutes.
+    subscriptions_complete = asyncio.Event()
+    subscription_task = asyncio.create_task(
+        run_subscription_reconcile(ensure_subscriptions_for_all_tenants, complete=subscriptions_complete)
+    )
+    subscription_task.add_done_callback(
+        lambda task: _on_background_task_done(
+            task, "subscription_task", shutting_down=consumer_stopping.is_set())
     )
 
     # The geometry subscription only fires on a create or a location change, so
     # features that already exist are backfilled here, in the background: readiness
-    # does not wait for it. After the subscriptions, so a change made while it runs
-    # is still notified.
-    backfill_task = asyncio.create_task(run_geometry_backfill(sink._pool))
+    # does not wait for it. It lists after the first complete subscription pass (or a
+    # time limit), so a change made while it lists is still notified, and retries what
+    # failed until Orion and the database answer (see run_geometry_backfill).
+    backfill_task = asyncio.create_task(
+        run_geometry_backfill(sink._pool, subscriptions_complete=subscriptions_complete)
+    )
+    backfill_task.add_done_callback(
+        lambda task: _on_background_task_done(
+            task, "backfill_task", shutting_down=consumer_stopping.is_set())
+    )
 
     yield
 
@@ -166,17 +183,23 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Inbox lock pool did not close cleanly: {e!r}")
         lock_pool.terminate()
 
-    # Cancel periodic task and close pool
-    periodic_task.cancel()
+    # Cancel the subscription task and close pool
+    # A task that already ended with an error must not stop the rest of the shutdown
+    # (its error was logged by _on_background_task_done).
+    subscription_task.cancel()
     try:
-        await periodic_task
+        await subscription_task
     except asyncio.CancelledError:
         pass
+    except Exception as e:
+        logger.error(f"subscription_task ended with an error: {e!r}")
     backfill_task.cancel()
     try:
         await backfill_task
     except asyncio.CancelledError:
         pass
+    except Exception as e:
+        logger.error(f"backfill_task ended with an error: {e!r}")
     if recompute_task is not None:
         recompute_task.cancel()
         try:

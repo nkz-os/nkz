@@ -3,13 +3,14 @@ import os
 import logging
 import re
 import time
+import httpx
 import requests
 
 from prometheus_client import Counter
 from tenacity import retry, stop_after_attempt, wait_fixed
 from common.active_tenants import ACTIVE_TENANT_IDS_SQL
 from common.ngsi_headers import inject_fiware_headers
-from common.subscription_health import reactivate_if_paused
+from common.subscription_health import is_firing, reactivate_if_paused
 from nkz_platform_sdk.notify_auth import (
     MASTER_HEADER,
     TOKEN_HEADER,
@@ -35,6 +36,10 @@ SERVICE_PORT = os.getenv("SERVICE_PORT", "80")
 NOTIFICATION_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/notify"
 GEOMETRY_NOTIFICATION_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/notify/geometry"
 POSTGRES_URL = os.getenv("POSTGRES_URL", "")
+# The tenant list is read by the subscription passes and the geometry backfill, in the
+# background: both limits keep a silent or frozen database from holding them for ever.
+POSTGRES_CONNECT_TIMEOUT_SECONDS = 10
+POSTGRES_STATEMENT_TIMEOUT_MS = 10000
 DEFAULT_TENANT = os.getenv("DEFAULT_TENANT", "platform")
 
 # Entity types whose `location` feeds observation_geometry_cache (contract 1.4):
@@ -374,6 +379,14 @@ RETIRE_MIN_AGE_S = 180
 # One early extra reconcile pass, so old and new coexist minutes, not an hour.
 FIRST_EXTRA_PASS_DELAY_S = 240
 RECONCILE_INTERVAL_S = 3600
+# The start pass waits until the address Orion notifies (the Service) answers, so a
+# ready replica takes the notifications that follow a re-arm; at most this long.
+RECEIVER_HEALTH_URL = f"http://{SERVICE_HOST}:{SERVICE_PORT}/health"
+RECEIVE_WAIT_LIMIT_S = 120
+RECEIVE_PROBE_EVERY_S = 2
+# An incomplete start pass is tried again after this pause, doubled up to the cap.
+START_RETRY_FIRST_S = 10
+START_RETRY_MAX_S = 300
 
 _monotonic = time.monotonic
 # (tenant, subscription id) -> monotonic time this process first saw or created it.
@@ -509,8 +522,8 @@ def _delete_subscription(headers: dict, sub_id: str) -> bool:
         return False
 
 
-def _replace_subscription(headers: dict, sub_def: dict, tenant_id: str, sub_id: str) -> None:
-    """Update a subscription in place, so it is never briefly absent.
+def _replace_subscription(headers: dict, sub_def: dict, tenant_id: str, sub_id: str) -> bool:
+    """Update a subscription in place, so it is never briefly absent. True when done.
 
     PATCH carries the body minus the id, which Orion-LD rejects inside an
     update. Falling back to delete-then-create would reopen the gap this closes,
@@ -526,13 +539,14 @@ def _replace_subscription(headers: dict, sub_def: dict, tenant_id: str, sub_id: 
         )
         if res.status_code in (200, 204):
             logger.info("Subscription '%s' refreshed for %s", sub_def["description"], tenant_id)
-            return
+            return True
         logger.error(
             "Refresh failed: %s for %s: %s %s",
             sub_def["description"], tenant_id, res.status_code, res.text[:200],
         )
     except requests.RequestException as e:
         logger.error("Refresh failed: %s for %s: %s", sub_def["description"], tenant_id, e)
+    return False
 
 
 def _create_subscription(headers: dict, sub_def: dict, tenant_id: str) -> bool:
@@ -562,23 +576,30 @@ def _make_headers(tenant_id: str) -> dict:
     return inject_fiware_headers({}, tenant=tenant_id, has_context_in_body=False)
 
 
-def _get_active_tenants() -> list:
-    """Query PostgreSQL for all active tenant IDs."""
+def _read_active_tenants() -> list:
+    """All active tenant IDs from PostgreSQL; raises when they cannot be read."""
     if not POSTGRES_URL:
-        logger.warning("POSTGRES_URL not set, cannot query tenants")
-        return []
-    try:
-        import psycopg2
+        raise RuntimeError("POSTGRES_URL not set, cannot query tenants")
+    import psycopg2
 
-        conn = psycopg2.connect(POSTGRES_URL)
-        try:
-            cur = conn.cursor()
-            cur.execute(ACTIVE_TENANT_IDS_SQL)
-            rows = cur.fetchall()
-            cur.close()
-            return [r[0] for r in rows]
-        finally:
-            conn.close()
+    conn = psycopg2.connect(
+        POSTGRES_URL, connect_timeout=POSTGRES_CONNECT_TIMEOUT_SECONDS,
+        options=f"-c statement_timeout={POSTGRES_STATEMENT_TIMEOUT_MS}",
+    )
+    try:
+        cur = conn.cursor()
+        cur.execute(ACTIVE_TENANT_IDS_SQL)
+        rows = cur.fetchall()
+        cur.close()
+        return [r[0] for r in rows]
+    finally:
+        conn.close()
+
+
+def _get_active_tenants() -> list:
+    """Query PostgreSQL for all active tenant IDs; [] (logged) when they cannot be read."""
+    try:
+        return _read_active_tenants()
     except Exception as e:
         logger.error(f"Error querying active tenants: {e}")
         return []
@@ -591,8 +612,28 @@ def _get_active_tenants() -> list:
 ORION_PAGE_SIZE = 1000
 
 
+# The problem type Orion-LD answers for a tenant it has no database for yet.
+NON_EXISTING_TENANT = "https://uri.etsi.org/ngsi-ld/errors/NonExistingTenant"
+
+
+def _is_non_existing_tenant(response) -> bool:
+    """404 NonExistingTenant, and nothing else: any other 404 is still an error."""
+    if response.status_code != 404:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("type") == NON_EXISTING_TENANT
+
+
 def _fetch_all_subscriptions(headers: dict, timeout: float = 30) -> list:
-    """Return every subscription of a tenant, following Orion's pagination."""
+    """Return every subscription of a tenant, following Orion's pagination.
+
+    A tenant Orion has never seen (no entity, no subscription) answers 404
+    NonExistingTenant: it has no subscriptions yet, so this returns []. Creating the
+    first one makes Orion create the tenant; failing here left it with none.
+    """
     subs: list = []
     offset = 0
     while True:
@@ -602,6 +643,12 @@ def _fetch_all_subscriptions(headers: dict, timeout: float = 30) -> list:
             params={"limit": ORION_PAGE_SIZE, "offset": offset},
             timeout=timeout,
         )
+        if offset == 0 and _is_non_existing_tenant(response):
+            logger.info(
+                "tenant_not_in_orion_yet tenant=%s: no subscriptions yet, creating them creates it",
+                headers.get("NGSILD-Tenant"),
+            )
+            return []
         response.raise_for_status()
         page = response.json() or []
         subs.extend(page)
@@ -628,12 +675,16 @@ def _cleanup_broken_subscriptions(tenant_id: str):
         logger.warning(f"Error cleaning broken subscriptions for {tenant_id}: {e}")
 
 
-def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> list | None:
+def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE,
+                                 unarmed: list | None = None) -> list | None:
     """Reconcile this tenant's subscriptions against their deterministic ids.
 
     Returns the ids the satellite switch owes for this tenant (switch_deletes on the
     listing taken before any create), without deleting them: the caller decides,
     one tenant per pass. None when the reconcile failed: what it owes is unknown.
+    ``unarmed``, when given, receives the description of every declared subscription
+    this pass could not leave armed and current: a create or a refresh the broker
+    refused, or a paused one it could not re-arm.
     """
     due: list | None = None
     headers = _make_headers(tenant_id)
@@ -687,17 +738,21 @@ def _ensure_tenant_subscriptions(tenant_id: str, state: str = STATE_NONE) -> lis
             ]
 
             if canonical is None:
-                if _create_subscription(headers, sub, tenant_id):
+                armed = _create_subscription(headers, sub, tenant_id)
+                if armed:
                     _FIRST_SEEN[(tenant_id, sub_id)] = _monotonic()
             elif _matches_are_stale([canonical], tenant_id):
                 logger.info(
                     "Refreshing subscription '%s' for %s", sub["description"], tenant_id
                 )
-                _replace_subscription(headers, sub, tenant_id, sub_id)
+                armed = _replace_subscription(headers, sub, tenant_id, sub_id)
             else:
                 # Existing is not the same as firing: Orion pauses a subscription
                 # after 3 consecutive notification failures and never resumes it.
-                reactivate_if_paused(ORION_URL, headers, canonical, logger)
+                rearmed = reactivate_if_paused(ORION_URL, headers, canonical, logger)
+                armed = rearmed or is_firing(canonical)
+            if not armed and unarmed is not None:
+                unarmed.append(sub["description"])
 
             # Only once the canonical one is accounted for: deleting first left a
             # window with no subscription, and notifications raised in it are lost.
@@ -820,6 +875,72 @@ async def run_periodic_reconcile(reconcile, sleep=asyncio.sleep, pending=None):
             delay = RECONCILE_INTERVAL_S
 
 
+async def wait_until_receiving(url=None, limit_s=None, every_s=None) -> bool:
+    """True once ``GET url`` answers 200: Orion's notifications reach a ready replica.
+
+    False after ``limit_s`` (logged); the caller goes on anyway and the subscription
+    watchdog re-arms a pause every minute.
+    """
+    url = url or RECEIVER_HEALTH_URL
+    limit_s = RECEIVE_WAIT_LIMIT_S if limit_s is None else limit_s
+    every_s = RECEIVE_PROBE_EVERY_S if every_s is None else every_s
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    last = "none"
+    async with httpx.AsyncClient(timeout=2) as client:
+        while True:
+            try:
+                response = await client.get(url)
+                if response.status_code == 200:
+                    logger.info(f"notify_receiver_ready url={url} waited_s={loop.time() - started:.1f}")
+                    return True
+                last = f"http_{response.status_code}"
+            except httpx.HTTPError as e:
+                last = type(e).__name__
+            if loop.time() - started >= limit_s:
+                logger.warning(
+                    f"notify_receiver_not_seen url={url} waited_s={loop.time() - started:.0f} "
+                    f"last={last}: reconciling the subscriptions anyway"
+                )
+                return False
+            await asyncio.sleep(every_s)
+
+
+async def run_subscription_reconcile(reconcile, receiving=None, complete=None,
+                                     sleep=asyncio.sleep, pending=None):
+    """The start pass, once this service receives, retried until complete; then
+    run_periodic_reconcile.
+
+    The start pass re-arms the subscriptions Orion paused (while this service was down,
+    for one). Run before a ready replica can take the notifications that follow, they
+    fail and Orion pauses those subscriptions again after three, so it waits for
+    ``receiving()`` first. An incomplete pass (``reconcile()`` not true, or raising) is
+    tried again after a growing pause; the service keeps running meanwhile. ``complete``
+    is set by the first complete pass: the geometry backfill lists only after it, so a
+    change made while it lists reaches a subscription that is armed.
+    """
+    await (receiving or wait_until_receiving)()
+    loop = asyncio.get_running_loop()
+    delay = START_RETRY_FIRST_S
+    attempts = 0
+    while True:
+        attempts += 1
+        try:
+            done = await loop.run_in_executor(None, reconcile)
+        except Exception as e:
+            done = False
+            logger.warning(f"subscription_start_pass_failed attempts={attempts} error={type(e).__name__}: {e}")
+        if done:
+            logger.info(f"subscription_start_pass_done attempts={attempts}")
+            if complete is not None:
+                complete.set()
+            break
+        logger.warning(f"subscription_start_pass_incomplete attempts={attempts} retry_s={delay}")
+        await sleep(delay)
+        delay = min(delay * 2, START_RETRY_MAX_S)
+    await run_periodic_reconcile(reconcile, sleep=sleep, pending=pending)
+
+
 def managed_tenants() -> list:
     """Tenants this worker reconciles subscriptions for (the default one when the DB has none)."""
     tenants = _get_active_tenants()
@@ -827,6 +948,15 @@ def managed_tenants() -> list:
         tenants = [DEFAULT_TENANT]
         logger.info(f"No tenants from DB, using default: {DEFAULT_TENANT}")
     return tenants
+
+
+def read_managed_tenants() -> list:
+    """managed_tenants(), but raising when the list cannot be read.
+
+    For a caller that does not run again by itself (the geometry backfill): narrowed to
+    the default tenant on a read error, it would end having skipped every other one.
+    """
+    return _read_active_tenants() or [DEFAULT_TENANT]
 
 
 def _satellite_lists(tenants: list) -> tuple:
@@ -877,20 +1007,39 @@ def _run_switch_deletes(owed: dict) -> None:
 
 
 @retry(stop=stop_after_attempt(5), wait=wait_fixed(5))
-def ensure_subscriptions_for_all_tenants():
-    """Create NGSI-LD subscriptions for all active tenants."""
-    tenants = managed_tenants()
+def ensure_subscriptions_for_all_tenants() -> bool:
+    """Create NGSI-LD subscriptions for all active tenants.
+
+    True when every tenant was reconciled and every declared subscription is armed.
+    A tenant list that could not be read reconciles nothing and returns False: falling
+    back to the default tenant would create it in the broker.
+    """
+    try:
+        tenants = read_managed_tenants()
+    except Exception as e:
+        logger.error(f"Subscription pass: the tenant list could not be read, nothing reconciled: {e}")
+        return False
 
     logger.info(f"Ensuring subscriptions for {len(tenants)} tenants: {tenants}")
 
     history, retired = _satellite_lists(tenants)
     owed = {}
+    unarmed: dict = {}
     for tenant_id in tenants:
         _cleanup_broken_subscriptions(tenant_id)
+        missing: list = []
         owed[tenant_id] = _ensure_tenant_subscriptions(
-            tenant_id, state=satellite_state(tenant_id, history, retired),
+            tenant_id, state=satellite_state(tenant_id, history, retired), unarmed=missing,
         )
+        if missing:
+            unarmed[tenant_id] = missing
     _run_switch_deletes(owed)
+    if unarmed:
+        logger.warning(
+            "subscriptions_not_armed tenants=%d: %s", len(unarmed),
+            "; ".join(f"{t}: {', '.join(d)}" for t, d in unarmed.items()),
+        )
+    return all(due is not None for due in owed.values()) and not unarmed
 
 
 # Backwards compat alias for app.py import

@@ -18,6 +18,9 @@ _GEOJSON_TYPES = frozenset(
 
 _SET_TENANT_SQL = "SELECT set_config('app.current_tenant', $1, true)"
 
+# $5 (listed_before): NULL for a live notification, which always writes. For the
+# backfill it is when its listing started: a row written since then came from a live
+# notification and is newer than what was listed, so it is left alone.
 _UPSERT_SQL = """
 INSERT INTO observation_geometry_cache (tenant_id, entity_urn, entity_type, geom, updated_at)
 VALUES ($1, $2, $3, ST_GeomFromGeoJSON($4)::geography, now())
@@ -25,6 +28,7 @@ ON CONFLICT (tenant_id, entity_urn) DO UPDATE
 SET geom = EXCLUDED.geom,
     entity_type = EXCLUDED.entity_type,
     updated_at = now()
+WHERE $5::timestamptz IS NULL OR observation_geometry_cache.updated_at < $5::timestamptz
 """
 
 _DELETE_SQL = "DELETE FROM observation_geometry_cache WHERE tenant_id = $1 AND entity_urn = $2"
@@ -51,8 +55,14 @@ def _location_geojson(entity: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return geo
 
 
-async def upsert_geometry(pool, tenant_id: Optional[str], entity: Dict[str, Any]) -> bool:
-    """Upsert the entity's location. True when a row was written, False when skipped."""
+async def upsert_geometry(
+    pool, tenant_id: Optional[str], entity: Dict[str, Any], listed_before: Optional[datetime] = None,
+) -> bool:
+    """Upsert the entity's location. True when a row was written, False when skipped.
+
+    ``listed_before`` (the backfill): when the listing that produced ``entity`` started;
+    a row written after it is newer and is kept (False).
+    """
     urn = entity.get("id")
     etype = entity.get("type")
     if not tenant_id or not isinstance(urn, str) or not urn or not isinstance(etype, str) or not etype:
@@ -71,8 +81,10 @@ async def upsert_geometry(pool, tenant_id: Optional[str], entity: Dict[str, Any]
     async with pool.acquire() as conn:
         async with conn.transaction():
             await conn.execute(_SET_TENANT_SQL, tenant_id)
-            await conn.execute(_UPSERT_SQL, tenant_id, urn, etype, json.dumps(geo))
-    return True
+            status = await conn.execute(
+                _UPSERT_SQL, tenant_id, urn, etype, json.dumps(geo), listed_before,
+            )
+    return status == "INSERT 0 1"
 
 
 async def delete_geometry(pool, tenant_id: str, urn: str) -> bool:

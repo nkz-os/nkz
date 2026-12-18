@@ -59,10 +59,10 @@ def test_cancellation_while_sleeping_is_clean():
 def test_app_uses_the_loop_and_awaits_its_cancellation():
     with open(os.path.join(_SVC_DIR, "app.py"), encoding="utf-8") as f:
         src = f.read()
-    assert "run_periodic_reconcile" in src
-    assert "periodic_task.cancel()" in src
-    assert "await periodic_task" in src
-    assert "wait_for(periodic" not in src
+    assert "run_subscription_reconcile" in src
+    assert "subscription_task.cancel()" in src
+    assert "await subscription_task" in src
+    assert "wait_for(subscription" not in src
 
 
 def _drive(pending_seq, cap_sleeps):

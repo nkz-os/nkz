@@ -84,5 +84,5 @@ def test_app_uses_periodic_check():
     with open(source_path) as f:
         src = f.read()
     assert "ensure_subscriptions_for_all_tenants" in src
-    assert "run_periodic_reconcile(ensure_subscriptions_for_all_tenants)" in src
-    assert "periodic_task.cancel()" in src
+    assert "run_subscription_reconcile(ensure_subscriptions_for_all_tenants" in src
+    assert "subscription_task.cancel()" in src

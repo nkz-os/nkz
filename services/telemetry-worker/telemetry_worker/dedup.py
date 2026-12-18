@@ -31,6 +31,7 @@ from typing import Any, Dict, Optional
 
 import redis.asyncio as aioredis
 
+from .config import REDIS_TIMEOUT_SECONDS
 from .log_throttle import ThrottledWarnings
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,9 @@ class NotificationDedup:
         # One throttle key for every replay-guard Redis failure: an outage is one
         # condition, not one per entity.
         self._replay_warnings = ThrottledWarnings(logger)
+        # Same for the dedup check and mark: one line per action and window while Redis
+        # is down, carrying the suppressed count, instead of one per reading.
+        self._dedup_warnings = ThrottledWarnings(logger)
 
     async def start(self) -> None:
         """Initialize Redis connection. Never raises — fail-open on connect error."""
@@ -108,14 +112,17 @@ class NotificationDedup:
                 self._redis_url,
                 decode_responses=True,
                 password=self._redis_password or None,
+                socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+                socket_timeout=REDIS_TIMEOUT_SECONDS,
             )
             await self._redis.ping()
             logger.info("NotificationDedup connected to Redis")
         except Exception as e:
+            # Keep the client: it reconnects on every command, so dedup starts
+            # working when Redis does.
             logger.warning(
-                f"Redis unavailable, notification dedup runs fail-open (no dedup): {e}"
+                f"Redis unavailable, notification dedup runs fail-open until it is back: {e}"
             )
-            self._redis = None
 
     async def stop(self) -> None:
         """Close Redis connection."""
@@ -163,9 +170,10 @@ class NotificationDedup:
             was_set = await self._redis.set(key, "1", nx=True, ex=self._ttl)
             return not was_set  # falsy (None/False) => key pre-existed => duplicate
         except Exception as e:
-            logger.warning(
-                f"Redis error during dedup check for entity={entity_id}, "
-                f"failing open (treating as new event): {e}"
+            self._dedup_warnings.warning(
+                "check_and_mark",
+                "dedup_unavailable action=check_and_mark entity=%s, failing open "
+                "(treating as new event): %s", entity_id, e,
             )
             return False
 
@@ -193,9 +201,10 @@ class NotificationDedup:
         try:
             return await self._redis.get(key) is not None
         except Exception as e:
-            logger.warning(
-                f"Redis error during dedup check for entity={entity_id}, "
-                f"failing open (treating as new event): {e}"
+            self._dedup_warnings.warning(
+                "check",
+                "dedup_unavailable action=check entity=%s, failing open "
+                "(treating as new event): %s", entity_id, e,
             )
             return False
 
@@ -213,9 +222,10 @@ class NotificationDedup:
         try:
             await self._redis.set(key, "1", ex=self._ttl)
         except Exception as e:
-            logger.warning(
-                f"Redis error marking dedup key for entity={entity_id}, "
-                f"a redelivery may be stored twice: {e}"
+            self._dedup_warnings.warning(
+                "mark",
+                "dedup_unavailable action=mark entity=%s, a redelivery may be stored "
+                "twice: %s", entity_id, e,
             )
 
     # ── DeviceMeasurement replay guard ──────────────────────────────────────

@@ -15,6 +15,8 @@ from typing import Any, Dict, Optional
 import asyncpg
 import redis.asyncio as aioredis
 
+from .config import REDIS_TIMEOUT_SECONDS
+
 logger = logging.getLogger(__name__)
 
 CACHE_PREFIX = "sensor_calibration:"
@@ -46,6 +48,8 @@ class CalibrationService:
                 self._redis_url,
                 decode_responses=True,
                 password=self._redis_password or None,
+                socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+                socket_timeout=REDIS_TIMEOUT_SECONDS,
             )
             await self._redis.ping()
             logger.info("CalibrationService connected to Redis")
