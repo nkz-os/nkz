@@ -29,6 +29,7 @@ export function IconButton({
         'transition-colors duration-nkz-fast',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-nkz-accent-base',
         size === 'sm' ? 'w-7 h-7' : 'w-8 h-8',
+        'min-h-nkz-control min-w-nkz-control',
         variant === 'ghost' &&
           'text-nkz-text-secondary hover:bg-nkz-surface-sunken hover:text-nkz-text-primary',
         variant === 'secondary' &&
