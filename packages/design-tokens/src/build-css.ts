@@ -95,11 +95,12 @@ function buildProfileCSS(name: TokenProfile, def: TokenProfileDefinition): strin
  */
 export function buildSmallScreenCSS(): string {
   const below = `not all and (min-width: ${smallScreen.minWidthAbove})`;
-  const lines: string[] = ['/* Small screens and touch */', ':root {', '  --nkz-control-min-h: 0px;', '}', ''];
+  const lines: string[] = ['/* Small screens and touch */', ':root {', '  --nkz-control-min-h: 0px;', '  --nkz-field-min-size: 0px;', '}', ''];
 
   lines.push(`@media ${below}, (pointer: coarse) {`);
   lines.push('  :root {');
   lines.push(`    --nkz-control-min-h: ${smallScreen.controlMinHeight};`);
+  lines.push(`    --nkz-field-min-size: ${smallScreen.fieldMinFontSize};`);
   lines.push('  }');
   lines.push('}');
   lines.push('');
