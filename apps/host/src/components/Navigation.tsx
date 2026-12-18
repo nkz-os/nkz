@@ -145,6 +145,7 @@ export const Navigation: React.FC = () => {
               >
                 {/* Logo Button Trigger */}
                 <Button
+                  variant="ghost"
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all duration-200 ${isMenuOpen ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}
                 >
                   <img

@@ -32,20 +32,25 @@ const formatPlanName = (t: TFn, planType?: string | null): string => {
   return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 };
 
+// The label sits on the card's green header, not on a theme surface, so theme
+// text tokens do not apply: neutral states use white, and alert states get a
+// surface chip so the -strong tones keep their contrast in both themes.
+const ALERT_CHIP = 'rounded bg-nkz-surface px-2 py-0.5 font-semibold';
+
 const formatExpiration = (t: TFn, daysRemaining?: number | null): { label: string; tone: string } => {
   if (typeof daysRemaining !== 'number') {
-    return { label: t('dashboard.plan.no_expiration_data'), tone: 'text-nkz-muted' };
+    return { label: t('dashboard.plan.no_expiration_data'), tone: 'text-white/80' };
   }
   if (daysRemaining <= 0) {
-    return { label: t('dashboard.plan.expired'), tone: 'text-nkz-danger-strong font-semibold' };
+    return { label: t('dashboard.plan.expired'), tone: `${ALERT_CHIP} text-nkz-danger-strong` };
   }
   const key = daysRemaining === 1 ? 'dashboard.plan.expires_one' : 'dashboard.plan.expires_other';
   const label = t(key, { days: daysRemaining });
   const tone = daysRemaining <= 3
-    ? 'text-nkz-danger-strong font-semibold'
+    ? `${ALERT_CHIP} text-nkz-danger-strong`
     : daysRemaining <= 7
-      ? 'text-orange-500 font-semibold'
-      : 'text-emerald-600 font-semibold';
+      ? `${ALERT_CHIP} text-nkz-warning-strong`
+      : 'text-white font-semibold';
   return { label, tone };
 };
 

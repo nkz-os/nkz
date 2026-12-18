@@ -18,7 +18,8 @@ const ALL_PROFILES = Object.keys(profiles) as (keyof typeof profiles)[];
 //
 //   D17 — textMuted incumple AA (531 usos solo en el host). `field` cumple AA
 //   contra `surface`/`surfaceRaised` (4.7976:1); solo falla contra
-//   `surfaceSunken` (4.3977:1). `page` y `viewer-light` fallan en las tres.
+//   `surfaceSunken` (4.3977:1). RESUELTO en `page` y `viewer-light` (2026-12-18):
+//   textMuted pasa a 7.18:1 sobre tarjeta y 6.00:1 sobre superficie hundida.
 //
 //   D15 — `viewer` reutiliza los semánticos de `page`, afinados para fondo claro.
 //
@@ -26,16 +27,6 @@ const ALL_PROFILES = Object.keys(profiles) as (keyof typeof profiles)[];
 //   paso (emerald-700/800); textOnAccent/accentBase ya cumple AA en los
 //   cuatro perfiles y se retiró de este trinquete.
 const KNOWN_AA_FAILURES: Record<string, string[]> = {
-  'page': [
-    'textMuted/surface',        // 2.5629:1 — D17
-    'textMuted/surfaceRaised',  // 2.5629:1 — D17
-    'textMuted/surfaceSunken',  // 2.3493:1 — D17
-  ],
-  'viewer-light': [
-    'textMuted/surface',        // 2.4506:1 — D17
-    'textMuted/surfaceRaised',  // 2.5640:1 — D17
-    'textMuted/surfaceSunken',  // 2.3405:1 — D17
-  ],
   'field': [
     'textMuted/surfaceSunken',  // 4.3977:1 — D17 (surface/surfaceRaised cumplen AA: 4.7976:1)
   ],
@@ -119,5 +110,27 @@ describe.each(ALL_PROFILES)('perfil %s', (profile) => {
     } else {
       expect(ratio, pair).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+// D16 — the edge of a control (input, checkbox, outlined button) is a
+// non-text UI component: WCAG 1.4.11 asks 3:1 against what surrounds it.
+// `border` is a separator and has no floor; `borderStrong` is the control edge.
+// Enforced on the light web profiles, where it now holds. Other profiles use
+// alpha borders (not measurable against an unknown backdrop) or are out of
+// scope here; they join this list as they are fixed.
+const CONTROL_EDGE_PROFILES = ['page', 'viewer-light'] as const;
+
+describe.each(CONTROL_EDGE_PROFILES)('perfil %s — borde de control', (profile) => {
+  const c = profiles[profile].colors as Record<string, string>;
+
+  it.each(SURFACES)('borderStrong alcanza 3:1 sobre %s', (surface) => {
+    expect(contrastRatio(c['borderStrong']!, c[surface]!), `borderStrong/${surface}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it('border (separador) no se usa como borde de control: queda por debajo de 3:1', () => {
+    // Negative control for the rule above: if the separator ever reached 3:1
+    // the two tokens would no longer be distinguishable roles.
+    expect(contrastRatio(c['border']!, c['surface']!)).toBeLessThan(3);
   });
 });
