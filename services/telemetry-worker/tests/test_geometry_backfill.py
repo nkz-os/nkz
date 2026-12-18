@@ -6,6 +6,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
+import asyncpg
+import psycopg2
 import pytest
 import requests
 from requests.structures import CaseInsensitiveDict
@@ -79,12 +81,16 @@ class FakeStore:
         # (tenant, urn) -> (entity_type, updated_at)
         self.rows = dict(rows or {})
         self.fail_upsert = set(fail_upsert)
+        self.fail_exc = lambda: RuntimeError("db down")
+        self.fail_by_urn = {}
         self.upserts = []
         self.deletes = []
 
     async def upsert(self, pool, tenant_id, entity):
+        if entity["id"] in self.fail_by_urn:
+            raise self.fail_by_urn[entity["id"]]()
         if entity["id"] in self.fail_upsert:
-            raise RuntimeError("db down")
+            raise self.fail_exc()
         if not entity.get("location"):
             return False
         self.upserts.append((tenant_id, entity["id"]))
@@ -328,7 +334,7 @@ def test_rows_are_keyed_by_the_tenant_orion_notifies_with(store):
     assert store.upserts == [(expected, _parcel(0)["id"])]
 
 
-# ---- retry until done (g1n 18-12: the backfill ran once, with orion-ld still down) ----
+# ---- retry until done (the backfill used to run once, possibly with Orion still down) ----
 
 
 class DownThenUp(FakeOrion):
@@ -349,12 +355,16 @@ class DownThenUp(FakeOrion):
 
 
 class Clock:
-    def __init__(self, on_sleep=None):
+    """A fake clock. A run that keeps retrying past `limit` pauses fails the test, not hangs it."""
+
+    def __init__(self, on_sleep=None, limit=30):
         self.sleeps = []
         self.on_sleep = on_sleep
+        self.limit = limit
 
     async def sleep(self, s):
         self.sleeps.append(s)
+        assert len(self.sleeps) <= self.limit, f"still retrying after {self.limit} pauses"
         if self.on_sleep:
             self.on_sleep(len(self.sleeps))
 
@@ -450,13 +460,52 @@ def test_a_listing_not_verifiably_complete_is_not_retried(store, caplog):
                for m in _messages(caplog))
 
 
-def test_a_database_error_while_writing_is_retried(store):
+def test_a_database_connection_error_while_writing_is_retried(store):
     store.fail_upsert = {_parcel(1)["id"]}
+    store.fail_exc = lambda: ConnectionRefusedError("connection refused")
     clock = Clock(on_sleep=lambda n: store.fail_upsert.clear())
     orion = FakeOrion({"AgriParcel": [_parcel(0), _parcel(1)]})
     _, sleeps = _until_done(orion, clock=clock)
     assert sleeps == [sm.START_RETRY_FIRST_S]
     assert {(T, _parcel(0)["id"]), (T, _parcel(1)["id"])} <= set(store.rows)
+
+
+def test_a_database_error_about_the_data_is_logged_once_not_retried(store, caplog):
+    caplog.set_level(logging.INFO, logger=gb.logger.name)
+    store.fail_upsert = {_parcel(1)["id"]}
+    store.fail_exc = lambda: asyncpg.exceptions.InvalidParameterValueError("bad geometry")
+    _, sleeps = _until_done(FakeOrion({"AgriParcel": [_parcel(0), _parcel(1)]}))
+    assert sleeps == []
+    assert (T, _parcel(0)["id"]) in store.rows
+    msgs = _messages(caplog)
+    assert sum("upsert failed" in m and "will_retry=no" in m for m in msgs) == 1
+    assert any(m.startswith("geometry_backfill_finished attempts=1") and "gave_up=1" in m
+               for m in msgs)
+
+
+def test_a_type_with_both_kinds_of_write_error_is_retried_while_the_connection_fails(store, caplog):
+    caplog.set_level(logging.INFO, logger=gb.logger.name)
+    bad, lost = _parcel(1)["id"], _parcel(2)["id"]
+    store.fail_by_urn = {
+        bad: lambda: asyncpg.exceptions.InvalidParameterValueError("bad geometry"),
+        lost: lambda: ConnectionRefusedError("connection refused"),
+    }
+    clock = Clock(on_sleep=lambda n: store.fail_by_urn.pop(lost, None))
+    _, sleeps = _until_done(FakeOrion({"AgriParcel": [_parcel(0), _parcel(1), _parcel(2)]}),
+                            clock=clock)
+    assert sleeps == [sm.START_RETRY_FIRST_S]  # retried once, then only the bad data is left
+    assert (T, lost) in store.rows and (T, bad) not in store.rows
+    assert any(m.startswith("geometry_backfill_finished attempts=2") and "gave_up=1" in m
+               for m in _messages(caplog))
+
+
+def test_an_unexpected_error_is_logged_once_not_retried(store, monkeypatch):
+    async def now(pool):
+        raise RuntimeError("a bug, not an outage")
+
+    monkeypatch.setattr(gb, "db_now", now)
+    _, sleeps = _until_done(FakeOrion({"AgriParcel": [_parcel(0)]}))
+    assert sleeps == []
 
 
 def test_a_database_error_before_listing_is_retried(store, monkeypatch):
@@ -541,3 +590,35 @@ def test_without_a_complete_pass_it_backfills_after_the_wait_limit(store, caplog
     assert (T, _parcel(0)["id"]) in store.rows
     assert any(m.startswith("geometry_backfill_wait_limit") for m in _messages(caplog))
     assert gb.SUBSCRIPTIONS_WAIT_LIMIT_S == 600
+
+
+def test_a_tenant_list_that_cannot_be_read_is_retried_not_narrowed(store, monkeypatch):
+    """_get_active_tenants turns a read error into [] and then the default tenant only:
+    fine for the subscription passes, which read it again; not for the backfill."""
+    reads = []
+
+    def read():
+        reads.append(1)
+        if len(reads) == 1:
+            raise OSError("connection refused")
+        return [TENANT]
+
+    monkeypatch.setattr(sm, "_read_active_tenants", read)
+    clock = Clock()
+    asyncio.run(gb.run_geometry_backfill(
+        None, lister=_lister(FakeOrion({"AgriParcel": [_parcel(0)]})), types=("AgriParcel",),
+        sleep=clock.sleep))
+    assert clock.sleeps == [sm.START_RETRY_FIRST_S]
+    assert (T, _parcel(0)["id"]) in store.rows
+
+
+def test_the_strict_tenant_read_raises_where_the_lenient_one_returns_nothing(monkeypatch):
+    monkeypatch.setattr(sm, "POSTGRES_URL", "postgresql://u:p@127.0.0.1:1/x?sslmode=disable")
+    with pytest.raises(psycopg2.OperationalError):
+        sm.read_managed_tenants()
+    assert sm._get_active_tenants() == []
+
+
+def test_an_empty_tenant_table_still_backfills_the_default_tenant(monkeypatch):
+    monkeypatch.setattr(sm, "_read_active_tenants", lambda: [])
+    assert sm.read_managed_tenants() == [sm.DEFAULT_TENANT]

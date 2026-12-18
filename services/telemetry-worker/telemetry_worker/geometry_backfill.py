@@ -5,7 +5,8 @@ feature that existed before it never reaches the cache, and tier 2 silently
 falls back to the logger location for it. At worker start this lists, per
 managed tenant, every entity of the subscribed types and upserts its location.
 It lists once the subscriptions are re-armed, and a (tenant, type) that failed
-because Orion or the database did not answer is tried again until it is done.
+because Orion or the database did not answer is tried again until it is done;
+any other failure would come back the same, so it is logged once.
 
 Deletion is the dangerous half, so it is guarded:
 - a type's cached rows are pruned only after a listing that is complete: every
@@ -33,6 +34,7 @@ import requests
 from common.ngsi_headers import inject_fiware_headers
 
 from . import subscription_manager as sm
+from .event_sink import is_connection_error
 from .geometry_cache import cached_urns, delete_geometry, upsert_geometry
 
 logger = logging.getLogger(__name__)
@@ -80,7 +82,7 @@ class BackfillSummary:
     incomplete_types: List[str] = field(default_factory=list)
     # Orion or the database did not answer: tried again.
     retry_types: List[str] = field(default_factory=list)
-    # Orion answered with something a retry cannot change: logged once.
+    # A failure a retry cannot change (Orion's answer, the data, a bug): logged once.
     gave_up_types: List[str] = field(default_factory=list)
     # Listed and upserted, but not verifiably complete: nothing pruned, not retried.
     unverified_types: List[str] = field(default_factory=list)
@@ -198,14 +200,15 @@ async def _backfill_type(
                 summary.skipped += 1
         except Exception as e:
             summary.failed += 1
-            summary.owe(summary.retry_types, entity_type)
+            retry = is_connection_error(e)
+            summary.owe(summary.retry_types if retry else summary.gave_up_types, entity_type)
             logger.error(
                 "geometry backfill upsert failed: tenant_id=%s entity_type=%s entity_urn=%s "
-                "will_retry=yes error=%s", tenant_id, entity_type, urn, e,
+                "will_retry=%s error=%s", tenant_id, entity_type, urn, "yes" if retry else "no", e,
             )
 
     if not listing.complete:
-        if entity_type not in summary.retry_types:
+        if entity_type not in summary.retry_types + summary.gave_up_types:
             summary.owe(summary.unverified_types, entity_type)
         logger.warning(
             "geometry backfill listing not verifiably complete, nothing deleted: "
@@ -237,10 +240,11 @@ async def backfill_tenant(
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            summary.owe(summary.retry_types, entity_type)
+            retry = is_connection_error(e)
+            summary.owe(summary.retry_types if retry else summary.gave_up_types, entity_type)
             logger.error(
-                "geometry backfill failed: tenant_id=%s entity_type=%s will_retry=yes error=%s",
-                tenant_id, entity_type, e, exc_info=True,
+                "geometry backfill failed: tenant_id=%s entity_type=%s will_retry=%s error=%s",
+                tenant_id, entity_type, "yes" if retry else "no", e, exc_info=True,
             )
     return summary
 
@@ -258,14 +262,15 @@ async def _backfill_round(
     lister: Callable[[str, str], Listing],
     types: Sequence[str],
     latest: Dict[str, BackfillSummary],
-    settled: List[str],
+    settled: Dict[str, str],
 ) -> Optional[Dict[str, List[str]]]:
     """One pass over what is owed (None: every type of every managed tenant).
 
     Returns what is still owed: {} when nothing is, None when the tenant list could not
     be read (then everything still is). ``latest`` keeps each tenant's last summary and
-    ``settled`` the pairs left as they are (gave up or unverified): both stay bounded
-    however long the retry lasts.
+    ``settled`` the pairs left as they are ("tenant/type" -> gave_up or unverified, as
+    the last listing of that pair found them): both stay bounded however long the
+    retry lasts.
     """
     if owed is None:
         try:
@@ -286,8 +291,14 @@ async def _backfill_round(
     for tenant_id, tenant_types in owed.items():
         s = await backfill_tenant(pool, tenant_id, lister=lister, types=tenant_types)
         latest[tenant_id] = s
-        settled.extend(f"{tenant_id}/{t} gave_up" for t in s.gave_up_types)
-        settled.extend(f"{tenant_id}/{t} unverified" for t in s.unverified_types)
+        for entity_type in tenant_types:
+            pair = f"{tenant_id}/{entity_type}"
+            if entity_type in s.gave_up_types:
+                settled[pair] = "gave_up"
+            elif entity_type in s.unverified_types:
+                settled[pair] = "unverified"
+            else:
+                settled.pop(pair, None)
         level = logging.WARNING if (s.failed or s.incomplete_types) else logging.INFO
         logger.log(
             level,
@@ -306,7 +317,7 @@ async def run_geometry_backfill(
     *,
     subscriptions_complete: Optional[asyncio.Event] = None,
     wait_limit_s: float = SUBSCRIPTIONS_WAIT_LIMIT_S,
-    tenants_fn: Callable[[], List[str]] = sm.managed_tenants,
+    tenants_fn: Callable[[], List[str]] = sm.read_managed_tenants,
     lister: Callable[[str, str], Listing] = list_entities,
     types: Sequence[str] = GEOMETRY_ENTITY_TYPES,
     sleep: Callable[[float], Any] = asyncio.sleep,
@@ -316,10 +327,11 @@ async def run_geometry_backfill(
     Lists only after ``subscriptions_complete`` is set (the first complete subscription
     pass: the geometry subscription is armed, so a change made while it lists is still
     notified), or after ``wait_limit_s`` without it. A (tenant, type) that failed because
-    Orion or the database did not answer is tried again at the start pass rhythm (10 s,
-    doubling up to 300 s) without giving up, one log line per failure; what a retry
-    cannot change is logged once; a listing not verifiably complete keeps its upserts
-    and prunes nothing. Logs ``geometry_backfill_finished`` at the end. Never raises
+    Orion or the database did not answer (a transport error, a 5xx, a connection error)
+    is tried again at the start pass rhythm (10 s, doubling up to 300 s) without giving
+    up, one log line per failure; any other failure would come back the same and is
+    logged once; a listing not verifiably complete keeps its upserts and prunes nothing.
+    The tenant list is read strictly: a read error is retried, never narrowed. Logs ``geometry_backfill_finished`` at the end. Never raises
     (except cancellation at shutdown); returns each tenant's last summary.
     """
     if subscriptions_complete is not None:
@@ -331,7 +343,7 @@ async def run_geometry_backfill(
                 "not complete, backfilling anyway", wait_limit_s,
             )
     latest: Dict[str, BackfillSummary] = {}
-    settled: List[str] = []
+    settled: Dict[str, str] = {}
     owed: Optional[Dict[str, List[str]]] = None
     delay = sm.START_RETRY_FIRST_S
     attempts = 0
@@ -344,11 +356,12 @@ async def run_geometry_backfill(
         except Exception as e:  # what this round held is still owed
             logger.error("geometry backfill round failed: will_retry=yes error=%s", e, exc_info=True)
         if owed == {}:
-            gave_up = sum(p.endswith(" gave_up") for p in settled)
+            gave_up = sum(kind == "gave_up" for kind in settled.values())
             logger.log(
                 logging.WARNING if settled else logging.INFO,
                 "geometry_backfill_finished attempts=%d gave_up=%d unverified=%d pairs=%s",
-                attempts, gave_up, len(settled) - gave_up, ",".join(settled) or "-",
+                attempts, gave_up, len(settled) - gave_up,
+                ",".join(f"{pair}:{kind}" for pair, kind in settled.items()) or "-",
             )
             return list(latest.values())
         logger.warning(

@@ -573,23 +573,27 @@ def _make_headers(tenant_id: str) -> dict:
     return inject_fiware_headers({}, tenant=tenant_id, has_context_in_body=False)
 
 
-def _get_active_tenants() -> list:
-    """Query PostgreSQL for all active tenant IDs."""
+def _read_active_tenants() -> list:
+    """All active tenant IDs from PostgreSQL; raises when they cannot be read."""
     if not POSTGRES_URL:
-        logger.warning("POSTGRES_URL not set, cannot query tenants")
-        return []
-    try:
-        import psycopg2
+        raise RuntimeError("POSTGRES_URL not set, cannot query tenants")
+    import psycopg2
 
-        conn = psycopg2.connect(POSTGRES_URL, connect_timeout=POSTGRES_CONNECT_TIMEOUT_SECONDS)
-        try:
-            cur = conn.cursor()
-            cur.execute(ACTIVE_TENANT_IDS_SQL)
-            rows = cur.fetchall()
-            cur.close()
-            return [r[0] for r in rows]
-        finally:
-            conn.close()
+    conn = psycopg2.connect(POSTGRES_URL, connect_timeout=POSTGRES_CONNECT_TIMEOUT_SECONDS)
+    try:
+        cur = conn.cursor()
+        cur.execute(ACTIVE_TENANT_IDS_SQL)
+        rows = cur.fetchall()
+        cur.close()
+        return [r[0] for r in rows]
+    finally:
+        conn.close()
+
+
+def _get_active_tenants() -> list:
+    """Query PostgreSQL for all active tenant IDs; [] (logged) when they cannot be read."""
+    try:
+        return _read_active_tenants()
     except Exception as e:
         logger.error(f"Error querying active tenants: {e}")
         return []
@@ -904,6 +908,15 @@ def managed_tenants() -> list:
         tenants = [DEFAULT_TENANT]
         logger.info(f"No tenants from DB, using default: {DEFAULT_TENANT}")
     return tenants
+
+
+def read_managed_tenants() -> list:
+    """managed_tenants(), but raising when the list cannot be read.
+
+    For a caller that does not run again by itself (the geometry backfill): narrowed to
+    the default tenant on a read error, it would end having skipped every other one.
+    """
+    return _read_active_tenants() or [DEFAULT_TENANT]
 
 
 def _satellite_lists(tenants: list) -> tuple:
