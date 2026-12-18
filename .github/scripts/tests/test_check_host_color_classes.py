@@ -101,3 +101,41 @@ def test_guaranteed_css_must_define_every_entry(repo):
     assert "'text-gray-700' has no rule" in res.stderr
     css.write_text(".bg-gray-50{background:#f9fafb}.text-gray-700{color:#374151}")
     assert _run(repo, "guaranteed", "--css", str(css)).returncode == 0
+
+
+def _buttons(repo, body):
+    (repo / SRC / "Panel.tsx").write_text(body)
+    return subprocess.run([sys.executable, str(SCRIPT), "buttons"], cwd=repo, capture_output=True, text=True, check=False)
+
+
+def test_buttons_plain_primary_passes(repo):
+    res = _buttons(repo, '<Button onClick={() => go(1)} className="w-full text-nkz-sm">\n  <Icon className="w-4 h-4" /> Save\n</Button>\n')
+    assert res.returncode == 0, res.stdout
+
+
+def test_buttons_coloured_child_fails(repo):
+    res = _buttons(repo, '<div>\n<Button onClick={() => go(a > b)} className="w-full p-4">\n  <h4 className="text-blue-900">Title</h4>\n</Button>\n</div>\n')
+    assert res.returncode == 1
+    assert "Panel.tsx:2" in res.stdout and "text-blue-900" in res.stdout
+
+
+def test_buttons_token_text_colour_fails(repo):
+    res = _buttons(repo, '<Button className="p-1">\n  <span className="text-nkz-text-primary">x</span>\n</Button>\n')
+    assert res.returncode == 1
+
+
+def test_buttons_explicit_variant_passes(repo):
+    res = _buttons(repo, '<Button variant="ghost" className="p-4">\n  <h4 className="text-blue-900">Title</h4>\n</Button>\n')
+    assert res.returncode == 0, res.stdout
+
+
+def test_buttons_own_background_or_computed_class_passes(repo):
+    body = '<Button className="bg-white text-gray-700 hover:bg-nkz-surface">Prev</Button>\n'
+    body += '<Button className={`px-2 ${styles.base}`}><span className="text-slate-500">x</span></Button>\n'
+    res = _buttons(repo, body)
+    assert res.returncode == 0, res.stdout
+
+
+def test_buttons_hover_background_alone_does_not_exempt(repo):
+    res = _buttons(repo, '<Button className="p-1 hover:bg-slate-100"><Square className="text-slate-300" /></Button>\n')
+    assert res.returncode == 1

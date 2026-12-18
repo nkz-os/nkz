@@ -135,7 +135,7 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
       onContextMenu={onContextMenu}
     >
       {/* Checkbox */}
-      <Button
+      <Button variant="ghost"
         onClick={((e: any) => {
           e.stopPropagation();
           onSelect();

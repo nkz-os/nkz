@@ -171,7 +171,7 @@ export const UserAssignModal: React.FC<UserAssignModalProps> = ({
                 </div>
               )}
               {results.map((user) => (
-                <Button
+                <Button variant="ghost"
                   key={user.id}
                   onClick={() => setSelectedUser(user)}
                   className="w-full text-left p-3 hover:bg-nkz-canvas border-b border-nkz-border last:border-b-0 transition-colors"

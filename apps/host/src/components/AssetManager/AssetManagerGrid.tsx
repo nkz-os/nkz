@@ -683,7 +683,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
       onContextMenu={onContextMenu}
     >
       {/* Checkbox */}
-      <Button
+      <Button variant="ghost"
         onClick={((e: any) => {
           e.stopPropagation();
           onSelect();
@@ -692,7 +692,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
       >
         {isSelected
           ? <CheckSquare className="w-4 h-4 text-nkz-info" />
-          : <Square className="w-4 h-4 text-slate-300" />
+          : <Square className="w-4 h-4 text-nkz-border-strong" />
         }
       </Button>
 
