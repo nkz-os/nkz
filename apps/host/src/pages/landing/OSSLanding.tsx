@@ -309,7 +309,7 @@ export const OSSLanding: React.FC = () => {
                     href={(window as any).__ENV__.COMPANY_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center text-nkz-muted hover:text-green-400 transition-colors"
+                    className="flex items-center hover:text-green-400 transition-colors"
                   >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     {t('landing.footer_company') || (window as any).__ENV__.COMPANY_URL}
@@ -318,7 +318,7 @@ export const OSSLanding: React.FC = () => {
                 {(window as any).__ENV__?.SUPPORT_EMAIL && (
                   <a
                     href={`mailto:${(window as any).__ENV__.SUPPORT_EMAIL}`}
-                    className="flex items-center text-nkz-muted hover:text-green-400 transition-colors"
+                    className="flex items-center hover:text-green-400 transition-colors"
                   >
                     <Mail className="h-4 w-4 mr-2" />
                     {t('landing.footer_contact') || (window as any).__ENV__.SUPPORT_EMAIL}
