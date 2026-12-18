@@ -8,7 +8,7 @@ import { logger } from '@/utils/logger';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Layers, ChevronDown, ChevronUp } from 'lucide-react';
-import { Badge, Button, SettingsList, SettingsItem, Switch, Spinner, Tooltip } from '@nekazari/ui-kit';
+import { Badge, Button, ListRow, SettingsList, SettingsItem, Switch, Spinner, Tooltip } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { moduleLabel } from '@/utils/moduleI18n';
 import { useToastContext } from '@/context/ToastContext';
@@ -101,20 +101,21 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
 
     return (
         <div className="bg-nkz-surface rounded-lg border border-nkz-border">
-            <Button variant="ghost"
-                className="w-full flex items-center justify-between p-4 text-left"
+            <ListRow
+                className="p-4 rounded-lg"
+                aria-expanded={!collapsed}
                 onClick={() => setCollapsed((c) => !c)}
+                trailing={collapsed ? (
+                    <ChevronDown className="w-4 h-4 text-nkz-text-secondary" />
+                ) : (
+                    <ChevronUp className="w-4 h-4 text-nkz-text-secondary" />
+                )}
             >
                 <h4 className="text-sm font-semibold text-nkz-text-primary flex items-center gap-2">
                     <Layers className="w-4 h-4" />
                     {t('parcelModules.title')}
                 </h4>
-                {collapsed ? (
-                    <ChevronDown className="w-4 h-4 text-nkz-text-secondary" />
-                ) : (
-                    <ChevronUp className="w-4 h-4 text-nkz-text-secondary" />
-                )}
-            </Button>
+            </ListRow>
 
             {!collapsed && (
                 <div className="px-4 pb-4">

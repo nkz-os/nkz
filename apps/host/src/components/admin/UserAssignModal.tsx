@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Search, Loader2, Mail } from 'lucide-react';
 import { useI18n } from '@/context/I18nContext';
 import client from '@/services/api';
-import { Button, Input } from '@nekazari/ui-kit';
+import { Button, Input, ListRow } from '@nekazari/ui-kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface UserResult {
@@ -171,30 +171,28 @@ export const UserAssignModal: React.FC<UserAssignModalProps> = ({
                 </div>
               )}
               {results.map((user) => (
-                <Button variant="ghost"
+                <ListRow
                   key={user.id}
                   onClick={() => setSelectedUser(user)}
-                  className="w-full text-left p-3 hover:bg-nkz-canvas border-b border-nkz-border last:border-b-0 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-full bg-nkz-accent-soft flex items-center justify-center text-nkz-accent-strong font-bold text-nkz-xs shrink-0">
+                  className="gap-3 p-3 border-b border-nkz-border last:border-b-0"
+                  leading={
+                    <div className="h-8 w-8 rounded-full bg-nkz-accent-soft flex items-center justify-center text-nkz-accent-strong font-bold text-nkz-xs">
                       {(user.firstName?.[0] || user.email[0] || '?').toUpperCase()}
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-nkz-sm font-semibold text-nkz-text-primary truncate">
-                        {[user.firstName, user.lastName].filter(Boolean).join(' ') || user.email}
-                      </p>
-                      <p className="text-nkz-xs text-nkz-text-secondary flex items-center gap-1">
-                        <Mail className="h-3 w-3" /> {user.email}
-                      </p>
-                      {user.tenant && (
-                        <span className="text-[10px] text-nkz-text-muted">
-                          {t('admin.current_tenant', { defaultValue: 'Current tenant' })}: {user.tenant}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </Button>
+                  }
+                >
+                    <p className="text-nkz-sm font-semibold text-nkz-text-primary truncate">
+                      {[user.firstName, user.lastName].filter(Boolean).join(' ') || user.email}
+                    </p>
+                    <p className="text-nkz-xs text-nkz-text-secondary flex items-center gap-1">
+                      <Mail className="h-3 w-3" /> {user.email}
+                    </p>
+                    {user.tenant && (
+                      <span className="text-[10px] text-nkz-text-muted">
+                        {t('admin.current_tenant', { defaultValue: 'Current tenant' })}: {user.tenant}
+                      </span>
+                    )}
+                </ListRow>
               ))}
             </div>
           </>

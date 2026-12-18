@@ -139,3 +139,41 @@ def test_buttons_own_background_or_computed_class_passes(repo):
 def test_buttons_hover_background_alone_does_not_exempt(repo):
     res = _buttons(repo, '<Button className="p-1 hover:bg-slate-100"><Square className="text-slate-300" /></Button>\n')
     assert res.returncode == 1
+
+
+_ROW = '<Button variant="ghost" className="w-full">\n  <div>\n    <p>Name</p>\n    <p>mail</p>\n  </div>\n</Button>\n'
+
+
+def test_buttons_block_children_unchanged_passes(repo):
+    _git(repo, "checkout", "-q", "main")
+    (repo / SRC / "Old.tsx").write_text(_ROW)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "existing row")
+    _git(repo, "checkout", "-q", "feature")
+    _git(repo, "merge", "-q", "main")
+    res = _run(repo, "buttons")
+    assert res.returncode == 0, res.stderr
+    assert "buttons with block children: 1 -> 1" in res.stdout
+
+
+def test_buttons_new_block_children_fail(repo):
+    (repo / SRC / "New.tsx").write_text(_ROW)
+    res = _run(repo, "buttons")
+    assert res.returncode == 1
+    assert "0 -> 1" in res.stdout and "ListRow" in res.stderr
+
+
+def test_buttons_inline_children_and_list_row_do_not_count(repo):
+    body = '<Button variant="ghost"><Icon className="w-4 h-4" /><span>Save</span></Button>\n'
+    body += '<ListRow>\n  <p>Name</p>\n  <p>mail</p>\n</ListRow>\n<Button variant="ghost" />\n<div />\n'
+    (repo / SRC / "New.tsx").write_text(body)
+    res = _run(repo, "buttons")
+    assert res.returncode == 0, res.stderr
+    assert "0 -> 0" in res.stdout
+
+
+def test_buttons_block_children_ignore_tests_dir(repo):
+    (repo / SRC / "__tests__").mkdir()
+    (repo / SRC / "__tests__" / "x.test.tsx").write_text(_ROW)
+    res = _run(repo, "buttons")
+    assert res.returncode == 0, res.stderr

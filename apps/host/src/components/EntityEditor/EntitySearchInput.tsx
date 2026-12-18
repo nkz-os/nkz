@@ -4,7 +4,7 @@ import { useI18n } from '@/context/I18nContext';
 import api from '@/services/api';
 import { getNGSIValue } from '@/types/ngsi-ld';
 import type { NGSAttribute } from '@/types/ngsi-ld';
-import { Button, Input } from '@nekazari/ui-kit';
+import { Button, Input, ListRow } from '@nekazari/ui-kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Props {
@@ -120,15 +120,15 @@ export const EntitySearchInput: React.FC<Props> = ({
           {results.length > 0 && (
             <div className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto bg-white border border-nkz-border rounded-lg shadow-lg">
               {results.map(r => (
-                <Button variant="ghost"
+                <ListRow
                   key={r.id}
                   onClick={() => handleSelect(r)}
-                  className="w-full px-3 py-2 text-left text-sm hover:bg-nkz-info-soft flex items-center gap-2 border-b border-gray-100 last:border-b-0"
+                  className="px-3 py-2 hover:bg-nkz-info-soft border-b border-gray-100 last:border-b-0"
+                  leading={<MapPin className="w-3.5 h-3.5 text-blue-400" />}
+                  trailing={<span className="text-xs text-nkz-muted">{r.type}</span>}
                 >
-                  <MapPin className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />
-                  <span className="text-gray-900 truncate">{r.name}</span>
-                  <span className="text-xs text-nkz-muted ml-auto flex-shrink-0">{r.type}</span>
-                </Button>
+                  <span className="block text-gray-900 truncate">{r.name}</span>
+                </ListRow>
               ))}
             </div>
           )}
