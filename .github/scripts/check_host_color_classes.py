@@ -10,8 +10,15 @@ guaranteed  apps/host/module-guaranteed-classes.json lists palette classes that
             ref, must be sorted and unique, and with --css every entry must have
             a rule in that stylesheet (the Tailwind output of the host).
 
+buttons     A `<Button>` without `variant` is the accent-filled primary button.
+            Text inside it must not set its own colour: such a button is being
+            used as a plain clickable area and needs an explicit variant. A
+            button whose own class string sets a background is left alone, and
+            one whose class string is computed cannot be judged and is skipped.
+
 Usage: check_host_color_classes.py ratchet --base <git ref>
        check_host_color_classes.py guaranteed --base <git ref> [--css <file>]
+       check_host_color_classes.py buttons
 Exit 1 with one line per offence.
 """
 
@@ -107,6 +114,75 @@ def cmd_guaranteed(base: str, css: str | None) -> int:
     return 1 if offences else 0
 
 
+_TEXT_COLOUR_RE = re.compile(
+    rf"(?<![\w:/-])text-(?:(?:{_PALETTE})-(?:50|[1-9]00|950)\b|black"
+    r"|nkz-(?!2xs\b|xs\b|sm\b|base\b|md\b|lg\b|xl\b|2xl\b|3xl\b|text-on-accent\b)[a-z][a-z-]*)"
+)
+_OWN_BG_RE = re.compile(r"(?<![\w:/-])bg-(?!opacity-|clip-|none\b|cover\b|contain\b|center\b|no-repeat\b|fixed\b)[a-z\[]")
+_CLASSNAME_RE = re.compile(r"className=(?:\"([^\"]*)\"|'([^']*)'|\{)")
+
+
+def _tag_end(text: str, start: int) -> int:
+    """Index just past the `>` that closes the JSX opening tag starting at `start`."""
+    depth = 0
+    quote = ""
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "\"'`":
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif ch == ">" and depth == 0:
+            return i + 1
+        i += 1
+    return len(text)
+
+
+def button_offences(text: str) -> list[tuple[int, str]]:
+    """(line, class) for each default-variant Button that carries its own text colour."""
+    found = []
+    for m in re.finditer(r"<Button(?=[\s>/])", text):
+        end = _tag_end(text, m.end())
+        tag = text[m.end():end]
+        if re.search(r"\bvariant=", tag):
+            continue
+        own = ""
+        cls = _CLASSNAME_RE.search(tag)
+        if cls:
+            if cls.group(1) is None and cls.group(2) is None:
+                continue  # computed class string: cannot be judged statically
+            own = cls.group(1) or cls.group(2) or ""
+        if _OWN_BG_RE.search(own):
+            continue
+        body = ""
+        if not tag.rstrip().endswith("/>"):
+            close = text.find("</Button>", end)
+            body = text[end:close] if close != -1 else ""
+        hit = _TEXT_COLOUR_RE.search(own) or _TEXT_COLOUR_RE.search(body)
+        if hit:
+            found.append((text.count("\n", 0, m.start()) + 1, hit.group(0)))
+    return found
+
+
+def cmd_buttons() -> int:
+    offences = 0
+    for path in sorted(Path(SRC).rglob("*.tsx")):
+        if "__tests__" in path.parts:
+            continue
+        for line, cls in button_offences(path.read_text(encoding="utf-8")):
+            offences += 1
+            print(f"ERROR: {path}:{line}: <Button> without variant carries its own text colour ({cls}); set a variant.")
+    if not offences:
+        print("default-variant buttons with own text colour: 0")
+    return 1 if offences else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -115,7 +191,10 @@ def main() -> int:
     g = sub.add_parser("guaranteed")
     g.add_argument("--base", required=True)
     g.add_argument("--css")
+    sub.add_parser("buttons")
     args = parser.parse_args()
+    if args.cmd == "buttons":
+        return cmd_buttons()
     if args.cmd == "ratchet":
         return cmd_ratchet(args.base)
     return cmd_guaranteed(args.base, args.css)

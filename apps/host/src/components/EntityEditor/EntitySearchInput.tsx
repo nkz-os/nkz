@@ -120,7 +120,7 @@ export const EntitySearchInput: React.FC<Props> = ({
           {results.length > 0 && (
             <div className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto bg-white border border-nkz-border rounded-lg shadow-lg">
               {results.map(r => (
-                <Button
+                <Button variant="ghost"
                   key={r.id}
                   onClick={() => handleSelect(r)}
                   className="w-full px-3 py-2 text-left text-sm hover:bg-nkz-info-soft flex items-center gap-2 border-b border-gray-100 last:border-b-0"

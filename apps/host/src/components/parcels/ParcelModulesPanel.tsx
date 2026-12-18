@@ -100,19 +100,19 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
     };
 
     return (
-        <div className="bg-nkz-info-soft rounded-lg border border-blue-200">
-            <Button
+        <div className="bg-nkz-surface rounded-lg border border-nkz-border">
+            <Button variant="ghost"
                 className="w-full flex items-center justify-between p-4 text-left"
                 onClick={() => setCollapsed((c) => !c)}
             >
-                <h4 className="text-sm font-semibold text-blue-900 flex items-center gap-2">
+                <h4 className="text-sm font-semibold text-nkz-text-primary flex items-center gap-2">
                     <Layers className="w-4 h-4" />
                     {t('parcelModules.title')}
                 </h4>
                 {collapsed ? (
-                    <ChevronDown className="w-4 h-4 text-nkz-info" />
+                    <ChevronDown className="w-4 h-4 text-nkz-text-secondary" />
                 ) : (
-                    <ChevronUp className="w-4 h-4 text-nkz-info" />
+                    <ChevronUp className="w-4 h-4 text-nkz-text-secondary" />
                 )}
             </Button>
 

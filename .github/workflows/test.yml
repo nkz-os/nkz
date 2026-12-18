@@ -66,6 +66,7 @@ jobs:
             exit 1
           fi
           python3 .github/scripts/check_host_color_classes.py ratchet --base "origin/$BASE"
+          python3 .github/scripts/check_host_color_classes.py buttons
           pnpm --dir apps/host exec tailwindcss -c tailwind.config.js -i src/index.css -o "$RUNNER_TEMP/host-tailwind.css"
           python3 .github/scripts/check_host_color_classes.py guaranteed --base "origin/$BASE" --css "$RUNNER_TEMP/host-tailwind.css"
 

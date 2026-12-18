@@ -565,7 +565,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           {municipalities.length > 0 ? (
             <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-white shadow-lg">
               {municipalities.map((municipality) => (
-                <Button
+                <Button variant="ghost"
                   key={municipality.code}
                   onClick={() => {
                     const code = municipality.code;
