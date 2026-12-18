@@ -18,7 +18,7 @@ def _drive(results, receiving=None, cap_sleeps=4):
     events, sleeps = [], []
 
     async def scenario():
-        started = asyncio.Event()
+        complete = asyncio.Event()
 
         async def fake_sleep(s):
             sleeps.append(s)
@@ -31,37 +31,43 @@ def _drive(results, receiving=None, cap_sleeps=4):
 
         def reconcile():
             outcome = results[min(len([e for e in events if e.startswith("pass")]), len(results) - 1)]
-            events.append(f"pass started={started.is_set()}")
+            events.append(f"pass complete={complete.is_set()}")
             if isinstance(outcome, Exception):
                 raise outcome
             return outcome
 
         try:
             await sm.run_subscription_reconcile(
-                reconcile, receiving or default_receiving, started=started,
+                reconcile, receiving or default_receiving, complete=complete,
                 sleep=fake_sleep, pending=lambda: False,
             )
         except asyncio.CancelledError:
             pass
-        return started.is_set()
+        return complete.is_set()
 
     return asyncio.run(scenario()), events, sleeps
 
 
 def test_the_start_pass_runs_only_once_the_service_receives():
-    started, events, sleeps = _drive([True])
-    assert events[:2] == ["receiving", "pass started=False"]
-    assert started
+    complete, events, sleeps = _drive([True])
+    assert events[:2] == ["receiving", "pass complete=False"]
+    assert complete
     assert sleeps[0] == sm.FIRST_EXTRA_PASS_DELAY_S  # then the periodic loop as before
 
 
 def test_an_incomplete_start_pass_is_retried_in_the_background():
-    started, events, sleeps = _drive([False, RuntimeError("orion down"), True], cap_sleeps=3)
+    complete, events, sleeps = _drive([False, RuntimeError("orion down"), True], cap_sleeps=3)
     assert [e for e in events if e.startswith("pass")] == [
-        "pass started=False", "pass started=True", "pass started=True",
+        "pass complete=False", "pass complete=False", "pass complete=False",
     ]
     assert sleeps == [sm.START_RETRY_FIRST_S, 2 * sm.START_RETRY_FIRST_S, sm.FIRST_EXTRA_PASS_DELAY_S]
-    assert started  # the backfill does not wait for a complete pass, only for the first one
+    assert complete  # set by the third pass, the first complete one
+
+
+def test_an_incomplete_pass_does_not_release_the_backfill():
+    complete, events, _ = _drive([False, RuntimeError("orion down")], cap_sleeps=3)
+    assert len([e for e in events if e.startswith("pass")]) == 3
+    assert not complete  # the backfill lists only after the subscriptions are re-armed
 
 
 def test_the_retry_pause_is_capped():
@@ -74,8 +80,8 @@ def test_the_start_pass_runs_even_when_receiving_was_never_seen():
     async def never():
         return False
 
-    started, events, _ = _drive([True], receiving=never)
-    assert "pass started=False" in events and started
+    complete, events, _ = _drive([True], receiving=never)
+    assert "pass complete=False" in events and complete
 
 
 def _http_200(reader, writer):
@@ -148,4 +154,6 @@ def test_app_starts_the_pass_in_the_background_and_the_backfill_after_it():
     lifespan = src[src.index("async def lifespan"):src.index("    yield")]
     assert "run_in_executor(None, ensure_subscriptions_for_all_tenants)" not in lifespan
     assert "run_subscription_reconcile(" in lifespan
-    assert "await subscriptions_started.wait()" in src
+    flat = " ".join(src.split())
+    assert "complete=subscriptions_complete" in flat
+    assert "run_geometry_backfill(sink._pool, subscriptions_complete=subscriptions_complete)" in flat

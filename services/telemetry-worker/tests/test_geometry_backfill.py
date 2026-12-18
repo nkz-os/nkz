@@ -289,10 +289,6 @@ def test_run_covers_every_managed_tenant_and_logs_a_summary(store, caplog):
                and "skipped=0" in m for m in lines)
 
 
-def test_run_never_raises(store):
-    def boom():
-        raise RuntimeError("db down")
-    assert asyncio.run(gb.run_geometry_backfill(None, tenants_fn=boom)) == []
 
 
 def test_default_types_are_the_geometry_subscription_types():
@@ -302,12 +298,14 @@ def test_default_types_are_the_geometry_subscription_types():
     assert tuple(e["type"] for e in sub["entities"]) == sm.GEOMETRY_ENTITY_TYPES
 
 
-def test_worker_starts_the_backfill_in_the_background():
+def test_worker_backfills_in_the_background_after_the_complete_subscription_pass():
     with open(os.path.join(_SVC_DIR, "app.py"), encoding="utf-8") as f:
         src = f.read()
-    after = src.index("await subscriptions_started.wait()")
-    assert after < src.index("await run_geometry_backfill(sink._pool)")
-    assert src.index("asyncio.create_task(backfill_after_subscriptions())") < src.index("    yield")
+    flat = " ".join(src.split())
+    assert ("run_subscription_reconcile( ensure_subscriptions_for_all_tenants, "
+            "complete=subscriptions_complete" in flat.replace("(ensure", "( ensure"))
+    assert "run_geometry_backfill(sink._pool, subscriptions_complete=subscriptions_complete)" in flat
+    assert src.index("backfill_task = asyncio.create_task(") < src.index("    yield")
     assert "backfill_task.cancel()" in src
 
 
@@ -328,3 +326,218 @@ def test_rows_are_keyed_by_the_tenant_orion_notifies_with(store):
     assert [s.tenant_id for s in summaries] == [expected]
     assert seen == [expected]
     assert store.upserts == [(expected, _parcel(0)["id"])]
+
+
+# ---- retry until done (g1n 18-12: the backfill ran once, with orion-ld still down) ----
+
+
+class DownThenUp(FakeOrion):
+    """The first `down_calls` requests fail (connection refused, or `down_status`), then it serves."""
+
+    def __init__(self, by_type, down_calls, down_status=None, **kw):
+        super().__init__(by_type, **kw)
+        self.down_calls = down_calls
+        self.down_status = down_status
+
+    def __call__(self, url, headers=None, params=None, timeout=None):
+        if len(self.calls) < self.down_calls:
+            self.calls.append({"url": url, "headers": headers, "params": dict(params)})
+            if self.down_status is None:
+                raise requests.ConnectionError("connection refused")
+            return _Resp(self.down_status, {"detail": "boom"})
+        return super().__call__(url, headers=headers, params=params, timeout=timeout)
+
+
+class Clock:
+    def __init__(self, on_sleep=None):
+        self.sleeps = []
+        self.on_sleep = on_sleep
+
+    async def sleep(self, s):
+        self.sleeps.append(s)
+        if self.on_sleep:
+            self.on_sleep(len(self.sleeps))
+
+
+def _until_done(orion=None, *, lister=None, tenants=(TENANT,), types=("AgriParcel",), clock=None, **kw):
+    clock = clock or Clock()
+    summaries = asyncio.run(gb.run_geometry_backfill(
+        None, tenants_fn=tenants if callable(tenants) else (lambda: list(tenants)),
+        lister=lister or _lister(orion), types=types, sleep=clock.sleep, **kw))
+    return summaries, clock.sleeps
+
+
+def _messages(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == gb.logger.name]
+
+
+T = gb.orion_tenant(TENANT)
+PLANT = _parcel(1, etype="AgriPlant")
+
+
+def test_orion_down_at_start_fills_the_cache_once_orion_answers(store, caplog):
+    caplog.set_level(logging.INFO, logger=gb.logger.name)
+    orion = DownThenUp({"AgriParcel": [_parcel(0)], "AgriPlant": [PLANT]}, down_calls=4)
+    _, sleeps = _until_done(orion, types=("AgriParcel", "AgriPlant"))
+    assert set(store.rows) == {(T, _parcel(0)["id"]), (T, PLANT["id"])}
+    assert sleeps == [sm.START_RETRY_FIRST_S, 2 * sm.START_RETRY_FIRST_S]
+    msgs = _messages(caplog)
+    assert sum("listing failed" in m and "will_retry=yes" in m for m in msgs) == 4  # one per failure
+    assert any(m.startswith("geometry_backfill_finished attempts=3") for m in msgs)
+
+
+def test_only_the_pairs_that_failed_are_listed_again(store):
+
+    class PlantDownOnce(FakeOrion):
+        def __call__(self, url, headers=None, params=None, timeout=None):
+            if params["type"] == "AgriPlant" and not any(
+                    c["params"]["type"] == "AgriPlant" for c in self.calls):
+                self.calls.append({"url": url, "headers": headers, "params": dict(params)})
+                return _Resp(503, {})
+            return super().__call__(url, headers=headers, params=params, timeout=timeout)
+
+    orion = PlantDownOnce({"AgriParcel": [_parcel(0)], "AgriPlant": [PLANT]})
+    _, sleeps = _until_done(orion, types=("AgriParcel", "AgriPlant"))
+    assert [c["params"]["type"] for c in orion.calls] == ["AgriParcel", "AgriPlant", "AgriPlant"]
+    assert sleeps == [sm.START_RETRY_FIRST_S]
+    assert (T, PLANT["id"]) in store.rows
+
+
+@pytest.mark.parametrize("status,retryable", [
+    (None, True), (500, True), (503, True), (404, False), (400, False), (422, False),
+])
+def test_a_failed_listing_says_whether_retrying_can_help(status, retryable):
+    orion = FakeOrion({"AgriParcel": [_parcel(0)]}, fail_at_offset=0, status=status)
+    with pytest.raises(gb.ListingFailed) as exc:
+        gb.list_entities(TENANT, "AgriParcel", http_get=orion)
+    assert exc.value.retryable is retryable
+
+
+def test_unusable_answers_are_not_retryable():
+    with pytest.raises(gb.ListingFailed) as exc:
+        gb.list_entities(TENANT, "AgriParcel", http_get=lambda *a, **k: _Resp(200, {"type": "x"}))
+    assert exc.value.retryable is False
+    with pytest.raises(gb.ListingFailed) as exc:
+        gb.list_entities(TENANT, "AgriParcel", http_get=lambda *a, **k: _Resp(200, ValueError("x")))
+    assert exc.value.retryable is False
+    with pytest.raises(gb.ListingFailed) as exc:
+        gb.list_entities(TENANT, "AgriParcel",
+                         http_get=FakeOrion({"AgriParcel": [_parcel(i) for i in range(3)]},
+                                            repeat_page=True),
+                         page_size=2, max_pages=3)
+    assert exc.value.retryable is False
+
+
+@pytest.mark.parametrize("status", [404, 400])
+def test_an_answer_retrying_cannot_fix_is_logged_once_and_not_retried(store, caplog, status):
+    caplog.set_level(logging.INFO, logger=gb.logger.name)
+    orion = FakeOrion({"AgriParcel": [_parcel(0)]}, fail_at_offset=0, status=status)
+    _, sleeps = _until_done(orion)
+    assert sleeps == [] and len(orion.calls) == 1
+    msgs = _messages(caplog)
+    assert sum("listing failed" in m and "will_retry=no" in m for m in msgs) == 1
+    assert any(m.startswith("geometry_backfill_finished attempts=1") and "gave_up=1" in m
+               for m in msgs)
+
+
+def test_a_listing_not_verifiably_complete_is_not_retried(store, caplog):
+    caplog.set_level(logging.INFO, logger=gb.logger.name)
+    orion = FakeOrion({"AgriParcel": [_parcel(0)]}, count_delta=1)
+    _, sleeps = _until_done(orion)
+    assert sleeps == [] and len(orion.calls) == 1
+    assert store.upserts == [(T, _parcel(0)["id"])]
+    assert any(m.startswith("geometry_backfill_finished attempts=1") and "unverified=1" in m
+               for m in _messages(caplog))
+
+
+def test_a_database_error_while_writing_is_retried(store):
+    store.fail_upsert = {_parcel(1)["id"]}
+    clock = Clock(on_sleep=lambda n: store.fail_upsert.clear())
+    orion = FakeOrion({"AgriParcel": [_parcel(0), _parcel(1)]})
+    _, sleeps = _until_done(orion, clock=clock)
+    assert sleeps == [sm.START_RETRY_FIRST_S]
+    assert {(T, _parcel(0)["id"]), (T, _parcel(1)["id"])} <= set(store.rows)
+
+
+def test_a_database_error_before_listing_is_retried(store, monkeypatch):
+    calls = []
+
+    async def now(pool):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("connection refused")
+        return STARTED
+
+    monkeypatch.setattr(gb, "db_now", now)
+    _, sleeps = _until_done(FakeOrion({"AgriParcel": [_parcel(0)]}))
+    assert sleeps == [sm.START_RETRY_FIRST_S]
+    assert (T, _parcel(0)["id"]) in store.rows
+
+
+def test_a_tenant_list_that_cannot_be_read_retries_everything(store):
+    reads = []
+
+    def tenants():
+        reads.append(1)
+        if len(reads) == 1:
+            raise RuntimeError("db down")
+        return [TENANT]
+
+    summaries, sleeps = _until_done(FakeOrion({"AgriParcel": [_parcel(0)]}), tenants=tenants)
+    assert sleeps == [sm.START_RETRY_FIRST_S]
+    assert len(reads) == 2
+    assert (T, _parcel(0)["id"]) in store.rows
+    assert [s.tenant_id for s in summaries] == [T]
+
+
+def test_the_retry_never_gives_up_and_its_pause_is_capped(store):
+    orion = DownThenUp({"AgriParcel": [_parcel(0)]}, down_calls=9)
+    _, sleeps = _until_done(orion)
+    assert sleeps == [10, 20, 40, 80, 160, 300, 300, 300, 300]
+    assert sm.START_RETRY_FIRST_S == 10 and sm.START_RETRY_MAX_S == 300
+    assert (T, _parcel(0)["id"]) in store.rows
+
+
+def test_shutdown_cancels_the_retry(store):
+    async def cancelled(_):
+        raise asyncio.CancelledError
+
+    orion = DownThenUp({"AgriParcel": [_parcel(0)]}, down_calls=99)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(gb.run_geometry_backfill(
+            None, tenants_fn=lambda: [TENANT], lister=_lister(orion), types=("AgriParcel",),
+            sleep=cancelled))
+
+
+def test_the_listing_waits_for_the_complete_subscription_pass(store):
+    orion = FakeOrion({"AgriParcel": [_parcel(0)]})
+
+    async def scenario():
+        complete = asyncio.Event()
+        task = asyncio.create_task(gb.run_geometry_backfill(
+            None, subscriptions_complete=complete, tenants_fn=lambda: [TENANT],
+            lister=_lister(orion), types=("AgriParcel",)))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        before = len(orion.calls)
+        complete.set()
+        await task
+        return before, len(orion.calls)
+
+    assert asyncio.run(scenario()) == (0, 1)
+
+
+def test_without_a_complete_pass_it_backfills_after_the_wait_limit(store, caplog):
+    caplog.set_level(logging.INFO, logger=gb.logger.name)
+    orion = FakeOrion({"AgriParcel": [_parcel(0)]})
+
+    async def scenario():
+        never = asyncio.Event()
+        await gb.run_geometry_backfill(
+            None, subscriptions_complete=never, wait_limit_s=0.01, tenants_fn=lambda: [TENANT],
+            lister=_lister(orion), types=("AgriParcel",))
+
+    asyncio.run(scenario())
+    assert (T, _parcel(0)["id"]) in store.rows
+    assert any(m.startswith("geometry_backfill_wait_limit") for m in _messages(caplog))
+    assert gb.SUBSCRIPTIONS_WAIT_LIMIT_S == 600

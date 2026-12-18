@@ -862,7 +862,7 @@ async def wait_until_receiving(url=None, limit_s=None, every_s=None) -> bool:
             await asyncio.sleep(every_s)
 
 
-async def run_subscription_reconcile(reconcile, receiving=None, started=None,
+async def run_subscription_reconcile(reconcile, receiving=None, complete=None,
                                      sleep=asyncio.sleep, pending=None):
     """The start pass, once this service receives, retried until complete; then
     run_periodic_reconcile.
@@ -870,9 +870,10 @@ async def run_subscription_reconcile(reconcile, receiving=None, started=None,
     The start pass re-arms the subscriptions Orion paused (while this service was down,
     for one). Run before a ready replica can take the notifications that follow, they
     fail and Orion pauses those subscriptions again after three, so it waits for
-    ``receiving()`` first. ``started`` is set after the first attempt, complete or not:
-    the geometry backfill waits for it. An incomplete pass (``reconcile()`` not true, or
-    raising) is tried again after a growing pause; the service keeps running meanwhile.
+    ``receiving()`` first. An incomplete pass (``reconcile()`` not true, or raising) is
+    tried again after a growing pause; the service keeps running meanwhile. ``complete``
+    is set by the first complete pass: the geometry backfill lists only after it, so a
+    change made while it lists reaches a subscription that is armed.
     """
     await (receiving or wait_until_receiving)()
     loop = asyncio.get_running_loop()
@@ -881,14 +882,14 @@ async def run_subscription_reconcile(reconcile, receiving=None, started=None,
     while True:
         attempts += 1
         try:
-            complete = await loop.run_in_executor(None, reconcile)
+            done = await loop.run_in_executor(None, reconcile)
         except Exception as e:
-            complete = False
+            done = False
             logger.warning(f"subscription_start_pass_failed attempts={attempts} error={type(e).__name__}: {e}")
-        if started is not None:
-            started.set()
-        if complete:
+        if done:
             logger.info(f"subscription_start_pass_done attempts={attempts}")
+            if complete is not None:
+                complete.set()
             break
         logger.warning(f"subscription_start_pass_incomplete attempts={attempts} retry_s={delay}")
         await sleep(delay)

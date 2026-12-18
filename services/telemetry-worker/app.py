@@ -133,20 +133,19 @@ async def lifespan(app: FastAPI):
     # (it re-arms paused ones, see run_subscription_reconcile), retried until complete;
     # then an extra pass 240 s later (retires replaced subscriptions within minutes) and
     # one every 60 minutes.
-    subscriptions_started = asyncio.Event()
+    subscriptions_complete = asyncio.Event()
     subscription_task = asyncio.create_task(
-        run_subscription_reconcile(ensure_subscriptions_for_all_tenants, started=subscriptions_started)
+        run_subscription_reconcile(ensure_subscriptions_for_all_tenants, complete=subscriptions_complete)
     )
 
     # The geometry subscription only fires on a create or a location change, so
     # features that already exist are backfilled here, in the background: readiness
-    # does not wait for it. After the first subscription pass, so a change made while
-    # it runs is still notified.
-    async def backfill_after_subscriptions():
-        await subscriptions_started.wait()
-        await run_geometry_backfill(sink._pool)
-
-    backfill_task = asyncio.create_task(backfill_after_subscriptions())
+    # does not wait for it. It lists after the first complete subscription pass (or a
+    # time limit), so a change made while it lists is still notified, and retries what
+    # failed until Orion and the database answer (see run_geometry_backfill).
+    backfill_task = asyncio.create_task(
+        run_geometry_backfill(sink._pool, subscriptions_complete=subscriptions_complete)
+    )
 
     yield
 
