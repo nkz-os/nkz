@@ -28,9 +28,14 @@ interface WeatherData {
   gdd_accumulated?: number;
   viento?: {
     direccion: string;
-    velocidad: number;
+    /** km/h; null when the observation carries no wind speed. */
+    velocidad: number | null;
   };
 }
+
+/** Observations carry wind speed in m/s; the tile shows km/h. Calm (0) is a value, not a gap. */
+const windSpeedKmh = (metresPerSecond?: number | null): number | null =>
+  metresPerSecond == null ? null : Math.round(metresPerSecond * 3.6);
 
 interface ForecastData {
   fecha: string;
@@ -208,7 +213,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           pressure_hpa: latest.pressure_hpa,
           viento: {
             direccion: latest.wind_direction_deg ? `${latest.wind_direction_deg}°` : 'N',
-            velocidad: latest.wind_speed_ms ? Math.round(latest.wind_speed_ms * 3.6) : 0,
+            velocidad: windSpeedKmh(latest.wind_speed_ms),
           },
         });
       } else {
@@ -355,7 +360,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           pressure_hpa: latest.pressure_hpa,
           viento: {
             direccion: latest.wind_direction_deg ? `${latest.wind_direction_deg}°` : 'N',
-            velocidad: latest.wind_speed_ms ? Math.round(latest.wind_speed_ms * 3.6) : 0, // Convert m/s to km/h
+            velocidad: windSpeedKmh(latest.wind_speed_ms),
           },
         });
       }
@@ -682,7 +687,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   <Wind className="w-5 h-5 text-gray-600" />
                   <span className="text-xs font-medium text-gray-700">{t('weather.wind')}</span>
                 </div>
-                <p className="text-2xl font-bold text-gray-900">{weatherData.viento?.velocidad || weatherData.wind_speed_ms ? Math.round((weatherData.wind_speed_ms || 0) * 3.6) : 'N/A'} km/h</p>
+                <p className="text-2xl font-bold text-gray-900">{weatherData.viento?.velocidad ?? 'N/A'} km/h</p>
                 <p className="text-xs text-gray-600 mt-1">{weatherData.viento?.direccion || (weatherData.wind_direction_deg ? `${weatherData.wind_direction_deg}°` : 'N/A')}</p>
               </div>
 
