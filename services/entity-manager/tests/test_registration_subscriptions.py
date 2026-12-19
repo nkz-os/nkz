@@ -28,6 +28,11 @@ WATCHED = ["name", "externalId", "profileCode", "controlledAsset", "parcelId", "
            "dateInstalled", "deviceState"]
 
 
+@pytest.fixture(autouse=True)
+def _secret(monkeypatch):
+    monkeypatch.setattr(rs, "INTERNAL_SERVICE_SECRET", "test-secret")
+
+
 def _bodies(tenant="tenant-a"):
     reg = rs.registrar()
     return {s.type: reg._body(s, tenant) for s in reg._subs}
@@ -70,9 +75,39 @@ def test_a_description_is_never_both_declared_and_retired():
     assert not declared & rs.RETIRED_DESCRIPTIONS
 
 
-def test_without_a_secret_no_auth_header_is_sent(monkeypatch):
+def test_without_a_secret_the_registrar_is_refused(monkeypatch):
+    """A PATCH replaces `notification` whole: without the secret it would strip the receiver's token
+    from subscriptions that work. Fail closed (the hand-rolled manager never touched them either)."""
     monkeypatch.setattr(rs, "INTERNAL_SERVICE_SECRET", "")
-    assert all("receiverInfo" not in b["notification"]["endpoint"] for b in _bodies().values())
+    with pytest.raises(rs.SubscriptionSecretMissing):
+        rs.registrar()
+    with pytest.raises(rs.SubscriptionSecretMissing):
+        rs.device_registrar()
+
+
+def test_without_a_secret_the_heal_writes_nothing_and_says_so(monkeypatch, caplog):
+    import logging
+    monkeypatch.setattr(rs, "INTERNAL_SERVICE_SECRET", "")
+    reg, retired = _FakeRegistrar(), []
+
+    async def tenants():
+        return ["tenant-a"]
+
+    async def remove(t):
+        retired.append(t)
+
+    monkeypatch.setattr(rs, "active_tenants", tenants)
+    monkeypatch.setattr(rs, "remove_retired", remove)
+    with caplog.at_level(logging.ERROR, logger=rs.logger.name), pytest.raises(rs.SubscriptionSecretMissing):
+        asyncio.run(rs.heal_forever(reg))
+    assert reg.calls == [] and retired == []
+    assert any("subscription_secret_missing" in r.getMessage() for r in caplog.records)
+
+
+def test_without_a_secret_a_registration_is_refused(monkeypatch):
+    monkeypatch.setattr(rs, "INTERNAL_SERVICE_SECRET", "")
+    with pytest.raises(rs.SubscriptionSecretMissing):
+        rs.ensure_device_registration("tenant-a")
 
 
 def test_derived_mode_sends_a_tenant_token_and_never_the_master(monkeypatch):
@@ -151,13 +186,21 @@ def test_a_retired_subscription_without_id_is_skipped(orion):
 # ── the heal thread ──────────────────────────────────────────────────────
 
 
+PLACED = {"created": 0, "skipped": 2, "converged": 2, "errors": []}
+
+
 class _FakeRegistrar:
-    def __init__(self):
-        self.calls = []
+    def __init__(self, results=None, delay=0):
+        self.calls, self.results, self.delay = [], results or {}, delay
 
     async def ensure_all(self, tenants):
         self.calls.append(("ensure_all", list(tenants)))
-        return {"created": 0, "skipped": 2, "converged": 2, "errors": []}
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        result = self.results.get(tenants[0], PLACED) if len(tenants) == 1 else PLACED
+        if isinstance(result, Exception):
+            raise result
+        return result
 
     async def periodic_heal(self, provider, interval):
         self.calls.append(("periodic_heal", provider, interval))
@@ -175,9 +218,9 @@ def test_start_pass_then_retired_then_the_periodic_heal(monkeypatch):
     monkeypatch.setattr(rs, "active_tenants", tenants)
     monkeypatch.setattr(rs, "remove_retired", remove)
     asyncio.run(rs.heal_forever(reg))
-    assert reg.calls[0] == ("ensure_all", ["tenant-a", "tenant-b"])
+    assert reg.calls[:2] == [("ensure_all", ["tenant-a"]), ("ensure_all", ["tenant-b"])]
     assert retired == [["tenant-a", "tenant-b"]]
-    assert reg.calls[1] == ("periodic_heal", tenants, 60)
+    assert reg.calls[2] == ("periodic_heal", tenants, 60)
 
 
 def test_unreadable_tenants_write_nothing_and_the_heal_still_starts(monkeypatch):
@@ -213,11 +256,44 @@ def test_the_heal_runs_in_a_named_daemon_thread(monkeypatch):
     assert thread.name == "subscription-heal" and thread.daemon
 
 
-def test_a_registration_ensures_its_own_tenant(monkeypatch):
-    reg = _FakeRegistrar()
-    monkeypatch.setattr(rs, "registrar", lambda: reg)
-    assert rs.ensure_for_tenant("tenant-new")["errors"] == []
-    assert reg.calls == [("ensure_all", ["tenant-new"])]
+def test_the_registration_registrar_holds_only_the_device_subscription():
+    reg = rs.device_registrar()
+    assert [sub.type for sub in reg._subs] == ["Device"]
+    assert reg._body(reg._subs[0], "tenant-a") == _bodies()["Device"]
+
+
+@pytest.mark.parametrize("result", [
+    {"created": 1, "skipped": 0, "converged": 0, "errors": []},
+    {"created": 0, "skipped": 1, "converged": 1, "errors": []},
+    {"created": 0, "skipped": 1, "converged": 0, "errors": ["tenant-a/Device: converge failed"]},
+    {"created": 1, "skipped": 0, "converged": 0, "errors": ["tenant-a legacy purge list: 500"]},
+], ids=["created", "converged", "exists-not-converged", "created-purge-list-failed"])
+def test_a_registration_goes_on_when_the_device_subscription_is_in_place(monkeypatch, result):
+    reg = _FakeRegistrar({"tenant-a": result})
+    monkeypatch.setattr(rs, "device_registrar", lambda: reg)
+    rs.ensure_device_registration("tenant-a")
+    assert reg.calls == [("ensure_all", ["tenant-a"])]
+
+
+@pytest.mark.parametrize("result", [
+    {"created": 0, "skipped": 0, "converged": 0, "errors": ["tenant-a/Device: create failed twice"]},
+    RuntimeError("broker down"),
+], ids=["not-placed", "raised"])
+def test_a_registration_stops_when_the_device_subscription_is_not_in_place(monkeypatch, result):
+    monkeypatch.setattr(rs, "device_registrar", lambda: _FakeRegistrar({"tenant-a": result}))
+    with pytest.raises(rs.RegistrationSubscriptionMissing):
+        rs.ensure_device_registration("tenant-a")
+
+
+def test_the_registration_ensure_has_a_total_cap(monkeypatch):
+    """The worker has one thread and its liveness probe kills it after ~65-95 s blocked."""
+    assert rs.REGISTRATION_ENSURE_SECONDS <= 20
+    monkeypatch.setattr(rs, "REGISTRATION_ENSURE_SECONDS", 0.2)
+    monkeypatch.setattr(rs, "device_registrar", lambda: _FakeRegistrar(delay=5))
+    t0 = __import__("time").monotonic()
+    with pytest.raises(rs.RegistrationSubscriptionMissing):
+        rs.ensure_device_registration("tenant-a")
+    assert __import__("time").monotonic() - t0 < 2
 
 
 # ── review: failures are loud, the healer never dies quietly ─────────────
@@ -235,12 +311,9 @@ def test_a_listing_error_other_than_an_unknown_tenant_is_an_error(orion, caplog)
     assert len(errors) == 1 and "tenant-b" in errors[0]
 
 
-def test_retired_ones_go_even_when_the_start_pass_raises(monkeypatch):
+def test_nothing_is_retired_in_a_tenant_whose_start_pass_raised(monkeypatch):
+    """If its canonical one could not be placed, an old copy may be all that tenant has."""
     retired = []
-
-    class Raising(_FakeRegistrar):
-        async def ensure_all(self, tenants):
-            raise RuntimeError("broker down")
 
     async def tenants():
         return ["tenant-a"]
@@ -250,9 +323,46 @@ def test_retired_ones_go_even_when_the_start_pass_raises(monkeypatch):
 
     monkeypatch.setattr(rs, "active_tenants", tenants)
     monkeypatch.setattr(rs, "remove_retired", remove)
-    reg = Raising()
+    reg = _FakeRegistrar({"tenant-a": RuntimeError("broker down")})
     asyncio.run(rs.heal_forever(reg))
-    assert retired == [["tenant-a"]] and reg.calls[-1][0] == "periodic_heal"
+    assert retired in ([], [[]]) and reg.calls[-1][0] == "periodic_heal"
+
+
+def test_only_tenants_whose_two_were_created_or_converged_this_pass_are_retired(monkeypatch):
+    retired = []
+    results = {
+        "tenant-a": PLACED,
+        "tenant-b": {"created": 0, "skipped": 2, "converged": 1, "errors": ["tenant-b/Device: converge failed"]},
+        "tenant-c": {"created": 1, "skipped": 0, "converged": 0, "errors": ["tenant-c/DeviceCommand: create failed"]},
+        "tenant-d": {"created": 2, "skipped": 0, "converged": 0, "errors": ["tenant-d legacy purge list: 500"]},
+    }
+
+    async def tenants():
+        return list(results)
+
+    async def remove(t):
+        retired.append(list(t))
+
+    monkeypatch.setattr(rs, "active_tenants", tenants)
+    monkeypatch.setattr(rs, "remove_retired", remove)
+    asyncio.run(rs.heal_forever(_FakeRegistrar(results)))
+    assert retired == [["tenant-a", "tenant-d"]]
+
+
+def test_no_active_tenants_is_a_warning(monkeypatch, caplog):
+    import logging
+
+    async def tenants():
+        return []
+
+    async def remove(t):
+        return 0
+
+    monkeypatch.setattr(rs, "active_tenants", tenants)
+    monkeypatch.setattr(rs, "remove_retired", remove)
+    with caplog.at_level(logging.INFO, logger=rs.logger.name):
+        asyncio.run(rs.heal_forever(_FakeRegistrar()))
+    assert any(r.levelno == logging.WARNING and "tenants=0" in r.getMessage() for r in caplog.records)
 
 
 def test_unreadable_tenants_are_logged_as_errors(monkeypatch, caplog):

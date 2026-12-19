@@ -276,17 +276,17 @@ def _ensure_registration_subscription(tenant: str) -> None:
     registration (502), as the bridge does.
     """
     try:
-        result = registration_subscriptions.ensure_for_tenant(tenant)
+        registration_subscriptions.ensure_device_registration(tenant)
     except Exception as exc:
-        logger.error("registration subscription not ensured for tenant %s: %s", tenant, type(exc).__name__)
+        logger.error("registration subscription not ensured for tenant %s: %s: %s",
+                     tenant, type(exc).__name__, exc)
         raise dataloggers.ApiError(502, 'Could not ensure the device registration subscription',
                                    'registration_subscription')
-    errors = (result or {}).get('errors') if isinstance(result, dict) else None
-    if errors:
-        logger.error("registration subscription not ensured for tenant %s: %d registrar error(s)",
-                     tenant, len(errors))
-        raise dataloggers.ApiError(502, 'Could not ensure the device registration subscription',
-                                   'registration_subscription')
+
+
+# The row is written after the Device exists, on the worker's only thread: GET + a bounded connection
+# (notification_handler.ROW_*) stay under 15 s together (a test holds it).
+ROW_GET_TIMEOUT_SECONDS = 4
 
 
 def _write_sensor_row(tenant: str, urn: str) -> bool:
@@ -297,8 +297,9 @@ def _write_sensor_row(tenant: str, urn: str) -> bool:
     (the notification or `sensors_backfill.py` writes it later).
     """
     try:
-        entity = _orion_get_entity(tenant, urn)
-        written = bool(entity) and notification_handler._handle_agrisensor(tenant, [entity]) == 1
+        entity = _orion_get_entity(tenant, urn, timeout=ROW_GET_TIMEOUT_SECONDS)
+        written = bool(entity) and notification_handler._handle_agrisensor(
+            tenant, [entity], connect=notification_handler._get_bounded_conn) == 1
     except Exception as exc:
         logger.error("sensor_row_pending tenant=%s device=%s reason=%s", tenant, urn, type(exc).__name__)
         return False
@@ -429,14 +430,14 @@ def _named_urns(obs: dict) -> list:
 
 
 @dataloggers.in_step('orion_read', 'Could not read the context broker')
-def _orion_get_entity(tenant_id: str, urn: str) -> Optional[dict]:
+def _orion_get_entity(tenant_id: str, urn: str, timeout: float = 10) -> Optional[dict]:
     """Tenant-scoped read of the FULL entity (an `attrs` filter 404s on an existing one)."""
     if not _is_entity_id(urn):
         raise dataloggers.ApiError(422, 'Not a valid entity id')
     resp = requests.get(
         f"{ORION_URL}/ngsi-ld/v1/entities/{urn}",
         headers=inject_fiware_headers({}, tenant=tenant_id, has_context_in_body=False),
-        timeout=10)
+        timeout=timeout)
     if resp.status_code == 404:
         return None
     if resp.status_code != 200:

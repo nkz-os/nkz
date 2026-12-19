@@ -41,7 +41,7 @@ def test_the_registration_subscription_is_ensured_before_anything_is_written():
 
 
 def test_a_registration_subscription_that_cannot_be_ensured_fails_before_writing():
-    for switch in ("registration", "registration_errors"):
+    for switch in ("registration", "registration_missing"):
         st = _state()
         st.fail[switch] = True
         with wired(st) as w:
@@ -76,12 +76,99 @@ def test_a_failed_row_keeps_the_device_and_says_so(caplog):
         assert any("sensor_row_pending" in m and TENANT in m and URN in m for m in caplog.messages), caplog.messages
 
 
-def test_the_row_writer_connection_is_bounded(monkeypatch):
-    """It now runs on the registration request: a stuck database must not hold the only thread."""
+def test_notify_keeps_the_connection_it_had(monkeypatch):
+    """A lock wait longer than a bound would drop a delivery Orion does not retry: /notify stays unbounded."""
+    import notification_handler as nh
+    seen = {}
+    monkeypatch.setattr(nh, "POSTGRES_URL", "postgresql://db/x")
+    monkeypatch.setattr(nh.psycopg2, "connect", lambda *a, **kw: seen.update(args=a, kw=kw) or object())
+    nh._get_conn()
+    assert seen == {"args": ("postgresql://db/x",), "kw": {}}
+
+
+def test_the_registration_row_connection_is_bounded(monkeypatch):
     import notification_handler as nh
     seen = {}
     monkeypatch.setattr(nh, "POSTGRES_URL", "postgresql://db/x")
     monkeypatch.setattr(nh.psycopg2, "connect", lambda url, **kw: seen.update(url=url, **kw) or object())
-    nh._get_conn()
-    assert seen["connect_timeout"] == 10
-    assert "statement_timeout=10000" in seen["options"]
+    nh._get_bounded_conn()
+    assert seen["connect_timeout"] == nh.ROW_CONNECT_TIMEOUT_SECONDS
+    assert f"statement_timeout={nh.ROW_STATEMENT_TIMEOUT_MS}" in seen["options"]
+
+
+def test_the_registration_tail_is_bounded_below_the_liveness_probe():
+    """GET + connect + the three statements of one row (tenant context, profile, upsert): at most 15 s."""
+    import blueprints.sensors as sensors
+    import notification_handler as nh
+    worst = sensors.ROW_GET_TIMEOUT_SECONDS + nh.ROW_CONNECT_TIMEOUT_SECONDS + 3 * nh.ROW_STATEMENT_TIMEOUT_MS / 1000
+    assert worst <= 15, worst
+
+
+def test_the_registration_row_uses_the_bounded_connection_and_a_short_get(monkeypatch):
+    import blueprints.sensors as sensors
+    import notification_handler as nh
+    seen = {}
+
+    def get(tenant, urn, timeout=None):
+        seen["get_timeout"] = timeout
+        return {"id": urn, "type": "Device"}
+
+    def write(tenant, entities, connect=None):
+        seen["connect"] = connect
+        return 1
+
+    monkeypatch.setattr(sensors, "_orion_get_entity", get)
+    monkeypatch.setattr(nh, "_handle_agrisensor", write)
+    assert sensors._write_sensor_row(TENANT, URN) is True
+    assert seen == {"get_timeout": sensors.ROW_GET_TIMEOUT_SECONDS, "connect": nh._get_bounded_conn}
+
+
+class _FailingConn:
+    def __init__(self, fail_on):
+        self.fail_on, self.rolled_back = fail_on, False
+
+    def cursor(self):
+        conn = self
+
+        class Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params=None):
+                if conn.fail_on == "upsert" and "INSERT INTO sensors" in sql:
+                    raise RuntimeError("upsert failed")
+
+            def fetchone(self):
+                return None
+
+        return Cur()
+
+    def commit(self):
+        if self.fail_on == "commit":
+            raise RuntimeError("commit failed")
+
+    def rollback(self):
+        self.rolled_back = True
+
+    def close(self):
+        pass
+
+
+def test_a_write_that_is_not_committed_counts_zero(monkeypatch):
+    """`_write_sensor_row` and the backfill trust this count: rows rolled back are not rows."""
+    import notification_handler as nh
+    device = {"id": URN, "type": "Device", "name": {"type": "Property", "value": "Sensor 1"}}
+    monkeypatch.setattr(nh, "_set_tenant_context", lambda c, t: None)
+    monkeypatch.setattr(nh, "_registered_device", lambda t, e: {"external_id": "S1", "profile_code": None,
+                                                                "installed_at": None, "status": None})
+    for fail_on in ("commit", "upsert"):
+        conn = _FailingConn(fail_on)
+        monkeypatch.setattr(nh, "_get_conn", lambda: conn)
+        assert nh._handle_agrisensor(TENANT, [device, dict(device, id=URN + "2")]) == 0, fail_on
+        assert conn.rolled_back
+    ok = _FailingConn(None)
+    monkeypatch.setattr(nh, "_get_conn", lambda: ok)
+    assert nh._handle_agrisensor(TENANT, [device]) == 1

@@ -1015,12 +1015,12 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
         state.log.append(("registration", (tenant,)))
         if state.fail.get("registration"):
             raise RuntimeError("broker down")
-        if state.fail.get("registration_errors"):
-            return {"created": 0, "skipped": 0, "converged": 0, "errors": ["t/Device: orion 500"]}
-        return {"created": 2, "skipped": 0, "converged": 0, "errors": []}
+        if state.fail.get("registration_missing"):
+            raise registration_subscriptions.RegistrationSubscriptionMissing("not in place")
 
-    def sensor_row(tenant, entities):
+    def sensor_row(tenant, entities, connect=None):
         state.log.append(("sensor_row", tenant, tuple(e.get("id") for e in entities)))
+        state.row_connect = connect
         if state.fail.get("sensor_row"):
             raise RuntimeError("database down")
         return 0 if state.fail.get("sensor_row_zero") else len(entities)
@@ -1060,7 +1060,7 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
          ExitStack() as more:
         # A second stack: Python caps statically nested blocks at 20.
         more.enter_context(patch.object(notifications, "ensure_device_measurement_subscriptions", bridge))
-        more.enter_context(patch.object(registration_subscriptions, "ensure_for_tenant", registration))
+        more.enter_context(patch.object(registration_subscriptions, "ensure_device_registration", registration))
         more.enter_context(patch.object(notification_handler, "_handle_agrisensor", sensor_row))
         yield SimpleNamespace(orion=orion, dynsec=dyn, iota=iota, state=state)
 

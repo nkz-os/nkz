@@ -189,6 +189,17 @@ def test_confirm_creates_profile_device_and_history(monkeypatch):
     assert outputs[f"{SENSOR}-direction"] == {"sdmAttribute": "windDirection", "statistics": ["last"]}
 
 
+def test_confirm_says_when_the_sensors_row_is_pending(monkeypatch):
+    """The placement goes through `_register_core`; its pending sensors row is said here too."""
+    st = FakeState()
+    declare(st)
+    st.fail["sensor_row_zero"] = True
+    with placed(st, monkeypatch) as (c, w):
+        r = confirm(c)
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()["sensor_row_pending"] is True
+
+
 def test_with_the_gate_open_a_placed_sensor_is_born_on_iota_with_its_instance_profile(monkeypatch):
     # The datalogger link places sensors through `_register_core`: born on iota in the shape in force,
     # the agent holding the DeviceMeasurement mappings of the instance profile (window statistics).

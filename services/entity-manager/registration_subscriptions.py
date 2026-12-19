@@ -9,7 +9,8 @@ A background thread of the serving worker keeps them (`start_heal_thread`): a pa
 the SDK's periodic heal, a full pass every hour and in between a check for missing or paused ones,
 which also covers a tenant the broker has not seen yet. Tenants are read strictly: when the
 database cannot be read nothing is written (never a guessed tenant). A registration ensures its
-own tenant at once (`ensure_for_tenant`), before it writes anything.
+tenant's Device registration subscription at once (`ensure_device_registration`, capped), before it
+writes anything. Without INTERNAL_SERVICE_SECRET nothing is written at all, and it is an error.
 """
 
 import asyncio
@@ -70,18 +71,42 @@ RETIRED_DESCRIPTIONS = frozenset({
 })
 
 
-def registrar() -> SubscriptionRegistrar:
-    """The registrar of the two subscriptions; the receiver auth header follows the env."""
-    auth = {}
-    if INTERNAL_SERVICE_SECRET:
-        auth = {"internal_secret": INTERNAL_SERVICE_SECRET, "derived_tokens": derived_tokens_from_env()}
+# A registration waits for its subscription on the worker's only thread, whose liveness probe kills it
+# after 65-95 s blocked; the SDK's own bound is 30 s per call, retried.
+REGISTRATION_ENSURE_SECONDS = 20
+
+
+class SubscriptionSecretMissing(RuntimeError):
+    """No INTERNAL_SERVICE_SECRET: nothing is written (a PATCH would strip working receivers' tokens)."""
+
+
+class RegistrationSubscriptionMissing(RuntimeError):
+    """The tenant's Device registration subscription is not in place."""
+
+
+def _registrar(subscriptions: list) -> SubscriptionRegistrar:
+    if not INTERNAL_SERVICE_SECRET:
+        # A PATCH replaces `notification` whole: without the secret it would take the token off
+        # subscriptions that work (401, then paused). Fail closed.
+        raise SubscriptionSecretMissing("INTERNAL_SERVICE_SECRET is not set: subscriptions are not written")
     return SubscriptionRegistrar(
         orion_url=ORION_URL,
         notification_url=NOTIFICATION_URL,
-        subscriptions=SUBSCRIPTIONS,
+        subscriptions=subscriptions,
         module_name=MODULE_NAME,
-        **auth,
+        internal_secret=INTERNAL_SERVICE_SECRET,
+        derived_tokens=derived_tokens_from_env(),
     )
+
+
+def registrar() -> SubscriptionRegistrar:
+    """The registrar of the two subscriptions. Raises SubscriptionSecretMissing without the secret."""
+    return _registrar(SUBSCRIPTIONS)
+
+
+def device_registrar() -> SubscriptionRegistrar:
+    """The registrar of the Device registration subscription alone (what a registration needs)."""
+    return _registrar([sub for sub in SUBSCRIPTIONS if sub["type"] == "Device"])
 
 
 async def active_tenants() -> list:
@@ -128,22 +153,48 @@ async def remove_retired(tenant_ids: list) -> int:
 
 
 async def heal_forever(reg: SubscriptionRegistrar | None = None) -> None:
-    """A pass at start (and the retired ones out), then the SDK's periodic heal. Never returns."""
+    """A pass at start (and the retired ones out), then the SDK's periodic heal. Never returns.
+
+    Raises SubscriptionSecretMissing, before writing anything, when there is no secret.
+    """
+    if not INTERNAL_SERVICE_SECRET:
+        logger.error("subscription_secret_missing: INTERNAL_SERVICE_SECRET is not set, no subscription is written")
+        raise SubscriptionSecretMissing("INTERNAL_SERVICE_SECRET is not set")
     reg = reg or registrar()
     try:
         tenants = await active_tenants()
     except Exception:
         tenants = None  # logged by active_tenants; nothing is written, the periodic heal retries
     if tenants is not None:
-        try:
-            result = await reg.ensure_all(tenants)
-            log = logger.error if result["errors"] else logger.info
-            log("Subscription start pass: tenants=%d created=%d skipped=%d converged=%d errors=%d",
-                len(tenants), result["created"], result["skipped"], result["converged"], len(result["errors"]))
-        except Exception as e:
-            logger.error("Subscription start pass failed, the periodic heal retries: %s", e)
-        await remove_retired(tenants)
+        placed, totals = await _start_pass(reg, tenants)
+        log = logger.warning if not tenants else (logger.error if totals["errors"] else logger.info)
+        log("Subscription start pass: tenants=%d placed=%d created=%d skipped=%d converged=%d errors=%d",
+            len(tenants), len(placed), totals["created"], totals["skipped"], totals["converged"], totals["errors"])
+        if placed:
+            await remove_retired(placed)
     await reg.periodic_heal(active_tenants, HEAL_INTERVAL_MINUTES)
+
+
+async def _start_pass(reg: SubscriptionRegistrar, tenants: list) -> tuple:
+    """Ensure tenant by tenant; the tenants whose two subscriptions were created or converged in this pass.
+
+    Only those get their retired copies removed: where the canonical one could not be placed, an old copy
+    may be all the tenant has.
+    """
+    placed, totals = [], {"created": 0, "skipped": 0, "converged": 0, "errors": 0}
+    for tenant_id in tenants:
+        try:
+            result = await reg.ensure_all([tenant_id])
+        except Exception as e:
+            logger.error("Subscription start pass failed for %s, the periodic heal retries: %s", tenant_id, e)
+            totals["errors"] += 1
+            continue
+        for key in ("created", "skipped", "converged"):
+            totals[key] += result[key]
+        totals["errors"] += len(result["errors"])
+        if result["created"] + result["converged"] == len(SUBSCRIPTIONS):
+            placed.append(tenant_id)
+    return placed, totals
 
 
 RESTART_FIRST_SECONDS = 30
@@ -170,6 +221,20 @@ def start_heal_thread() -> threading.Thread:
     return thread
 
 
-def ensure_for_tenant(tenant_id: str) -> dict:
-    """Both subscriptions in one tenant, now (registration path); the registrar's result."""
-    return asyncio.run(registrar().ensure_all([tenant_id]))
+def ensure_device_registration(tenant_id: str) -> None:
+    """The tenant's Device registration subscription, in place now (registration path), within a total cap.
+
+    In place = created, or already there (409; its convergence may fail and is logged). Raises
+    RegistrationSubscriptionMissing otherwise, SubscriptionSecretMissing without the secret.
+    DeviceCommand tracking is not a registration's business: the heal keeps it.
+    """
+    reg = device_registrar()
+    try:
+        result = asyncio.run(asyncio.wait_for(reg.ensure_all([tenant_id]), REGISTRATION_ENSURE_SECONDS))
+    except Exception as e:
+        raise RegistrationSubscriptionMissing(f"{type(e).__name__}: {e}") from e
+    if result["created"] + result["skipped"] < 1:
+        raise RegistrationSubscriptionMissing("; ".join(result["errors"]) or "not created")
+    if result["errors"]:
+        logger.warning("Device registration subscription in place for %s with registrar errors: %s",
+                       tenant_id, result["errors"])

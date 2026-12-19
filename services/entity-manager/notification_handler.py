@@ -64,16 +64,24 @@ def _notify_unauthorized() -> bool:
 POSTGRES_URL = os.getenv("POSTGRES_URL", "")
 
 
-# Bounded: the sensors row is also written on the registration request, the worker's only thread.
-CONNECT_TIMEOUT_SECONDS = 10
-STATEMENT_TIMEOUT_MS = 10000
-
-
 def _get_conn():
     if not POSTGRES_URL:
         raise RuntimeError("POSTGRES_URL not set")
-    return psycopg2.connect(POSTGRES_URL, connect_timeout=CONNECT_TIMEOUT_SECONDS,
-                            options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}")
+    return psycopg2.connect(POSTGRES_URL)
+
+
+# The registration writes its own row on the worker's only thread: there a stuck database must not hold
+# the request (its liveness probe kills the worker). /notify keeps `_get_conn`: a lock wait there must
+# not drop a delivery Orion does not retry.
+ROW_CONNECT_TIMEOUT_SECONDS = 3
+ROW_STATEMENT_TIMEOUT_MS = 2500
+
+
+def _get_bounded_conn():
+    if not POSTGRES_URL:
+        raise RuntimeError("POSTGRES_URL not set")
+    return psycopg2.connect(POSTGRES_URL, connect_timeout=ROW_CONNECT_TIMEOUT_SECONDS,
+                            options=f"-c statement_timeout={ROW_STATEMENT_TIMEOUT_MS}")
 
 
 def _set_tenant_context(conn, tenant_id: str) -> None:
@@ -244,10 +252,13 @@ def handle_notification():
         return internal_error(e, 'notification_handler')
 
 
-def _handle_agrisensor(tenant_id: str, entities: list) -> int:
-    """Persist Device (or legacy AgriSensor) entities to the sensors table."""
+def _handle_agrisensor(tenant_id: str, entities: list, connect=None) -> int:
+    """Persist Device (or legacy AgriSensor) entities to the sensors table; the rows committed.
+
+    `connect` opens the connection (`_get_conn` by default). 0 when nothing was committed.
+    """
     persisted = 0
-    conn = _get_conn()
+    conn = (connect or _get_conn)()
     try:
         _set_tenant_context(conn, tenant_id)
         with conn.cursor() as cur:
@@ -350,7 +361,7 @@ def _handle_agrisensor(tenant_id: str, entities: list) -> int:
             "Error in _handle_agrisensor: %s", e, exc_info=True
         )
         conn.rollback()
-        return persisted
+        return 0  # rolled back: none of the rows counted so far is in the table
     finally:
         conn.close()
 
