@@ -251,7 +251,7 @@ export const Sensors: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center bg-nkz-surface p-6 rounded-2xl shadow-sm border border-nkz-border">
+      <div className="flex flex-wrap gap-4 justify-between items-center bg-nkz-surface p-6 rounded-2xl shadow-sm border border-nkz-border">
         <div>
           <h1 className="text-2xl font-bold text-nkz-text-primary flex items-center gap-3">
             <Activity className="w-8 h-8 text-teal-600" />
