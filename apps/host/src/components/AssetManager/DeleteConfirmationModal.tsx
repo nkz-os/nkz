@@ -280,7 +280,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
               isConfirmEnabled
                 ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-nkz-surface-sunken text-nkz-muted cursor-not-allowed'
+                : 'bg-nkz-border text-nkz-muted cursor-not-allowed'
             }`}
           >
             {isDeleting ? (
