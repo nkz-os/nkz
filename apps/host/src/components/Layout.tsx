@@ -36,7 +36,7 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-nkz-bg-secondary dark:bg-gray-900 transition-colors duration-200 host-protected">
+    <div className="min-h-screen bg-nkz-canvas dark:bg-gray-900 transition-colors duration-200 host-protected">
       {/* Global Loading Bar */}
       <LoadingBar />
 
