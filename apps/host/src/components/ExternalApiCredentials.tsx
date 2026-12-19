@@ -243,7 +243,7 @@ export const ExternalApiCredentials: React.FC = () => {
 
   return (
     <div className="bg-white rounded-lg shadow p-6">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-nkz-info-soft rounded-lg flex items-center justify-center">
             <Key className="w-5 h-5 text-nkz-info" />
