@@ -114,7 +114,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
       onClick={handleCancel}
     >
       <div
-        className="bg-white rounded-lg shadow-2xl max-w-2xl w-full mx-4 max-h-[90vh] flex flex-col"
+        className="bg-nkz-surface rounded-lg shadow-2xl max-w-2xl w-full mx-4 max-h-[90vh] flex flex-col"
         onClick={((e: any) => e.stopPropagation()) as any}
       >
         {/* Header */}
@@ -132,7 +132,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
               )}
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-gray-900">
+              <h3 className="text-lg font-semibold text-nkz-text-primary">
                 {isBlockedByDependencies 
                   ? 'No se puede eliminar'
                   : 'Confirmar eliminación'
@@ -146,7 +146,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
           {!isDeleting && (
             <Button variant="ghost"
               onClick={handleCancel}
-              className="p-1 rounded-lg hover:bg-nkz-bg-secondary text-nkz-muted hover:text-gray-600 transition-colors"
+              className="p-1 rounded-lg hover:bg-nkz-bg-secondary text-nkz-muted hover:text-nkz-text-secondary transition-colors"
               aria-label="Cerrar"
             >
               <X className="w-5 h-5" />
@@ -158,14 +158,14 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
         <div className="flex-1 overflow-y-auto p-6">
           {/* Dependency Warning (if blocked) */}
           {isBlockedByDependencies && hasDependencies && (
-            <div className="mb-6 p-4 bg-nkz-danger-soft border border-red-200 rounded-lg">
+            <div className="mb-6 p-4 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg">
               <div className="flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 text-nkz-danger-strong flex-shrink-0 mt-0.5" />
                 <div className="flex-1">
-                  <h4 className="font-medium text-red-900 mb-2">
+                  <h4 className="font-medium text-nkz-danger-strong mb-2">
                     Dependencias encontradas
                   </h4>
-                  <p className="text-sm text-red-800 mb-3">
+                  <p className="text-sm text-nkz-danger-strong mb-3">
                     Esta(s) entidad(es) tienen elementos asociados que deben ser eliminados o movidos primero:
                   </p>
                   <ul className="space-y-2">
@@ -188,14 +188,14 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
 
           {/* Dependency Info (if not blocked but has dependencies) */}
           {!isBlockedByDependencies && hasDependencies && (
-            <div className="mb-6 p-4 bg-nkz-warning-soft border border-yellow-200 rounded-lg">
+            <div className="mb-6 p-4 bg-nkz-warning-soft border border-nkz-warning/30 rounded-lg">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-nkz-warning flex-shrink-0 mt-0.5" />
                 <div className="flex-1">
-                  <h4 className="font-medium text-yellow-900 mb-2">
+                  <h4 className="font-medium text-nkz-warning-strong mb-2">
                     Información sobre dependencias
                   </h4>
-                  <p className="text-sm text-yellow-800">
+                  <p className="text-sm text-nkz-warning-strong">
                     Se encontraron elementos asociados. Estos quedarán huérfanos (apuntando a entidades que ya no existen).
                   </p>
                 </div>
@@ -205,16 +205,16 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
 
           {/* Entities List */}
           <div className="mb-6">
-            <p className="text-sm text-gray-600 mb-3">
+            <p className="text-sm text-nkz-text-secondary mb-3">
               Estás a punto de eliminar <strong>{entityCount}</strong> entidad(es):
             </p>
             <div className="max-h-60 overflow-y-auto border border-nkz-border rounded-lg">
-              <ul className="divide-y divide-gray-100">
+              <ul className="divide-y divide-nkz-border">
                 {entities.slice(0, 10).map((entity) => (
                   <li key={entity.id} className="p-3 hover:bg-nkz-bg-secondary">
                     <div className="flex items-center justify-between">
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium text-gray-900 truncate">
+                        <div className="font-medium text-nkz-text-primary truncate">
                           {entity.name}
                         </div>
                         <div className="text-xs text-nkz-muted mt-0.5">
@@ -236,7 +236,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
           {/* Confirmation Input (only if not blocked) */}
           {!isBlockedByDependencies && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                 Escribe <strong className="text-nkz-danger-strong">{REQUIRED_CONFIRM_TEXT}</strong> para confirmar:
               </label>
               <Input
@@ -258,7 +258,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
 
           {/* Loading State for Dependency Check */}
           {isCheckingDependencies && (
-            <div className="flex items-center justify-center py-4 gap-2 text-sm text-gray-600">
+            <div className="flex items-center justify-center py-4 gap-2 text-sm text-nkz-text-secondary">
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Verificando dependencias...</span>
             </div>
@@ -270,7 +270,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
           <Button
             onClick={handleCancel}
             disabled={isDeleting || isCheckingDependencies}
-            className="px-4 py-2 text-gray-700 bg-white border border-nkz-border rounded-lg hover:bg-nkz-bg-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="px-4 py-2 text-nkz-text-secondary bg-nkz-surface border border-nkz-border rounded-lg hover:bg-nkz-bg-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             Cancelar
           </Button>
@@ -280,7 +280,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
               isConfirmEnabled
                 ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-gray-300 text-nkz-muted cursor-not-allowed'
+                : 'bg-nkz-border text-nkz-muted cursor-not-allowed'
             }`}
           >
             {isDeleting ? (

@@ -187,10 +187,10 @@ export const Sensors: React.FC = () => {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'online': return 'bg-nkz-success-soft text-green-800 border-green-200';
-      case 'warning': return 'bg-nkz-warning-soft text-yellow-800 border-yellow-200';
-      case 'offline': return 'bg-nkz-danger-soft text-red-800 border-red-200';
-      default: return 'bg-nkz-bg-secondary text-gray-800 border-nkz-border';
+      case 'online': return 'bg-nkz-success-soft text-nkz-success-strong border-nkz-success/30';
+      case 'warning': return 'bg-nkz-warning-soft text-nkz-warning-strong border-nkz-warning/30';
+      case 'offline': return 'bg-nkz-danger-soft text-nkz-danger-strong border-nkz-danger/30';
+      default: return 'bg-nkz-bg-secondary text-nkz-text-secondary border-nkz-border';
     }
   };
 
@@ -251,9 +251,9 @@ export const Sensors: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+      <div className="flex justify-between items-center bg-nkz-surface p-6 rounded-2xl shadow-sm border border-nkz-border">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-3">
+          <h1 className="text-2xl font-bold text-nkz-text-primary flex items-center gap-3">
             <Activity className="w-8 h-8 text-teal-600" />
             {t('sensors.title')}
           </h1>
@@ -264,7 +264,7 @@ export const Sensors: React.FC = () => {
         <div className="flex gap-3">
           <Button
             onClick={loadSensors}
-            className="px-4 py-2.5 bg-nkz-bg-secondary text-gray-700 rounded-xl hover:bg-nkz-bg-secondary transition flex items-center gap-2 border border-nkz-border font-medium"
+            className="px-4 py-2.5 bg-nkz-bg-secondary text-nkz-text-secondary rounded-xl hover:bg-nkz-bg-secondary transition flex items-center gap-2 border border-nkz-border font-medium"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             {t('common.refresh')}
@@ -290,31 +290,31 @@ export const Sensors: React.FC = () => {
       {/* Health Summary Bar */}
       {!loading && sensors.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl border border-nkz-border p-4 flex items-center gap-3">
+          <div className="bg-nkz-surface rounded-xl border border-nkz-border p-4 flex items-center gap-3">
             <div className="p-2 bg-nkz-success-soft rounded-lg"><Wifi className="w-5 h-5 text-nkz-success" /></div>
             <div>
-              <div className="text-2xl font-bold text-gray-900">{healthSummary.online}</div>
+              <div className="text-2xl font-bold text-nkz-text-primary">{healthSummary.online}</div>
               <div className="text-xs text-nkz-muted">{t('sensors.online')}</div>
             </div>
           </div>
-          <div className="bg-white rounded-xl border border-nkz-border p-4 flex items-center gap-3">
+          <div className="bg-nkz-surface rounded-xl border border-nkz-border p-4 flex items-center gap-3">
             <div className="p-2 bg-nkz-warning-soft rounded-lg"><AlertTriangle className="w-5 h-5 text-nkz-warning" /></div>
             <div>
-              <div className="text-2xl font-bold text-gray-900">{healthSummary.warning}</div>
+              <div className="text-2xl font-bold text-nkz-text-primary">{healthSummary.warning}</div>
               <div className="text-xs text-nkz-muted">{t('sensors.intermittent')}</div>
             </div>
           </div>
-          <div className="bg-white rounded-xl border border-nkz-border p-4 flex items-center gap-3">
+          <div className="bg-nkz-surface rounded-xl border border-nkz-border p-4 flex items-center gap-3">
             <div className="p-2 bg-nkz-danger-soft rounded-lg"><WifiOff className="w-5 h-5 text-nkz-danger-strong" /></div>
             <div>
-              <div className="text-2xl font-bold text-gray-900">{healthSummary.offline}</div>
+              <div className="text-2xl font-bold text-nkz-text-primary">{healthSummary.offline}</div>
               <div className="text-xs text-nkz-muted">{t('sensors.offline')}</div>
             </div>
           </div>
-          <div className="bg-white rounded-xl border border-nkz-border p-4 flex items-center gap-3">
+          <div className="bg-nkz-surface rounded-xl border border-nkz-border p-4 flex items-center gap-3">
             <div className="p-2 bg-nkz-bg-secondary rounded-lg"><HelpCircle className="w-5 h-5 text-nkz-muted" /></div>
             <div>
-              <div className="text-2xl font-bold text-gray-900">{healthSummary.unknown}</div>
+              <div className="text-2xl font-bold text-nkz-text-primary">{healthSummary.unknown}</div>
               <div className="text-xs text-nkz-muted">{t('sensors.no_signal')}</div>
             </div>
           </div>
@@ -322,7 +322,7 @@ export const Sensors: React.FC = () => {
       )}
 
       {/* Main Grid */}
-      <div className="bg-white rounded-2xl shadow-sm border border-nkz-border overflow-hidden">
+      <div className="bg-nkz-surface rounded-2xl shadow-sm border border-nkz-border overflow-hidden">
         {/* Toolbar */}
         <div className="p-4 border-b border-nkz-border flex justify-between items-center bg-nkz-bg-secondary/50">
           <div className="relative max-w-md w-full">
@@ -332,7 +332,7 @@ export const Sensors: React.FC = () => {
               placeholder={t('common.search')}
               value={searchTerm}
               onChange={(e: any) => { setSearchTerm(e.target.value); setPage(0); }}
-              className="w-full pl-10 pr-4 py-2 bg-white border border-nkz-border rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent text-sm"
+              className="w-full pl-10 pr-4 py-2 bg-nkz-surface border border-nkz-border rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent text-sm"
             />
           </div>
           <div className="flex items-center gap-4 text-sm text-nkz-muted">
@@ -365,15 +365,15 @@ export const Sensors: React.FC = () => {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-nkz-border">
               {loading && sensors.length === 0 ? (
                 [...Array(5)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-32"></div></td>
-                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-16"></div></td>
-                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-24"></div></td>
-                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-20"></div></td>
-                    <td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-24"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-32"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-16"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-24"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-20"></div></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-24"></div></td>
                     <td className="px-6 py-4"></td>
                   </tr>
                 ))
@@ -386,7 +386,7 @@ export const Sensors: React.FC = () => {
               ) : sensors.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-16 text-center text-nkz-muted">
-                    <Gauge className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                    <Gauge className="w-12 h-12 text-nkz-text-muted mx-auto mb-3" />
                     <p className="font-medium">{t('sensors.empty_title')}</p>
                     <p className="text-sm mt-1 max-w-md mx-auto">
                       {t('sensors.empty_subtitle')}
@@ -425,7 +425,7 @@ export const Sensors: React.FC = () => {
                               <Gauge className="w-5 h-5" />
                             </div>
                             <div>
-                              <div className="font-medium text-gray-900">
+                              <div className="font-medium text-nkz-text-primary">
                                 {sensor.name?.value || t('sensors.unnamed')}
                               </div>
                               <div className="text-xs text-nkz-muted font-mono mt-0.5" title={sensor.id}>
@@ -437,7 +437,7 @@ export const Sensors: React.FC = () => {
                         <td className="px-6 py-4">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getStatusColor(status)}`}>
                             <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${status === 'online' ? 'bg-nkz-success animate-pulse' :
-                                status === 'warning' ? 'bg-nkz-warning' : 'bg-gray-400'
+                                status === 'warning' ? 'bg-nkz-warning' : 'bg-nkz-text-muted'
                               }`}></span>
                             {getStatusLabel(status)}
                           </span>
@@ -449,7 +449,7 @@ export const Sensors: React.FC = () => {
                                 <div key={attr.key} className="flex items-center gap-1.5 text-xs">
                                   <Thermometer className="w-3 h-3 text-nkz-muted flex-shrink-0" />
                                   <span className="text-nkz-muted truncate max-w-[80px]" title={attr.key}>{attr.key}:</span>
-                                  <span className="font-medium text-gray-800">
+                                  <span className="font-medium text-nkz-text-primary">
                                     {formatReading(attr.value)}
                                   </span>
                                 </div>
@@ -465,8 +465,8 @@ export const Sensors: React.FC = () => {
                               <Battery className={`w-4 h-4 ${battery > 50 ? 'text-green-500' :
                                   battery > 20 ? 'text-yellow-500' : 'text-nkz-danger-strong'
                                 }`} />
-                              <span className="text-sm font-medium text-gray-700">{battery}%</span>
-                              <div className="w-16 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                              <span className="text-sm font-medium text-nkz-text-secondary">{battery}%</span>
+                              <div className="w-16 h-1.5 bg-nkz-surface-sunken rounded-full overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${battery > 50 ? 'bg-nkz-success' :
                                       battery > 20 ? 'bg-nkz-warning' : 'bg-nkz-danger'
@@ -481,7 +481,7 @@ export const Sensors: React.FC = () => {
                         </td>
                         <td className="px-6 py-4">
                           {lastSignalDate ? (
-                            <div className="flex items-center gap-1.5 text-sm text-gray-600">
+                            <div className="flex items-center gap-1.5 text-sm text-nkz-text-secondary">
                               <Calendar className="w-3.5 h-3.5 text-nkz-muted" />
                               <span title={parseISO(lastSignalDate).toLocaleString()}>
                                 {formatDistanceToNow(parseISO(lastSignalDate), { addSuffix: true, locale: getDateLocale() })}
@@ -503,7 +503,7 @@ export const Sensors: React.FC = () => {
                             {canEdit && (
                               <Button variant="ghost"
                                 onClick={() => handleDelete(sensor)}
-                                className="inline-flex items-center gap-1 text-sm font-medium text-nkz-danger-strong hover:text-red-800 transition px-3 py-1.5 rounded-lg hover:bg-nkz-danger-soft"
+                                className="inline-flex items-center gap-1 text-sm font-medium text-nkz-danger-strong transition px-3 py-1.5 rounded-lg hover:bg-nkz-danger-soft"
                                 title={t('common.delete')}
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -520,26 +520,26 @@ export const Sensors: React.FC = () => {
         </div>
 
         {/* Pagination Controls */}
-        <div className="bg-white border-t border-nkz-border px-6 py-4 flex items-center justify-between">
+        <div className="bg-nkz-surface border-t border-nkz-border px-6 py-4 flex items-center justify-between">
           <div className="flex-1 flex justify-between sm:hidden">
             <Button
               onClick={() => setPage(currentPage > 0 ? currentPage - 1 : 0)}
               disabled={currentPage === 0}
-              className="relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-nkz-bg-secondary disabled:opacity-50"
+              className="relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-nkz-text-secondary bg-nkz-surface hover:bg-nkz-bg-secondary disabled:opacity-50"
             >
               Anterior
             </Button>
             <Button
               onClick={() => setPage(currentPage + 1)}
               disabled={(currentPage + 1) * pageSize >= found.length}
-              className="ml-3 relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-nkz-bg-secondary disabled:opacity-50"
+              className="ml-3 relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-nkz-text-secondary bg-nkz-surface hover:bg-nkz-bg-secondary disabled:opacity-50"
             >
               Siguiente
             </Button>
           </div>
           <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm text-gray-700">
+              <p className="text-sm text-nkz-text-secondary">
                 Mostrando <span className="font-medium">{found.length === 0 ? 0 : currentPage * pageSize + 1}</span> a <span className="font-medium">{Math.min((currentPage + 1) * pageSize, found.length)}</span> de <span className="font-medium">{found.length}</span> resultados
               </p>
             </div>
@@ -548,19 +548,19 @@ export const Sensors: React.FC = () => {
                 <Button
                   onClick={() => setPage(currentPage > 0 ? currentPage - 1 : 0)}
                   disabled={currentPage === 0}
-                  className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-nkz-border bg-white text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
+                  className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-nkz-border bg-nkz-surface text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
                 >
                   <span className="sr-only">Anterior</span>
                   <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                 </Button>
                 {/* Simplified page numbers - just show current */}
-                <span className="relative inline-flex items-center px-4 py-2 border border-nkz-border bg-white text-sm font-medium text-gray-700">
+                <span className="relative inline-flex items-center px-4 py-2 border border-nkz-border bg-nkz-surface text-sm font-medium text-nkz-text-secondary">
                   Página {currentPage + 1}
                 </span>
                 <Button
                   onClick={() => setPage(currentPage + 1)}
                   disabled={(currentPage + 1) * pageSize >= found.length}
-                  className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-nkz-border bg-white text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
+                  className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-nkz-border bg-nkz-surface text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
                 >
                   <span className="sr-only">Siguiente</span>
                   <ChevronRight className="h-5 w-5" aria-hidden="true" />
