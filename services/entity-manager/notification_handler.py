@@ -74,7 +74,7 @@ def _get_conn():
 # the request (its liveness probe kills the worker). /notify keeps `_get_conn`: a lock wait there must
 # not drop a delivery Orion does not retry.
 ROW_CONNECT_TIMEOUT_SECONDS = 3
-ROW_STATEMENT_TIMEOUT_MS = 2500
+ROW_STATEMENT_TIMEOUT_MS = 2000
 
 
 def _get_bounded_conn():

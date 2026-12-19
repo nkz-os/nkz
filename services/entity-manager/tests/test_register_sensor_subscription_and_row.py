@@ -96,11 +96,51 @@ def test_the_registration_row_connection_is_bounded(monkeypatch):
     assert f"statement_timeout={nh.ROW_STATEMENT_TIMEOUT_MS}" in seen["options"]
 
 
-def test_the_registration_tail_is_bounded_below_the_liveness_probe():
-    """GET + connect + the three statements of one row (tenant context, profile, upsert): at most 15 s."""
+class _CountingConn:
+    def __init__(self):
+        self.statements = []
+
+    def cursor(self):
+        conn = self
+
+        class Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params=None):
+                conn.statements.append(sql.split()[0].upper())
+
+            def fetchone(self):
+                return (7,)
+
+        return Cur()
+
+    def commit(self):
+        self.statements.append("COMMIT")
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def test_the_registration_tail_is_bounded_below_the_liveness_probe(monkeypatch):
+    """GET (connect + read) + connect + every statement one row sends, the commit included: at most 15 s."""
     import blueprints.sensors as sensors
     import notification_handler as nh
-    worst = sensors.ROW_GET_TIMEOUT_SECONDS + nh.ROW_CONNECT_TIMEOUT_SECONDS + 3 * nh.ROW_STATEMENT_TIMEOUT_MS / 1000
+    conn = _CountingConn()
+    monkeypatch.setattr(nh, "_registered_device", lambda t, e: {"external_id": "S1", "profile_code": "p1",
+                                                                "installed_at": None, "status": None})
+    device = {"id": URN, "type": "Device", "name": {"type": "Property", "value": "Sensor 1"}}
+    assert nh._handle_agrisensor(TENANT, [device], connect=lambda: conn) == 1
+    statements = len(conn.statements)
+    assert statements == 4, conn.statements  # tenant context, profile, upsert, commit
+    get_connect, get_read = sensors.ROW_GET_TIMEOUT_SECONDS
+    worst = get_connect + get_read + nh.ROW_CONNECT_TIMEOUT_SECONDS + statements * nh.ROW_STATEMENT_TIMEOUT_MS / 1000
     assert worst <= 15, worst
 
 

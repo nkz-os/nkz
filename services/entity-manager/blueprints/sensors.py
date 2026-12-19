@@ -285,8 +285,8 @@ def _ensure_registration_subscription(tenant: str) -> None:
 
 
 # The row is written after the Device exists, on the worker's only thread: GET + a bounded connection
-# (notification_handler.ROW_*) stay under 15 s together (a test holds it).
-ROW_GET_TIMEOUT_SECONDS = 4
+# (notification_handler.ROW_*) stay under 15 s together (a test holds it). (connect, read) for requests.
+ROW_GET_TIMEOUT_SECONDS = (2, 2)
 
 
 def _write_sensor_row(tenant: str, urn: str) -> bool:
@@ -430,7 +430,7 @@ def _named_urns(obs: dict) -> list:
 
 
 @dataloggers.in_step('orion_read', 'Could not read the context broker')
-def _orion_get_entity(tenant_id: str, urn: str, timeout: float = 10) -> Optional[dict]:
+def _orion_get_entity(tenant_id: str, urn: str, timeout=10) -> Optional[dict]:
     """Tenant-scoped read of the FULL entity (an `attrs` filter 404s on an existing one)."""
     if not _is_entity_id(urn):
         raise dataloggers.ApiError(422, 'Not a valid entity id')
