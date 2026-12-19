@@ -35,6 +35,8 @@ import link_routing
 import link_store
 import device_models
 import device_profile
+import notification_handler
+import registration_subscriptions
 import observation_catalogue
 from common.context_aliases import canonical_attribute
 from common.ngsi_read_guard import MAX_URI_CHARS, valid_identifier
@@ -264,6 +266,46 @@ def _ensure_bridge_subscription(tenant: str) -> None:
                      tenant, len(errors))
         raise dataloggers.ApiError(502, 'Could not ensure the telemetry subscription',
                                    'bridge_subscription')
+
+
+def _ensure_registration_subscription(tenant: str) -> None:
+    """This tenant's Device registration subscription, before anything is written.
+
+    Orion-LD notifies no entity that already exists when a subscription is created, so a Device
+    written before it would never reach the sensors table; a registrar error fails the
+    registration (502), as the bridge does.
+    """
+    try:
+        result = registration_subscriptions.ensure_for_tenant(tenant)
+    except Exception as exc:
+        logger.error("registration subscription not ensured for tenant %s: %s", tenant, type(exc).__name__)
+        raise dataloggers.ApiError(502, 'Could not ensure the device registration subscription',
+                                   'registration_subscription')
+    errors = (result or {}).get('errors') if isinstance(result, dict) else None
+    if errors:
+        logger.error("registration subscription not ensured for tenant %s: %d registrar error(s)",
+                     tenant, len(errors))
+        raise dataloggers.ApiError(502, 'Could not ensure the device registration subscription',
+                                   'registration_subscription')
+
+
+def _write_sensor_row(tenant: str, urn: str) -> bool:
+    """The sensors row of a just registered Device, from the Device as the broker holds it.
+
+    Written here, with the function the notification uses, because a subscription just created
+    may not fire yet on another broker replica. Never raises: False when the row is not written
+    (the notification or `sensors_backfill.py` writes it later).
+    """
+    try:
+        entity = _orion_get_entity(tenant, urn)
+        written = bool(entity) and notification_handler._handle_agrisensor(tenant, [entity]) == 1
+    except Exception as exc:
+        logger.error("sensor_row_pending tenant=%s device=%s reason=%s", tenant, urn, type(exc).__name__)
+        return False
+    if not written:
+        logger.error("sensor_row_pending tenant=%s device=%s reason=%s", tenant, urn,
+                     "not in the broker" if not entity else "not written")
+    return written
 
 
 # ---- observation context and deployments ---------------------------------------
@@ -663,6 +705,10 @@ def _register_core(tenant: str, data: dict) -> tuple:
         mobility=obs.get('mobility', 'fixed'),
         location=(lon, lat))
 
+    if is_device:
+        # Before the first write: the Device's creation must find its subscription in place.
+        _ensure_registration_subscription(tenant_id)
+
     undo = dataloggers.UndoStack()
     try:
         # Opened before the entity so the Orion body already carries deploymentId; its
@@ -714,6 +760,10 @@ def _register_core(tenant: str, data: dict) -> tuple:
     }
     if isinstance(acl, dict) and acl.get('needs_rotation'):
         body['needs_rotation'] = True
+    # The Device works without its row (telemetry does not read it), so a failed write is said,
+    # never undone.
+    if is_device and not _write_sensor_row(tenant_id, orion_entity_id):
+        body['sensor_row_pending'] = True
     return body, 201
 
 

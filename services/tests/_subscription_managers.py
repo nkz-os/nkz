@@ -18,8 +18,17 @@ MANAGERS = sorted(SERVICES_DIR.glob("*/subscription_manager.py")) + sorted(
 )
 
 # Present in every checkout; asserted so an empty or broken glob fails loudly
-# instead of making every parametrized test vacuously pass.
-KNOWN = {"entity-manager", "telemetry_worker"}
+# instead of making every parametrized test vacuously pass. entity-manager keeps
+# its own subscriptions through the SDK registrar (registration_subscriptions.py),
+# whose invariants are the SDK's tests; its types are checked by SDK_DECLARATIONS.
+KNOWN = {"telemetry_worker"}
+
+# Subscriptions declared for the SDK registrar: (file, list name). One dict per
+# subscription, its entity type under "type".
+SDK_DECLARATIONS = [
+    ("entity-manager/registration_subscriptions.py", "SUBSCRIPTIONS"),
+    ("entity-manager/blueprints/notifications.py", "DEVICE_MEASUREMENT_SUBSCRIPTIONS"),
+]
 
 
 def service_id(path: pathlib.Path) -> str:
@@ -78,3 +87,15 @@ def _values_for_key(node, key: str):
         for k, v in zip(sub.keys, sub.values):
             if isinstance(k, ast.Constant) and k.value == key:
                 yield v
+
+
+def declared_types(path: pathlib.Path, name: str) -> set:
+    """Entity types of an SDK registrar declaration `name = [{"type": ...}, ...]`, read from the source."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    types: set = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
+            for value in _values_for_key(node.value, "type"):
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    types.add(value.value)
+    return types

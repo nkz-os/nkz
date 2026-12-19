@@ -64,10 +64,16 @@ def _notify_unauthorized() -> bool:
 POSTGRES_URL = os.getenv("POSTGRES_URL", "")
 
 
+# Bounded: the sensors row is also written on the registration request, the worker's only thread.
+CONNECT_TIMEOUT_SECONDS = 10
+STATEMENT_TIMEOUT_MS = 10000
+
+
 def _get_conn():
     if not POSTGRES_URL:
         raise RuntimeError("POSTGRES_URL not set")
-    return psycopg2.connect(POSTGRES_URL)
+    return psycopg2.connect(POSTGRES_URL, connect_timeout=CONNECT_TIMEOUT_SECONDS,
+                            options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}")
 
 
 def _set_tenant_context(conn, tenant_id: str) -> None:

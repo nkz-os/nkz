@@ -40,7 +40,7 @@ def test_filter_over_another_table(db):
 @pytest.mark.parametrize("path, name", [
     ("telemetry-worker/telemetry_worker/subscription_manager.py", "ACTIVE_TENANT_IDS_SQL"),
     ("telemetry-worker/telemetry_worker/recompute.py", "ACTIVE_TENANT_IDS_SQL"),
-    ("entity-manager/subscription_manager.py", "ACTIVE_TENANT_IDS_SQL"),
+    ("entity-manager/registration_subscriptions.py", "read_active_tenant_ids"),
     ("entity-manager/blueprints/notifications.py", "ACTIVE_TENANT_IDS_SQL"),
     ("entity-manager/parcel_reconcile.py", "TENANT_IS_ACTIVE_SQL"),
     ("weather-worker/weather_worker/parcel_engine.py", "TENANT_IS_ACTIVE_SQL"),
