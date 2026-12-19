@@ -1224,7 +1224,7 @@ def test_importing_it_has_no_side_effects(image):
         import device_official_backfill
         assert threading.active_count() == 1, threading.enumerate()
         assert logging.getLogger().handlers == handlers
-        served = [m for m in ("entity_management_api", "subscription_manager", "notification_handler",
+        served = [m for m in ("entity_management_api", "registration_subscriptions", "notification_handler",
                               "blueprints", "blueprints.notifications") if m in sys.modules]
         assert not served, served
     """)

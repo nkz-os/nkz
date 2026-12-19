@@ -510,6 +510,8 @@ def _confirm_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict, user: 
             raise
         if registered.get("needs_rotation"):
             result["needs_rotation"] = True
+        if registered.get("sensor_row_pending"):
+            result["sensor_row_pending"] = True
 
     if not _connect(tenant, dl_id, sensor_uid, external_id, urn):
         # The datalogger vanished between the registration and now. The instance profile goes unless

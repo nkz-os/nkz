@@ -12,7 +12,6 @@ from datetime import datetime
 from typing import Dict, Any
 
 import requests
-import threading
 
 from flask import Flask, request, jsonify, g, Response
 from flask_cors import CORS
@@ -267,39 +266,19 @@ try:
 except Exception as e:
     logger.error('Failed to register notifications blueprint: %s', e)
 
-# ---------------------------------------------------------------------------
-# NGSI-LD subscription bootstrap at startup
-# ---------------------------------------------------------------------------
-
-def _bootstrap_subscriptions_at_startup():
-    """Ensure NGSI-LD subscriptions exist for all active tenants on startup.
-
-    Runs in a background thread so it doesn't block the HTTP server startup.
-    Subscriptions are created asynchronously — if this fails, they can be
-    created lazily on first use via check_or_create_subscription pattern.
-    """
-    logger.info("Bootstrapping NGSI-LD subscriptions for all active tenants...")
-    try:
-        from subscription_manager import ensure_subscriptions_for_all_tenants
-        ensure_subscriptions_for_all_tenants()
-        logger.info("Subscription bootstrap complete")
-    except Exception as e:
-        logger.error("Subscription bootstrap failed (non-fatal): %s", e, exc_info=True)
-
-
-
-
 import dataloggers as _dataloggers  # noqa: E402
 
 _dataloggers.check_dynsec_config()
 
-# Start bootstrap in background thread to not block startup
-_bootstrap_t = threading.Thread(
-    target=_bootstrap_subscriptions_at_startup,
-    daemon=True,
-    name="subscription-bootstrap"
-)
-_bootstrap_t.start()
+# ---------------------------------------------------------------------------
+# NGSI-LD subscriptions of this service: kept by a background thread
+# ---------------------------------------------------------------------------
+# Started here, at import, so it lives in the serving worker (gunicorn without --preload imports
+# the app after the fork) and is born again with a new worker. It only does network I/O on its
+# own event loop; requests are served by the request thread.
+import registration_subscriptions as _registration_subscriptions  # noqa: E402
+
+_registration_subscriptions.start_heal_thread()
 
 if __name__ == '__main__':
     port = int(os.getenv('PORT', 5000))

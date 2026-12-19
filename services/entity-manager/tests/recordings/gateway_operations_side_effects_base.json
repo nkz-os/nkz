@@ -204,6 +204,12 @@
  ],
  "register:fail": [
   [
+   "registration",
+   [
+    "tenant-a"
+   ]
+  ],
+  [
    "orion",
    "upsert",
    "urn:ngsi-ld:DeviceModel:tenant-a:p"
@@ -224,6 +230,12 @@
   ]
  ],
  "register:ok": [
+  [
+   "registration",
+   [
+    "tenant-a"
+   ]
+  ],
   [
    "orion",
    "upsert",
@@ -263,6 +275,13 @@
    "bridge",
    [
     "tenant-a"
+   ]
+  ],
+  [
+   "sensor_row",
+   "tenant-a",
+   [
+    "urn:ngsi-ld:Device:tenant-a:S1"
    ]
   ]
  ],

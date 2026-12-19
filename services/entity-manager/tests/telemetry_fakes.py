@@ -9,7 +9,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -1008,6 +1008,22 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
 
     import blueprints.notifications as notifications
     import deployments
+    import notification_handler
+    import registration_subscriptions
+
+    def registration(tenant):
+        state.log.append(("registration", (tenant,)))
+        if state.fail.get("registration"):
+            raise RuntimeError("broker down")
+        if state.fail.get("registration_missing"):
+            raise registration_subscriptions.RegistrationSubscriptionMissing("not in place")
+
+    def sensor_row(tenant, entities, connect=None):
+        state.log.append(("sensor_row", tenant, tuple(e.get("id") for e in entities)))
+        state.row_connect = connect
+        if state.fail.get("sensor_row"):
+            raise RuntimeError("database down")
+        return 0 if state.fail.get("sensor_row_zero") else len(entities)
 
     def open_deployment(tenant, urn, spec, valid_from, actor, reason, first=False):
         # No database here: just the row the real function would return.
@@ -1041,7 +1057,11 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
          patch.object(deployments, "delete_deployment", lambda tenant, dep_id: None), \
          patch.object(deployments, "close_open_deployment", lambda tenant, urn, actor, reason: None), \
          patch.object(deployments, "list_deployments", lambda tenant, urn: []), \
-         patch.object(notifications, "ensure_device_measurement_subscriptions", bridge):
+         ExitStack() as more:
+        # A second stack: Python caps statically nested blocks at 20.
+        more.enter_context(patch.object(notifications, "ensure_device_measurement_subscriptions", bridge))
+        more.enter_context(patch.object(registration_subscriptions, "ensure_device_registration", registration))
+        more.enter_context(patch.object(notification_handler, "_handle_agrisensor", sensor_row))
         yield SimpleNamespace(orion=orion, dynsec=dyn, iota=iota, state=state)
 
 

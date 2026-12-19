@@ -23,19 +23,7 @@ from tests.real_common import seed_real_common  # noqa: E402
 seed_real_common()
 
 import notification_handler as nh  # noqa: E402
-import subscription_manager as sm  # noqa: E402
-
-
-def test_the_device_registration_subscription_exists():
-    types = [s["entities"][0]["type"] for s in sm.SUBSCRIPTIONS]
-    assert "Device" in types
-
-
-def test_the_legacy_agrisensor_registration_subscription_is_absent():
-    """Retired (contract 1.5): no real data uses AgriSensor; the bench registers Device."""
-    types = [s["entities"][0]["type"] for s in sm.SUBSCRIPTIONS]
-    assert "AgriSensor" not in types
-    assert not any("AgriSensor" in s["description"] for s in sm.SUBSCRIPTIONS)
+import registration_subscriptions as rs  # noqa: E402
 
 
 def test_parcel_from_controlled_asset_then_legacy_parcel_id():
@@ -65,8 +53,8 @@ def test_device_registration_ignores_readings():
     """Readings land on the Device itself; without watchedAttributes every one
     would notify, and the per-subscription throttle could swallow a new
     device's creation."""
-    sub = next(s for s in sm.SUBSCRIPTIONS if s["entities"][0]["type"] == "Device")
-    watched = set(sub["watchedAttributes"])
+    sub = next(s for s in rs.SUBSCRIPTIONS if s["type"] == "Device")
+    watched = set(sub["watched_attributes"])
     assert {"name", "externalId", "profileCode", "controlledAsset", "location", "status"} <= watched
     assert "airTemperature" not in watched
-    assert "throttling" not in sub
+    assert sub["throttling"] is None

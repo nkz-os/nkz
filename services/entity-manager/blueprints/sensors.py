@@ -35,6 +35,8 @@ import link_routing
 import link_store
 import device_models
 import device_profile
+import notification_handler
+import registration_subscriptions
 import observation_catalogue
 from common.context_aliases import canonical_attribute
 from common.ngsi_read_guard import MAX_URI_CHARS, valid_identifier
@@ -266,6 +268,47 @@ def _ensure_bridge_subscription(tenant: str) -> None:
                                    'bridge_subscription')
 
 
+def _ensure_registration_subscription(tenant: str) -> None:
+    """This tenant's Device registration subscription, before anything is written.
+
+    Orion-LD notifies no entity that already exists when a subscription is created, so a Device
+    written before it would never reach the sensors table; a registrar error fails the
+    registration (502), as the bridge does.
+    """
+    try:
+        registration_subscriptions.ensure_device_registration(tenant)
+    except Exception as exc:
+        logger.error("registration subscription not ensured for tenant %s: %s: %s",
+                     tenant, type(exc).__name__, exc)
+        raise dataloggers.ApiError(502, 'Could not ensure the device registration subscription',
+                                   'registration_subscription')
+
+
+# The row is written after the Device exists, on the worker's only thread: GET + a bounded connection
+# (notification_handler.ROW_*) stay under 15 s together (a test holds it). (connect, read) for requests.
+ROW_GET_TIMEOUT_SECONDS = (2, 2)
+
+
+def _write_sensor_row(tenant: str, urn: str) -> bool:
+    """The sensors row of a just registered Device, from the Device as the broker holds it.
+
+    Written here, with the function the notification uses, because a subscription just created
+    may not fire yet on another broker replica. Never raises: False when the row is not written
+    (the notification or `sensors_backfill.py` writes it later).
+    """
+    try:
+        entity = _orion_get_entity(tenant, urn, timeout=ROW_GET_TIMEOUT_SECONDS)
+        written = bool(entity) and notification_handler._handle_agrisensor(
+            tenant, [entity], connect=notification_handler._get_bounded_conn) == 1
+    except Exception as exc:
+        logger.error("sensor_row_pending tenant=%s device=%s reason=%s", tenant, urn, type(exc).__name__)
+        return False
+    if not written:
+        logger.error("sensor_row_pending tenant=%s device=%s reason=%s", tenant, urn,
+                     "not in the broker" if not entity else "not written")
+    return written
+
+
 # ---- observation context and deployments ---------------------------------------
 
 _OPTIONAL_OBSERVATION_ATTRS = ('observesFeature', 'observationContext', 'channelOverrides')
@@ -387,14 +430,14 @@ def _named_urns(obs: dict) -> list:
 
 
 @dataloggers.in_step('orion_read', 'Could not read the context broker')
-def _orion_get_entity(tenant_id: str, urn: str) -> Optional[dict]:
+def _orion_get_entity(tenant_id: str, urn: str, timeout=10) -> Optional[dict]:
     """Tenant-scoped read of the FULL entity (an `attrs` filter 404s on an existing one)."""
     if not _is_entity_id(urn):
         raise dataloggers.ApiError(422, 'Not a valid entity id')
     resp = requests.get(
         f"{ORION_URL}/ngsi-ld/v1/entities/{urn}",
         headers=inject_fiware_headers({}, tenant=tenant_id, has_context_in_body=False),
-        timeout=10)
+        timeout=timeout)
     if resp.status_code == 404:
         return None
     if resp.status_code != 200:
@@ -663,6 +706,10 @@ def _register_core(tenant: str, data: dict) -> tuple:
         mobility=obs.get('mobility', 'fixed'),
         location=(lon, lat))
 
+    if is_device:
+        # Before the first write: the Device's creation must find its subscription in place.
+        _ensure_registration_subscription(tenant_id)
+
     undo = dataloggers.UndoStack()
     try:
         # Opened before the entity so the Orion body already carries deploymentId; its
@@ -714,6 +761,10 @@ def _register_core(tenant: str, data: dict) -> tuple:
     }
     if isinstance(acl, dict) and acl.get('needs_rotation'):
         body['needs_rotation'] = True
+    # The Device works without its row (telemetry does not read it), so a failed write is said,
+    # never undone.
+    if is_device and not _write_sensor_row(tenant_id, orion_entity_id):
+        body['sensor_row_pending'] = True
     return body, 201
 
 

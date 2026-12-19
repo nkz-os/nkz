@@ -15,6 +15,9 @@ from ._subscription_managers import (
     CONTEXT_FILE,
     KNOWN,
     MANAGERS,
+    SDK_DECLARATIONS,
+    SERVICES_DIR,
+    declared_types,
     service_id,
     subscribed_types,
 )
@@ -49,3 +52,11 @@ def test_every_subscribed_type_is_defined_in_the_platform_context(path):
         "not define. Orion expands unknown terms against the default vocabulary, so "
         "these subscriptions would never match any entity."
     )
+
+
+@pytest.mark.parametrize("rel_path, name", SDK_DECLARATIONS, ids=lambda v: str(v))
+def test_every_type_declared_for_the_sdk_registrar_is_in_the_platform_context(rel_path, name):
+    types = declared_types(SERVICES_DIR / rel_path, name)
+    assert types, f"{rel_path}:{name} declares no subscription types"
+    missing = sorted(types - _context_terms())
+    assert not missing, f"{rel_path}:{name} subscribes to {missing}, not in the platform @context"
