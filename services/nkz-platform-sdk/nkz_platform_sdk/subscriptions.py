@@ -53,6 +53,21 @@ def _sanitize_urn_segment(value: str) -> str:
     return _URN_UNSAFE_CHARS.sub("-", value)
 
 
+# The problem type Orion-LD answers for a tenant it has no database for yet.
+NON_EXISTING_TENANT = "https://uri.etsi.org/ngsi-ld/errors/NonExistingTenant"
+
+
+def _is_non_existing_tenant(response: httpx.Response | None) -> bool:
+    """404 NonExistingTenant, and nothing else: any other 404 is still an error."""
+    if response is None or response.status_code != 404:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("type") == NON_EXISTING_TENANT
+
+
 def _short_type(value: object) -> str:
     """Entity type as declared: Orion may echo it expanded to a URI."""
     text = value if isinstance(value, str) else ""
@@ -67,6 +82,10 @@ class SubscriptionDef:
     throttling: int | None = 30
     watched_attributes: list[str] | None = None
     condition: dict | None = None
+    # Id segment in place of the type, for a service that already holds a subscription
+    # under another id (it is converged in place, not duplicated) or that declares two
+    # subscriptions on one type. None keeps the id `{module}:{type}`.
+    name: str | None = None
 
     def __post_init__(self) -> None:
         if self.throttling is not None and self.throttling <= 0:
@@ -74,6 +93,8 @@ class SubscriptionDef:
                 f"{self.type}: throttling must be positive, or None for no throttling "
                 f"(got {self.throttling})"
             )
+        if self.name is not None and not self.name.strip():
+            raise ValueError(f"{self.type}: name must not be empty (None keeps the type)")
 
 
 # First full pass after a start; the following ones use the caller's interval.
@@ -144,20 +165,23 @@ class SubscriptionRegistrar:
         self._reconcile_lock = asyncio.Lock()
 
     def _description(self, sub: SubscriptionDef) -> str:
-        return f"{DESCRIPTION_PREFIX}: {sub.type} -> {self.module_name}"
+        """Names type and module, and the name when declared: the legacy sweeps match on it,
+        so two named subscriptions on one type must not share it."""
+        name = f" ({sub.name})" if sub.name is not None else ""
+        return f"{DESCRIPTION_PREFIX}: {sub.type} -> {self.module_name}{name}"
 
     def _subscription_id(self, sub: SubscriptionDef) -> str:
         """Deterministic id for this logical subscription.
 
-        `urn:ngsi-ld:Subscription:{module_name}:{type}`, with module_name
-        and type each run through `_sanitize_urn_segment`. Stable across
+        `urn:ngsi-ld:Subscription:{module_name}:{name or type}`, each
+        segment run through `_sanitize_urn_segment`. Stable across
         runs and processes — tenant is deliberately not part of it, since
         each tenant has its own subscription store and module+type is
         already unique within one.
         """
         module = _sanitize_urn_segment(self.module_name)
-        sub_type = _sanitize_urn_segment(sub.type)
-        return f"urn:ngsi-ld:Subscription:{module}:{sub_type}"
+        segment = _sanitize_urn_segment(sub.name if sub.name is not None else sub.type)
+        return f"urn:ngsi-ld:Subscription:{module}:{segment}"
 
     def _receiver_info(self, tenant_id: str | None) -> list[dict]:
         """Headers Orion injects into every delivery of this subscription.
@@ -508,10 +532,20 @@ class SubscriptionRegistrar:
         }
 
     async def _not_firing(self, tenant_id: str) -> set[str]:
-        """Ids of this registrar's subscriptions that are paused or missing in a tenant."""
+        """Ids of this registrar's subscriptions that are paused or missing in a tenant.
+
+        A tenant the broker has not seen yet answers the listing with 404
+        NonExistingTenant: none of its subscriptions exists, so all are missing
+        (creating one creates the tenant). Any other error is raised.
+        """
         client = OrionClient(tenant_id, base_url=self.orion_url, context_url=self.context_url)
         try:
-            listed = {s.get("id"): s for s in await client.query_all_subscriptions()}
+            try:
+                listed = {s.get("id"): s for s in await client.query_all_subscriptions()}
+            except httpx.HTTPStatusError as e:
+                if not _is_non_existing_tenant(e.response):
+                    raise
+                listed = {}
         finally:
             await client.close()
         wanted = {self._subscription_id(sub) for sub in self._subs}
