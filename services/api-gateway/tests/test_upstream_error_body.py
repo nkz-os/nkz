@@ -39,3 +39,23 @@ def test_502_body_is_neutral(monkeypatch, path, handler):
     assert LEAK not in text
     assert "Failed to establish" not in text
     assert body.get_json() == {"error": "Failed to connect to entity-manager service"}
+
+
+def test_module_route_502_body_is_neutral(monkeypatch):
+    import httpx
+    import module_routes
+    from flask import Flask
+
+    def _httpx_boom(*args, **kwargs):
+        raise httpx.ConnectError(f"All connection attempts failed: {LEAK}")
+
+    monkeypatch.setenv("MODULE_GATEWAY_ENABLED", "demo-mod")
+    monkeypatch.setattr(module_routes.httpx, "request", _httpx_boom)
+    app = Flask(__name__)
+    app.register_blueprint(module_routes.module_bp)
+    resp = app.test_client().get("/api/modules/demo-mod/some/path")
+    assert resp.status_code == 502
+    text = resp.get_data(as_text=True)
+    assert LEAK not in text
+    assert "connection attempts" not in text
+    assert resp.get_json() == {"error": "Module backend unreachable"}
