@@ -41,7 +41,7 @@ import { ModuleIcon } from '@/components/ModuleIcon';
 // Styling configuration
 const glassStyles = {
   // We use a cleaner white background for the main nav to ensure readability vs transparency
-  dropdown: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl',
+  dropdown: 'bg-nkz-surface dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl',
   hover: 'hover:bg-slate-50 dark:hover:bg-slate-800',
 };
 
@@ -121,7 +121,7 @@ export const Navigation: React.FC = () => {
 
   return (
     <>
-      <nav className="bg-white dark:bg-slate-900 shadow-sm border-b border-nkz-border dark:border-gray-700 sticky top-0 z-50 transition-colors duration-200 h-16">
+      <nav className="bg-nkz-surface dark:bg-slate-900 shadow-sm border-b border-nkz-border dark:border-gray-700 sticky top-0 z-50 transition-colors duration-200 h-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
           <div className="flex justify-between items-center h-full">
 

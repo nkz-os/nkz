@@ -69,12 +69,12 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           aria-label={supportedLanguages[language] || 'Idioma'}
           variant="ghost"
           size="sm"
-          className="inline-flex items-center justify-center w-9 h-9 rounded-md border border-nkz-border dark:border-nkz-border shadow-sm bg-white dark:bg-nkz-surface text-nkz-text-secondary hover:bg-nkz-bg-secondary dark:hover:bg-nkz-surface-raised"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-md border border-nkz-border dark:border-nkz-border shadow-sm bg-nkz-surface text-nkz-text-secondary hover:bg-nkz-bg-secondary dark:hover:bg-nkz-surface-raised"
         >
           <Globe className="h-4 w-4" />
         </Button>
         {showMenu && (
-          <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-white dark:bg-nkz-surface ring-1 ring-black ring-opacity-5 z-20">
+          <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-nkz-surface ring-1 ring-black ring-opacity-5 z-20">
             {Object.entries(supportedLanguages).map(([code, name]) => (
               <Button
                 key={code}
@@ -104,13 +104,13 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           onClick={() => setShowMenu(!showMenu)}
           variant="ghost"
           size="sm"
-          className="inline-flex items-center justify-center w-full rounded-md border border-nkz-border shadow-sm px-3 py-2 bg-white dark:bg-nkz-surface text-nkz-text-secondary hover:bg-nkz-bg-secondary dark:hover:bg-nkz-surface-raised"
+          className="inline-flex items-center justify-center w-full rounded-md border border-nkz-border shadow-sm px-3 py-2 bg-nkz-surface text-nkz-text-secondary hover:bg-nkz-bg-secondary dark:hover:bg-nkz-surface-raised"
         >
           <Globe className="h-4 w-4 mr-2" />
           <span className="text-xs">{supportedLanguages[language] || supportedLanguages['es']}</span>
         </Button>
         {showMenu && (
-          <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-white dark:bg-nkz-surface ring-1 ring-black ring-opacity-5 z-20">
+          <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-nkz-surface ring-1 ring-black ring-opacity-5 z-20">
             {Object.entries(supportedLanguages).map(([code, name]) => (
               <Button
                 key={code}
@@ -139,13 +139,13 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         onClick={() => setShowMenu(!showMenu)}
         variant="ghost"
         size="sm"
-        className="inline-flex items-center justify-center w-full rounded-md border border-nkz-border shadow-sm px-4 py-2 bg-white dark:bg-nkz-surface text-nkz-text-secondary hover:bg-nkz-bg-secondary dark:hover:bg-nkz-surface-raised"
+        className="inline-flex items-center justify-center w-full rounded-md border border-nkz-border shadow-sm px-4 py-2 bg-nkz-surface text-nkz-text-secondary hover:bg-nkz-bg-secondary dark:hover:bg-nkz-surface-raised"
       >
         <Globe className="h-5 w-5 mr-2" />
         {supportedLanguages[language] || supportedLanguages['es']}
       </Button>
       {showMenu && (
-        <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-white dark:bg-nkz-surface ring-1 ring-black ring-opacity-5 z-20">
+        <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-nkz-surface ring-1 ring-black ring-opacity-5 z-20">
           {Object.entries(supportedLanguages).map(([code, name]) => (
             <Button
               key={code}
