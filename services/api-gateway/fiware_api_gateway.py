@@ -110,6 +110,7 @@ from ngsi_read_guard import (  # noqa: E402
     valid_entity_path,
 )
 from ngsi_write_guard import attribute_problem, valid_write  # noqa: E402
+from device_guard import is_registered_device_id  # noqa: E402
 from parcel_guard import (  # noqa: E402
     creates_parcel_id,
     creates_plant_id,
@@ -1074,6 +1075,35 @@ def enforce_agriparcel_single_writer():
         }), 403
 
     return None
+
+
+REGISTERED_DEVICE_REFUSED = {
+    "error": "A registered sensor is removed or replaced only through the sensors API",
+    "hint": "Use DELETE /api/sensors/devices/<urn>",
+}
+
+
+@app.before_request
+def enforce_registered_device_writer():
+    """A registered sensor's Device is deleted or replaced only through the sensors API.
+
+    Its IoT Agent device, datalogger link and broker ACL entry go with it there; a direct
+    DELETE or PUT of the entity would leave them behind. Attribute edits stay open.
+    """
+    if request.method not in ("PUT", "DELETE"):
+        return None
+    path = request.path
+    if not (path.startswith("/ngsi-ld/v1/entities/") or path.startswith("/api/ngsi-ld/v1/entities/")):
+        return None
+    internal_secret = request.headers.get("X-Internal-Service-Secret", "")
+    expected = os.getenv("INTERNAL_SERVICE_SECRET", "")
+    if expected and hmac.compare_digest(internal_secret, expected):
+        return None
+    entity_id, _, rest = path.split("/ngsi-ld/v1/entities/", 1)[1].partition("/")
+    if rest.strip("/") or not is_registered_device_id(entity_id):
+        return None
+    logger.warning("Registered device %s blocked: %s from %s", request.method, path, request.remote_addr)
+    return jsonify(REGISTERED_DEVICE_REFUSED), 403
 
 
 def rate_limit(tenant: str) -> bool:
