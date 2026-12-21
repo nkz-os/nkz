@@ -456,6 +456,20 @@ def test_bury_moves_row_atomically_and_is_idempotent(dbname):
 
 
 @db
+def test_burying_a_row_no_longer_in_the_inbox_counts_nothing(dbname):
+    """A row whose write committed left the inbox with it; a later error buries nothing."""
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T1)], None)
+        row = (await inbox.claim_round(10))[0][0]
+        await inbox.bury(row, "boom")
+        before = _sample("inbox_dead_total", queue=inbox.queue)
+        await inbox.bury(row, "boom again")
+        return _sample("inbox_dead_total", queue=inbox.queue) - before
+
+    assert run(dbname, s) == 0
+
+
+@db
 def test_redrive_brings_dead_back_with_attempts_zero(dbname):
     async def s(inbox, pool):
         await inbox.enqueue("acme", [dm("E", T1), dm("F", T1)], None)

@@ -314,8 +314,9 @@ class NotificationInbox:
         # Counted after the transaction commits; a buried row is dead, not retried.
         (INBOX_DEAD if buried else INBOX_RETRIED).labels(queue=self._queue).inc()
 
-    async def _bury(self, conn: asyncpg.Connection, row_id: int, error: str) -> None:
-        await conn.execute(
+    async def _bury(self, conn: asyncpg.Connection, row_id: int, error: str) -> bool:
+        """Move the row to the dead table; False when it is no longer in the inbox."""
+        status = await conn.execute(
             f"""
             WITH moved AS (
                 DELETE FROM notification_inbox WHERE queue = $1 AND id = $2 RETURNING {_COLUMNS}
@@ -326,12 +327,16 @@ class NotificationInbox:
             """,
             self._queue, row_id, error,
         )
+        return status != "INSERT 0 0"
 
     async def bury(self, row: InboxRow, error: str) -> None:
         async with self._pool.acquire() as conn:
             async with conn.transaction():
-                await self._bury(conn, row.id, error)
-        INBOX_DEAD.labels(queue=self._queue).inc()
+                moved = await self._bury(conn, row.id, error)
+        # A row whose write already committed left the inbox with it (EventSink.write):
+        # an error after that commit buries nothing, and nothing is counted.
+        if moved:
+            INBOX_DEAD.labels(queue=self._queue).inc()
 
     async def redrive(self, since: Optional[datetime], entity_id: Optional[str]) -> int:
         """Move dead rows (optionally died since / of one entity) back, attempts 0."""

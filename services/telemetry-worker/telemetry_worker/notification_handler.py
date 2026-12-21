@@ -17,7 +17,7 @@ from fastapi import APIRouter, Request, BackgroundTasks, Header, HTTPException
 from nkz_platform_sdk.notify_auth import accept_master_from_env, verify_notification
 
 from .config import Settings
-from .event_sink import EventSink, TelemetryEvent, is_connection_error
+from .event_sink import EventSink, InboxAck, TelemetryEvent, is_connection_error
 from .health_checker import HealthChecker, _severity
 from .profiles import ProfileService
 from .calibration import CalibrationService
@@ -186,6 +186,7 @@ async def process_entities(
     entities: List[Dict[str, Any]],
     tenant_id: Optional[str],
     fallback_observed_at: Optional[datetime] = None,
+    ack: Optional[InboxAck] = None,
 ) -> None:
     """
     Process notified NGSI-LD entities and persist them to TimescaleDB.
@@ -212,10 +213,16 @@ async def process_entities(
     row processed again (after a backoff, a crash before the ack, a redrive) gets the
     same instant and the same dedup key. None (legacy callers): processing time.
 
+    `ack` (the inbox consumer, one entity per call): the inbox row the entity comes from.
+    The sink removes it in the transaction that writes the entity's event (see
+    EventSink.write), so a pass stopped before its ack never writes the reading again.
+
     NOTE: Does NOT write back to Orion (data comes from Orion subscription)
     """
     if not entities:
         return
+    if ack is not None and len(entities) != 1:
+        raise ValueError(f"an inbox ack covers one entity, got {len(entities)}")
     # Not ready (startup, or wiring missing): a normal return would let the inbox delete
     # the rows, so the readings would be lost. Raise and let them be retried.
     if _settings is None or _profile_service is None or _event_sink is None:
@@ -259,7 +266,7 @@ async def process_entities(
     events = [item.event for item in prepared]
     try:
         if len(events) == 1:
-            inserted = events if await _event_sink.write(events[0]) is True else []
+            inserted = events if await _event_sink.write(events[0], ack=ack) is True else []
         else:
             inserted = await _event_sink.write_batch(events)
             if not isinstance(inserted, list):

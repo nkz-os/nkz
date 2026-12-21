@@ -23,6 +23,7 @@ for _p in [_TEST_DIR, _SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "comm
 from telemetry_worker import notification_handler as nh
 from telemetry_worker.config import Settings
 from telemetry_worker.dedup import KEY_PREFIX, NotificationDedup
+from telemetry_worker.event_sink import InboxAck
 from test_device_measurement_notification import FakeProfileService
 from test_notification_dedup import FakeRedis
 
@@ -76,13 +77,15 @@ class Sink:
         self.dead_letter = set(dead_letter)
         self.inserted = []
         self.dlq = []
+        self.acks = []
 
     def _raise(self):
         if self.fail is not None:
             err, self.fail = self.fail, None
             raise err
 
-    async def write(self, event):
+    async def write(self, event, ack=None):
+        self.acks.append(ack)
         self._raise()
         if event.device_id in self.dead_letter:
             self.dlq.append(event)
@@ -152,6 +155,23 @@ def test_single_write_connection_error_is_transient():
     _wire(Sink(fail=ConnectionResetError("reset")))
     with pytest.raises(nh.TransientProcessingError):
         _run([_sensor("s1")])
+
+
+def test_the_inbox_ack_reaches_the_sink_with_the_entity():
+    sink = Sink()
+    _wire(sink)
+    ack = InboxAck("telemetry", 7)
+    asyncio.run(nh.process_entities([_dm()], TENANT, ack=ack))
+    assert sink.acks == [ack]
+    assert len(sink.inserted) == 1
+
+
+def test_an_inbox_ack_covers_one_entity_only():
+    sink = Sink()
+    _wire(sink)
+    with pytest.raises(ValueError):
+        asyncio.run(nh.process_entities([_sensor("s1"), _sensor("s2")], TENANT, ack=InboxAck("telemetry", 7)))
+    assert sink.inserted == []
 
 
 def test_dead_lettered_record_is_final_and_the_rest_written():

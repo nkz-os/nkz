@@ -9,6 +9,7 @@ from pathlib import Path
 import asyncpg
 import pytest
 
+from telemetry_worker.event_sink import InboxAck
 from telemetry_worker.inbox import InboxRow, NotificationInbox
 from telemetry_worker.inbox_consumer import CONSUMER_ACTIVE, InboxConsumer
 from telemetry_worker.notification_handler import TransientProcessingError
@@ -61,13 +62,15 @@ class Recorder:
     def __init__(self, raises=None, delay=0.0):
         self.calls = []
         self.fallbacks = []
+        self.acks = []
         self.raises = raises or {}
         self.delay = delay
         self.in_flight = 0
         self.max_in_flight = 0
 
-    async def __call__(self, entities, tenant_id, fallback_observed_at=None):
+    async def __call__(self, entities, tenant_id, fallback_observed_at=None, ack=None):
         self.calls.append((entities, tenant_id))
+        self.acks.append(ack)
         self.fallbacks.append(fallback_observed_at)
         self.in_flight += 1
         self.max_in_flight = max(self.max_in_flight, self.in_flight)
@@ -126,6 +129,14 @@ def test_one_entity_per_process_call_with_its_tenant():
     asyncio.run(consumer(inbox, proc).run_once())
     assert sorted((e[0]["n"], len(e), t) for e, t in proc.calls) == [
         (1, 1, "acme"), (2, 1, "tenant-a")]
+
+
+def test_each_row_is_processed_with_its_inbox_ack():
+    """The sink removes a written row in the transaction of its write (see EventSink.write)."""
+    inbox = FakeInbox([[row(1, "E"), row(2, "F")]], queue="q1")
+    proc = Recorder()
+    asyncio.run(consumer(inbox, proc).run_once())
+    assert sorted(proc.acks, key=lambda a: a.row_id) == [InboxAck("q1", 1), InboxAck("q1", 2)]
 
 
 def test_row_observed_at_is_the_fallback_instant():

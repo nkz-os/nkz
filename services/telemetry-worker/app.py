@@ -169,7 +169,8 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown: stop the inbox consumer first, while what it uses is still up; rows in
-    # flight stay in the inbox and are processed again (dedup covers it). Ending its
+    # flight stay in the inbox and are processed again (a row whose write committed left
+    # the inbox in that transaction, see EventSink.write). Ending its
     # lock connection releases the lock for the other replica.
     consumer_stopping.set()
     consumer_task.cancel()
