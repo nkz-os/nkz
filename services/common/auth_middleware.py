@@ -193,32 +193,11 @@ def require_auth(_func=None, *, require_hmac: bool = None):
                 g.roles = list(set(roles))
                 return f(*args, **kwargs)
 
-            if KEYCLOAK_AUTH_AVAILABLE:
-                tenant = extract_tenant_id(payload)
-            else:
-                _raw_tenant = (
-                    payload.get("tenant-id")
-                    or payload.get("tenant_id")
-                    or payload.get("tenant", "master")
-                )
-                try:
-                    from tenant_utils import normalize_tenant_id
-
-                    tenant = normalize_tenant_id(_raw_tenant)
-                except (ImportError, ValueError):
-                    tenant = _raw_tenant
-
-            # Fallback for when services (like Ingress) forward X-Tenant-ID but token extraction fails
+            # A user token's tenant is its claim; the gateway's service token
+            # (above) delegates one.
+            tenant = extract_tenant_id(payload) if KEYCLOAK_AUTH_AVAILABLE else None
             if not tenant:
-                tenant_header = request.headers.get("X-Tenant-ID")
-                if tenant_header:
-                    logger.debug(f"Using X-Tenant-ID header fallback: {tenant_header}")
-                    tenant = tenant_header
-
-            if not tenant:
-                logger.warning(
-                    "No tenant_id present in JWT payload or X-Tenant-ID header"
-                )
+                logger.warning("No tenant_id claim in the token for %s", request.path)
                 return jsonify({"error": "Tenant ID not found in token"}), 401
 
             # Verify HMAC signature for internal requests when configured
