@@ -6,11 +6,14 @@ Uses feature flags from MODULE_GATEWAY_ENABLED env var to control
 which modules go through gateway vs direct ingress.
 """
 
+import logging
 import os
 from typing import Optional
 
 import httpx
 from flask import Blueprint, request, Response, g
+
+logger = logging.getLogger(__name__)
 
 module_bp = Blueprint("module_routes", __name__, url_prefix="/api/modules")
 
@@ -79,4 +82,11 @@ def proxy_module_request(module_name: str, subpath: str):
             resp.content, status=resp.status_code, headers=dict(resp.headers)
         )
     except httpx.RequestError as e:
-        return {"error": f"Module backend unreachable: {e}"}, 502
+        logger.error(
+            "Module backend unreachable: module=%s method=%s %s: %s",
+            module_name,
+            request.method,
+            type(e).__name__,
+            e,
+        )
+        return {"error": "Module backend unreachable"}, 502

@@ -4390,9 +4390,7 @@ def proxy_weather_requests(subpath):
         return jsonify({"error": "Entity manager service timeout"}), 504
     except requests.exceptions.RequestException as e:
         logger.error(f"Error proxying request to entity-manager: {e}")
-        return jsonify(
-            {"error": f"Failed to connect to entity-manager service: {str(e)}"}
-        ), 502
+        return jsonify({"error": "Failed to connect to entity-manager service"}), 502
     except Exception as e:
         logger.error(f"Error in proxy_weather_requests: {e}")
         return jsonify({"error": "Internal server error"}), 500
@@ -4630,9 +4628,7 @@ def proxy_modules_requests(subpath):
         return jsonify({"error": "Entity manager service timeout"}), 504
     except requests.exceptions.RequestException as e:
         logger.error(f"Error proxying request to entity-manager: {e}")
-        return jsonify(
-            {"error": f"Failed to connect to entity-manager service: {str(e)}"}
-        ), 502
+        return jsonify({"error": "Failed to connect to entity-manager service"}), 502
     except Exception as e:
         logger.error(f"Error in proxy_modules_requests: {e}")
         return jsonify({"error": "Internal server error"}), 500
