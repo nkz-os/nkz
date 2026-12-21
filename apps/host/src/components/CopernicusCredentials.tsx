@@ -212,7 +212,7 @@ export const CopernicusCredentials: React.FC = () => {
   // Render: read-only for non-admins
   if (!canManageCredentials) {
     return (
-      <div className="bg-white rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
+      <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
         <div className="flex items-center gap-3 mb-2">
           <Cloud className="w-5 h-5 text-nkz-info" />
           <span className="text-sm text-nkz-muted">
@@ -224,7 +224,7 @@ export const CopernicusCredentials: React.FC = () => {
   }
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
+    <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
@@ -232,10 +232,10 @@ export const CopernicusCredentials: React.FC = () => {
             <Cloud className="w-5 h-5 text-nkz-info" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">
+            <h2 className="text-lg font-semibold text-nkz-text-primary">
               ☁️ {t('settings.copernicus.title')}
             </h2>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-nkz-text-secondary">
               {t('settings.copernicus.description')}
             </p>
           </div>
@@ -243,7 +243,7 @@ export const CopernicusCredentials: React.FC = () => {
         <Button variant="ghost"
           onClick={() => { loadConfig(); loadCredentialStatus(); }}
           disabled={loading}
-          className="text-gray-500 hover:text-gray-700"
+          className="text-nkz-text-muted hover:text-nkz-text-primary"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
         </Button>
@@ -251,20 +251,20 @@ export const CopernicusCredentials: React.FC = () => {
 
       {/* Engine Status Badge */}
       <div className={`mb-4 p-3 rounded-lg border flex items-center gap-3 ${
-        engineStatus === 'byok' ? 'bg-nkz-success-soft border-green-200' :
-        engineStatus === 'platform' ? 'bg-nkz-warning-soft border-yellow-200' :
+        engineStatus === 'byok' ? 'bg-nkz-success-soft border-nkz-success/30' :
+        engineStatus === 'platform' ? 'bg-nkz-warning-soft border-nkz-warning/30' :
         'bg-nkz-bg-secondary border-nkz-border'
       }`}>
         <div className={`w-3 h-3 rounded-full ${
-          engineStatus === 'byok' ? 'bg-green-500' :
-          engineStatus === 'platform' ? 'bg-yellow-500' :
-          'bg-gray-400'
+          engineStatus === 'byok' ? 'bg-nkz-success' :
+          engineStatus === 'platform' ? 'bg-nkz-warning' :
+          'bg-nkz-text-muted'
         }`} />
         <div>
-          <p className="text-sm font-medium">
+          <p className="text-sm font-medium text-nkz-text-primary">
             {t(STATUS_LABELS[engineStatus])}
           </p>
-          <p className="text-xs text-gray-600 mt-0.5">
+          <p className="text-xs text-nkz-text-secondary mt-0.5">
             {t(STATUS_HINTS[engineStatus])}
           </p>
         </div>
@@ -274,10 +274,10 @@ export const CopernicusCredentials: React.FC = () => {
       {usage && (
         <div className={`mb-4 p-3 rounded-lg border ${
           usage.limit !== null && usage.remaining === 0
-            ? 'bg-nkz-warning-soft border-yellow-200'
+            ? 'bg-nkz-warning-soft border-nkz-warning/30'
             : 'bg-nkz-bg-secondary border-nkz-border'
         }`}>
-          <p className="text-sm font-medium text-gray-700">
+          <p className="text-sm font-medium text-nkz-text-secondary">
             {usage.limit === null
               ? t('settings.copernicus.usageUnlimited', { used: usage.used })
               : t('settings.copernicus.usage', { used: usage.used, limit: usage.limit })}
@@ -292,22 +292,22 @@ export const CopernicusCredentials: React.FC = () => {
 
       {/* Error / Success */}
       {error && (
-        <div className="mb-4 p-3 bg-nkz-danger-soft border border-red-200 rounded-lg flex items-center gap-2">
+        <div className="mb-4 p-3 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-nkz-danger-strong flex-shrink-0" />
-          <p className="text-sm text-red-800">{error}</p>
+          <p className="text-sm text-nkz-danger-strong">{error}</p>
         </div>
       )}
       {success && (
-        <div className="mb-4 p-3 bg-nkz-success-soft border border-green-200 rounded-lg flex items-center gap-2">
+        <div className="mb-4 p-3 bg-nkz-success-soft border border-nkz-success/30 rounded-lg flex items-center gap-2">
           <CheckCircle className="w-4 h-4 text-nkz-success flex-shrink-0" />
-          <p className="text-sm text-green-800">{success}</p>
+          <p className="text-sm text-nkz-success-strong">{success}</p>
         </div>
       )}
 
       {/* Form */}
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
             {t('settings.copernicus.client_id')}
           </label>
           <Input
@@ -321,7 +321,7 @@ export const CopernicusCredentials: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
             {t('settings.copernicus.client_secret')}
           </label>
           <div className="relative">
@@ -338,7 +338,7 @@ export const CopernicusCredentials: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowSecret(!showSecret)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-nkz-text-muted hover:text-nkz-text-secondary"
               tabIndex={-1}
             >
               {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -356,7 +356,7 @@ export const CopernicusCredentials: React.FC = () => {
           <Button
             onClick={handleSave}
             disabled={saving || !clientId.trim()}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm"
+            className="flex items-center gap-2 px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong disabled:opacity-50 text-sm"
           >
             <Save className="w-4 h-4" />
             {saving ? t('settings.copernicus.saving') : t('settings.copernicus.save')}
@@ -366,7 +366,7 @@ export const CopernicusCredentials: React.FC = () => {
             <Button
               onClick={handleDelete}
               disabled={deleting}
-              className="flex items-center gap-2 px-4 py-2 text-red-600 bg-red-50 rounded-lg hover:bg-red-100 text-sm"
+              className="flex items-center gap-2 px-4 py-2 text-nkz-danger bg-nkz-danger-soft rounded-lg hover:bg-nkz-danger-soft text-sm"
             >
               <Trash2 className="w-4 h-4" />
               {deleting ? t('settings.copernicus.deleting') : t('settings.copernicus.delete')}
@@ -376,7 +376,7 @@ export const CopernicusCredentials: React.FC = () => {
 
         {/* Info */}
         <div className="mt-4 p-3 bg-nkz-bg-secondary rounded-lg border border-nkz-border">
-          <p className="text-xs text-gray-600">
+          <p className="text-xs text-nkz-text-secondary">
             {t('settings.copernicus.register_hint')}{' '}
             <a
               href="https://dataspace.copernicus.eu/"
@@ -389,7 +389,7 @@ export const CopernicusCredentials: React.FC = () => {
             {t('settings.copernicus.register_hint_suffix')}
           </p>
           {tenantId && (
-            <p className="text-xs text-gray-500 mt-1 font-mono">
+            <p className="text-xs text-nkz-text-muted mt-1 font-mono">
               Tenant: {tenantId}
             </p>
           )}

@@ -49,10 +49,10 @@ export const Weather: React.FC = () => {
   return (
     <>
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">
+        <h1 className="text-3xl font-bold text-nkz-text-primary mb-2">
           {t('weather.page_title')}
         </h1>
-        <p className="text-gray-600">
+        <p className="text-nkz-text-secondary">
           {t('weather.page_subtitle')}
         </p>
       </div>
