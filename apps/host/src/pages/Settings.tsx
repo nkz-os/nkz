@@ -110,15 +110,15 @@ export const Settings: React.FC = () => {
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{t('settings.title')}</h1>
-            <p className="text-gray-600">{t('settings.subtitle')}</p>
+            <h1 className="text-2xl font-bold text-nkz-text-primary">{t('settings.title')}</h1>
+            <p className="text-nkz-text-secondary">{t('settings.subtitle')}</p>
           </div>
           <LanguageSelector />
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-2">{t('settings.cookies_title')}</h2>
-          <p className="text-sm text-gray-600 mb-4">{t('settings.cookies_description')}</p>
+        <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
+          <h2 className="text-lg font-semibold text-nkz-text-primary mb-2">{t('settings.cookies_title')}</h2>
+          <p className="text-sm text-nkz-text-secondary mb-4">{t('settings.cookies_description')}</p>
           <Button
             type="button"
             onClick={openPreferences}
@@ -131,11 +131,11 @@ export const Settings: React.FC = () => {
         </div>
 
         {/* User Profile Card */}
-        <div className="bg-white rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">{t('settings.account_info')}</h2>
+        <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
+          <h2 className="text-lg font-semibold text-nkz-text-primary mb-4">{t('settings.account_info')}</h2>
           {nameError && (
-            <div className="mb-4 p-3 bg-nkz-danger-soft border border-red-200 rounded-lg">
-              <p className="text-sm text-red-800">{nameError}</p>
+            <div className="mb-4 p-3 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg">
+              <p className="text-sm text-nkz-danger-strong">{nameError}</p>
             </div>
           )}
           {nameSuccess && (
@@ -154,7 +154,7 @@ export const Settings: React.FC = () => {
                       value={editedFirstName}
                       onChange={(e: any) => setEditedFirstName(e.target.value)}
                       placeholder={t('settings.profile.first_name')}
-                      className="flex-1 px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      className="flex-1 px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
                       disabled={savingName}
                     />
                     <Input
@@ -162,7 +162,7 @@ export const Settings: React.FC = () => {
                       value={editedLastName}
                       onChange={(e: any) => setEditedLastName(e.target.value)}
                       placeholder={t('settings.profile.last_name')}
-                      className="flex-1 px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      className="flex-1 px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
                       disabled={savingName}
                     />
                   </div>
@@ -170,7 +170,7 @@ export const Settings: React.FC = () => {
                     <Button
                       onClick={handleSaveName}
                       disabled={savingName}
-                      className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50 text-sm"
+                      className="flex items-center gap-2 px-3 py-1.5 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition disabled:opacity-50 text-sm"
                     >
                       <Save className="w-4 h-4" />
                       {savingName ? t('settings.saving') : t('settings.save')}
@@ -178,7 +178,7 @@ export const Settings: React.FC = () => {
                     <Button
                       onClick={handleCancelEditName}
                       disabled={savingName}
-                      className="flex items-center gap-2 px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition disabled:opacity-50 text-sm"
+                      className="flex items-center gap-2 px-3 py-1.5 bg-nkz-surface-sunken text-nkz-text-secondary rounded-lg hover:bg-nkz-border transition disabled:opacity-50 text-sm"
                     >
                       <X className="w-4 h-4" />
                       {t('settings.cancel')}
@@ -187,7 +187,7 @@ export const Settings: React.FC = () => {
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <p className="text-gray-900 flex-1">
+                  <p className="text-nkz-text-primary flex-1">
                     {(user?.firstName || editedFirstName || '').trim() && (user?.lastName || editedLastName || '').trim()
                       ? `${user?.firstName || editedFirstName || ''} ${user?.lastName || editedLastName || ''}`
                       : (user?.firstName || editedFirstName || user?.lastName || editedLastName || t('settings.profile.not_set'))}
@@ -205,20 +205,20 @@ export const Settings: React.FC = () => {
             </div>
             <div>
               <label className="text-sm font-medium text-nkz-muted">{t('settings.email')}</label>
-              <p className="text-gray-900">{user?.email}</p>
+              <p className="text-nkz-text-primary">{user?.email}</p>
             </div>
             <div>
               <label className="text-sm font-medium text-nkz-muted">{t('settings.farm')}</label>
-              <p className="text-gray-900">{tenantName || tenantId || 'N/A'}</p>
+              <p className="text-nkz-text-primary">{tenantName || tenantId || 'N/A'}</p>
             </div>
             <div>
               <label className="text-sm font-medium text-nkz-muted">{t('settings.tenant_id')}</label>
               <div className="flex items-center gap-2">
-                <p className="text-gray-900 font-mono text-sm flex-1">{currentTenantId}</p>
+                <p className="text-nkz-text-primary font-mono text-sm flex-1">{currentTenantId}</p>
                 {currentTenantId !== 'N/A' && (
                   <Button variant="ghost"
                     onClick={handleCopyTenantId}
-                    className="text-nkz-muted hover:text-gray-600 transition"
+                    className="text-nkz-muted hover:text-nkz-text-secondary transition"
                     title={t('settings.copy_tenant_id')}
                   >
                     {copiedTenantId ? (
@@ -235,13 +235,13 @@ export const Settings: React.FC = () => {
               <div className="flex flex-wrap gap-1 mt-1">
                 {(user?.roles || []).length > 0 ? (user?.roles || []).map((role: string) => (
                   <span key={role} className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                    role === 'PlatformAdmin' ? 'bg-purple-100 text-purple-800' :
-                    role === 'TenantAdmin' ? 'bg-nkz-info-soft text-blue-800' :
-                    role === 'GestorCUE' ? 'bg-rose-100 text-rose-800' :
-                    role === 'TechnicalConsultant' ? 'bg-nkz-success-soft text-green-800' :
-                    role === 'Farmer' ? 'bg-nkz-warning-soft text-yellow-800' :
-                    role === 'role_pro_expired' ? 'bg-nkz-danger-soft text-red-800' :
-                    'bg-nkz-bg-secondary text-gray-600'
+                    role === 'PlatformAdmin' ? 'bg-nkz-surface-inverse text-nkz-text-on-inverse' :
+                    role === 'TenantAdmin' ? 'bg-nkz-info-soft text-nkz-info-strong' :
+                    role === 'GestorCUE' ? 'bg-nkz-accent-soft text-nkz-accent-strong' :
+                    role === 'TechnicalConsultant' ? 'bg-nkz-success-soft text-nkz-success-strong' :
+                    role === 'Farmer' ? 'bg-nkz-warning-soft text-nkz-warning-strong' :
+                    role === 'role_pro_expired' ? 'bg-nkz-danger-soft text-nkz-danger-strong' :
+                    'bg-nkz-bg-secondary text-nkz-text-secondary'
                   }`}>
                     {role === 'role_pro_expired' ? 'Expired' : role}
                   </span>
@@ -255,12 +255,12 @@ export const Settings: React.FC = () => {
 
         {/* Subscription & Plan Info */}
         {tenantProfile && (
-          <div className="bg-white rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">{t('settings.subscription.title', { defaultValue: 'Plan & Subscription' })}</h2>
+          <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6 mb-6">
+            <h2 className="text-lg font-semibold text-nkz-text-primary mb-4">{t('settings.subscription.title', { defaultValue: 'Plan & Subscription' })}</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="text-sm font-medium text-nkz-muted">{t('settings.subscription.plan', { defaultValue: 'Plan' })}</label>
-                <p className="text-gray-900 font-semibold capitalize">{tenantProfile.plan_type}</p>
+                <p className="text-nkz-text-primary font-semibold capitalize">{tenantProfile.plan_type}</p>
               </div>
               <div>
                 <label className="text-sm font-medium text-nkz-muted">{t('settings.subscription.status', { defaultValue: 'Status' })}</label>
@@ -270,7 +270,7 @@ export const Settings: React.FC = () => {
               </div>
               <div>
                 <label className="text-sm font-medium text-nkz-muted">{t('settings.subscription.expires', { defaultValue: 'Expires' })}</label>
-                <p className="text-gray-900">
+                <p className="text-nkz-text-primary">
                   {tenantProfile.expires_at
                     ? new Date(tenantProfile.expires_at).toLocaleDateString()
                     : 'N/A'}
@@ -278,20 +278,20 @@ export const Settings: React.FC = () => {
               </div>
               <div>
                 <label className="text-sm font-medium text-nkz-muted">{t('settings.subscription.max_users', { defaultValue: 'Max Users' })}</label>
-                <p className="text-gray-900">{tenantProfile.max_users}</p>
+                <p className="text-nkz-text-primary">{tenantProfile.max_users}</p>
               </div>
               <div>
                 <label className="text-sm font-medium text-nkz-muted">{t('settings.subscription.max_robots', { defaultValue: 'Max Robots' })}</label>
-                <p className="text-gray-900">{tenantProfile.max_robots}</p>
+                <p className="text-nkz-text-primary">{tenantProfile.max_robots}</p>
               </div>
               <div>
                 <label className="text-sm font-medium text-nkz-muted">{t('settings.subscription.max_sensors', { defaultValue: 'Max Sensors' })}</label>
-                <p className="text-gray-900">{tenantProfile.max_sensors}</p>
+                <p className="text-nkz-text-primary">{tenantProfile.max_sensors}</p>
               </div>
             </div>
             {user?.roles?.includes('role_pro_expired') && (
-              <div className="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                <p className="text-sm text-amber-800 font-semibold">
+              <div className="mt-4 bg-nkz-warning-soft border border-nkz-warning/30 rounded-lg p-3">
+                <p className="text-sm text-nkz-warning-strong font-semibold">
                   {t('settings.subscription.expired_banner', { defaultValue: 'Your subscription has expired. Read-only mode is active.' })}
                 </p>
                 {getConfig().external.billingUrl && (
@@ -299,7 +299,7 @@ export const Settings: React.FC = () => {
                     href={getConfig().external.billingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-block mt-2 px-3 py-1.5 bg-amber-600 text-white text-xs font-medium rounded-lg hover:bg-amber-700 transition"
+                    className="inline-block mt-2 px-3 py-1.5 bg-nkz-accent-base text-nkz-text-on-accent text-xs font-medium rounded-lg hover:bg-nkz-accent-strong transition"
                   >
                     {t('dashboard.renew_subscription', { defaultValue: 'Renew' })}
                   </a>
@@ -353,8 +353,8 @@ export const Settings: React.FC = () => {
 
         {/* Read-only mode info for TechnicalConsultant */}
         {isReadOnly && (
-          <div className="mb-6 bg-nkz-info-soft border border-blue-200 rounded-lg p-4">
-            <p className="text-blue-800 text-sm">
+          <div className="mb-6 bg-nkz-info-soft border border-nkz-info/30 rounded-lg p-4">
+            <p className="text-nkz-info-strong text-sm">
               <strong>{t('settings.read_only_mode')}:</strong> {t('settings.read_only_description')}
             </p>
           </div>
@@ -363,7 +363,7 @@ export const Settings: React.FC = () => {
         {/* Documentation Links */}
         <div className="mt-6 space-y-2">
           <div className="text-center">
-            <p className="text-sm text-gray-600 mb-3">{t('settings.docs.title')}</p>
+            <p className="text-sm text-nkz-text-secondary mb-3">{t('settings.docs.title')}</p>
             <div className="flex flex-wrap justify-center gap-4">
               <a
                 href="https://github.com/nkz-os/nkz/blob/main/docs/api/01-getting-started.md"

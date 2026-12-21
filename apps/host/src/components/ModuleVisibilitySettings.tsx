@@ -122,13 +122,13 @@ export const ModuleVisibilitySettings: React.FC = () => {
   const isReadOnly = false;
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-nkz-border p-6">
+    <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">
+          <h2 className="text-lg font-semibold text-nkz-text-primary">
             {t('settings.module_visibility.title', { defaultValue: 'Module visibility by role' })}
           </h2>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-nkz-text-secondary">
             {t('settings.module_visibility.subtitle', {
               defaultValue: 'Control which modules are visible for each user role in this tenant.',
             })}
@@ -143,20 +143,20 @@ export const ModuleVisibilitySettings: React.FC = () => {
       </div>
 
       {error && (
-        <div className="mb-4 p-3 bg-nkz-danger-soft border border-red-200 rounded-lg text-sm text-red-800 flex items-start gap-2">
+        <div className="mb-4 p-3 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg text-sm text-nkz-danger-strong flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="mb-4 p-3 bg-nkz-success-soft border border-green-200 rounded-lg text-sm text-green-800">
+        <div className="mb-4 p-3 bg-nkz-success-soft border border-nkz-success/30 rounded-lg text-sm text-nkz-success-strong">
           {success}
         </div>
       )}
 
       {isReadOnly && (
-        <div className="mb-4 p-3 bg-nkz-info-soft border border-blue-200 rounded-lg text-sm text-blue-800 flex items-start gap-2">
+        <div className="mb-4 p-3 bg-nkz-info-soft border border-nkz-info/30 rounded-lg text-sm text-nkz-info-strong flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 mt-0.5" />
           <span>
             {t('settings.module_visibility.platform_admin_hint', {
@@ -171,11 +171,11 @@ export const ModuleVisibilitySettings: React.FC = () => {
         <table className="min-w-full text-sm">
           <thead>
             <tr className="border-b border-nkz-border">
-              <th className="text-left py-2 pr-4 text-gray-600 font-medium">
+              <th className="text-left py-2 pr-4 text-nkz-text-secondary font-medium">
                 {t('settings.module_visibility.module', { defaultValue: 'Module' })}
               </th>
               {MANAGEABLE_ROLES.map((role) => (
-                <th key={role} className="text-center px-3 py-2 text-gray-600 font-medium">
+                <th key={role} className="text-center px-3 py-2 text-nkz-text-secondary font-medium">
                   {role}
                 </th>
               ))}
@@ -186,10 +186,10 @@ export const ModuleVisibilitySettings: React.FC = () => {
               const rule = rules[mod.id] || { hiddenRoles: [] };
               const description = moduleDescription(mod, language);
               return (
-                <tr key={mod.id} className="border-b border-gray-100 hover:bg-nkz-bg-secondary">
+                <tr key={mod.id} className="border-b border-nkz-border hover:bg-nkz-bg-secondary">
                   <td className="py-2 pr-4">
                     <div className="flex flex-col">
-                      <span className="font-medium text-gray-900">
+                      <span className="font-medium text-nkz-text-primary">
                         {moduleLabel(mod, language)}
                       </span>
                       {description && (
@@ -207,8 +207,8 @@ export const ModuleVisibilitySettings: React.FC = () => {
                           onClick={() => toggleRoleVisibility(mod.id, role)}
                           className={`inline-flex items-center justify-center w-9 h-9 rounded-full border text-xs font-medium transition ${
                             hidden
-                              ? 'bg-gray-200 border-nkz-border text-gray-700'
-                              : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                              ? 'bg-nkz-surface-sunken border-nkz-border text-nkz-text-secondary'
+                              : 'bg-nkz-success-soft border-nkz-success/30 text-nkz-success-strong'
                           } ${saving || isReadOnly ? 'opacity-60 cursor-not-allowed' : 'hover:shadow-sm'}`}
                           title={
                             hidden
@@ -252,7 +252,7 @@ export const ModuleVisibilitySettings: React.FC = () => {
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg text-sm font-medium hover:bg-nkz-accent-strong disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {saving
               ? t('settings.saving', { defaultValue: 'Saving…' })

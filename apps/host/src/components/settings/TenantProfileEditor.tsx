@@ -87,7 +87,7 @@ export const TenantProfileEditor: React.FC = () => {
 
   if (!canEdit) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-6">
+      <div className="bg-nkz-surface rounded-xl border border-nkz-border p-6">
         <p className="text-nkz-muted">{t('settings.admin_only')}</p>
       </div>
     );
@@ -114,15 +114,15 @@ export const TenantProfileEditor: React.FC = () => {
   ];
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
-      <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-6">
+    <div className="bg-nkz-surface rounded-xl shadow-lg border border-nkz-border p-6">
+      <h2 className="text-lg font-bold text-nkz-text-primary mb-6">
         {t('settings.tenant_profile')}
       </h2>
 
       <div className="space-y-4">
         {/* Farm Name */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
             {t('settings.farm_name')}
           </label>
           <Input
@@ -130,21 +130,21 @@ export const TenantProfileEditor: React.FC = () => {
             value={form.tenant_name}
             onChange={(e: any) => setForm(f => ({ ...f, tenant_name: e.target.value }))}
             maxLength={100}
-            className="w-full px-3 py-2 border border-nkz-border dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
           />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Timezone */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
               <Clock className="w-4 h-4 inline mr-1" />
               {t('settings.timezone')}
             </label>
             <select
               value={form.timezone}
               onChange={(e: any) => setForm(f => ({ ...f, timezone: e.target.value }))}
-              className="w-full px-3 py-2 border border-nkz-border dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="w-full px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary"
             >
               {timezones.map(tz => (
                 <option key={tz} value={tz}>{tz}</option>
@@ -154,14 +154,14 @@ export const TenantProfileEditor: React.FC = () => {
 
           {/* Locale */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
               <Globe className="w-4 h-4 inline mr-1" />
               {t('settings.language')}
             </label>
             <select
               value={form.locale}
               onChange={(e: any) => setForm(f => ({ ...f, locale: e.target.value }))}
-              className="w-full px-3 py-2 border border-nkz-border dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="w-full px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary"
             >
               {locales.map(l => (
                 <option key={l.value} value={l.value}>{l.label}</option>
@@ -171,14 +171,14 @@ export const TenantProfileEditor: React.FC = () => {
 
           {/* Currency */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
               <Banknote className="w-4 h-4 inline mr-1" />
               {t('settings.currency')}
             </label>
             <select
               value={form.currency}
               onChange={(e: any) => setForm(f => ({ ...f, currency: e.target.value }))}
-              className="w-full px-3 py-2 border border-nkz-border dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="w-full px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary"
             >
               {currencies.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
@@ -189,7 +189,7 @@ export const TenantProfileEditor: React.FC = () => {
 
         {/* Default Location */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
             <MapPin className="w-4 h-4 inline mr-1" />
             {t('settings.default_location')}
           </label>
@@ -200,7 +200,7 @@ export const TenantProfileEditor: React.FC = () => {
               placeholder={t('settings.latitude')}
               value={form.default_lat}
               onChange={(e: any) => setForm(f => ({ ...f, default_lat: e.target.value }))}
-              className="px-3 py-2 border border-nkz-border dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary"
             />
             <Input
               type="number"
@@ -208,7 +208,7 @@ export const TenantProfileEditor: React.FC = () => {
               placeholder={t('settings.longitude')}
               value={form.default_lon}
               onChange={(e: any) => setForm(f => ({ ...f, default_lon: e.target.value }))}
-              className="px-3 py-2 border border-nkz-border dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="px-3 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary"
             />
           </div>
           <p className="text-xs text-nkz-muted mt-1">{t('settings.location_hint')}</p>
@@ -216,12 +216,12 @@ export const TenantProfileEditor: React.FC = () => {
 
         {/* SIEX / CUE Compliance Fields */}
         <div className="border-t border-nkz-border pt-4 mt-2">
-          <h3 className="text-sm font-semibold text-gray-700 mb-3">
+          <h3 className="text-sm font-semibold text-nkz-text-secondary mb-3">
             {t('settings.siex_title', { defaultValue: 'SIEX / CUE Compliance' })}
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                 {t('settings.nif', { defaultValue: 'NIF/CIF (Tax ID)' })}
               </label>
               <Input
@@ -229,11 +229,11 @@ export const TenantProfileEditor: React.FC = () => {
                 value={form.nif}
                 onChange={(e: any) => setForm(f => ({ ...f, nif: e.target.value }))}
                 maxLength={20}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                 {t('settings.regepa', { defaultValue: 'REGEPA' })}
               </label>
               <Input
@@ -241,11 +241,11 @@ export const TenantProfileEditor: React.FC = () => {
                 value={form.regepa}
                 onChange={(e: any) => setForm(f => ({ ...f, regepa: e.target.value }))}
                 maxLength={30}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                 {t('settings.address_municipio', { defaultValue: 'Municipio' })}
               </label>
               <Input
@@ -253,11 +253,11 @@ export const TenantProfileEditor: React.FC = () => {
                 value={form.address_municipio}
                 onChange={(e: any) => setForm(f => ({ ...f, address_municipio: e.target.value }))}
                 maxLength={100}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                 {t('settings.address_provincia', { defaultValue: 'Provincia' })}
               </label>
               <Input
@@ -265,11 +265,11 @@ export const TenantProfileEditor: React.FC = () => {
                 value={form.address_provincia}
                 onChange={(e: any) => setForm(f => ({ ...f, address_provincia: e.target.value }))}
                 maxLength={50}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                 {t('settings.address_cp', { defaultValue: 'Código Postal' })}
               </label>
               <Input
@@ -277,7 +277,7 @@ export const TenantProfileEditor: React.FC = () => {
                 value={form.address_cp}
                 onChange={(e: any) => setForm(f => ({ ...f, address_cp: e.target.value }))}
                 maxLength={10}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
               />
             </div>
           </div>
@@ -288,7 +288,7 @@ export const TenantProfileEditor: React.FC = () => {
           <Button
             onClick={handleSave}
             disabled={saving || !form.tenant_name.trim()}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-2"
+            className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-2"
           >
             <Save className="w-4 h-4" />
             {saving ? t('common.saving') : t('common.save')}

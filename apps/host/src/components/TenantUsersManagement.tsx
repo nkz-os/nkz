@@ -160,23 +160,23 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
 
   return (
     <>
-      <div className="bg-white rounded-lg shadow-sm border border-nkz-border p-6">
+      <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6">
         {(usersError || usersSuccess || userActions.error || userActions.success) && (
-          <div className={`mb-4 p-3 rounded-lg ${(usersSuccess || userActions.success) ? 'bg-nkz-success-soft border border-green-200' : 'bg-nkz-danger-soft border border-red-200'}`}>
-            <p className={`text-sm ${(usersSuccess || userActions.success) ? 'text-green-800' : 'text-red-800'}`}>
+          <div className={`mb-4 p-3 rounded-lg ${(usersSuccess || userActions.success) ? 'bg-nkz-success-soft border border-nkz-success/30' : 'bg-nkz-danger-soft border border-nkz-danger/30'}`}>
+            <p className={`text-sm ${(usersSuccess || userActions.success) ? 'text-nkz-success-strong' : 'text-nkz-danger-strong'}`}>
               {usersSuccess || userActions.success || usersError || userActions.error}
             </p>
           </div>
         )}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
-              <Users className="w-5 h-5 text-purple-600" />
+            <div className="w-10 h-10 bg-nkz-accent-soft rounded-lg flex items-center justify-center">
+              <Users className="w-5 h-5 text-nkz-accent-strong" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">{t('settings.users.title')}</h2>
-              <p className="text-sm text-gray-600">{t('settings.users.subtitle')}</p>
-              <p className="text-xs text-gray-500">
+              <h2 className="text-lg font-semibold text-nkz-text-primary">{t('settings.users.title')}</h2>
+              <p className="text-sm text-nkz-text-secondary">{t('settings.users.subtitle')}</p>
+              <p className="text-xs text-nkz-text-muted">
                 {t('settings.users.usage_hint', { defaultValue: 'Users' })}: {tenantUsers.length} / {limitLabel}
                 {planType ? ` (${planType})` : ''}
               </p>
@@ -185,14 +185,14 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
           <Button
             onClick={() => setShowCreateUserModal(true)}
             disabled={reachedUserLimit}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+            className="flex items-center gap-2 px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition"
           >
             <Plus className="w-4 h-4" />
             {t('settings.users.new_user')}
           </Button>
         </div>
         {reachedUserLimit && (
-          <p className="text-sm text-amber-700 mb-4">
+          <p className="text-sm text-nkz-warning-strong mb-4">
             {t('settings.users.limit_reached', { defaultValue: 'You reached your plan user limit.' })}
           </p>
         )}
@@ -214,14 +214,14 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
 
       {/* Create User Modal */}
       {showCreateUserModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
+        <div className="fixed inset-0 bg-black/50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border border-nkz-border w-full max-w-2xl shadow-lg rounded-md bg-nkz-surface">
             <div className="mt-3">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-medium text-gray-900">{t('settings.users.create_title')}</h3>
+                <h3 className="text-lg font-medium text-nkz-text-primary">{t('settings.users.create_title')}</h3>
                 <Button variant="ghost"
                   onClick={() => setShowCreateUserModal(false)}
-                  className="text-nkz-muted hover:text-gray-600"
+                  className="text-nkz-muted hover:text-nkz-text-secondary"
                 >
                   <X className="w-5 h-5" />
                 </Button>
@@ -229,52 +229,52 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                     {t('settings.users.email')} *
                   </label>
                   <Input
                     type="email"
                     value={newUser.email}
                     onChange={(e: any) => setNewUser({ ...newUser, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
                     placeholder="user@example.com"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                       {t('settings.users.first_name')} *
                     </label>
                     <Input
                       type="text"
                       value={newUser.firstName}
                       onChange={(e: any) => setNewUser({ ...newUser, firstName: e.target.value })}
-                      className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                       {t('settings.users.last_name')}
                     </label>
                     <Input
                       type="text"
                       value={newUser.lastName}
                       onChange={(e: any) => setNewUser({ ...newUser, lastName: e.target.value })}
-                      className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-nkz-text-secondary mb-1">
                     {t('settings.users.temp_password')} *
                   </label>
                   <Input
                     type="password"
                     value={newUser.password}
                     onChange={(e: any) => setNewUser({ ...newUser, password: e.target.value })}
-                    className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
                   />
                   <p className="mt-1 text-xs text-nkz-muted">
                     {t('settings.users.temp_password_hint')}
@@ -282,7 +282,7 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                     {t('settings.users.roles')}
                   </label>
                   {TENANT_ASSIGNABLE_ROLES.map((role) => (
@@ -299,7 +299,7 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
                         }}
                         className="mr-2"
                       />
-                      <span className="text-sm">{role.label} - {role.description}</span>
+                      <span className="text-sm text-nkz-text-primary">{role.label} - {role.description}</span>
                     </label>
                   ))}
                 </div>
@@ -308,14 +308,14 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
               <div className="flex justify-end space-x-3 mt-6">
                 <Button
                   onClick={() => setShowCreateUserModal(false)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-nkz-bg-secondary rounded-lg hover:bg-gray-200"
+                  className="px-4 py-2 text-sm font-medium text-nkz-text-secondary bg-nkz-bg-secondary rounded-lg hover:bg-nkz-border"
                 >
                   {t('settings.cancel')}
                 </Button>
                 <Button
                   onClick={handleCreateUser}
                   disabled={loadingUsers || !newUser.email || !newUser.password || !newUser.firstName}
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2 text-sm font-medium text-nkz-text-on-accent bg-nkz-accent-base rounded-lg hover:bg-nkz-accent-strong disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loadingUsers ? t('settings.users.creating') : t('settings.users.create_button')}
                 </Button>
