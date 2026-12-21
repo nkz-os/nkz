@@ -6,7 +6,9 @@ OWNER TO nkz_core` or a module role: the owner skips ENABLE policies but not
 FORCE, so a table without an explicit owner would belong to the superuser and
 sit outside the model) and, when it carries `tenant_id`, enable row-level
 security with a policy in the same file. The list of tables under FORCE ROW
-LEVEL SECURITY (`rls_forced_tables.txt`) may only grow.
+LEVEL SECURITY (`rls_forced_tables.txt`) may only grow, except by the tables in
+NOT_FORCEABLE: their continuous aggregates are refreshed by jobs running as the
+owner (migration 129), which would see no rows under FORCE.
 
 Usage: check_rls_ratchet.py --base <git ref>
 Exit 1 with one line per offender.
@@ -28,6 +30,10 @@ CREATE_RE = re.compile(
     r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:[a-z_][\w]*\.)?[a-z_][\w]*)\s*\(",
     re.IGNORECASE,
 )
+# Source of the telemetry continuous aggregates: the refresh jobs of migration 129
+# run as its owner and refuse to refresh it under FORCE.
+NOT_FORCEABLE = {"telemetry_measurements"}
+
 TEMP_RE = re.compile(r"CREATE\s+(?:TEMP|TEMPORARY)\s+TABLE", re.IGNORECASE)
 
 
@@ -82,7 +88,13 @@ def check_forced_list(base: str) -> list[str]:
     except subprocess.CalledProcessError:
         before = set()
     after = _forced(FORCED.read_text()) if FORCED.exists() else set()
-    return [f"{FORCED}: {t}: removed from the forced list (the ratchet only grows)" for t in sorted(before - after)]
+    offenders = [f"{FORCED}: {t}: removed from the forced list (the ratchet only grows)" for t in sorted(before - after)]
+    offenders += [
+        f"{FORCED}: {t}: cannot be forced while the migration-129 refresh jobs read it as owner"
+        for t in sorted(after)
+        if _bare(t) in NOT_FORCEABLE
+    ]
+    return offenders
 
 
 def main() -> int:
