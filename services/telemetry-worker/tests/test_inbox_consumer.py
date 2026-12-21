@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import asyncpg
 import pytest
 
 from telemetry_worker.inbox import InboxRow, NotificationInbox
@@ -359,6 +360,240 @@ def test_run_reacquires_after_lock_connection_closes():
     assert conn.terminated == pool.acquired  # every tenure / failed attempt ends the session
 
 
+# --- cancellation always stops the loop -------------------------------------------
+
+POOL_TOOK_IT_BACK = "connection has been released back to the pool"
+
+
+class ReleasedConn(FakeConn):
+    """asyncpg (0.31 and 0.32): a connection the server ended goes back to its pool by itself,
+    and the proxy the consumer still holds then raises on every call."""
+
+    def __init__(self):
+        super().__init__()
+        self.released_by_pool = False
+
+    def _check(self, name):
+        if self.released_by_pool:
+            raise asyncpg.exceptions.InterfaceError(f"cannot call Connection.{name}(): {POOL_TOOK_IT_BACK}")
+
+    async def fetchval(self, sql, *args):
+        self._check("fetchval")
+        return await super().fetchval(sql, *args)
+
+    def is_closed(self):
+        self._check("is_closed")
+        return super().is_closed()
+
+    def terminate(self):
+        self._check("terminate")
+        super().terminate()
+
+
+class FreshConnPool(FakeLockPool):
+    """Each acquire hands out a working connection, as a real pool would after taking one back."""
+
+    async def acquire(self):
+        self.conn.released_by_pool = False
+        return await super().acquire()
+
+
+async def _stops_on_cancel(task, heal, timeout=1.0):
+    """Cancel `task`: "cancelled" if it stops within `timeout`. If it keeps running, heal
+    the fault so it can be stopped for real (no hung test) and report "kept running"."""
+    task.cancel()
+    done, _ = await asyncio.wait({task}, timeout=timeout)
+    if done:
+        return "cancelled" if task.cancelled() else f"ended: {task.exception()!r}"
+    heal()
+    while not task.done():
+        task.cancel()
+        await asyncio.wait({task}, timeout=0.5)
+    return "kept running"
+
+
+def test_a_lock_connection_the_pool_took_back_counts_as_lost(caplog):
+    conn = ReleasedConn()
+
+    async def main():
+        pool = FreshConnPool(conn)
+        c = fast(InboxConsumer(FakeInbox(), pool, process=Recorder(), idle_s=0.01))
+        task = asyncio.create_task(c.run())
+        await _wait(lambda: c.holds_lock)
+        conn.released_by_pool = True
+        await _wait(lambda: pool.acquired >= 2 and c.holds_lock)  # lost, then taken again
+        return await _stops_on_cancel(task, heal=lambda: None)
+
+    with caplog.at_level("DEBUG", logger="telemetry_worker.inbox_consumer"):
+        assert asyncio.run(main()) == "cancelled"
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("inbox_consumer_lock_lost" in m and "reason=closed" in m for m in messages)
+    assert not any("inbox_consumer_lock_error" in m for m in messages)
+
+
+def test_cancelling_a_consumer_whose_lock_connection_the_pool_took_back_stops_it():
+    conn = ReleasedConn()
+
+    async def main():
+        c = fast(InboxConsumer(FakeInbox(), FreshConnPool(conn), process=Recorder(), idle_s=0.01))
+        c._lock_check_s = 3600.0  # the loss is not seen before the cancel arrives
+        task = asyncio.create_task(c.run())
+        await _wait(lambda: c.holds_lock)
+        conn.released_by_pool = True
+        await asyncio.sleep(0.05)
+        return await _stops_on_cancel(task, heal=lambda: setattr(conn, "released_by_pool", False))
+
+    assert asyncio.run(main()) == "cancelled"
+
+
+class CleanupFailsOnCancel(FakeInbox):
+    """A store call whose cleanup, when the pass is cancelled, raises in place of the cancel."""
+
+    def __init__(self):
+        super().__init__()
+        self.waiting = False
+        self.faulty = True
+
+    async def claim_round(self, limit):
+        self.waiting = True
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            if self.faulty:
+                raise OSError("connection lost while cleaning up")
+            raise
+        return []
+
+
+def test_a_cancel_that_a_failed_cleanup_hides_still_stops_the_drain():
+    inbox = CleanupFailsOnCancel()
+
+    async def main():
+        c = fast(InboxConsumer(inbox, FakeLockPool(FakeConn()), process=Recorder(), idle_s=0.01))
+        task = asyncio.create_task(c.run())
+        await _wait(lambda: inbox.waiting)
+        return await _stops_on_cancel(task, heal=lambda: setattr(inbox, "faulty", False))
+
+    assert asyncio.run(main()) == "cancelled"
+
+
+class AcquireFailsOnCancel(FakeLockPool):
+    """A lock pool whose acquire, when cancelled, raises in place of the cancel."""
+
+    def __init__(self):
+        super().__init__(FakeConn())
+        self.waiting = False
+        self.faulty = True
+
+    async def acquire(self):
+        self.waiting = True
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            if self.faulty:
+                raise OSError("connection lost while cleaning up")
+            raise
+        return self.conn
+
+
+def test_a_cancel_that_a_failed_cleanup_hides_still_stops_the_lock_loop():
+    pool = AcquireFailsOnCancel()
+
+    async def main():
+        c = fast(InboxConsumer(FakeInbox(), pool, process=Recorder(), idle_s=0.01))
+        task = asyncio.create_task(c.run())
+        await _wait(lambda: pool.waiting)
+        return await _stops_on_cancel(task, heal=lambda: setattr(pool, "faulty", False))
+
+    assert asyncio.run(main()) == "cancelled"
+
+
+def test_an_error_escaping_a_row_is_not_taken_for_a_shutdown(monkeypatch):
+    # A row task that raises makes the TaskGroup cancel the pass's task, and on Python < 3.13
+    # that request is never withdrawn: the loop must not read it as a shutdown.
+    inbox = FakeInbox([[row(1, "E")]])
+
+    async def escapes(self, r):
+        raise RuntimeError("bug in the row's own error handling")
+
+    monkeypatch.setattr(InboxConsumer, "_process_row", escapes)
+
+    async def main():
+        c = fast(InboxConsumer(inbox, FakeLockPool(FakeConn()), process=Recorder(), idle_s=0.01))
+        task = asyncio.create_task(c.run())
+        await _wait(lambda: any(call[0] == "retry" for call in inbox.calls) or task.done())
+        await asyncio.sleep(0.1)
+        state = ("stopped by itself" if task.done() else "running", task.cancelling())
+        return state, await _stops_on_cancel(task, heal=lambda: None)
+
+    assert asyncio.run(main()) == (("running", 0), "cancelled")
+    assert [call[:2] for call in inbox.calls if call[0] != "ack"] == [("retry", 1)]
+
+
+class StatsFailOnCancel(FakeInbox):
+    """The depth/age read, when the drain is cancelled, raises in place of the cancel."""
+
+    def __init__(self):
+        super().__init__()
+        self.waiting = False
+        self.faulty = True
+
+    async def stats(self):
+        self.waiting = True
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            if self.faulty:
+                raise OSError("connection lost while cleaning up")
+            raise
+        return 0, 0.0
+
+
+def test_a_cancel_that_a_failed_stats_read_hides_still_stops_the_drain():
+    inbox = StatsFailOnCancel()
+
+    async def main():
+        c = fast(InboxConsumer(inbox, FakeLockPool(FakeConn()), process=Recorder(), idle_s=0.01))
+        task = asyncio.create_task(c.run())
+        await _wait(lambda: inbox.waiting)
+        return await _stops_on_cancel(task, heal=lambda: setattr(inbox, "faulty", False))
+
+    assert asyncio.run(main()) == "cancelled"
+
+
+class PingFailsOnCancel(FakeConn):
+    """The lock ping, when the drain is cancelled, raises in place of the cancel."""
+
+    def __init__(self):
+        super().__init__()
+        self.waiting = False
+        self.faulty = True
+
+    async def fetchval(self, sql, *args):
+        if sql != "SELECT 1":
+            return await super().fetchval(sql, *args)
+        self.waiting = True
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            if self.faulty:
+                raise OSError("connection lost while cleaning up")
+            raise
+        return 1
+
+
+def test_a_cancel_that_a_failed_lock_ping_hides_still_stops_the_drain():
+    conn = PingFailsOnCancel()
+
+    async def main():
+        c = fast(InboxConsumer(FakeInbox(), FakeLockPool(conn), process=Recorder(), idle_s=0.01))
+        task = asyncio.create_task(c.run())
+        await _wait(lambda: conn.waiting)
+        return await _stops_on_cancel(task, heal=lambda: setattr(conn, "faulty", False))
+
+    assert asyncio.run(main()) == "cancelled"
+
+
 # --- Postgres: the advisory lock --------------------------------------------------
 
 DSN = os.getenv("INBOX_TEST_DSN")
@@ -366,6 +601,14 @@ MIGRATION = (
     Path(__file__).resolve().parents[3] / "config/timescaledb/migrations/119_notification_inbox.sql"
 )
 db = pytest.mark.skipif(not DSN, reason="INBOX_TEST_DSN not set")
+
+# The consumer's lock in this test's database: a bigint-key advisory lock (objsubid 1). The
+# TimescaleDB job scheduler holds advisory locks too while a job runs (objsubid 29749), and
+# other databases on the server may hold some: a server-wide query can pick those.
+HOLDERS_SQL = (
+    "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1"
+    " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+)
 
 
 @pytest.fixture(scope="module")
@@ -427,14 +670,14 @@ def test_single_consumer_lock_and_handover(dbname):
             assert (a.holds_lock, b.holds_lock) == (True, False)
 
             holders = await admin.fetch(
-                "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted")
+                HOLDERS_SQL)
             assert len(holders) == 1
             await admin.execute("SELECT pg_terminate_backend($1)", holders[0]["pid"])
 
             await _wait(lambda: b.holds_lock)
-            assert not a.holds_lock
+            await _wait(lambda: not a.holds_lock)  # A sees the loss at its next check, maybe after B took it
             new = await admin.fetch(
-                "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted")
+                HOLDERS_SQL)
             assert len(new) == 1 and new[0]["pid"] != holders[0]["pid"]
 
             # Cancelling the holder releases the lock (connection back to its pool).
@@ -445,7 +688,7 @@ def test_single_consumer_lock_and_handover(dbname):
 
             async def lock_count():
                 return await admin.fetchval(
-                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted")
+                    f"SELECT count(*) FROM ({HOLDERS_SQL}) AS held")
 
             for _ in range(100):
                 if await lock_count() == 0:
@@ -480,7 +723,7 @@ def test_lock_reacquired_after_server_drops_connection(dbname):
             for _ in range(3):
                 await _wait(lambda: c.holds_lock)
                 pid = await admin.fetchval(
-                    "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted")
+                    HOLDERS_SQL)
                 await admin.execute("SELECT pg_terminate_backend($1)", pid)
                 await _wait(lambda: not c.holds_lock)
             await _wait(lambda: c.holds_lock)
@@ -492,3 +735,31 @@ def test_lock_reacquired_after_server_drops_connection(dbname):
             await data_pool.close()
 
     asyncio.run(main())
+
+
+@db
+def test_cancelling_a_holder_whose_connection_the_server_ended_stops_it(dbname):
+    """Shutdown while the server has just ended the lock connection, before the holder saw it."""
+    import asyncpg
+
+    async def main():
+        data_pool = await asyncpg.create_pool(DSN, database=dbname, min_size=1, max_size=2)
+        lock_pool = await asyncpg.create_pool(DSN, database=dbname, min_size=0, max_size=1)
+        admin = await asyncpg.connect(DSN, database=dbname)
+        c = InboxConsumer(NotificationInbox(data_pool), lock_pool, process=Recorder(), idle_s=0.02)
+        c._lock_retry_s = 0.05
+        c._lock_check_s = 3600.0  # the loss is not seen before the cancel arrives
+        task = asyncio.create_task(c.run())
+        try:
+            await _wait(lambda: c.holds_lock)
+            pid = await admin.fetchval(
+                HOLDERS_SQL)
+            await admin.execute("SELECT pg_terminate_backend($1)", pid)
+            await asyncio.sleep(0.3)  # the client has seen its connection end
+            return await _stops_on_cancel(task, heal=lambda: None)
+        finally:
+            await admin.close()
+            await asyncio.wait_for(lock_pool.close(), 5)
+            await asyncio.wait_for(data_pool.close(), 5)
+
+    assert asyncio.run(main()) == "cancelled"
