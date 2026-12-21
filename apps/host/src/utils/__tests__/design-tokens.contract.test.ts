@@ -45,7 +45,7 @@ const COLOUR_PREFIX =
 const CLASS_RE = new RegExp(`\\b${COLOUR_PREFIX}-nkz-([a-z0-9-]+)`, 'g');
 
 /** Shared with spacing, radius and font-size scales — not colours. */
-const SCALE_TOKENS = /^(2xs|xs|sm|base|md|lg|xl|2xl|3xl|full|tight|inline|stack|section)$/;
+const SCALE_TOKENS = /^(2xs|xs|sm|base|md|lg|xl|2xl|3xl|field-xs|field-sm|full|tight|inline|stack|section)$/;
 
 /**
  * Colour names with no token behind them, left as-is on purpose.

@@ -419,5 +419,28 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
   },
 };
 
+/**
+ * Small-screen and touch adjustments for the light web profiles. One web, two
+ * sizes: same colours, larger type and finger-sized controls.
+ *
+ * - `type` replaces the profile's type scale below `minWidthAbove` (the host's
+ *   `md` breakpoint, where its navigation switches). Width only.
+ * - `controlMinHeight` and `fieldMinFontSize` are about the finger, not the
+ *   width: they apply below
+ *   the breakpoint AND on any coarse pointer, so a wide touch tablet gets
+ *   them. Elsewhere both variables are 0px and controls keep their own size.
+ */
+export const smallScreen = {
+  minWidthAbove: '768px',
+  profiles: ['page', 'viewer-light'] as TokenProfile[],
+  type: typeScaleField,
+  controlMinHeight: '48px',
+  /**
+   * Floor for the text of a field the user types in. Below 16px iOS zooms the
+   * page on focus; the floor travels with the finger, like the control height.
+   */
+  fieldMinFontSize: '16px',
+};
+
 export const cssProfiles: TokenProfile[] = ['page', 'page-dark', 'viewer', 'viewer-light', 'field'];
 export const jsOnlyProfiles: TokenProfile[] = ['hmi'];

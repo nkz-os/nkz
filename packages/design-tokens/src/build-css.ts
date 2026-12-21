@@ -3,7 +3,7 @@
 // Profiles: page, viewer, viewer-light, field (hmi is JS-only, no CSS emitted).
 
 import { writeFileSync, mkdirSync } from 'fs';
-import { profiles, cssProfiles, type TokenProfileDefinition, type TokenProfile } from './tokens.config';
+import { profiles, cssProfiles, smallScreen, type TokenProfileDefinition, type TokenProfile } from './tokens.config';
 
 function toVarName(key: string): string {
   // camelCase → kebab-case with --nkz- prefix
@@ -20,9 +20,13 @@ function hexToChannels(hex: string): string | null {
   return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16)).join(' ');
 }
 
+function profileSelector(name: TokenProfile): string {
+  return name === 'page' ? ':root, [data-theme="page"]' : `[data-theme="${name}"]`;
+}
+
 function buildProfileCSS(name: TokenProfile, def: TokenProfileDefinition): string {
   const lines: string[] = [];
-  const selector = name === 'page' ? ':root, [data-theme="page"]' : `[data-theme="${name}"]`;
+  const selector = profileSelector(name);
 
   lines.push(`/* ${name} profile */`);
   lines.push(`${selector} {`);
@@ -85,7 +89,37 @@ function buildProfileCSS(name: TokenProfile, def: TokenProfileDefinition): strin
   return lines.join('\n');
 }
 
-function buildCSS(): string {
+/**
+ * Small-screen type scale and touch control height (see `smallScreen`).
+ * Emitted after the profiles so it wins at equal specificity.
+ */
+export function buildSmallScreenCSS(): string {
+  const below = `not all and (min-width: ${smallScreen.minWidthAbove})`;
+  const lines: string[] = ['/* Small screens and touch */', ':root {', '  --nkz-control-min-h: 0px;', '  --nkz-field-min-size: 0px;', '}', ''];
+
+  lines.push(`@media ${below}, (pointer: coarse) {`);
+  lines.push('  :root {');
+  lines.push(`    --nkz-control-min-h: ${smallScreen.controlMinHeight};`);
+  lines.push(`    --nkz-field-min-size: ${smallScreen.fieldMinFontSize};`);
+  lines.push('  }');
+  lines.push('}');
+  lines.push('');
+
+  lines.push(`@media ${below} {`);
+  lines.push(`  ${smallScreen.profiles.map(profileSelector).join(', ')} {`);
+  for (const [size, spec] of Object.entries(smallScreen.type)) {
+    lines.push(`    ${toVarName(`type-${size}-size`)}: ${spec.size};`);
+    lines.push(`    ${toVarName(`type-${size}-line-height`)}: ${spec.lineHeight};`);
+    lines.push(`    ${toVarName(`type-${size}-letter-spacing`)}: ${spec.letterSpacing};`);
+    lines.push(`    ${toVarName(`type-${size}-weight`)}: ${spec.fontWeight};`);
+  }
+  lines.push('  }');
+  lines.push('}');
+  lines.push('');
+  return lines.join('\n');
+}
+
+export function buildCSS(): string {
   const parts: string[] = [
     '/* Nekazari Design Tokens — AUTO-GENERATED. Do not edit directly. */',
     '/* Source: packages/design-tokens/src/tokens.config.ts */',
@@ -116,6 +150,8 @@ function buildCSS(): string {
     parts.push(buildProfileCSS(profile, profiles[profile]));
   }
 
+  parts.push(buildSmallScreenCSS());
+
   // Glass utility class — components opt in via className="nkz-glass"
   // Applied per-component rather than globally on <html> so only panels
   // that float over Cesium get the expensive backdrop-filter GPU layer.
@@ -138,7 +174,10 @@ function buildCSS(): string {
   return parts.join('\n');
 }
 
-const css = buildCSS();
-mkdirSync('dist', { recursive: true });
-writeFileSync('dist/tokens.css', css);
-console.log(`Generated dist/tokens.css (${(css.length / 1024).toFixed(1)} KB)`);
+// Run as a script (`tsx src/build-css.ts`); importing it for tests writes nothing.
+if (process.argv[1]?.endsWith('build-css.ts')) {
+  const css = buildCSS();
+  mkdirSync('dist', { recursive: true });
+  writeFileSync('dist/tokens.css', css);
+  console.log(`Generated dist/tokens.css (${(css.length / 1024).toFixed(1)} KB)`);
+}

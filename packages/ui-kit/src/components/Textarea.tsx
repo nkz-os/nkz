@@ -22,7 +22,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           'placeholder:text-nkz-text-muted',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-nkz-accent-base focus-visible:border-nkz-accent-base',
           'disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-nkz-surface-sunken',
-          'px-nkz-stack py-nkz-inline text-nkz-sm',
+          'px-nkz-stack py-nkz-inline text-nkz-field-sm',
           error && 'border-nkz-danger focus-visible:ring-nkz-danger',
           !error && 'border-nkz-border hover:border-nkz-border-strong',
           className

@@ -135,6 +135,10 @@ module.exports = {
         'nkz-spring': 'var(--nkz-motion-ease-spring)',
       },
 
+      // Touch target floor: 0px by default, 48px on small screens and coarse pointers
+      minHeight: { 'nkz-control': 'var(--nkz-control-min-h)' },
+      minWidth: { 'nkz-control': 'var(--nkz-control-min-h)' },
+
       // Font size — FLAT keys with tuple [size, { lineHeight, letterSpacing, fontWeight }]
       fontSize: {
         'nkz-2xs': ['var(--nkz-type-2xs-size)', {
@@ -146,6 +150,18 @@ module.exports = {
           lineHeight: 'var(--nkz-type-xs-line-height)',
           letterSpacing: 'var(--nkz-type-xs-letter-spacing)',
           fontWeight: 'var(--nkz-type-xs-weight)',
+        }],
+        // Text of a field the user types in: the type size, never below the
+        // field floor (0px by default, 16px on small screens and coarse pointers).
+        'nkz-field-xs': ['max(var(--nkz-type-xs-size), var(--nkz-field-min-size))', {
+          lineHeight: 'var(--nkz-type-xs-line-height)',
+          letterSpacing: 'var(--nkz-type-xs-letter-spacing)',
+          fontWeight: 'var(--nkz-type-xs-weight)',
+        }],
+        'nkz-field-sm': ['max(var(--nkz-type-sm-size), var(--nkz-field-min-size))', {
+          lineHeight: 'var(--nkz-type-sm-line-height)',
+          letterSpacing: 'var(--nkz-type-sm-letter-spacing)',
+          fontWeight: 'var(--nkz-type-sm-weight)',
         }],
         'nkz-sm': ['var(--nkz-type-sm-size)', {
           lineHeight: 'var(--nkz-type-sm-line-height)',

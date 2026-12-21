@@ -24,7 +24,7 @@ const twMerge = extendTailwindMerge({
       borderRadius: ['nkz-xs', 'nkz-sm', 'nkz-md', 'nkz-lg', 'nkz-xl', 'nkz-2xl', 'nkz-full'],
     },
     classGroups: {
-      'font-size': [{ text: ['nkz-2xs', 'nkz-xs', 'nkz-sm', 'nkz-base', 'nkz-md', 'nkz-lg', 'nkz-xl', 'nkz-2xl', 'nkz-3xl'] }],
+      'font-size': [{ text: ['nkz-2xs', 'nkz-xs', 'nkz-field-xs', 'nkz-sm', 'nkz-field-sm', 'nkz-base', 'nkz-md', 'nkz-lg', 'nkz-xl', 'nkz-2xl', 'nkz-3xl'] }],
       shadow: [{ shadow: ['nkz-sm', 'nkz-md', 'nkz-lg', 'nkz-xl', 'nkz-inset-highlight'] }],
       z: [{ z: ['nkz-base', 'nkz-map-overlay', 'nkz-toolbar', 'nkz-rail', 'nkz-header', 'nkz-popover', 'nkz-tooltip', 'nkz-modal', 'nkz-toast', 'nkz-loading'] }],
       duration: [{ duration: ['nkz-fast', 'nkz-normal', 'nkz-slow', 'nkz-reduced'] }],
