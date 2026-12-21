@@ -73,3 +73,15 @@ def test_shrinking_forced_list_fails(repo):
 def test_temp_tables_are_ignored(repo):
     (repo / MIG / "002_tmp.sql").write_text("CREATE TEMP TABLE scratch (id int);\n")
     assert _run(repo).returncode == 0
+
+
+def test_forcing_the_cagg_source_fails(repo):
+    (repo / FORCED).write_text("# forced tables\npublic.weather_alerts\npublic.telemetry_measurements\n")
+    r = _run(repo)
+    assert r.returncode == 1
+    assert "telemetry_measurements" in r.stdout and "migration-129" in r.stdout
+
+
+def test_growing_forced_list_passes(repo):
+    (repo / FORCED).write_text("# forced tables\npublic.weather_alerts\npublic.other_table\n")
+    assert _run(repo).returncode == 0
