@@ -13,7 +13,7 @@ interface LivestockCardProps {
 export const LivestockCard: React.FC<LivestockCardProps> = ({ livestock, canManageDevices, onOpenWizard }) => {
   const { t } = useI18n();
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden">
+    <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       <div className="bg-gradient-to-r from-purple-500 to-purple-600 px-6 py-4">
         <h2 className="text-xl font-bold text-white flex items-center gap-2">
           <Heart className="w-6 h-6" />
@@ -24,7 +24,7 @@ export const LivestockCard: React.FC<LivestockCardProps> = ({ livestock, canMana
       <div className="p-6">
         {livestock.length === 0 ? (
           <div className="text-center py-12">
-            <Heart className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+            <Heart className="w-16 h-16 text-nkz-border mx-auto mb-4" />
             <p className="text-nkz-muted mb-4">{t('dashboard.livestock.no_animals')}</p>
             {canManageDevices && (
               <Button
@@ -45,7 +45,7 @@ export const LivestockCard: React.FC<LivestockCardProps> = ({ livestock, canMana
                     <Heart className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-gray-900">
+                    <h4 className="font-semibold text-nkz-text-primary">
                       {animal.name?.value || animal.id}
                     </h4>
                     <p className="text-sm text-nkz-muted">

@@ -97,7 +97,7 @@ function StepperIndicator() {
               <div
                 className={`flex items-center justify-center w-8 h-8 rounded-full transition-all duration-300 ${
                   isDone
-                    ? 'bg-nkz-accent-base text-white shadow-sm'
+                    ? 'bg-nkz-accent-base text-nkz-text-on-accent shadow-sm'
                     : isActive
                       ? 'bg-nkz-accent-soft text-nkz-accent-strong ring-2 ring-nkz-accent-base/30'
                       : 'bg-nkz-surface-sunken text-nkz-text-muted'

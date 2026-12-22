@@ -501,7 +501,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+    <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
       <div className="bg-gradient-to-r from-blue-500 to-blue-600 px-6 py-4">
         <div className="flex items-center justify-between">
@@ -558,7 +558,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               value={parcelSearchTerm}
               onChange={(e: any) => setParcelSearchTerm(e.target.value)}
               placeholder={t('weather.search_parcel_placeholder')}
-              className="w-full pl-10 pr-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full pl-10 pr-4 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
             />
             {loadingParcels && (
               <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-nkz-muted animate-spin" />
@@ -570,19 +570,19 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               <p className="text-sm">{t('weather.loading_parcels')}</p>
             </div>
           ) : parcels.length > 0 ? (
-            <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-white shadow-lg">
+            <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-nkz-surface shadow-lg">
               {parcels
                 .filter(p => !parcelSearchTerm || p.name.toLowerCase().includes(parcelSearchTerm.toLowerCase()))
                 .map((parcel) => (
                   <Button
                     key={parcel.id}
                     onClick={() => handleParcelSelect(parcel.id, parcel.name)}
-                    className={`w-full px-4 py-2 text-left hover:bg-nkz-success-soft transition flex items-center gap-2 border-b border-gray-100 last:border-b-0 ${
+                    className={`w-full px-4 py-2 text-left hover:bg-nkz-success-soft transition flex items-center gap-2 border-b border-nkz-border last:border-b-0 ${
                       effectiveParcelId === parcel.id ? 'bg-nkz-success-soft font-medium' : ''
                     }`}
                   >
-                    <MapPin className="w-4 h-4 text-green-500 flex-shrink-0" />
-                    <span className="text-sm text-gray-900 truncate">{parcel.name}</span>
+                    <MapPin className="w-4 h-4 text-nkz-success flex-shrink-0" />
+                    <span className="text-sm text-nkz-text-primary truncate">{parcel.name}</span>
                   </Button>
                 ))}
               {parcels.filter(p => !parcelSearchTerm || p.name.toLowerCase().includes(parcelSearchTerm.toLowerCase())).length === 0 && (
@@ -602,10 +602,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       {/* Content */}
       <div className="p-6">
         {error && (
-          <div className="mb-4 p-4 bg-nkz-danger-soft border border-red-200 rounded-lg flex items-start gap-3">
+          <div className="mb-4 p-4 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-nkz-danger-strong flex-shrink-0 mt-0.5" />
             <div className="flex-1">
-              <p className="text-red-800 text-sm font-medium">Error</p>
+              <p className="text-nkz-danger-strong text-sm font-medium">Error</p>
               <p className="text-nkz-danger-strong text-sm">{error}</p>
             </div>
           </div>
@@ -660,7 +660,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         {loading && !weatherData ? (
           <div className="text-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-nkz-info mx-auto mb-4" />
-              <p className="text-gray-600">{t('weather.loading')}</p>
+              <p className="text-nkz-text-secondary">{t('weather.loading')}</p>
           </div>
         ) : weatherData ? (
           <>
@@ -682,13 +682,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 <p className="text-2xl font-bold text-blue-900">{weatherData.humidity_avg?.toFixed(0) || 'N/A'}%</p>
               </div>
 
-              <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-4">
+              <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <Wind className="w-5 h-5 text-gray-600" />
-                  <span className="text-xs font-medium text-gray-700">{t('weather.wind')}</span>
+                  <Wind className="w-5 h-5 text-nkz-text-secondary" />
+                  <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.wind')}</span>
                 </div>
-                <p className="text-2xl font-bold text-gray-900">{weatherData.viento?.velocidad ?? 'N/A'} km/h</p>
-                <p className="text-xs text-gray-600 mt-1">{weatherData.viento?.direccion || (weatherData.wind_direction_deg ? `${weatherData.wind_direction_deg}°` : 'N/A')}</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.viento?.velocidad ?? 'N/A'} km/h</p>
+                <p className="text-xs text-nkz-text-secondary mt-1">{weatherData.viento?.direccion || (weatherData.wind_direction_deg ? `${weatherData.wind_direction_deg}°` : 'N/A')}</p>
               </div>
 
               <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-xl p-4">
@@ -724,9 +724,9 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
             {/* Downscaling indicator */}
             {downscaling === 'applied' && (
-              <div className="mb-4 p-3 bg-nkz-success-soft border border-green-200 rounded-lg flex items-center gap-2">
+              <div className="mb-4 p-3 bg-nkz-success-soft border border-nkz-success/30 rounded-lg flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-nkz-success" />
-                <p className="text-xs text-green-800">
+                <p className="text-xs text-nkz-success-strong">
                   {t('weather.downscaling_active')}
                 </p>
               </div>
@@ -735,18 +735,18 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             {/* Forecast */}
             {forecast.length > 0 ? (
               <div>
-                <h3 className="text-sm font-semibold text-gray-700 mb-3">{t('weather.forecast_5_days')}</h3>
+                <h3 className="text-sm font-semibold text-nkz-text-secondary mb-3">{t('weather.forecast_5_days')}</h3>
                 <div className="grid grid-cols-5 gap-2">
                   {forecast.slice(0, 5).map((day, idx) => (
                     <div key={idx} className="bg-nkz-bg-secondary rounded-lg p-3 text-center">
-                      <p className="text-xs text-gray-600 mb-2">
+                      <p className="text-xs text-nkz-text-secondary mb-2">
                         {new Date(day.fecha).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })}
                       </p>
                       <div className="flex items-center justify-center gap-2 mb-2">
-                        <span className="text-lg font-bold text-gray-900">{day.t_maxima?.toFixed(0) || 'N/A'}°</span>
+                        <span className="text-lg font-bold text-nkz-text-primary">{day.t_maxima?.toFixed(0) || 'N/A'}°</span>
                         <span className="text-sm text-nkz-muted">{day.t_minima?.toFixed(0) || 'N/A'}°</span>
                       </div>
-                      <p className="text-xs text-gray-600">{day.estado_cielo || 'Despejado'}</p>
+                      <p className="text-xs text-nkz-text-secondary">{day.estado_cielo || 'Despejado'}</p>
                       {day.precipitacion_proba && day.precipitacion_proba > 0 && (
                         <p className="text-xs text-nkz-info mt-1">💧 {day.precipitacion_proba.toFixed(0)}%</p>
                       )}
@@ -755,8 +755,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="mt-4 p-3 bg-nkz-warning-soft border border-yellow-200 rounded-lg">
-                <p className="text-xs text-yellow-800">
+              <div className="mt-4 p-3 bg-nkz-warning-soft border border-nkz-warning/30 rounded-lg">
+                <p className="text-xs text-nkz-warning-strong">
                   ⚠️ Previsión no disponible. Los datos se están cargando en segundo plano.
                 </p>
               </div>
@@ -764,11 +764,11 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           </>
         ) : (
           <div className="text-center py-12">
-            <Cloud className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-600 mb-4">{t('weather.no_data')}</p>
+            <Cloud className="w-16 h-16 text-nkz-border mx-auto mb-4" />
+            <p className="text-nkz-text-secondary mb-4">{t('weather.no_data')}</p>
             <Button
               onClick={() => setShowParcelSearch(true)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+              className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition"
             >
               {t('weather.select_parcel')}
             </Button>

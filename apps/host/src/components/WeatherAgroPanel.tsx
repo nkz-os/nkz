@@ -472,18 +472,18 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const getStatusBgColor = (color: string) => {
     switch (color) {
       case 'green':
-        return 'bg-nkz-success-soft border-green-200';
+        return 'bg-nkz-success-soft border-nkz-success/30';
       case 'yellow':
-        return 'bg-nkz-warning-soft border-yellow-200';
+        return 'bg-nkz-warning-soft border-nkz-warning/30';
       case 'red':
-        return 'bg-nkz-danger-soft border-red-200';
+        return 'bg-nkz-danger-soft border-nkz-danger/30';
       default:
         return 'bg-nkz-bg-secondary border-nkz-border';
     }
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+    <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
       <div className="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4">
         <div className="flex items-center justify-between">
@@ -507,7 +507,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 {selectedParcelName ? selectedParcelName.substring(0, 20) : t('weather.agro_panel.select_parcel')}
               </Button>
               {showParcelSearch && parcels.length > 0 && (
-                <div className="absolute right-0 mt-1 w-64 max-h-64 overflow-y-auto bg-white rounded-lg shadow-lg z-50 border border-nkz-border">
+                <div className="absolute right-0 mt-1 w-64 max-h-64 overflow-y-auto bg-nkz-surface rounded-lg shadow-lg z-50 border border-nkz-border">
                   {parcels.map((p) => (
                     <Button
                       key={p.id}
@@ -516,11 +516,11 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                         setSelectedParcelName(p.name);
                         setShowParcelSearch(false);
                       }}
-                      className={`w-full px-4 py-2 text-left text-sm hover:bg-nkz-success-soft transition flex items-center gap-2 border-b border-gray-100 last:border-b-0 ${
+                      className={`w-full px-4 py-2 text-left text-sm hover:bg-nkz-success-soft transition flex items-center gap-2 border-b border-nkz-border last:border-b-0 ${
                         p.id === selectedParcelId ? 'bg-nkz-success-soft' : ''
                       }`}
                     >
-                      <MapPin className="w-3 h-3 text-green-500 flex-shrink-0" />
+                      <MapPin className="w-3 h-3 text-nkz-success flex-shrink-0" />
                       <span className="truncate">{p.name}</span>
                     </Button>
                   ))}
@@ -556,14 +556,14 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
               value={searchTerm}
               onChange={(e: any) => setSearchTerm(e.target.value)}
               placeholder={t('weather.agro_panel.search_municipality_placeholder')}
-              className="w-full pl-10 pr-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
+              className="w-full pl-10 pr-4 py-2 border border-nkz-border rounded-lg bg-nkz-surface text-nkz-text-primary focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent"
             />
             {searchingMunicipalities && (
               <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-nkz-muted animate-spin" />
             )}
           </div>
           {municipalities.length > 0 ? (
-            <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-white shadow-lg">
+            <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-nkz-surface shadow-lg">
               {municipalities.map((municipality) => (
                 <ListRow
                   key={municipality.code}
@@ -587,10 +587,10 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                     setCurrentWeather(null);
                     setHistoricalWeather([]);
                   }}
-                  className="px-4 py-2 hover:bg-nkz-success-soft border-b border-gray-100 last:border-b-0"
-                  leading={<MapPin className="w-4 h-4 text-green-500" />}
+                  className="px-4 py-2 hover:bg-nkz-success-soft border-b border-nkz-border last:border-b-0"
+                  leading={<MapPin className="w-4 h-4 text-nkz-success" />}
                 >
-                  <span className="text-sm font-medium text-gray-900">
+                  <span className="text-sm font-medium text-nkz-text-primary">
                     {municipality.fullName || municipality.name}
                   </span>
                 </ListRow>
@@ -607,10 +607,10 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
       {/* Content */}
       <div className="p-6">
         {error && (
-          <div className="mb-4 p-4 bg-nkz-danger-soft border border-red-200 rounded-lg flex items-start gap-3">
+          <div className="mb-4 p-4 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-nkz-danger-strong flex-shrink-0 mt-0.5" />
             <div className="flex-1">
-              <p className="text-red-800 text-sm font-medium">{t('weather.agro_panel.error')}</p>
+              <p className="text-nkz-danger-strong text-sm font-medium">{t('weather.agro_panel.error')}</p>
               <p className="text-nkz-danger-strong text-sm">{error}</p>
             </div>
           </div>
@@ -619,7 +619,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
         {loading && !currentWeather ? (
           <div className="text-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-nkz-success mx-auto mb-4" />
-            <p className="text-gray-600">{t('weather.agro_panel.loading_agro_data')}</p>
+            <p className="text-nkz-text-secondary">{t('weather.agro_panel.loading_agro_data')}</p>
           </div>
         ) : currentWeather ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -627,24 +627,24 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <div className={`rounded-xl p-5 border-2 ${getStatusBgColor(spraying.color)}`}>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <Wind className="w-5 h-5 text-gray-700" />
-                  <h3 className="font-semibold text-gray-900">{t('weather.agro_panel.spraying')}</h3>
+                  <Wind className="w-5 h-5 text-nkz-text-secondary" />
+                  <h3 className="font-semibold text-nkz-text-primary">{t('weather.agro_panel.spraying')}</h3>
                 </div>
                 {getStatusIcon(spraying.color)}
               </div>
-              <p className="text-sm text-gray-700 mb-3">{spraying.message}</p>
+              <p className="text-sm text-nkz-text-secondary mb-3">{spraying.message}</p>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">{t('weather.agro_panel.wind')}</span>
-                  <span className="font-medium">
+                  <span className="text-nkz-text-secondary">{t('weather.agro_panel.wind')}</span>
+                  <span className="font-medium text-nkz-text-primary">
                     {currentWeather.wind_speed_ms 
                       ? `${Math.round(currentWeather.wind_speed_ms * 3.6)} km/h`
                       : 'N/A'}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">{t('weather.agro_panel.delta_t')}</span>
-                  <span className="font-medium">
+                  <span className="text-nkz-text-secondary">{t('weather.agro_panel.delta_t')}</span>
+                  <span className="font-medium text-nkz-text-primary">
                     {currentWeather.delta_t !== undefined 
                       ? `${currentWeather.delta_t.toFixed(1)}°C`
                       : 'N/A'}
@@ -652,8 +652,8 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 </div>
                 {currentWeather.metadata?.precipitation_probability !== undefined && (
                   <div className="flex justify-between">
-                    <span className="text-gray-600">{t('weather.agro_panel.rain_prob')}</span>
-                    <span className="font-medium">
+                    <span className="text-nkz-text-secondary">{t('weather.agro_panel.rain_prob')}</span>
+                    <span className="font-medium text-nkz-text-primary">
                       {currentWeather.metadata.precipitation_probability}%
                     </span>
                   </div>
@@ -665,16 +665,16 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <div className={`rounded-xl p-5 border-2 ${getStatusBgColor(workability.color)}`}>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <Droplets className="w-5 h-5 text-gray-700" />
-                  <h3 className="font-semibold text-gray-900">{t('weather.agro_panel.workability')}</h3>
+                  <Droplets className="w-5 h-5 text-nkz-text-secondary" />
+                  <h3 className="font-semibold text-nkz-text-primary">{t('weather.agro_panel.workability')}</h3>
                 </div>
                 {getStatusIcon(workability.color)}
               </div>
-              <p className="text-sm text-gray-700 mb-3">{workability.message}</p>
+              <p className="text-sm text-nkz-text-secondary mb-3">{workability.message}</p>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">{t('weather.agro_panel.soil_moisture')}</span>
-                  <span className="font-medium">
+                  <span className="text-nkz-text-secondary">{t('weather.agro_panel.soil_moisture')}</span>
+                  <span className="font-medium text-nkz-text-primary">
                     {workability.soilMoisture !== null
                       ? `${workability.soilMoisture.toFixed(1)}%`
                       : 'N/A'}
@@ -685,19 +685,19 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                     {workabilitySource === 'iot_sensor' ? (
                       <>
                         <CheckCircle2 className="w-3 h-3 text-nkz-success" />
-                        <span className="text-xs text-gray-600">{t('weather.agro_panel.real_sensor_data')}</span>
+                        <span className="text-xs text-nkz-text-secondary">{t('weather.agro_panel.real_sensor_data')}</span>
                       </>
                     ) : (
                       <>
                         <Cloud className="w-3 h-3 text-nkz-info" />
-                        <span className="text-xs text-gray-600">{t('weather.agro_panel.regional_estimate')}</span>
+                        <span className="text-xs text-nkz-text-secondary">{t('weather.agro_panel.regional_estimate')}</span>
                       </>
                     )}
                   </div>
                 )}
                 {agroStatus?.soil?.texture_applied && agroStatus.soil.texture_class && (
                   <div className="flex items-center gap-1 mt-1">
-                    <Database className="w-3 h-3 text-amber-600" />
+                    <Database className="w-3 h-3 text-nkz-warning" />
                     <span className="text-xs text-nkz-muted">
                       {agroStatus.soil.texture_class}
                       {agroStatus.soil.source && ` · ${agroStatus.soil.source}`}
@@ -711,15 +711,15 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <div className={`rounded-xl p-5 border-2 ${getStatusBgColor(irrigation.color)}`}>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <Thermometer className="w-5 h-5 text-gray-700" />
-                  <h3 className="font-semibold text-gray-900">{t('weather.agro_panel.irrigation')}</h3>
+                  <Thermometer className="w-5 h-5 text-nkz-text-secondary" />
+                  <h3 className="font-semibold text-nkz-text-primary">{t('weather.agro_panel.irrigation')}</h3>
                 </div>
                 {getStatusIcon(irrigation.color)}
               </div>
-              <p className="text-sm text-gray-700 mb-3">{irrigation.message}</p>
+              <p className="text-sm text-nkz-text-secondary mb-3">{irrigation.message}</p>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">{t('weather.agro_panel.balance_3_days')}</span>
+                  <span className="text-nkz-text-secondary">{t('weather.agro_panel.balance_3_days')}</span>
                   <span className={`font-medium ${irrigation.balance < 0 ? 'text-nkz-danger-strong' : 'text-nkz-success-strong'}`}>
                     {irrigation.balance > 0 ? '+' : ''}{irrigation.balance.toFixed(1)} mm
                   </span>
@@ -732,11 +732,11 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           </div>
         ) : (
           <div className="text-center py-12">
-            <Sprout className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-600 mb-4">{t('weather.agro_panel.no_data_available')}</p>
+            <Sprout className="w-16 h-16 text-nkz-border mx-auto mb-4" />
+            <p className="text-nkz-text-secondary mb-4">{t('weather.agro_panel.no_data_available')}</p>
             <Button
               onClick={() => setShowMunicipalitySearch(true)}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
+              className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition"
             >
               {t('weather.agro_panel.select_municipality_button')}
             </Button>

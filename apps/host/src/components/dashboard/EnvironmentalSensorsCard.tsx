@@ -16,7 +16,7 @@ export const EnvironmentalSensorsCard: React.FC<EnvironmentalSensorsCardProps> =
   const { t } = useI18n();
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden">
+    <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       <div className="bg-gradient-to-r from-green-500 to-green-600 px-6 py-4">
         <h2 className="text-xl font-bold text-white flex items-center gap-2">
           <Thermometer className="w-6 h-6" />
@@ -27,7 +27,7 @@ export const EnvironmentalSensorsCard: React.FC<EnvironmentalSensorsCardProps> =
       <div className="p-6">
         {sensors.length === 0 ? (
           <div className="text-center py-12">
-            <Gauge className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+            <Gauge className="w-16 h-16 text-nkz-border mx-auto mb-4" />
             <p className="text-nkz-muted mb-4">{t('sensors.no_sensors_registered')}</p>
             {canManageDevices && (
               <Button
@@ -42,17 +42,17 @@ export const EnvironmentalSensorsCard: React.FC<EnvironmentalSensorsCardProps> =
         ) : (
           <div className="grid grid-cols-2 gap-4 force-grid">
             {sensors.slice(0, 4).map((sensor) => (
-              <div key={sensor.id} className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-4 hover:shadow-md transition">
+              <div key={sensor.id} className="bg-nkz-surface-sunken rounded-xl p-4 hover:shadow-md transition">
                 <div className="flex items-center gap-2 mb-3">
                   <Thermometer className="w-5 h-5 text-nkz-success" />
-                  <span className="text-xs font-medium text-gray-600 truncate">
+                  <span className="text-xs font-medium text-nkz-text-secondary truncate">
                     {sensor.name?.value || sensor.id}
                   </span>
                 </div>
 
                 {sensor.temperature && (
                   <div className="mb-2">
-                    <p className="text-2xl font-bold text-gray-900">
+                    <p className="text-2xl font-bold text-nkz-text-primary">
                       {sensor.temperature.value}°C
                     </p>
                     <p className="text-xs text-nkz-muted">{t('weather.temperature')}</p>
@@ -62,7 +62,7 @@ export const EnvironmentalSensorsCard: React.FC<EnvironmentalSensorsCardProps> =
                 {sensor.moisture && (
                   <div className="flex items-center gap-2 text-sm">
                     <Droplets className="w-4 h-4 text-nkz-info" />
-                    <span className="text-gray-700">{sensor.moisture.value}{t('dashboard.sensors.humidity_unit_label')}</span>
+                    <span className="text-nkz-text-secondary">{sensor.moisture.value}{t('dashboard.sensors.humidity_unit_label')}</span>
                   </div>
                 )}
               </div>
