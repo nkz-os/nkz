@@ -21,8 +21,8 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   className = '',
   barClassName = 'bg-gradient-to-r from-emerald-400 to-emerald-600',
   showLabel = true,
-  labelClassName = 'text-nkz-muted dark:text-nkz-muted',
-  valueClassName = 'text-gray-700 dark:text-gray-300',
+  labelClassName = 'text-nkz-muted',
+  valueClassName = 'text-nkz-text-secondary',
 }) => {
   const { t } = useI18n();
   const computedPercentage = React.useMemo(() => {
@@ -45,7 +45,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
           <span className={`font-medium ${valueClassName}`}>{formattedPercentage}</span>
         </div>
       )}
-      <div className="h-2 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+      <div className="h-2 w-full bg-nkz-surface-sunken rounded-full overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-500 ease-out ${barClassName}`}
           style={{ width: `${computedPercentage}%` }}

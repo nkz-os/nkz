@@ -91,7 +91,7 @@ export const DashboardImproved: React.FC = () => {
             </div>
             <a
               href="/settings"
-              className="px-4 py-2 bg-white dark:bg-gray-700 rounded-md hover:bg-nkz-bg-secondary dark:hover:bg-gray-600 transition font-medium text-sm text-gray-900 dark:text-gray-100 flex-shrink-0 ml-4"
+              className="px-4 py-2 bg-nkz-surface rounded-md hover:bg-nkz-bg-secondary transition font-medium text-sm text-nkz-text-primary flex-shrink-0 ml-4"
             >
               {t('dashboard.renew_subscription')}
             </a>
@@ -123,7 +123,7 @@ export const DashboardImproved: React.FC = () => {
                 showLabel
                 labelClassName="text-white text-xs text-opacity-80"
                 valueClassName="text-white font-semibold"
-                barClassName="bg-white dark:bg-gray-700"
+                barClassName="bg-white"
               />
             ) : null}
           </MetricCard>
@@ -146,7 +146,7 @@ export const DashboardImproved: React.FC = () => {
                 showLabel
                 labelClassName="text-white text-xs text-opacity-80"
                 valueClassName="text-white font-semibold"
-                barClassName="bg-white dark:bg-gray-700"
+                barClassName="bg-white"
               />
             ) : null}
           </MetricCard>
@@ -169,7 +169,7 @@ export const DashboardImproved: React.FC = () => {
                 showLabel
                 labelClassName="text-white text-xs text-opacity-80"
                 valueClassName="text-white font-semibold"
-                barClassName="bg-white dark:bg-gray-700"
+                barClassName="bg-white"
               />
             ) : null}
           </MetricCard>

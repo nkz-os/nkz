@@ -13,7 +13,7 @@ interface WeatherStationsCardProps {
 export const WeatherStationsCard: React.FC<WeatherStationsCardProps> = ({ weatherStations, canManageDevices, onOpenWizard }) => {
   const { t } = useI18n();
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden">
+    <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       <div className="bg-gradient-to-r from-sky-500 to-sky-600 px-6 py-4">
         <h2 className="text-xl font-bold text-white flex items-center gap-2">
           <Cloud className="w-6 h-6" />
@@ -24,7 +24,7 @@ export const WeatherStationsCard: React.FC<WeatherStationsCardProps> = ({ weathe
       <div className="p-6">
         {weatherStations.length === 0 ? (
           <div className="text-center py-12">
-            <Cloud className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+            <Cloud className="w-16 h-16 text-nkz-border mx-auto mb-4" />
             <p className="text-nkz-muted mb-4">{t('dashboard.weather.no_stations')}</p>
             {canManageDevices && (
               <Button
@@ -45,7 +45,7 @@ export const WeatherStationsCard: React.FC<WeatherStationsCardProps> = ({ weathe
                     <Cloud className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-semibold text-gray-900">
+                    <h4 className="font-semibold text-nkz-text-primary">
                       {station.name?.value || station.id}
                     </h4>
                     {station.temperature && (

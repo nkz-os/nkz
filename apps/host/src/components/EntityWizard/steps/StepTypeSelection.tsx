@@ -71,7 +71,7 @@ export function StepTypeSelection() {
             <MapPin className="w-5 h-5 flex-shrink-0" />
             <div className="text-left">
               <div className="font-semibold">{t('wizard.type_selection.new_parcel')}</div>
-              <div className="text-xs text-white/70">{t('wizard.type_selection.new_parcel_hint')}</div>
+              <div className="text-xs opacity-80">{t('wizard.type_selection.new_parcel_hint')}</div>
             </div>
           </div>
           <ArrowRight className="w-5 h-5 flex-shrink-0" />
