@@ -485,4 +485,5 @@ async def test_read_found_it_but_patch_finds_it_gone_creates_it():
     post = post_route(201)
     result = await reg.ensure_all(["tenant-a"])
     assert post.call_count == 1
-    assert result["created"] == 1 and result["errors"] == []
+    assert result["created"] == 1 and result["skipped"] == 0 and result["converged"] == 0
+    assert result["errors"] == []
