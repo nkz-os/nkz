@@ -1101,6 +1101,13 @@ def seed_device(state, dl_id, external_id, tenant=TENANT, dm_writer="em", dm_sha
     return urn
 
 
+def seed_agent_device(state, external_id, urn):
+    """The IoT Agent device a registration leaves for `urn` (agent id = externalId)."""
+    state.iota_devices[external_id] = {"device_id": external_id, "entity_name": urn,
+                                       "entity_type": urn.split(":")[2], "apikey": "KEY123",
+                                       "attributes": []}
+
+
 PROFILE = {"id": 1, "sdm_entity_type": "Device", "sdm_device_category": None,
            "mapping": {"measurements": [
                {"type": "t", "incomingKey": "r1", "sdmAttribute": "airTemperature", "unit": "°C"},
