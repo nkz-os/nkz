@@ -264,19 +264,7 @@ async def process_entities(
         return
 
     events = [item.event for item in prepared]
-    try:
-        if len(events) == 1:
-            inserted = events if await _event_sink.write(events[0], ack=ack) is True else []
-        else:
-            inserted = await _event_sink.write_batch(events)
-            if not isinstance(inserted, list):
-                inserted = []
-    except Exception as e:
-        if is_connection_error(e):
-            raise TransientProcessingError(
-                f"connection failure writing {len(events)} events for tenant={tenant_id}: {e}"
-            ) from e
-        raise
+    inserted = await _write_events(events, tenant_id, ack)
 
     logger.info(
         f"Persisted {len(inserted)}/{len(events)} events for tenant={tenant_id}"
@@ -286,6 +274,30 @@ async def process_entities(
     # Dedup and delta-filter state for every event the sink took (inserted or
     # dead-lettered, both final); never before, so a failed attempt can be retried.
     await _after_write(prepared)
+
+
+async def _write_events(
+    events: List[TelemetryEvent], tenant_id: Optional[str], ack: Optional[InboxAck]
+) -> List[TelemetryEvent]:
+    """Hand the events to the sink; return the ones it inserted.
+
+    With an inbox `ack` there must be exactly one event: only `write` removes the row in
+    the write's transaction, and `write_batch` takes no ack, so a second event under the
+    same ack would be acknowledged apart from its write. That is an error, never a batch.
+    """
+    if ack is not None and len(events) != 1:
+        raise ValueError(f"an inbox ack covers one event, got {len(events)}")
+    try:
+        if len(events) == 1:
+            return events if await _event_sink.write(events[0], ack=ack) is True else []
+        inserted = await _event_sink.write_batch(events)
+        return inserted if isinstance(inserted, list) else []
+    except Exception as e:
+        if is_connection_error(e):
+            raise TransientProcessingError(
+                f"connection failure writing {len(events)} events for tenant={tenant_id}: {e}"
+            ) from e
+        raise
 
 
 def _call_dedup_key(item: _PreparedEvent) -> Optional[tuple]:

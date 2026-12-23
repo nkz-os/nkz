@@ -7,6 +7,7 @@ written only after the sink returned (inserted or dead-lettered), never before.
 """
 
 import asyncio
+from datetime import datetime, timezone
 import os
 import sys
 
@@ -172,6 +173,29 @@ def test_an_inbox_ack_covers_one_entity_only():
     with pytest.raises(ValueError):
         asyncio.run(nh.process_entities([_sensor("s1"), _sensor("s2")], TENANT, ack=InboxAck("telemetry", 7)))
     assert sink.inserted == []
+
+
+def test_an_inbox_ack_never_reaches_a_batch_write():
+    """Two events under one ack would go to `write_batch`, which takes no ack: the row would
+    be acknowledged apart from the write. That is an explicit error, nothing is written."""
+    sink = Sink()
+    _wire(sink)
+    events = [nh.TelemetryEvent(tenant_id=TENANT, device_id=d, entity_id=f"urn:{d}", entity_type="X",
+                                observed_at=datetime(2026, 8, 29, 10, tzinfo=timezone.utc), payload={})
+              for d in ("s1", "s2")]
+    with pytest.raises(ValueError, match="one event"):
+        asyncio.run(nh._write_events(events, TENANT, ack=InboxAck("telemetry", 7)))
+    assert sink.inserted == [] and sink.acks == []
+
+
+def test_without_an_ack_several_events_still_go_as_a_batch():
+    sink = Sink()
+    _wire(sink)
+    events = [nh.TelemetryEvent(tenant_id=TENANT, device_id=d, entity_id=f"urn:{d}", entity_type="X",
+                                observed_at=datetime(2026, 8, 29, 10, tzinfo=timezone.utc), payload={})
+              for d in ("s1", "s2")]
+    inserted = asyncio.run(nh._write_events(events, TENANT, ack=None))
+    assert [e.device_id for e in inserted] == ["s1", "s2"] and sink.acks == []
 
 
 def test_dead_lettered_record_is_final_and_the_rest_written():
