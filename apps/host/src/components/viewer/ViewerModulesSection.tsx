@@ -36,10 +36,10 @@ const ModuleRow: React.FC<{ module: ModuleDefinition }> = ({ module }) => {
     const canExpand = active && hasLayerOptions(module);
 
     return (
-        <div className="rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60">
+        <div className="rounded-lg hover:bg-nkz-surface-sunken">
             <div className="flex items-center gap-2 px-2 py-1.5">
                 <ModuleIcon module={module} variant="inline" />
-                <div className="flex-1 min-w-0 text-sm text-slate-700 dark:text-slate-200">
+                <div className="flex-1 min-w-0 text-sm text-nkz-text-secondary">
                     <Switch
                         checked={active}
                         onChange={() => toggleModule(module.id)}
@@ -53,7 +53,7 @@ const ModuleRow: React.FC<{ module: ModuleDefinition }> = ({ module }) => {
                         onClick={() => setExpanded(v => !v)}
                         aria-expanded={expanded}
                         aria-label={t('viewer.modulesSection.options')}
-                        className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+                        className="p-1 rounded text-nkz-text-muted hover:text-nkz-text-primary"
                     >
                         {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                     </Button>
@@ -95,13 +95,13 @@ export const ViewerModulesSection: React.FC = () => {
     if (rows.length === 0) return null;
 
     return (
-        <section className="mb-3 rounded-lg border border-slate-200 dark:border-slate-700">
+        <section className="mb-3 rounded-lg border border-nkz-border">
             <Button variant="ghost"
                 type="button"
                 onClick={() => setOpen(v => !v)}
                 aria-expanded={open}
                 aria-label={t('viewer.modulesSection.title')}
-                className="w-full px-3 py-2 flex items-center justify-between text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                className="w-full px-3 py-2 flex items-center justify-between text-nkz-text-muted hover:text-nkz-text-primary"
             >
                 <span className="text-xs font-semibold uppercase tracking-wider">{t('viewer.modulesSection.title')}</span>
                 {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}

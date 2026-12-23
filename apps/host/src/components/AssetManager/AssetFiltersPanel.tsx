@@ -100,11 +100,11 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
   ];
   
   return (
-    <div className="flex-shrink-0 border-b border-slate-200 bg-white">
+    <div className="flex-shrink-0 border-b border-nkz-border bg-nkz-surface">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-nkz-border">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-slate-700">{t('entities.filters.title')}</span>
+          <span className="text-sm font-medium text-nkz-text-secondary">{t('entities.filters.title')}</span>
           {activeFilterCount > 0 && (
             <span className="text-xs px-1.5 py-0.5 rounded-full bg-nkz-info-soft text-nkz-info">
               {activeFilterCount}
@@ -116,7 +116,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
           {activeFilterCount > 0 && (
             <Button variant="ghost"
               onClick={onReset}
-              className="flex items-center gap-1 px-2 py-1 text-xs text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded"
+              className="flex items-center gap-1 px-2 py-1 text-xs text-nkz-text-secondary hover:text-nkz-text-primary hover:bg-nkz-surface-sunken rounded"
             >
               <RotateCcw className="w-3 h-3" />
               {t('entities.filters.clear')}
@@ -124,7 +124,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
           )}
           <Button variant="ghost"
             onClick={onClose}
-            className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+            className="p-1 rounded hover:bg-nkz-surface-sunken text-nkz-text-muted hover:text-nkz-text-primary"
           >
             <X className="w-4 h-4" />
           </Button>
@@ -135,7 +135,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
       <div className="p-4 space-y-4 max-h-80 overflow-y-auto">
         {/* Status Filter */}
         <div>
-          <h4 className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
+          <h4 className="text-xs font-medium text-nkz-text-muted uppercase tracking-wider mb-2">
             {t('entities.filters.status')}
           </h4>
           <div className="flex flex-wrap gap-2">
@@ -148,7 +148,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
                     isActive
                       ? 'bg-blue-600 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${color}`} />
@@ -162,7 +162,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
         
         {/* Location Filter */}
         <div>
-          <h4 className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
+          <h4 className="text-xs font-medium text-nkz-text-muted uppercase tracking-wider mb-2">
             {t('entities.filters.location')}
           </h4>
           <div className="flex gap-2">
@@ -173,7 +173,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
                 filters.hasLocation === true
                   ? 'bg-blue-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
               }`}
             >
               {t('entities.filters.with_location')}
@@ -186,7 +186,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
                 filters.hasLocation === false
                   ? 'bg-blue-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
               }`}
             >
               {t('entities.filters.without_location')}
@@ -197,7 +197,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
         
         {/* Type Filter by Category */}
         <div>
-          <h4 className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
+          <h4 className="text-xs font-medium text-nkz-text-muted uppercase tracking-wider mb-2">
             {t('entities.filters.asset_types')}
           </h4>
           
@@ -209,7 +209,7 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
               
               return (
                 <div key={category}>
-                  <p className="text-xs text-slate-400 mb-1.5 capitalize">{category}</p>
+                  <p className="text-xs text-nkz-text-muted mb-1.5 capitalize">{category}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {types
                       .filter(t => t.count > 0)
@@ -222,12 +222,12 @@ export const AssetFiltersPanel: React.FC<AssetFiltersPanelProps> = memo(({
                             className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-all ${
                               isActive
                                 ? 'bg-blue-600 text-white'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
                             }`}
                           >
                             {label}
                             <span className={`text-[10px] ${
-                              isActive ? 'text-blue-200' : 'text-slate-400'
+                              isActive ? 'text-blue-200' : 'text-nkz-text-muted'
                             }`}>
                               {count}
                             </span>

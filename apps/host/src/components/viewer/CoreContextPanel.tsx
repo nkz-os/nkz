@@ -113,15 +113,15 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
                     <Gauge className="w-6 h-6 text-orange-600" />
                 </div>
                 <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-slate-800 truncate" title={sensorName}>
+                    <h3 className="font-semibold text-nkz-text-primary truncate" title={sensorName}>
                         {sensorName}
                     </h3>
-                    <p className="text-sm text-slate-500">{sensorType}</p>
-                    <p className="text-xs text-slate-400 font-mono truncate mt-1">{entityData.id}</p>
+                    <p className="text-sm text-nkz-text-muted">{sensorType}</p>
+                    <p className="text-xs text-nkz-text-muted font-mono truncate mt-1">{entityData.id}</p>
                     {sensorStatus && (
                         <span className={`inline-flex items-center px-2.5 py-1 mt-1 rounded-full text-xs font-medium ${['active', 'online', 'working'].includes(sensorStatus)
                             ? 'bg-nkz-success-soft text-nkz-success-strong'
-                            : sensorStatus === 'error' ? 'bg-nkz-danger-soft text-nkz-danger-strong' : 'bg-slate-100 text-slate-600'}`}>
+                            : sensorStatus === 'error' ? 'bg-nkz-danger-soft text-nkz-danger-strong' : 'bg-nkz-surface-sunken text-nkz-text-secondary'}`}>
                             {sensorStatus}
                         </span>
                     )}
@@ -132,13 +132,13 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
 
             {/* Location */}
             {location && (
-                <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <div className="bg-nkz-surface-sunken rounded-lg p-3 border border-nkz-border">
                     <div className="flex items-start gap-2">
-                        <MapPin className="w-4 h-4 text-slate-500 mt-0.5" />
+                        <MapPin className="w-4 h-4 text-nkz-text-muted mt-0.5" />
                         <div className="flex-1 min-w-0">
-                            <p className="text-xs font-semibold text-slate-700 mb-1">{t('viewer.sensor.location')}</p>
+                            <p className="text-xs font-semibold text-nkz-text-secondary mb-1">{t('viewer.sensor.location')}</p>
                             {location.type === 'Point' && location.coordinates ? (
-                                <div className="text-xs font-mono text-slate-600">
+                                <div className="text-xs font-mono text-nkz-text-secondary">
                                     <div className="flex justify-between">
                                         <span>Lat:</span>
                                         <span className="font-medium">{formatCoordinate(location.coordinates[1])}</span>
@@ -149,7 +149,7 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
                                     </div>
                                 </div>
                             ) : (
-                                <p className="text-xs text-slate-600 truncate">{JSON.stringify(location)}</p>
+                                <p className="text-xs text-nkz-text-secondary truncate">{JSON.stringify(location)}</p>
                             )}
                         </div>
                     </div>
@@ -159,24 +159,24 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
             {/* Properties */}
             {attributes.length > 0 && (
                 <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                    <div className="flex items-center gap-2 text-sm font-medium text-nkz-text-secondary">
                         <Info className="w-4 h-4" />
                         {t('viewer.sensor.properties')}
                     </div>
-                    <div className="space-y-2 border border-slate-200 rounded-lg p-3 bg-white">
+                    <div className="space-y-2 border border-nkz-border rounded-lg p-3 bg-nkz-surface">
                         {attributes.map(attr => (
-                            <div key={attr.key} className="flex flex-col border-b border-slate-100 last:border-0 pb-2 last:pb-0 mb-2 last:mb-0">
-                                <span className="text-xs text-slate-500 uppercase font-semibold">{attr.label}</span>
+                            <div key={attr.key} className="flex flex-col border-b border-nkz-border last:border-0 pb-2 last:pb-0 mb-2 last:mb-0">
+                                <span className="text-xs text-nkz-text-muted uppercase font-semibold">{attr.label}</span>
                                 <div className="flex justify-between items-baseline">
-                                    <span className="text-sm font-medium text-slate-800">
+                                    <span className="text-sm font-medium text-nkz-text-primary">
                                         {typeof attr.value === 'object' && attr.value !== null
                                             ? (attr.value.type === 'Point' && attr.value.coordinates
                                                 ? `${attr.value.coordinates[1]?.toFixed(6)}, ${attr.value.coordinates[0]?.toFixed(6)}`
                                                 : JSON.stringify(attr.value).substring(0, 60))
-                                            : String(attr.value)} {attr.unit ? <span className="text-slate-500 text-xs ml-1">{attr.unit}</span> : ''}
+                                            : String(attr.value)} {attr.unit ? <span className="text-nkz-text-muted text-xs ml-1">{attr.unit}</span> : ''}
                                     </span>
                                     {attr.observedAt && (
-                                        <span className="text-[10px] text-slate-400">
+                                        <span className="text-[10px] text-nkz-text-muted">
                                             {new Date(attr.observedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                         </span>
                                     )}
@@ -248,8 +248,8 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
 
         if (relevantModules.length === 0) {
             return (
-                <div className="mt-4 p-3 rounded-lg bg-slate-50 border border-dashed border-slate-200">
-                    <p className="text-xs text-slate-500 text-center">
+                <div className="mt-4 p-3 rounded-lg bg-nkz-surface-sunken border border-dashed border-nkz-border">
+                    <p className="text-xs text-nkz-text-muted text-center">
                         {t('viewer.context.active_modules')}
                     </p>
                 </div>
@@ -261,7 +261,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                 {relevantModules.map(module => (
                     <div
                         key={module.id}
-                        className="p-3 rounded-lg bg-slate-50 border border-slate-200"
+                        className="p-3 rounded-lg bg-nkz-surface-sunken border border-nkz-border"
                         style={{
                             borderLeftColor: module.color,
                             borderLeftWidth: '3px',
@@ -277,16 +277,16 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                                 </div>
                             )}
                             <div className="flex-1 min-w-0">
-                                <h4 className="font-medium text-sm text-slate-800 mb-1">
+                                <h4 className="font-medium text-sm text-nkz-text-primary mb-1">
                                     {module.displayName}
                                 </h4>
                                 {module.contextPanel.description && (
-                                    <p className="text-xs text-slate-600 mb-1">
+                                    <p className="text-xs text-nkz-text-secondary mb-1">
                                         {module.contextPanel.description}
                                     </p>
                                 )}
                                 {module.contextPanel.instructions && (
-                                    <p className="text-xs text-slate-500 italic">
+                                    <p className="text-xs text-nkz-text-muted italic">
                                         {module.contextPanel.instructions}
                                     </p>
                                 )}
@@ -302,11 +302,11 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
     if (!selectedEntityId) {
         return (
             <div className="flex flex-col items-center justify-center h-full text-center px-4 py-8">
-                <div className="p-4 rounded-full bg-slate-100 mb-4">
-                    <MapPin className="w-8 h-8 text-slate-400" />
+                <div className="p-4 rounded-full bg-nkz-surface-sunken mb-4">
+                    <MapPin className="w-8 h-8 text-nkz-text-muted" />
                 </div>
-                <h3 className="font-medium text-slate-700 mb-2">{t('viewer.context.no_entity')}</h3>
-                <p className="text-sm text-slate-500">
+                <h3 className="font-medium text-nkz-text-secondary mb-2">{t('viewer.context.no_entity')}</h3>
+                <p className="text-sm text-nkz-text-muted">
                     {t('viewer.context.select_entity')}
                 </p>
             </div>
@@ -326,8 +326,8 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
             case 'LivestockAnimal':
             case 'Animal': return <Leaf className="w-5 h-5 text-emerald-600" />;
             case 'AgriBuilding':
-            case 'Building': return <Building className="w-5 h-5 text-slate-600" />;
-            default: return <MapPin className="w-5 h-5 text-slate-500" />;
+            case 'Building': return <Building className="w-5 h-5 text-nkz-text-secondary" />;
+            default: return <MapPin className="w-5 h-5 text-nkz-text-muted" />;
         }
     };
 
@@ -378,8 +378,8 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
     return (
         <div className="flex flex-col h-full">
             {/* Header */}
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between">
-                <h2 className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <div className="px-4 py-3 border-b border-nkz-border bg-nkz-surface-sunken flex items-center justify-between">
+                <h2 className="font-semibold text-nkz-text-primary flex items-center gap-2">
                     {getEntityIcon()}
                     {t('viewer.context.details')}
                 </h2>
@@ -387,7 +387,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                 {selectedEntityId && selectedEntityType && (
                     <Button variant="ghost"
                         onClick={() => openEntityEditor(selectedEntityId, selectedEntityType)}
-                        className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"
+                        className="p-1.5 rounded-lg hover:bg-nkz-surface-sunken text-nkz-text-muted"
                         title={t('viewer.context.edit')}
                     >
                         <Pencil className="w-4 h-4" />
@@ -395,7 +395,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                 )}
                 <Button variant="ghost"
                     onClick={clearSelection}
-                    className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"
+                    className="p-1.5 rounded-lg hover:bg-nkz-surface-sunken text-nkz-text-muted"
                     title={t('close')}
                 >
                     <X className="w-4 h-4" />
@@ -428,9 +428,9 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                                 {getEntityIcon()}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <h3 className="font-semibold text-slate-800 truncate">{getEntityName()}</h3>
-                                <p className="text-sm text-slate-500">{selectedEntityType}</p>
-                                <p className="text-xs text-slate-400 font-mono truncate mt-1">{selectedEntityId}</p>
+                                <h3 className="font-semibold text-nkz-text-primary truncate">{getEntityName()}</h3>
+                                <p className="text-sm text-nkz-text-muted">{selectedEntityType}</p>
+                                <p className="text-xs text-nkz-text-muted font-mono truncate mt-1">{selectedEntityId}</p>
                             </div>
                         </div>
                         {/* Telemetry Section for Virtual Weather Station */}
@@ -449,9 +449,9 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                                 {getEntityIcon()}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <h3 className="font-semibold text-slate-800 truncate">{getEntityName()}</h3>
-                                <p className="text-sm text-slate-500">{selectedEntityType}</p>
-                                <p className="text-xs text-slate-400 font-mono truncate mt-1">{selectedEntityId}</p>
+                                <h3 className="font-semibold text-nkz-text-primary truncate">{getEntityName()}</h3>
+                                <p className="text-sm text-nkz-text-muted">{selectedEntityType}</p>
+                                <p className="text-xs text-nkz-text-muted font-mono truncate mt-1">{selectedEntityId}</p>
                             </div>
                         </div>
 
@@ -463,7 +463,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                                     ? 'bg-amber-100 text-amber-700'
                                     : status === 'error'
                                         ? 'bg-nkz-danger-soft text-nkz-danger-strong'
-                                        : 'bg-slate-100 text-slate-600'
+                                        : 'bg-nkz-surface-sunken text-nkz-text-secondary'
                                 }`}>
                                 {status}
                             </div>
@@ -472,20 +472,20 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                         {/* Entity Details Section */}
                         {entityData && getAllAttributes.length > 0 && (
                             <div className="space-y-3">
-                                <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                                <div className="flex items-center gap-2 text-sm font-medium text-nkz-text-secondary">
                                     <Info className="w-4 h-4" />
                                     {t('viewer.context.properties')}
                                 </div>
-                                <div className="space-y-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg p-3 bg-slate-50 dark:bg-slate-800">
+                                <div className="space-y-2 text-sm border border-nkz-border rounded-lg p-3 bg-nkz-surface-sunken">
                                     {getAllAttributes.slice(0, 10).map((attr) => (
                                         <div key={attr.key} className="flex justify-between items-start gap-2">
-                                            <span className="text-slate-600 min-w-0 flex-1">{attr.label}</span>
+                                            <span className="text-nkz-text-secondary min-w-0 flex-1">{attr.label}</span>
                                             <div className="text-right min-w-0 flex-1">
-                                                <span className="font-medium text-slate-800 break-words">
+                                                <span className="font-medium text-nkz-text-primary break-words">
                                                     {formatAttributeValue(attr.value)}
                                                 </span>
                                                 {attr.observedAt && (
-                                                    <p className="text-xs text-slate-400 mt-0.5">
+                                                    <p className="text-xs text-nkz-text-muted mt-0.5">
                                                         {new Date(attr.observedAt).toLocaleString('es-ES')}
                                                     </p>
                                                 )}
@@ -493,7 +493,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                                         </div>
                                     ))}
                                     {getAllAttributes.length > 10 && (
-                                        <div className="text-xs text-slate-500 text-center pt-2 border-t border-slate-200">
+                                        <div className="text-xs text-nkz-text-muted text-center pt-2 border-t border-nkz-border">
                                             {t('viewer.context.more_properties', { count: getAllAttributes.length - 10 })}
                                         </div>
                                     )}
@@ -512,12 +512,12 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
 
                         {/* History Section (Structure for future implementation) */}
                         <div className="space-y-2">
-                            <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                            <div className="flex items-center gap-2 text-sm font-medium text-nkz-text-secondary">
                                 <Clock className="w-4 h-4" />
                                 {t('viewer.context.change_history')}
                             </div>
-                            <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-4 bg-slate-50 dark:bg-slate-800">
-                                <p className="text-xs text-slate-500 text-center">
+                            <div className="border border-nkz-border rounded-lg p-4 bg-nkz-surface-sunken">
+                                <p className="text-xs text-nkz-text-muted text-center">
                                     {t('viewer.context.change_history_unavailable')}
                                 </p>
                                 {/* TODO: Implement change history from audit logs */}
@@ -532,10 +532,10 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
 
             {/* Actions - Only show for non-parcel entities */}
             {selectedEntityType !== 'AgriParcel' && (
-                <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                <div className="px-4 py-3 border-t border-nkz-border bg-nkz-surface-sunken">
                     <Button variant="ghost"
                         onClick={clearSelection}
-                        className="w-full py-2 text-sm text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+                        className="w-full py-2 text-sm text-nkz-text-secondary hover:text-nkz-text-primary hover:bg-nkz-surface-sunken rounded-lg transition-colors"
                     >
                         {t('viewer.context.clear_selection')}
                     </Button>
@@ -634,14 +634,14 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                <div className="flex items-center gap-2 text-sm font-medium text-nkz-text-secondary">
                     <Activity className="w-4 h-4" />
                     {t('viewer.telemetry.realtime')}
                 </div>
                 <div className="flex items-center gap-2">
                     <div className={`w-2 h-2 rounded-full ${isConnected || hasEntityData ? 'bg-nkz-success animate-pulse' : 'bg-gray-400'}`} />
                     {displayTimestamp && (
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-nkz-text-muted">
                             {new Date(displayTimestamp).toLocaleTimeString('es-ES', {
                                 hour: '2-digit',
                                 minute: '2-digit',
@@ -652,7 +652,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                     <Button variant="ghost"
                         onClick={refreshLatest}
                         disabled={isLoadingLatest}
-                        className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors"
+                        className="p-1 rounded hover:bg-nkz-surface-sunken text-nkz-text-muted hover:text-nkz-text-primary transition-colors"
                         title={t("refresh")}
                     >
                         {isLoadingLatest ? (
@@ -665,8 +665,8 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
             </div>
 
             {isLoadingLatest && !latestTelemetry && !entityData ? (
-                <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-4 bg-slate-50 dark:bg-slate-800">
-                    <div className="flex items-center justify-center gap-2 text-sm text-slate-500">
+                <div className="border border-nkz-border rounded-lg p-4 bg-nkz-surface-sunken">
+                    <div className="flex items-center justify-center gap-2 text-sm text-nkz-text-muted">
                         <Loader2 className="w-4 h-4 animate-spin" />
                         {t('viewer.telemetry.loading')}
                     </div>
@@ -679,7 +679,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                     </div>
                 </div>
             ) : latestTelemetry || (temperature !== null || humidity !== null || moisture !== null || battery !== null || pressure !== null) ? (
-                <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-4 bg-slate-50 dark:bg-slate-800">
+                <div className="border border-nkz-border rounded-lg p-4 bg-nkz-surface-sunken">
                     <div className="grid grid-cols-2 gap-3">
                         {temperature !== null && (
                             <div className="bg-gradient-to-br from-red-50 to-orange-50 p-2 rounded-lg border border-red-100">
@@ -738,26 +738,26 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
 
                         {temperature === null && humidity === null && moisture === null &&
                             battery === null && pressure === null && (
-                                <div className="col-span-2 text-center py-4 text-sm text-slate-500">
+                                <div className="col-span-2 text-center py-4 text-sm text-nkz-text-muted">
                                     {t('viewer.telemetry.no_data')}
                                 </div>
                             )}
                     </div>
 
                     {latestTelemetry?.payload && Object.keys(latestTelemetry.payload).length > 0 && (
-                        <details className="mt-3 pt-3 border-t border-slate-200">
-                            <summary className="cursor-pointer text-xs text-slate-600 hover:text-slate-900">
+                        <details className="mt-3 pt-3 border-t border-nkz-border">
+                            <summary className="cursor-pointer text-xs text-nkz-text-secondary hover:text-nkz-text-primary">
                                 {t('viewer.telemetry.full_data')}
                             </summary>
-                            <pre className="mt-2 p-2 bg-slate-100 rounded text-xs overflow-auto max-h-32">
+                            <pre className="mt-2 p-2 bg-nkz-surface-sunken rounded text-xs overflow-auto max-h-32">
                                 {JSON.stringify(latestTelemetry?.payload, null, 2)}
                             </pre>
                         </details>
                     )}
                 </div>
             ) : (
-                <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-4 bg-slate-50 dark:bg-slate-800">
-                    <p className="text-xs text-slate-500 text-center">
+                <div className="border border-nkz-border rounded-lg p-4 bg-nkz-surface-sunken">
+                    <p className="text-xs text-nkz-text-muted text-center">
                         {t('viewer.telemetry.no_data')}
                     </p>
                 </div>
@@ -797,12 +797,12 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
     return (
         <div className="space-y-2">
             {/* Tabs */}
-            <div className="flex border-b border-slate-200">
+            <div className="flex border-b border-nkz-border">
                 <Button variant="ghost"
                     onClick={() => setActiveTab('realtime')}
                     className={`px-4 py-2 text-sm font-medium transition-colors ${activeTab === 'realtime'
                         ? 'border-b-2 border-blue-600 text-nkz-info'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-nkz-text-secondary hover:text-nkz-text-primary'
                         }`}
                 >
                     {t('viewer.telemetry.tab_realtime')}
@@ -811,7 +811,7 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
                     onClick={() => setActiveTab('historical')}
                     className={`px-4 py-2 text-sm font-medium transition-colors ${activeTab === 'historical'
                         ? 'border-b-2 border-blue-600 text-nkz-info'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-nkz-text-secondary hover:text-nkz-text-primary'
                         }`}
                 >
                     {t('viewer.telemetry.tab_historical')}

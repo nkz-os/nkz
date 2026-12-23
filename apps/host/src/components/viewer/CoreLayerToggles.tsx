@@ -41,7 +41,7 @@ const LAYER_DEFINITIONS: LayerDefinition[] = [
     { id: 'machines', labelKey: 'viewer.layers.machines', icon: <Tractor className="w-4 h-4" />, color: 'text-amber-600' },
     { id: 'weather', labelKey: 'viewer.layers.weather', icon: <Cloud className="w-4 h-4" />, color: 'text-sky-600' },
     { id: 'livestock', labelKey: 'viewer.layers.livestock', icon: <Leaf className="w-4 h-4" />, color: 'text-emerald-600' },
-    { id: 'buildings', labelKey: 'viewer.layers.buildings', icon: <Building className="w-4 h-4" />, color: 'text-slate-600' },
+    { id: 'buildings', labelKey: 'viewer.layers.buildings', icon: <Building className="w-4 h-4" />, color: 'text-nkz-text-secondary' },
     { id: 'trees', labelKey: 'viewer.layers.trees', icon: <TreePine className="w-4 h-4" />, color: 'text-lime-600' },
     { id: 'waterSources', labelKey: 'viewer.layers.water', icon: <Droplets className="w-4 h-4" />, color: 'text-cyan-600' },
     { id: 'vegetation', labelKey: 'viewer.layers.vegetation', icon: <Sprout className="w-4 h-4" />, color: 'text-nkz-success' },
@@ -61,11 +61,11 @@ const CoreLayerToggles: React.FC<CoreLayerTogglesProps> = ({ compact = false }) 
                         onClick={() => toggleLayer(layer.id)}
                         className={`p-2 rounded-lg transition-all ${isLayerActive(layer.id)
                             ? 'bg-nkz-info-soft text-nkz-info border border-blue-200'
-                            : 'hover:bg-slate-50 text-slate-400 border border-transparent'
+                            : 'hover:bg-nkz-surface-sunken text-nkz-text-muted border border-transparent'
                             }`}
                         title={t(layer.labelKey)}
                     >
-                        <span className={isLayerActive(layer.id) ? layer.color : 'text-slate-400'}>
+                        <span className={isLayerActive(layer.id) ? layer.color : 'text-nkz-text-muted'}>
                             {layer.icon}
                         </span>
                     </Button>
@@ -82,7 +82,7 @@ const CoreLayerToggles: React.FC<CoreLayerTogglesProps> = ({ compact = false }) 
                     onClick={() => toggleLayer(layer.id)}
                     className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all ${isLayerActive(layer.id)
                         ? 'bg-nkz-info-soft text-nkz-info border border-blue-200'
-                        : 'hover:bg-slate-50 text-slate-600'
+                        : 'hover:bg-nkz-surface-sunken text-nkz-text-secondary'
                         }`}
                 >
                     <span className={layer.color}>{layer.icon}</span>

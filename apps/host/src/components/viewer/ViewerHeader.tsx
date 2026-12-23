@@ -38,8 +38,8 @@ import { ModuleIcon } from '@/components/ModuleIcon';
 
 // Glassmorphism styling
 const surfaceStyles = {
-    base: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg',
-    hover: 'hover:bg-slate-50 dark:hover:bg-slate-800',
+    base: 'bg-nkz-surface border border-nkz-border shadow-lg',
+    hover: 'hover:bg-nkz-surface-sunken',
 };
 
 export const ViewerHeader: React.FC = () => {
@@ -168,7 +168,7 @@ export const ViewerHeader: React.FC = () => {
                         className="h-7 w-auto dark:invert"
                     />
                     <ChevronDown
-                        className={`w-4 h-4 text-slate-500 dark:text-slate-400 transition-transform duration-300 ${isMenuOpen ? 'rotate-180' : ''
+                        className={`w-4 h-4 text-nkz-text-muted transition-transform duration-300 ${isMenuOpen ? 'rotate-180' : ''
                             }`}
                     />
                 </Button>
@@ -181,16 +181,16 @@ export const ViewerHeader: React.FC = () => {
                         }`}
                 >
                     {/* User Info */}
-                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                    <div className="px-4 py-3 border-b border-nkz-border bg-nkz-surface-sunken">
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-400 to-emerald-500 flex items-center justify-center text-white font-bold shadow-md">
                                 {user?.email?.charAt(0).toUpperCase() || 'U'}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                <p className="text-sm font-semibold text-nkz-text-primary truncate">
                                     {user?.email || t('layout.user')}
                                 </p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
+                                <p className="text-xs text-nkz-text-muted capitalize">
                                     {isPlatformAdmin ? t('layout.administrator') : userRoles[0] || t('layout.user')}
                                 </p>
                             </div>
@@ -200,7 +200,7 @@ export const ViewerHeader: React.FC = () => {
                     {/* Core Navigation */}
                     <div className="py-2">
                         <div className="px-4 py-1">
-                            <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                            <span className="text-xs font-semibold text-nkz-text-muted uppercase tracking-wider">
                                 {t('viewer.header.main_section')}
                             </span>
                         </div>
@@ -214,10 +214,10 @@ export const ViewerHeader: React.FC = () => {
                                     onClick={() => setIsMenuOpen(false)}
                                     className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg transition-all ${active
                                         ? 'bg-nkz-success-soft dark:bg-green-900/30 text-nkz-success-strong dark:text-green-400'
-                                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                        : 'text-nkz-text-secondary hover:bg-nkz-surface-sunken'
                                         }`}
                                 >
-                                    <Icon className={`w-5 h-5 ${active ? 'text-nkz-success-strong dark:text-green-400' : 'text-slate-500'}`} />
+                                    <Icon className={`w-5 h-5 ${active ? 'text-nkz-success-strong dark:text-green-400' : 'text-nkz-text-muted'}`} />
                                     <span className="font-medium">
                                         {t(item.label)}
                                     </span>
@@ -228,7 +228,7 @@ export const ViewerHeader: React.FC = () => {
 
                     {/* Capas Section — cascade submenu */}
                     <div
-                        className="py-2 border-t border-slate-200 dark:border-slate-700 relative"
+                        className="py-2 border-t border-nkz-border relative"
                         onMouseEnter={openLayersSubmenu}
                         onMouseLeave={scheduleLayersSubmenuClose}
                     >
@@ -249,14 +249,14 @@ export const ViewerHeader: React.FC = () => {
                                     ? t('viewer.layersSubmenuClose')
                                     : t('viewer.layersSubmenuOpen')
                             }
-                            className="w-full px-4 py-2.5 flex items-center gap-3 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                            className="w-full px-4 py-2.5 flex items-center gap-3 text-nkz-text-secondary hover:bg-nkz-surface-sunken transition-all"
                         >
-                            <Layers className="w-5 h-5 text-slate-500" />
+                            <Layers className="w-5 h-5 text-nkz-text-muted" />
                             <span className="flex-1 text-left font-medium">
                                 {t('viewer.layersTitle')}
                             </span>
                             <ChevronRight
-                                className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                                className={`w-4 h-4 text-nkz-text-muted transition-transform duration-200 ${
                                     isLayersSubmenuOpen ? 'rotate-90' : ''
                                 }`}
                             />
@@ -273,9 +273,9 @@ export const ViewerHeader: React.FC = () => {
 
                     {/* Addons Section (only if modules exist) */}
                     {safeModules.length > 0 && (
-                        <div className="py-2 border-t border-slate-200 dark:border-slate-700">
+                        <div className="py-2 border-t border-nkz-border">
                             <div className="px-4 py-1">
-                                <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                                <span className="text-xs font-semibold text-nkz-text-muted uppercase tracking-wider">
                                     {t('viewer.header.addons_section')}
                                 </span>
                             </div>
@@ -290,14 +290,14 @@ export const ViewerHeader: React.FC = () => {
                                         onClick={() => setIsMenuOpen(false)}
                                         className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg transition-all ${active
                                             ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
-                                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                            : 'text-nkz-text-secondary hover:bg-nkz-surface-sunken'
                                             }`}
                                     >
                                         <ModuleIcon
                                             module={module}
                                             alt={moduleLabel(module, language)}
                                             variant="nav"
-                                            iconClassName={`w-5 h-5 flex-shrink-0 ${active ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}
+                                            iconClassName={`w-5 h-5 flex-shrink-0 ${active ? 'text-emerald-600 dark:text-emerald-400' : 'text-nkz-text-muted'}`}
                                         />
                                         <span className="font-medium truncate">
                                             {moduleLabel(module, language)}
@@ -311,7 +311,7 @@ export const ViewerHeader: React.FC = () => {
 
                     {/* Admin/Settings Section */}
                     {adminItems.length > 0 && (
-                        <div className="py-2 border-t border-slate-200 dark:border-slate-700">
+                        <div className="py-2 border-t border-nkz-border">
                             {adminItems.map((item) => {
                                 const Icon = item.icon;
                                 const active = isActive(item.path);
@@ -322,10 +322,10 @@ export const ViewerHeader: React.FC = () => {
                                         onClick={() => setIsMenuOpen(false)}
                                         className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg transition-all ${active
                                             ? 'bg-nkz-info-soft dark:bg-blue-900/30 text-nkz-info dark:text-blue-400'
-                                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                            : 'text-nkz-text-secondary hover:bg-nkz-surface-sunken'
                                             }`}
                                     >
-                                        <Icon className={`w-5 h-5 ${active ? 'text-nkz-info dark:text-blue-400' : 'text-slate-500'}`} />
+                                        <Icon className={`w-5 h-5 ${active ? 'text-nkz-info dark:text-blue-400' : 'text-nkz-text-muted'}`} />
                                         <span className="font-medium">
                                             {t(item.label)}
                                         </span>
@@ -336,10 +336,10 @@ export const ViewerHeader: React.FC = () => {
                     )}
 
                     {/* Logout */}
-                    <div className="py-2 border-t border-slate-200 dark:border-slate-700">
+                    <div className="py-2 border-t border-nkz-border">
                         <Button variant="ghost"
                             onClick={handleLogout}
-                            className="flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg w-[calc(100%-16px)] text-left text-slate-600 dark:text-slate-400 hover:bg-nkz-danger-soft dark:hover:bg-red-900/20 hover:text-nkz-danger-strong dark:hover:text-red-400 transition-all"
+                            className="flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg w-[calc(100%-16px)] text-left text-nkz-text-secondary hover:bg-nkz-danger-soft dark:hover:bg-red-900/20 hover:text-nkz-danger-strong dark:hover:text-red-400 transition-all"
                         >
                             <LogOut className="w-5 h-5" />
                             <span className="font-medium">{t('layout.logout', { defaultValue: 'Cerrar sesión' })}</span>
@@ -347,10 +347,10 @@ export const ViewerHeader: React.FC = () => {
                     </div>
 
                     {/* Controls: Theme + Language */}
-                    <div className="flex items-center gap-2 px-3 py-2.5 border-t border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center gap-2 px-3 py-2.5 border-t border-nkz-border">
                         <Button variant="ghost"
                             onClick={toggleTheme}
-                            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-nkz-text-secondary hover:bg-nkz-surface-sunken transition-colors"
                         >
                             {isLight ? (
                                 <Sun className="w-4 h-4" />

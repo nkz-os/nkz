@@ -31,17 +31,17 @@ export const CoreTimelineControls: React.FC = () => {
     };
 
     return (
-        <div className="flex items-center gap-4 px-4 w-full text-slate-700 dark:text-slate-200">
+        <div className="flex items-center gap-4 px-4 w-full text-nkz-text-secondary">
             <Button
                 type="button"
                 onClick={() => setCurrentDate(new Date(snapToUtcDay(Date.now())))}
-                className="px-2 py-1 text-xs rounded-lg transition-all bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600"
+                className="px-2 py-1 text-xs rounded-lg transition-all bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border"
             >
                 {t('viewer.timeline.today')}
             </Button>
 
             <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 dark:text-slate-400">{t('viewer.fieldPhotos.window')}</span>
+                <span className="text-xs text-nkz-text-muted">{t('viewer.fieldPhotos.window')}</span>
                 {WINDOWS.map(w => (
                     <Button variant="ghost"
                         key={w.key}
@@ -51,7 +51,7 @@ export const CoreTimelineControls: React.FC = () => {
                         className={`px-2 py-1 text-xs rounded-lg transition-all ${
                             photoWindowDays === w.days
                                 ? 'bg-nkz-info-soft text-nkz-info border border-blue-200 dark:bg-blue-900 dark:text-blue-300 dark:border-blue-700'
-                                : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600'
+                                : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'
                         }`}
                     >
                         {t(w.key)}
@@ -60,7 +60,7 @@ export const CoreTimelineControls: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs text-slate-500 dark:text-slate-400">{t('viewer.fieldPhotos.filterTags')}</span>
+                <span className="text-xs text-nkz-text-muted">{t('viewer.fieldPhotos.filterTags')}</span>
                 <Button variant="ghost"
                     type="button"
                     aria-pressed={photoTags === null}
@@ -68,7 +68,7 @@ export const CoreTimelineControls: React.FC = () => {
                     className={`px-2 py-1 text-xs rounded-lg transition-all ${
                             photoTags === null
                                 ? 'bg-nkz-info-soft text-nkz-info border border-blue-200 dark:bg-blue-900 dark:text-blue-300 dark:border-blue-700'
-                                : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600'
+                                : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'
                         }`}>
                     {t('viewer.fieldPhotos.allTags')}
                 </Button>
@@ -81,7 +81,7 @@ export const CoreTimelineControls: React.FC = () => {
                         className={`px-2 py-1 text-xs rounded-lg transition-all ${
                             photoTags === null || photoTags.has(tag)
                                 ? 'bg-nkz-info-soft text-nkz-info border border-blue-200 dark:bg-blue-900 dark:text-blue-300 dark:border-blue-700'
-                                : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600'
+                                : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'
                         }`}>
                         {t(`viewer.fieldPhotos.tag.${tag}`)}
                     </Button>
