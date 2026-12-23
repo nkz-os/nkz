@@ -104,12 +104,14 @@ from ngsi_read_guard import (  # noqa: E402
     InvalidQuery,
     entity_params,
     list_params,
+    percent_decoded,
     query_body,
     query_params,
     types_params,
     valid_entity_path,
 )
 from ngsi_write_guard import attribute_problem, valid_write  # noqa: E402
+from device_guard import is_registered_device_id  # noqa: E402
 from parcel_guard import (  # noqa: E402
     creates_parcel_id,
     creates_plant_id,
@@ -1074,6 +1076,46 @@ def enforce_agriparcel_single_writer():
         }), 403
 
     return None
+
+
+_ID_END = re.compile(r"[?#\x00-\x1f\x7f]")
+
+REGISTERED_DEVICE_REFUSED = {
+    "error": "A registered sensor is removed or replaced only through the sensors API",
+    "hint": "Use DELETE /api/sensors/devices/<urn>",
+}
+
+
+@app.before_request
+def enforce_registered_device_writer():
+    """A registered sensor's Device is deleted or replaced only through the sensors API.
+
+    Its IoT Agent device, datalogger link and broker ACL entry go with it there; a direct
+    DELETE or PUT of the entity would leave them behind. Attribute edits stay open.
+    """
+    if request.method not in ("PUT", "DELETE"):
+        return None
+    path = request.path
+    if not (path.startswith("/ngsi-ld/v1/entities/") or path.startswith("/api/ngsi-ld/v1/entities/")):
+        return None
+    # Compared as bytes: a header with non-ASCII characters would make a str comparison raise
+    # (a 500); here it is simply not the secret, and the rule below applies.
+    internal_secret = request.headers.get("X-Internal-Service-Secret", "").encode("utf-8")
+    expected = os.getenv("INTERNAL_SERVICE_SECRET", "").encode("utf-8")
+    if expected and hmac.compare_digest(internal_secret, expected):
+        return None
+    # Decode first, split after: the broker decodes the path once more, so `<id>%252F` reaches
+    # it as `<id>/` (the same entity). What does not settle counts as a registered sensor.
+    target = percent_decoded(path.split("/ngsi-ld/v1/entities/", 1)[1])
+    if target is not None:
+        # A query, fragment or control character after the id ends it for the broker: what
+        # comes before is what it would delete or replace.
+        target = _ID_END.split(target, 1)[0]
+        entity_id, _, rest = target.strip("/").partition("/")
+        if rest or not is_registered_device_id(entity_id):
+            return None
+    logger.warning("Registered device %s blocked: %s from %s", request.method, path, request.remote_addr)
+    return jsonify(REGISTERED_DEVICE_REFUSED), 403
 
 
 def rate_limit(tenant: str) -> bool:
