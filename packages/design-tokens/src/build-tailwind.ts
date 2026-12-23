@@ -42,6 +42,7 @@ module.exports = {
           'bg-secondary': 'rgb(var(--nkz-color-surface-sunken-rgb) / <alpha-value>)',
           'bg-muted': 'rgb(var(--nkz-color-surface-sunken-rgb) / <alpha-value>)',
           'text-on-accent': 'rgb(var(--nkz-color-text-on-accent-rgb) / <alpha-value>)',
+          'text-on-status': 'rgb(var(--nkz-color-text-on-status-rgb) / <alpha-value>)',
           'text-on-inverse': 'rgb(var(--nkz-color-text-on-inverse-rgb) / <alpha-value>)',
           accent: {
             base: 'rgb(var(--nkz-color-accent-base-rgb) / <alpha-value>)',

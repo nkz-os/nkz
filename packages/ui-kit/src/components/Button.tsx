@@ -25,7 +25,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   secondary:
     'bg-nkz-surface-sunken text-nkz-text-primary hover:bg-nkz-border border border-nkz-border',
   ghost: 'text-nkz-text-secondary hover:bg-nkz-surface-sunken hover:text-nkz-text-primary',
-  danger: 'bg-nkz-danger text-nkz-text-on-accent hover:bg-nkz-danger-strong',
+  danger: 'bg-nkz-danger text-nkz-text-on-status hover:bg-nkz-danger-strong',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -64,7 +64,7 @@ export function Button({
           ? 'bg-nkz-surface-sunken text-nkz-text-primary border-nkz-border hover:bg-nkz-surface'
           : variant === 'ghost'
             ? 'bg-transparent text-nkz-text-secondary border-transparent hover:border-nkz-border-strong'
-            : 'bg-nkz-danger text-nkz-text-on-accent border-nkz-text-on-accent hover:bg-nkz-danger-strong border-2'
+            : 'bg-nkz-danger text-nkz-text-on-status border-nkz-text-on-status hover:bg-nkz-danger-strong border-2'
       : !accent
         ? variantClasses[variant]
         : variant === 'primary' &&

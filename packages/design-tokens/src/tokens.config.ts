@@ -20,6 +20,11 @@ export interface TokenColors {
   textSecondary: string;
   textMuted: string;
   textOnAccent: string;
+  /**
+   * Foreground for a solid status fill (`danger`, `success`…) and its `-strong`
+   * hover. Light where those fills are dark, dark where they are light.
+   */
+  textOnStatus: string;
   /** Foreground for `surfaceInverse` — same inversion rule applies. */
   textOnInverse: string;
   accentBase: string;
@@ -283,6 +288,7 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
       textSecondary: '#4A453B',
       textMuted: '#60594C',
       textOnAccent: '#FFFFFF',
+      textOnStatus: '#FFFFFF',
       textOnInverse: '#F8FAFC',
       ...accentBrand,
       ...semanticColorsLight,
@@ -307,6 +313,7 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
       textSecondary: '#CBD5E1',
       textMuted: '#94A3B8',
       textOnAccent: '#052E16',
+      textOnStatus: '#052E16',
       textOnInverse: '#0F172A',
       ...accentDark,
       ...semanticColorsDark,
@@ -331,6 +338,7 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
       textSecondary: '#CBD5E1',
       textMuted: '#94A3B8',
       textOnAccent: '#FFFFFF',
+      textOnStatus: '#FFFFFF',
       textOnInverse: '#0F172A',
       ...defaultAccent,
       ...semanticColors,
@@ -355,6 +363,7 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
       textSecondary: '#4A453B',
       textMuted: '#60594C',
       textOnAccent: '#FFFFFF',
+      textOnStatus: '#FFFFFF',
       textOnInverse: '#F8FAFC',
       ...accentBrand,
       ...semanticColorsLight,
@@ -379,6 +388,7 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
       textSecondary: '#44403C',
       textMuted: '#78716C',
       textOnAccent: '#FFFFFF',
+      textOnStatus: '#FFFFFF',
       textOnInverse: '#FAFAF9',
       ...defaultAccent,
       ...semanticColorsField,
@@ -404,6 +414,7 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
       textSecondary: '#FBBF24',
       textMuted: '#D97706',
       textOnAccent: '#0F0F0F',
+      textOnStatus: '#0F0F0F',
       textOnInverse: '#0F0F0F',
       accentBase: '#F59E0B',
       accentSoft: '#78350F',
