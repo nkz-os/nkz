@@ -636,7 +636,7 @@ const UnifiedViewerInner: React.FC = () => {
                     side="left"
                     state={sidebarState}
                     onStateChange={handleLeftStateChange}
-                    variant="glass"
+                    variant="solid"
                     labels={{
                         openLabel: t('viewer.sidebar.open'),
                         expandLabel: t('viewer.sidebar.expand'),

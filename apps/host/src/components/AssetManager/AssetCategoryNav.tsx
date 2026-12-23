@@ -76,7 +76,7 @@ export const AssetCategoryNav: React.FC<AssetCategoryNavProps> = memo(({
   );
   
   return (
-    <div className="flex-shrink-0 px-4 py-2 border-b border-white/10 bg-transparent">
+    <div className="flex-shrink-0 px-4 py-2 border-b border-nkz-border bg-transparent">
       <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
         {visibleCategories.map(cat => {
           const isAll = cat === 'all';
@@ -87,8 +87,8 @@ export const AssetCategoryNav: React.FC<AssetCategoryNavProps> = memo(({
           // Color classes based on category
           const colorClasses: Record<string, { active: string; inactive: string }> = {
             all: {
-              active: 'bg-slate-800 text-white',
-              inactive: 'bg-white/10 text-white/70 hover:bg-white/20'
+              active: 'bg-nkz-surface-inverse text-nkz-text-on-inverse hover:bg-nkz-surface-inverse',
+              inactive: 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
             },
             parcels: {
               active: 'bg-green-600 text-white',
@@ -104,7 +104,7 @@ export const AssetCategoryNav: React.FC<AssetCategoryNavProps> = memo(({
             },
             infrastructure: {
               active: 'bg-slate-600 text-white',
-              inactive: 'bg-white/10 text-white/70 hover:bg-white/20'
+              inactive: 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
             },
             vegetation: {
               active: 'bg-emerald-600 text-white',
@@ -143,7 +143,7 @@ export const AssetCategoryNav: React.FC<AssetCategoryNavProps> = memo(({
               <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 isActive 
                   ? 'bg-white/20' 
-                  : 'bg-black/5'
+                  : 'bg-nkz-border'
               }`}>
                 {count}
               </span>

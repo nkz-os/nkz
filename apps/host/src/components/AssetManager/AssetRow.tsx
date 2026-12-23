@@ -100,11 +100,11 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
   // Status colors
   const statusColors: Record<string, { bg: string; text: string; dot: string }> = {
     active: { bg: 'bg-nkz-success-soft', text: 'text-nkz-success-strong', dot: 'bg-nkz-success' },
-    inactive: { bg: 'bg-slate-100', text: 'text-slate-600', dot: 'bg-slate-400' },
+    inactive: { bg: 'bg-nkz-surface-sunken', text: 'text-nkz-text-secondary', dot: 'bg-slate-400' },
     maintenance: { bg: 'bg-amber-100', text: 'text-amber-700', dot: 'bg-amber-500' },
     error: { bg: 'bg-nkz-danger-soft', text: 'text-nkz-danger-strong', dot: 'bg-nkz-danger' },
-    offline: { bg: 'bg-slate-100', text: 'text-slate-500', dot: 'bg-slate-400' },
-    unknown: { bg: 'bg-slate-50', text: 'text-slate-500', dot: 'bg-slate-300' },
+    offline: { bg: 'bg-nkz-surface-sunken', text: 'text-nkz-text-muted', dot: 'bg-slate-400' },
+    unknown: { bg: 'bg-nkz-surface-sunken', text: 'text-nkz-text-muted', dot: 'bg-slate-300' },
   };
   
   const statusStyle = statusColors[asset.status] || statusColors.unknown;
@@ -114,21 +114,21 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
     parcels: 'bg-nkz-success-soft text-nkz-success',
     sensors: 'bg-teal-100 text-teal-600',
     fleet: 'bg-indigo-100 text-indigo-600',
-    infrastructure: 'bg-slate-100 text-slate-600',
+    infrastructure: 'bg-nkz-surface-sunken text-nkz-text-secondary',
     vegetation: 'bg-emerald-100 text-emerald-600',
     livestock: 'bg-amber-100 text-amber-600',
     water: 'bg-nkz-info-soft text-nkz-info',
     weather: 'bg-sky-100 text-sky-600',
   };
   
-  const iconStyle = categoryColors[asset.category] || 'bg-slate-100 text-slate-600';
+  const iconStyle = categoryColors[asset.category] || 'bg-nkz-surface-sunken text-nkz-text-secondary';
   
   return (
     <div
       className={`flex items-center gap-2 px-4 py-2.5 cursor-pointer transition-colors ${
         isSelected
-          ? 'bg-white/15 hover:bg-white/20'
-          : 'hover:bg-white/10'
+          ? 'bg-nkz-border hover:bg-nkz-border'
+          : 'hover:bg-nkz-surface-sunken'
       }`}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
@@ -140,11 +140,11 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
           e.stopPropagation();
           onSelect();
         }) as any}
-        className="flex-shrink-0 p-1 rounded hover:bg-slate-200"
+        className="flex-shrink-0 p-1 rounded hover:bg-nkz-border"
       >
         {isSelected
           ? <CheckSquare className="w-4 h-4 text-blue-400" />
-          : <Square className="w-4 h-4 text-white/30 hover:text-white/50" />
+          : <Square className="w-4 h-4 text-nkz-text-muted hover:text-nkz-text-primary" />
         }
       </Button>
       
@@ -156,15 +156,15 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
         
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-sm text-white truncate" title={asset.name}>
+            <span className="font-medium text-sm text-nkz-text-primary truncate" title={asset.name}>
               {asset.name}
             </span>
             {asset.hasLocation && (
-              <MapPin className="w-3 h-3 text-slate-400 flex-shrink-0" />
+              <MapPin className="w-3 h-3 text-nkz-text-muted flex-shrink-0" />
             )}
           </div>
           {!compact && asset.description && (
-            <p className="text-xs text-white/50 truncate" title={asset.description}>
+            <p className="text-xs text-nkz-text-muted truncate" title={asset.description}>
               {asset.description}
             </p>
           )}
@@ -173,7 +173,7 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
       
       {/* Type */}
       <div className="w-28 flex-shrink-0">
-        <span className="text-xs text-white/60 bg-white/10 px-2 py-0.5 rounded-full truncate inline-block max-w-full" title={assetTypeLabel(asset.type, t)}>
+        <span className="text-xs text-nkz-text-secondary bg-nkz-surface-sunken px-2 py-0.5 rounded-full truncate inline-block max-w-full" title={assetTypeLabel(asset.type, t)}>
           {assetTypeLabel(asset.type, t)}
         </span>
       </div>
@@ -196,7 +196,7 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
       {/* Location (only on medium+ screens and non-compact) */}
       {!compact && (
         <div className="w-32 flex-shrink-0 hidden md:block">
-          <span className="text-xs text-white/50 truncate block" title={asset.municipality || (asset.hasLocation ? t('entities.filters.with_location') : '—')}>
+          <span className="text-xs text-nkz-text-muted truncate block" title={asset.municipality || (asset.hasLocation ? t('entities.filters.with_location') : '—')}>
             {asset.municipality || (asset.hasLocation ? t('entities.filters.with_location') : '—')}
           </span>
         </div>
@@ -205,7 +205,7 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
       {/* Last Seen / Telemetry */}
       {!compact && asset.lastSeen && (
         <div className="w-28 flex-shrink-0 hidden xl:block text-right">
-          <span className="text-xs text-white/40" title={formatDistanceToNow(asset.lastSeen, { addSuffix: true, locale: es })}>
+          <span className="text-xs text-nkz-text-muted" title={formatDistanceToNow(asset.lastSeen, { addSuffix: true, locale: es })}>
             {formatDistanceToNow(asset.lastSeen, { addSuffix: true, locale: es })}
           </span>
         </div>
@@ -217,7 +217,7 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
           e.stopPropagation();
           onContextMenu?.(e);
         }) as any}
-        className="flex-shrink-0 p-1 rounded hover:bg-white/10 text-white/40 hover:text-white/70"
+        className="flex-shrink-0 p-1 rounded hover:bg-nkz-surface-sunken text-nkz-text-muted hover:text-nkz-text-primary"
       >
         <MoreVertical className="w-4 h-4" />
       </Button>
