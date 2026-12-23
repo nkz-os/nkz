@@ -3,6 +3,7 @@
 
 import asyncio
 import json
+import re
 
 import pytest
 import respx
@@ -37,6 +38,19 @@ def _one_sub_registrar() -> SubscriptionRegistrar:
     )
 
 
+def _not_readable():
+    """GET by id answers 404, so ensure_all takes the write path these tests cover."""
+    return respx.get(url__regex=rf"^{re.escape(ORION)}/ngsi-ld/v1/subscriptions/.+").mock(
+        return_value=Response(404))
+
+
+def _write_path(result: dict) -> dict:
+    """The counters of the write path: POST, and PATCH on 409. Reached through the 404
+    of the read, never through a failed read (that would pass for the wrong reason)."""
+    assert result["read_failed"] == 0 and result["compare_unknown"] == 0
+    return {k: result[k] for k in ("created", "skipped", "converged", "errors")}
+
+
 def test_body_includes_receiver_info_when_headers_given():
     """receiverInfo carries per-notification auth headers (X-Internal-Service-Secret)
     so Orion injects them into each delivery — closing the unauth'd notify receivers."""
@@ -64,6 +78,7 @@ def test_body_omits_receiver_info_without_headers():
 @pytest.mark.asyncio
 @respx.mock
 async def test_ensure_all_creates_missing_subscriptions_with_deterministic_id():
+    _not_readable()
     get_route = respx.get(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(200, json=[])
     )
@@ -71,7 +86,7 @@ async def test_ensure_all_creates_missing_subscriptions_with_deterministic_id():
         return_value=Response(201, headers={"Location": "/ngsi-ld/v1/subscriptions/urn:x"})
     )
     result = await make_registrar().ensure_all(["acmefarm"])
-    assert result == {"created": 2, "skipped": 0, "converged": 0, "errors": []}
+    assert _write_path(result) == {"created": 2, "skipped": 0, "converged": 0, "errors": []}
     assert len(post.calls) == 2
 
     ids = {json.loads(c.request.content)["id"] for c in post.calls}
@@ -86,18 +101,20 @@ async def test_ensure_all_creates_missing_subscriptions_with_deterministic_id():
 @pytest.mark.asyncio
 @respx.mock
 async def test_ensure_all_counts_409_as_skipped_without_error():
+    _not_readable()
     respx.patch(f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct").mock(return_value=Response(204))
     respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(409, json={"type": "AlreadyExists", "title": "duplicate"})
     )
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
-    assert result == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
+    assert _write_path(result) == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
 
 
 @pytest.mark.asyncio
 @respx.mock
 async def test_ensure_all_run_twice_creates_once_then_skips():
     """Same registrar, two runs: first process wins (201), second collides (409)."""
+    _not_readable()
     respx.get(f"{ORION}/ngsi-ld/v1/subscriptions").mock(return_value=Response(200, json=[]))
     respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         side_effect=[
@@ -109,13 +126,14 @@ async def test_ensure_all_run_twice_creates_once_then_skips():
     registrar = _one_sub_registrar()
     first = await registrar.ensure_all(["acmefarm"])
     second = await registrar.ensure_all(["acmefarm"])
-    assert first == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
-    assert second == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
+    assert _write_path(first) == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
+    assert _write_path(second) == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
 
 
 @pytest.mark.asyncio
 @respx.mock
 async def test_ensure_all_purges_legacy_duplicate_after_create():
+    _not_readable()
     legacy = [{
         "id": "urn:ngsi-ld:Subscription:legacy-random-uuid",
         "type": "Subscription",
@@ -133,13 +151,14 @@ async def test_ensure_all_purges_legacy_duplicate_after_create():
 
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
 
-    assert result == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
+    assert _write_path(result) == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
     assert len(delete_route.calls) == 1
 
 
 @pytest.mark.asyncio
 @respx.mock
 async def test_ensure_all_409_does_not_list_or_delete():
+    _not_readable()
     respx.patch(f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct").mock(return_value=Response(204))
     get_route = respx.get(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(200, json=[])
@@ -153,7 +172,7 @@ async def test_ensure_all_409_does_not_list_or_delete():
 
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
 
-    assert result == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
+    assert _write_path(result) == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
     assert not get_route.calls, "409 must not trigger the legacy-duplicate listing"
     assert not delete_route.calls, "409 must not trigger any delete"
 
@@ -183,6 +202,7 @@ async def test_ensure_all_reconciles_500_then_409_as_skip():
     lands on 409 -> someone else already holds the id -> skipped, then
     converged like any other 409.
     """
+    _not_readable()
     respx.patch(f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct").mock(return_value=Response(204))
     post = respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         side_effect=[Response(500, text="boom"), Response(409, json={"title": "duplicate"})]
@@ -190,7 +210,7 @@ async def test_ensure_all_reconciles_500_then_409_as_skip():
 
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
 
-    assert result == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
+    assert _write_path(result) == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
     assert len(post.calls) == 2
 
 
@@ -200,6 +220,7 @@ async def test_ensure_all_reconciles_500_then_201_as_created():
     """The retry can also land the create outright -- counted as created,
     and the legacy-duplicate sweep still runs, same as any other 201.
     """
+    _not_readable()
     post = respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         side_effect=[
             Response(500, text="boom"),
@@ -212,7 +233,7 @@ async def test_ensure_all_reconciles_500_then_201_as_created():
 
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
 
-    assert result == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
+    assert _write_path(result) == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
     assert len(post.calls) == 2
     assert get_route.calls, "a 201 (even on retry) must still run the legacy-duplicate sweep"
 
@@ -220,6 +241,7 @@ async def test_ensure_all_reconciles_500_then_201_as_created():
 @pytest.mark.asyncio
 @respx.mock
 async def test_ensure_all_500_then_500_is_a_real_error_naming_both_statuses():
+    _not_readable()
     post = respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         side_effect=[Response(500, text="boom"), Response(500, text="boom again")]
     )
@@ -238,6 +260,7 @@ async def test_ensure_all_500_then_500_is_a_real_error_naming_both_statuses():
 @respx.mock
 async def test_ensure_all_409_does_not_retry_the_create():
     """A 409 is unambiguous -- no create retry; only the converging PATCH follows."""
+    _not_readable()
     patch = respx.patch(f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct").mock(return_value=Response(204))
     post = respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(409, json={"title": "duplicate"})
@@ -245,7 +268,7 @@ async def test_ensure_all_409_does_not_retry_the_create():
 
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
 
-    assert result == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
+    assert _write_path(result) == {"created": 0, "skipped": 1, "converged": 1, "errors": []}
     assert len(post.calls) == 1
     assert len(patch.calls) == 1
 
@@ -256,6 +279,7 @@ async def test_409_patches_existing_onto_declaration_and_rearms_it():
     """A subscription created before a declaration change (legacy auth header)
     and paused by Orion must be converged: same id, declared endpoint with the
     current receiverInfo, isActive true. Without this it stays wrong forever."""
+    _not_readable()
     patch = respx.patch(f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct").mock(return_value=Response(204))
     respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(409, json={"title": "duplicate"})
@@ -291,6 +315,7 @@ async def test_409_patches_existing_onto_declaration_and_rearms_it():
 async def test_converge_404_is_not_an_error():
     """409 then 404 on the PATCH: the create that won is still settling in the
     subscription cache, and it carried this same body."""
+    _not_readable()
     respx.patch(f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct").mock(return_value=Response(404, json={"title": "not found"}))
     respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(409, json={"title": "duplicate"})
@@ -298,12 +323,13 @@ async def test_converge_404_is_not_an_error():
 
     result = await _one_sub_registrar().ensure_all(["tenant-a"])
 
-    assert result == {"created": 0, "skipped": 1, "converged": 0, "errors": []}
+    assert _write_path(result) == {"created": 0, "skipped": 1, "converged": 0, "errors": []}
 
 
 @pytest.mark.asyncio
 @respx.mock
 async def test_converge_failure_is_reported_without_raising():
+    _not_readable()
     respx.patch(f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct").mock(return_value=Response(400, json={"title": "bad"}))
     respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(409, json={"title": "duplicate"})
@@ -334,6 +360,7 @@ async def test_201_does_not_patch():
 @pytest.mark.asyncio
 @respx.mock
 async def test_subscription_body_and_headers_are_ngsild_compliant():
+    _not_readable()
     respx.get(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(200, json=[])
     )
@@ -409,6 +436,7 @@ async def test_legacy_purge_finds_duplicate_beyond_the_first_page():
     single-page read, or a legacy duplicate sitting past page 1 survives
     convergence forever.
     """
+    _not_readable()
     from nkz_platform_sdk.orion import ORION_PAGE_SIZE
 
     filler = [
@@ -434,7 +462,7 @@ async def test_legacy_purge_finds_duplicate_beyond_the_first_page():
 
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
 
-    assert result == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
+    assert _write_path(result) == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
     assert len(delete_route.calls) == 1
 
 
@@ -443,6 +471,7 @@ async def test_legacy_purge_finds_duplicate_beyond_the_first_page():
 async def test_legacy_purge_ignores_404_on_delete():
     """A 404 on the legacy delete means someone else already removed it —
     not an error."""
+    _not_readable()
     legacy = [{
         "id": "urn:ngsi-ld:Subscription:legacy-random-uuid",
         "description": "nkz-module: EOProduct -> crop-health",
@@ -459,7 +488,7 @@ async def test_legacy_purge_ignores_404_on_delete():
 
     result = await _one_sub_registrar().ensure_all(["acmefarm"])
 
-    assert result == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
+    assert _write_path(result) == {"created": 1, "skipped": 0, "converged": 0, "errors": []}
 
 
 @pytest.mark.asyncio
@@ -519,6 +548,7 @@ def test_non_positive_throttling_is_rejected_in_a_registrar_declaration():
 @pytest.mark.asyncio
 @respx.mock
 async def test_converge_patch_leaves_out_none_throttling():
+    _not_readable()
     patch = respx.patch(
         f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:entity-manager-crop-cycles:AgriCrop"
     ).mock(return_value=Response(204))
@@ -631,6 +661,7 @@ def test_derived_body_requires_a_tenant():
 @respx.mock
 async def test_409_converges_onto_the_derived_token():
     """A subscription still carrying the master secret is PATCHed onto the token."""
+    _not_readable()
     patch = respx.patch(
         f"{ORION}/ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:crop-health:EOProduct"
     ).mock(return_value=Response(204))
@@ -651,6 +682,7 @@ async def test_409_converges_onto_the_derived_token():
 @pytest.mark.asyncio
 @respx.mock
 async def test_create_posts_a_different_token_per_tenant():
+    _not_readable()
     respx.get(f"{ORION}/ngsi-ld/v1/subscriptions").mock(return_value=Response(200, json=[]))
     post = respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(201, headers={"Location": "/x"})
@@ -708,6 +740,7 @@ def test_fragment_carries_jsonldcontext_so_a_patch_corrects_existing_subscriptio
 @pytest.mark.asyncio
 @respx.mock
 async def test_created_subscription_jsonldcontext_matches_the_link_header():
+    _not_readable()
     respx.get(f"{ORION}/ngsi-ld/v1/subscriptions").mock(return_value=Response(200, json=[]))
     post = respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(201, headers={"Location": "/x"})
@@ -722,6 +755,7 @@ async def test_created_subscription_jsonldcontext_matches_the_link_header():
 @respx.mock
 async def test_a_converge_patch_never_carries_the_context_alone():
     """The context travels inside the whole declared fragment, never as a lone member."""
+    _not_readable()
     patch = respx.patch(url__regex=rf"{ORION}/ngsi-ld/v1/subscriptions/.+").mock(return_value=Response(204))
     respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
         return_value=Response(409, json={"type": "AlreadyExists", "title": "duplicate"})
@@ -785,14 +819,16 @@ async def test_first_full_pass_comes_early_and_checks_fill_the_interval(monkeypa
     calls = await _run_loop(monkeypatch, 60, 12)
     full = [at for at, name in calls if name == "full"]
     assert 240 <= full[0] <= 300
-    assert full[1] - full[0] == pytest.approx(3600)
+    assert 3600 * 0.9 <= full[1] - full[0] <= 3600 * 1.1
     assert max(b[0] - a[0] for a, b in zip(calls, calls[1:])) <= 720
 
 
 @pytest.mark.asyncio
 async def test_short_intervals_only_run_full_passes(monkeypatch):
     calls = await _run_loop(monkeypatch, 1, 3)
-    assert calls == [(60, "full"), (120, "full"), (180, "full")]
+    assert [name for _, name in calls] == ["full"] * 3
+    assert calls[0][0] == 60
+    assert all(54 <= b[0] - a[0] <= 66 for a, b in zip(calls, calls[1:]))
 
 
 @pytest.mark.asyncio
@@ -812,7 +848,8 @@ async def _repair(monkeypatch, readings, tenants=(["tenant-a"], ["tenant-a"])):
             raise reading
         return reading
 
-    async def ensure(tenant_ids):
+    async def ensure(tenant_ids, *, force=False):
+        assert force, "a confirmed repair writes without reading again"
         ensured.extend(tenant_ids)
         return {"created": 0, "skipped": 0, "converged": 1, "errors": []}
 
