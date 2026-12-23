@@ -1078,6 +1078,8 @@ def enforce_agriparcel_single_writer():
     return None
 
 
+_ID_END = re.compile(r"[?#\x00-\x1f\x7f]")
+
 REGISTERED_DEVICE_REFUSED = {
     "error": "A registered sensor is removed or replaced only through the sensors API",
     "hint": "Use DELETE /api/sensors/devices/<urn>",
@@ -1106,6 +1108,9 @@ def enforce_registered_device_writer():
     # it as `<id>/` (the same entity). What does not settle counts as a registered sensor.
     target = percent_decoded(path.split("/ngsi-ld/v1/entities/", 1)[1])
     if target is not None:
+        # A query, fragment or control character after the id ends it for the broker: what
+        # comes before is what it would delete or replace.
+        target = _ID_END.split(target, 1)[0]
         entity_id, _, rest = target.strip("/").partition("/")
         if rest or not is_registered_device_id(entity_id):
             return None

@@ -141,6 +141,9 @@ def _variants(prefix):
         f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%252F%252F",
         f"{prefix}/ngsi-ld/v1/entities/{ENCODED}%252F",
         f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%25252F",
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%253F",
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%2523",
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%2500",
         f"{prefix}/NGSI-LD/v1/entities/{DEVICE}",
         f"{prefix}/ngsi-ld/V1/Entities/{DEVICE}",
     ]
@@ -200,3 +203,16 @@ def test_raw_path_variants_as_the_server_passes_them(client, calls, path, method
     resp = getattr(client, method)("/", **kw)
     assert resp.status_code == 403 or calls == [], (resp.status_code, calls)
     assert [m for m, _ in calls if m in ("delete", "put")] == []
+
+
+@pytest.mark.parametrize("tail", ["%3F", "%3Fx=1", "%23", "%00", "%0A", "%7F"])
+def test_the_hook_alone_refuses_an_id_followed_by_a_query_fragment_or_control_character(monkeypatch, tail):
+    # In the app earlier hooks already reject some of these (control characters); called on its
+    # own the guard still refuses, so it does not depend on the order of the hooks.
+    import fiware_api_gateway as gw
+
+    monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "svc-secret")
+    with gw.app.test_request_context("/", method="DELETE",
+                                     environ_overrides={"PATH_INFO": f"/ngsi-ld/v1/entities/{DEVICE}{tail}"}):
+        refused = gw.enforce_registered_device_writer()
+    assert refused is not None and refused[1] == 403
