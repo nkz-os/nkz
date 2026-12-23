@@ -68,15 +68,15 @@ const badgeColor = (value: Semaphore) => {
   switch (value) {
     case 'optimal':
     case 'satisfied':
-      return 'bg-nkz-success-soft text-nkz-success border-green-200';
+      return 'bg-nkz-success-soft text-nkz-success-strong border-nkz-success/30';
     case 'caution':
     case 'alert':
-      return 'bg-nkz-warning-soft text-nkz-warning border-yellow-200';
+      return 'bg-nkz-warning-soft text-nkz-warning-strong border-nkz-warning/30';
     case 'not_suitable':
     case 'too_wet':
     case 'too_dry':
     case 'deficit':
-      return 'bg-nkz-danger-soft text-nkz-danger-strong border-red-200';
+      return 'bg-nkz-danger-soft text-nkz-danger-strong border-nkz-danger/30';
     default:
       return 'bg-nkz-bg-secondary text-gray-600 border-nkz-border';
   }
@@ -118,7 +118,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
 
   if (error) {
     return (
-      <div className="flex items-center gap-2 text-sm text-nkz-danger-strong bg-nkz-danger-soft border border-red-200 rounded px-3 py-2">
+      <div className="flex items-center gap-2 text-sm text-nkz-danger-strong bg-nkz-danger-soft border border-nkz-danger/30 rounded px-3 py-2">
         <AlertCircle className="w-4 h-4" />
         <span>{t('parcelAgroStatus.load_error')}</span>
       </div>

@@ -114,7 +114,7 @@ export const SensorChart: React.FC<{ deviceId: string; reading: DeviceReading; n
     };
   }, [span, points, ink, currentDate, setCurrentDate, language, locale, unit, t]);
 
-  const choice = (active: boolean) => `px-2 py-1 text-xs ${active ? 'bg-nkz-info-soft text-nkz-info' : ''}`;
+  const choice = (active: boolean) => `px-2 py-1 text-xs ${active ? 'bg-nkz-info-soft text-nkz-info-strong' : ''}`;
 
   return (
     <div ref={box} className="space-y-2">

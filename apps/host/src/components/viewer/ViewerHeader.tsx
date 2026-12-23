@@ -213,11 +213,11 @@ export const ViewerHeader: React.FC = () => {
                                     to={item.path}
                                     onClick={() => setIsMenuOpen(false)}
                                     className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg transition-all ${active
-                                        ? 'bg-nkz-success-soft dark:bg-green-900/30 text-nkz-success-strong dark:text-green-400'
+                                        ? 'bg-nkz-success-soft text-nkz-success-strong'
                                         : 'text-nkz-text-secondary hover:bg-nkz-surface-sunken'
                                         }`}
                                 >
-                                    <Icon className={`w-5 h-5 ${active ? 'text-nkz-success-strong dark:text-green-400' : 'text-nkz-text-muted'}`} />
+                                    <Icon className={`w-5 h-5 ${active ? 'text-nkz-success-strong' : 'text-nkz-text-muted'}`} />
                                     <span className="font-medium">
                                         {t(item.label)}
                                     </span>
@@ -321,11 +321,11 @@ export const ViewerHeader: React.FC = () => {
                                         to={item.path}
                                         onClick={() => setIsMenuOpen(false)}
                                         className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg transition-all ${active
-                                            ? 'bg-nkz-info-soft dark:bg-blue-900/30 text-nkz-info dark:text-blue-400'
+                                            ? 'bg-nkz-info-soft text-nkz-info-strong'
                                             : 'text-nkz-text-secondary hover:bg-nkz-surface-sunken'
                                             }`}
                                     >
-                                        <Icon className={`w-5 h-5 ${active ? 'text-nkz-info dark:text-blue-400' : 'text-nkz-text-muted'}`} />
+                                        <Icon className={`w-5 h-5 ${active ? 'text-nkz-info' : 'text-nkz-text-muted'}`} />
                                         <span className="font-medium">
                                             {t(item.label)}
                                         </span>
@@ -339,7 +339,7 @@ export const ViewerHeader: React.FC = () => {
                     <div className="py-2 border-t border-nkz-border">
                         <Button variant="ghost"
                             onClick={handleLogout}
-                            className="flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg w-[calc(100%-16px)] text-left text-nkz-text-secondary hover:bg-nkz-danger-soft dark:hover:bg-red-900/20 hover:text-nkz-danger-strong dark:hover:text-red-400 transition-all"
+                            className="flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg w-[calc(100%-16px)] text-left text-nkz-text-secondary hover:bg-nkz-danger-soft hover:text-nkz-danger-strong transition-all"
                         >
                             <LogOut className="w-5 h-5" />
                             <span className="font-medium">{t('layout.logout', { defaultValue: 'Cerrar sesión' })}</span>

@@ -672,7 +672,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                     </div>
                 </div>
             ) : telemetryError && !entityData ? (
-                <div className="border border-red-200 rounded-lg p-4 bg-nkz-danger-soft dark:bg-red-950/30">
+                <div className="border border-nkz-danger/30 rounded-lg p-4 bg-nkz-danger-soft">
                     <div className="flex items-center gap-2 text-sm text-nkz-danger-strong">
                         <AlertCircle className="w-4 h-4" />
                         <span>{telemetryError}</span>
@@ -801,7 +801,7 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
                 <Button variant="ghost"
                     onClick={() => setActiveTab('realtime')}
                     className={`px-4 py-2 text-sm font-medium transition-colors ${activeTab === 'realtime'
-                        ? 'border-b-2 border-blue-600 text-nkz-info'
+                        ? 'border-b-2 border-nkz-info text-nkz-info'
                         : 'text-nkz-text-secondary hover:text-nkz-text-primary'
                         }`}
                 >
@@ -810,7 +810,7 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
                 <Button variant="ghost"
                     onClick={() => setActiveTab('historical')}
                     className={`px-4 py-2 text-sm font-medium transition-colors ${activeTab === 'historical'
-                        ? 'border-b-2 border-blue-600 text-nkz-info'
+                        ? 'border-b-2 border-nkz-info text-nkz-info'
                         : 'text-nkz-text-secondary hover:text-nkz-text-primary'
                         }`}
                 >
