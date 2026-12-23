@@ -35,6 +35,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, List, Set, Tuple
 
+import asyncpg
 from prometheus_client import Counter, Gauge
 
 from telemetry_worker.inbox import InboxRow, NotificationInbox
@@ -50,6 +51,34 @@ STATS_REFRESH_SECONDS = 15.0  # inbox_depth / inbox_oldest_age_seconds refresh p
 STATS_TIMEOUT_SECONDS = 5.0
 
 _LOCK_SQL = "SELECT pg_try_advisory_lock(hashtext('inbox:' || $1::text))"
+
+
+def _stop_if_cancel_requested(exc: Exception, queue: str) -> None:
+    """Raise CancelledError when the running task was asked to stop.
+
+    Every `except Exception` that lets a loop go on calls this first: an error caught while
+    a cancellation unwinds can be a cleanup step that failed and took the CancelledError's
+    place (a lost connection refusing its rollback or release). Without this the loop would
+    log it as a failure and go on, and a shutdown would never end. (The handler around the
+    lock connection's release needs none: it only runs inside a `finally`, and the
+    exception in flight there goes on after it.)
+    """
+    task = asyncio.current_task()
+    if task is not None and task.cancelling() > 0:
+        logger.warning(
+            f"inbox_consumer_cancel_cleanup_failed queue={queue} error={exc!r}",
+            extra={"queue": queue, "error": repr(exc)},
+        )
+        raise asyncio.CancelledError() from exc
+
+
+def _lock_conn_closed(conn: Any) -> bool:
+    """asyncpg (0.31 and 0.32 alike) gives a connection the server ended back to its pool by
+    itself; the proxy still held then raises InterfaceError on every call. That is closed."""
+    try:
+        return conn.is_closed()
+    except asyncpg.exceptions.InterfaceError:
+        return True
 
 CONSUMER_ACTIVE = Gauge(
     "consumer_active",
@@ -158,8 +187,26 @@ class InboxConsumer:
         # One row per entity in a round: distinct entities, run concurrently. The
         # TaskGroup cancels and awaits every row if the pass is cancelled.
         async with asyncio.TaskGroup() as group:
-            tasks = [group.create_task(self._process_row(r)) for r in rows]
+            tasks = [group.create_task(self._row_outcome(r)) for r in rows]
         return [t.result() for t in tasks]
+
+    async def _row_outcome(self, row: InboxRow) -> _Outcome:
+        """_process_row that never raises an Exception out of its task.
+
+        A row task that raised would make the TaskGroup cancel this pass's task, and before
+        Python 3.13 that request is never withdrawn (`cancelling()` stays 1): the loop would
+        take it for a shutdown and stop. An error escaping the row's own handling is not the
+        row's fault: retried, bounded by MAX_ATTEMPTS.
+        """
+        try:
+            return await self._process_row(row)
+        except Exception as exc:  # CancelledError is not an Exception: it propagates
+            logger.exception(
+                f"inbox_row_handling_failed queue={self._queue} inbox_row_id={row.id} "
+                f"error_type={type(exc).__name__}",
+                extra={"queue": self._queue, "inbox_row_id": row.id, "error_type": type(exc).__name__},
+            )
+            return _Outcome(ok=False, transient=True, error=f"row handling failed: {type(exc).__name__}")
 
     async def _process_row(self, row: InboxRow) -> _Outcome:
         context = {
@@ -201,6 +248,7 @@ class InboxConsumer:
                 try:
                     await self._hold_lock_and_drain()
                 except Exception as exc:
+                    _stop_if_cancel_requested(exc, self._queue)
                     logger.error(
                         f"inbox_consumer_lock_error queue={self._queue} error={exc!r}",
                         extra={"queue": self._queue, "error": repr(exc)},
@@ -238,7 +286,13 @@ class InboxConsumer:
                     f"inbox_consumer_lock_released queue={self._queue}", extra={"queue": self._queue})
         finally:
             if not healthy:
-                conn.terminate()
+                try:
+                    conn.terminate()
+                except asyncpg.exceptions.InterfaceError as exc:  # the pool took it back already
+                    logger.debug(
+                        f"inbox_consumer_lock_conn_terminate_skipped queue={self._queue} error={exc!r}",
+                        extra={"queue": self._queue, "error": repr(exc)},
+                    )
             try:
                 await self._lock_pool.release(conn)
             except Exception as exc:  # already detached by terminate(): nothing to give back
@@ -255,6 +309,7 @@ class InboxConsumer:
             async with asyncio.timeout(STATS_TIMEOUT_SECONDS):
                 depth, age = await self._inbox.stats()
         except Exception as exc:  # CancelledError is not an Exception: it propagates
+            _stop_if_cancel_requested(exc, self._queue)
             logger.warning(
                 f"inbox_stats_failed queue={self._queue} error={exc!r}",
                 extra={"queue": self._queue, "error": repr(exc)},
@@ -280,6 +335,7 @@ class InboxConsumer:
             try:
                 acked = await self.run_once()
             except Exception as exc:
+                _stop_if_cancel_requested(exc, self._queue)
                 logger.error(
                     f"inbox_consumer_pass_failed queue={self._queue} error={exc!r}",
                     extra={"queue": self._queue, "error": repr(exc)},
@@ -293,7 +349,7 @@ class InboxConsumer:
 
     async def _lock_alive(self, conn: Any) -> bool:
         """The session-level lock lives as long as its connection does."""
-        if conn.is_closed():
+        if _lock_conn_closed(conn):
             logger.warning(
                 f"inbox_consumer_lock_lost queue={self._queue} reason=closed",
                 extra={"queue": self._queue, "reason": "closed"},
@@ -303,6 +359,7 @@ class InboxConsumer:
             async with asyncio.timeout(LOCK_PING_TIMEOUT_SECONDS):
                 await conn.fetchval("SELECT 1")
         except Exception as exc:
+            _stop_if_cancel_requested(exc, self._queue)
             logger.warning(
                 f"inbox_consumer_lock_lost queue={self._queue} reason={exc!r}",
                 extra={"queue": self._queue, "reason": repr(exc)},
