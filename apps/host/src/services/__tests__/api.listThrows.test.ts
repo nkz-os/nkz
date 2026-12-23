@@ -58,3 +58,29 @@ describe.each(LISTS)('%s', (_name, list, lenient) => {
     await expect(lenient()).resolves.toEqual([]);
   });
 });
+
+describe('a tenant the broker holds nothing for', () => {
+  const notFound = (data: unknown) => Object.assign(new Error('Request failed with status code 404'), { response: { status: 404, data } });
+  const unknownTenant = () => notFound({
+    type: 'https://uri.etsi.org/ngsi-ld/errors/NonExistingTenant',
+    title: 'No such tenant',
+    detail: 'acme',
+  });
+  const ALL: [string, () => Promise<unknown[]>][] = [
+    ...LISTS.map(([name, list]) => [name, list] as [string, () => Promise<unknown[]>]),
+    ['sensors', () => api.listSensors()],
+  ];
+
+  it.each(ALL)('%s: the typed 404 is an empty list', async (_name, list) => {
+    get.mockRejectedValue(unknownTenant());
+    await expect(list()).resolves.toEqual([]);
+  });
+
+  it.each(ALL)('%s: any other 404 is still a failure', async (_name, list) => {
+    get.mockRejectedValue(notFound({ type: 'https://uri.etsi.org/ngsi-ld/errors/ResourceNotFound', title: 'Not found' }));
+    await expect(list()).rejects.toThrow();
+    get.mockRejectedValue(notFound(''));
+    await expect(list()).rejects.toThrow();
+  });
+});
+

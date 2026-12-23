@@ -18,6 +18,7 @@ import { getConfig } from '@/config/environment';
 import { logger } from '@/utils/logger';
 import { notifySessionExpired } from './sessionExpiry';
 import { fetchAllPages } from './ngsiPaging';
+import { pageOrEmpty } from '@/utils/requestFailure';
 import { pickParentRelationships } from '@/utils/entityRelations';
 import { pickVisual } from '@/utils/entityVisual';
 import { isGatewayDevice, isRegisteredDeviceUrn, isRobotMachine } from '@/utils/deviceIds';
@@ -494,13 +495,13 @@ class ApiService {
   /** Every entity of a type, normalized or keyValues, all pages. Throws when the request fails. */
   private async listTypeStrict(type: string, options?: 'keyValues'): Promise<any[]> {
     return fetchAllPages<any>(
-      async (offset, limit) => {
+      (offset, limit) => pageOrEmpty(async () => {
         const response = await this.client.get('/ngsi-ld/v1/entities', {
           params: { type, ...(options ? { options } : {}), limit, offset },
           headers: { 'Accept': 'application/ld+json' },
         });
         return Array.isArray(response.data) ? response.data : [];
-      },
+      }),
       { label: type },
     );
   }
@@ -540,11 +541,11 @@ class ApiService {
   /** Registered sensors (Device and the older sensor types), as the broker holds them; gateways left out. Throws. */
   async listSensors(): Promise<Sensor[]> {
     const entities = await fetchAllPages<any>(
-      async (offset, limit) => {
+      (offset, limit) => pageOrEmpty(async () => {
         const response = await this.client.get('/api/sensors', { params: { limit, offset } });
         if (!Array.isArray(response.data)) throw new Error('/api/sensors did not answer a list');
         return response.data;
-      },
+      }),
       { label: 'sensors' },
     );
     return entities.filter((e) => !isGatewayDevice(e));
@@ -893,14 +894,14 @@ class ApiService {
   /** The animals. Throws when they cannot be read. */
   async listLivestock(): Promise<LivestockAnimal[]> {
     const payload = await fetchAllPages<any>(
-      async (offset, limit) => {
+      (offset, limit) => pageOrEmpty(async () => {
         const response = await this.client.get('/ngsi-ld/v1/entities', {
           // SDM Animal (what the wizard creates) plus the legacy LivestockAnimal
           params: { type: 'LivestockAnimal,Animal', options: 'keyValues', limit, offset },
           headers: { 'Accept': 'application/ld+json' },
         });
         return Array.isArray(response.data) ? response.data : [];
-      },
+      }),
       { label: 'LivestockAnimal' },
     );
 
@@ -929,13 +930,13 @@ class ApiService {
   /** The weather stations. Throws when they cannot be read. */
   async listWeatherStations(): Promise<WeatherStation[]> {
     const entities = await fetchAllPages<any>(
-      async (offset, limit) => {
+      (offset, limit) => pageOrEmpty(async () => {
         const response = await this.client.get('/ngsi-ld/v1/entities', {
           params: { type: 'WeatherObserved', limit, offset },
           headers: { 'Accept': 'application/ld+json' },
         });
         return Array.isArray(response.data) ? response.data : [];
-      },
+      }),
       { label: 'WeatherObserved' },
     );
     // Map NGSI-LD response
@@ -979,7 +980,7 @@ class ApiService {
   /** The parcels. Throws when they cannot be read. */
   async listParcels(): Promise<Parcel[]> {
     return await fetchAllPages<Parcel>(
-      async (offset, limit) => {
+      (offset, limit) => pageOrEmpty(async () => {
         const response = await this.client.get('/ngsi-ld/v1/entities', {
           params: { type: 'AgriParcel', limit, offset },
           headers: {
@@ -988,7 +989,7 @@ class ApiService {
           },
         });
         return Array.isArray(response.data) ? response.data : [];
-      },
+      }),
       { label: 'AgriParcel' },
     );
   }
