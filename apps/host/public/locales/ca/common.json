@@ -321,6 +321,7 @@
   "dashboard": {
     "title": "Tauler",
     "welcome": "Benvingut, {{name}}",
+    "load_failed": "No s'han pogut carregar aquestes dades",
     "weather_load_failed": "No s'ha pogut carregar el temps",
     "configure_parcel_weather": "Configura almenys una parcel·la per veure el temps agrícola",
     "five_day_forecast": "Previsió 5 dies",

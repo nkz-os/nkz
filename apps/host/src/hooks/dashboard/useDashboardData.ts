@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
@@ -9,6 +9,16 @@ export interface ExpirationInfo {
   expires_at: string | null;
   plan: string | null;
 }
+
+/** One entry per request the dashboard makes. */
+export type DashboardCall =
+  | 'robots' | 'sensors' | 'parcels' | 'machines' | 'livestock'
+  | 'weatherStations' | 'expiration' | 'usage';
+
+const NONE_FAILED: Record<DashboardCall, boolean> = {
+  robots: false, sensors: false, parcels: false, machines: false, livestock: false,
+  weatherStations: false, expiration: false, usage: false,
+};
 
 export interface DashboardData {
   robots: Robot[];
@@ -21,6 +31,13 @@ export interface DashboardData {
   expirationInfo: ExpirationInfo | null;
   tenantUsage: TenantUsageSummary | null;
   loadData: () => Promise<void>;
+  /**
+   * Requests whose last attempt failed or timed out. Their data is not an
+   * answer: show the failure, never a zero or an empty list.
+   */
+  failed: Record<DashboardCall, boolean>;
+  /** Repeats only the failed requests. */
+  retryFailed: () => Promise<void>;
 }
 
 export function useDashboardData(): DashboardData {
@@ -35,161 +52,102 @@ export function useDashboardData(): DashboardData {
   const [isLoading, setIsLoading] = useState(true);
   const [expirationInfo, setExpirationInfo] = useState<ExpirationInfo | null>(null);
   const [tenantUsage, setTenantUsage] = useState<TenantUsageSummary | null>(null);
+  const [failed, setFailed] = useState<Record<DashboardCall, boolean>>(NONE_FAILED);
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
 
+  // Throws on a failed request: null means "no plan window", not "could not ask".
   const loadExpirationInfo = useCallback(async (): Promise<ExpirationInfo | null> => {
-    try {
-      const token = getToken() || '';
+    const token = getToken() || '';
 
-      // Tenant-scoped endpoint: the server resolves the tenant from the JWT,
-      // so this only ever returns the caller's own plan window (regular
-      // users get 403 on the admin listing this used to read).
-      const response = await api.get('/api/tenant/plan', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      const plan = response.data;
-      if (plan && plan.days_remaining !== null && plan.days_remaining !== undefined) {
-        return {
-          days_remaining: Math.floor(plan.days_remaining),
-          expires_at: plan.expires_at,
-          plan: plan.plan || 'basic'
-        };
+    // Tenant-scoped endpoint: the server resolves the tenant from the JWT,
+    // so this only ever returns the caller's own plan window (regular
+    // users get 403 on the admin listing this used to read).
+    const response = await api.get('/api/tenant/plan', {
+      headers: {
+        'Authorization': `Bearer ${token}`
       }
+    });
 
-      return null;
-    } catch (error) {
-      logger.error('Error loading expiration info', error);
-      return null;
+    const plan = response.data;
+    if (plan && plan.days_remaining !== null && plan.days_remaining !== undefined) {
+      return {
+        days_remaining: Math.floor(plan.days_remaining),
+        expires_at: plan.expires_at,
+        plan: plan.plan || 'basic'
+      };
     }
+
+    return null;
   }, [getToken]);
 
-  const loadData = useCallback(async () => {
-    logger.debug('[Dashboard] Starting loadData');
+  const load = useCallback(async (only?: DashboardCall[]) => {
+    logger.debug('[Dashboard] Starting load', only ?? 'all');
     setIsLoading(true);
     const startTime = Date.now();
 
-    try {
-      const withTimeout = <T,>(promise: Promise<T>, timeout: number, name: string): Promise<T> => {
-        return Promise.race([
-          promise.then(result => {
-            logger.debug(`[Dashboard] ${name} loaded in ${Date.now() - startTime}ms`);
-            return result;
-          }),
-          new Promise<T>((_, reject) =>
-            setTimeout(() => {
-              logger.warn(`[Dashboard] ${name} timed out after ${timeout}ms`);
-              reject(new Error(`${name} timeout`));
-            }, timeout)
-          )
-        ]);
-      };
-
-      logger.debug('[Dashboard] Starting parallel data loads');
-      const results = await Promise.allSettled([
-        withTimeout(
-          api.getRobots().catch(err => {
-            logger.warn('[Dashboard] Error loading robots:', err);
-            return [];
-          }),
-          8000,
-          'Robots'
-        ),
-        withTimeout(
-          api.getSensors().catch(err => {
-            logger.warn('[Dashboard] Error loading sensors:', err);
-            return [];
-          }),
-          8000,
-          'Sensors'
-        ),
-        withTimeout(
-          api.getParcels().catch(err => {
-            logger.warn('[Dashboard] Error loading parcels:', err);
-            return [];
-          }),
-          8000,
-          'Parcels'
-        ),
-        withTimeout(
-          api.getMachines().catch(err => {
-            logger.warn('[Dashboard] Error loading machines:', err);
-            return [];
-          }),
-          8000,
-          'Machines'
-        ),
-        withTimeout(
-          api.getLivestock().catch(err => {
-            logger.warn('[Dashboard] Error loading livestock:', err);
-            return [];
-          }),
-          8000,
-          'Livestock'
-        ),
-        withTimeout(
-          api.getWeatherStations().catch(err => {
-            logger.warn('[Dashboard] Error loading weather stations:', err);
-            return [];
-          }),
-          8000,
-          'WeatherStations'
-        ),
-        withTimeout(
-          loadExpirationInfo().catch(err => {
-            logger.warn('[Dashboard] Error loading expiration info:', err);
-            return null;
-          }),
-          12000,
-          'ExpirationInfo'
-        ),
-        withTimeout(
-          api.getTenantUsage().catch(err => {
-            logger.warn('[Dashboard] Error loading tenant usage:', err);
-            return null;
-          }),
-          8000,
-          'TenantUsage'
-        ),
+    const withTimeout = <T,>(promise: Promise<T>, timeout: number, name: string): Promise<T> => {
+      return Promise.race([
+        promise.then(result => {
+          logger.debug(`[Dashboard] ${name} loaded in ${Date.now() - startTime}ms`);
+          return result;
+        }),
+        new Promise<T>((_, reject) =>
+          setTimeout(() => {
+            logger.warn(`[Dashboard] ${name} timed out after ${timeout}ms`);
+            reject(new Error(`${name} timeout`));
+          }, timeout)
+        )
       ]);
+    };
+    const list = <T,>(set: (value: T[]) => void) => (value: unknown) => set(Array.isArray(value) ? value : []);
 
-      const totalTime = Date.now() - startTime;
-      logger.debug(`[Dashboard] All data loads completed in ${totalTime}ms`);
+    const calls: Record<DashboardCall, { timeout: number; run: () => Promise<unknown>; apply: (value: any) => void }> = {
+      robots: { timeout: 8000, run: () => api.getRobots(), apply: list(setRobots) },
+      sensors: { timeout: 8000, run: () => api.getSensors(), apply: list(setSensors) },
+      parcels: { timeout: 8000, run: () => api.getParcels(), apply: list(setParcels) },
+      machines: { timeout: 8000, run: () => api.getMachines(), apply: list(setMachines) },
+      livestock: { timeout: 8000, run: () => api.getLivestock(), apply: list(setLivestock) },
+      weatherStations: { timeout: 8000, run: () => api.getWeatherStations(), apply: list(setWeatherStations) },
+      expiration: { timeout: 12000, run: () => loadExpirationInfo(), apply: setExpirationInfo },
+      usage: {
+        timeout: 8000,
+        run: () => api.getTenantUsage(),
+        apply: (value) => setTenantUsage(value && value.usage ? value : null),
+      },
+    };
 
-      const robotsData = results[0].status === 'fulfilled' ? results[0].value : [];
-      const sensorsData = results[1].status === 'fulfilled' ? results[1].value : [];
-      const parcelsData = results[2].status === 'fulfilled' ? results[2].value : [];
-      const machinesData = results[3].status === 'fulfilled' ? results[3].value : [];
-      const livestockData = results[4].status === 'fulfilled' ? results[4].value : [];
-      const weatherStationsData = results[5].status === 'fulfilled' ? results[5].value : [];
-      const expirationData = results[6].status === 'fulfilled' ? results[6].value : null;
-      const usageData = results[7].status === 'fulfilled' ? results[7].value : null;
+    const keys = only ?? (Object.keys(calls) as DashboardCall[]);
+    try {
+      const results = await Promise.allSettled(
+        keys.map((key) => withTimeout(calls[key].run(), calls[key].timeout, key)),
+      );
+      logger.debug(`[Dashboard] Data loads completed in ${Date.now() - startTime}ms`);
 
-      setRobots(Array.isArray(robotsData) ? robotsData : []);
-      setSensors(Array.isArray(sensorsData) ? sensorsData : []);
-      setParcels(Array.isArray(parcelsData) ? parcelsData : []);
-      setMachines(Array.isArray(machinesData) ? machinesData : []);
-      setLivestock(Array.isArray(livestockData) ? livestockData : []);
-      setWeatherStations(Array.isArray(weatherStationsData) ? weatherStationsData : []);
-      setExpirationInfo(expirationData);
-      setTenantUsage(usageData && usageData.usage ? usageData : null);
-
-      logger.debug('[Dashboard] State updated with results');
-    } catch (error) {
-      logger.error('[Dashboard] Critical error loading dashboard data:', error);
-      setRobots([]);
-      setSensors([]);
-      setParcels([]);
-      setMachines([]);
-      setLivestock([]);
-      setWeatherStations([]);
-      setExpirationInfo(null);
+      const outcome: Partial<Record<DashboardCall, boolean>> = {};
+      results.forEach((result, index) => {
+        const key = keys[index];
+        if (result.status === 'fulfilled') {
+          calls[key].apply(result.value);
+          outcome[key] = false;
+        } else {
+          // Keep what was shown before: a failure is not an empty answer.
+          logger.warn(`[Dashboard] Error loading ${key}:`, result.reason);
+          outcome[key] = true;
+        }
+      });
+      setFailed((previous) => ({ ...previous, ...outcome }));
     } finally {
       setIsLoading(false);
-      logger.debug('[Dashboard] loadData completed, isLoading set to false');
     }
   }, [loadExpirationInfo]);
+
+  const loadData = useCallback(() => load(), [load]);
+
+  const retryFailed = useCallback(() => {
+    const keys = (Object.keys(failedRef.current) as DashboardCall[]).filter((key) => failedRef.current[key]);
+    return keys.length > 0 ? load(keys) : Promise.resolve();
+  }, [load]);
 
   useEffect(() => {
     if (user) {
@@ -215,5 +173,7 @@ export function useDashboardData(): DashboardData {
     expirationInfo,
     tenantUsage,
     loadData,
+    failed,
+    retryFailed,
   };
 }

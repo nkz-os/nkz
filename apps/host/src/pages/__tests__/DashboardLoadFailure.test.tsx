@@ -1,0 +1,111 @@
+/**
+ * Dashboard page: a card whose request failed shows the failure with a retry,
+ * never its empty state or a zero. The empty state stays for a correct empty
+ * answer (negative control).
+ */
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { DashboardImproved as Dashboard } from '../DashboardImproved';
+import type { DashboardCall, DashboardData } from '@/hooks/dashboard/useDashboardData';
+
+const hook = vi.hoisted(() => ({ data: null as unknown }));
+const retryFailed = vi.fn(() => Promise.resolve());
+
+vi.mock('@/hooks/dashboard/useDashboardData', () => ({ useDashboardData: () => hook.data }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('@/context/KeycloakAuthContext', () => ({
+  useAuth: () => ({ user: { tenant: 'tenant-a', roles: ['Farmer'] }, hasAnyRole: () => false }),
+}));
+vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('@/components/Layout', () => ({ Layout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock('@/context/SlotRegistry', () => ({ SlotRegistryProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock('@/components/SlotRenderer', () => ({ SlotRenderer: () => null }));
+vi.mock('@/components/EntityWizard', () => ({ EntityWizard: () => null }));
+vi.mock('@/components/WeatherWidget', () => ({ WeatherWidget: () => null }));
+vi.mock('@/components/WeatherAgroPanel', () => ({ WeatherAgroPanel: () => null }));
+vi.mock('@/components/dashboard/TenantInfoWidget', () => ({ TenantInfoWidget: () => null }));
+
+const none: Record<DashboardCall, boolean> = {
+  robots: false, sensors: false, parcels: false, machines: false, livestock: false,
+  weatherStations: false, expiration: false, usage: false,
+};
+
+const data = (failed: Partial<Record<DashboardCall, boolean>> = {}): DashboardData => ({
+  robots: [], sensors: [], parcels: [], machines: [], livestock: [], weatherStations: [],
+  isLoading: false, expirationInfo: null, tenantUsage: null,
+  loadData: () => Promise.resolve(),
+  failed: { ...none, ...failed },
+  retryFailed,
+});
+
+// call → [card title, empty-state text of the real card]
+const CARDS: [DashboardCall, string, string][] = [
+  ['sensors', 'dashboard.environmental_sensors', 'sensors.no_sensors_registered'],
+  ['parcels', 'dashboard.registered_parcels', 'dashboard.no_parcels'],
+  ['machines', 'dashboard.machines.title', 'dashboard.machines.no_machines'],
+  ['livestock', 'dashboard.livestock.title', 'dashboard.livestock.no_animals'],
+  ['weatherStations', 'dashboard.weather.title', 'dashboard.weather.no_stations'],
+];
+
+beforeEach(() => retryFailed.mockClear());
+
+describe('Dashboard cards on a failed request', () => {
+  it.each(CARDS)('%s: shows the failure with retry instead of the empty state', (call, title, empty) => {
+    hook.data = data({ [call]: true });
+    render(<Dashboard />);
+
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText(title)).toBeTruthy();
+    expect(within(alert).getByText('dashboard.load_failed')).toBeTruthy();
+    expect(screen.queryByText(empty)).toBeNull();
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'retry' }));
+    expect(retryFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(CARDS)('%s: keeps the empty state for a correct empty answer', (_call, _title, empty) => {
+    hook.data = data();
+    render(<Dashboard />);
+
+    expect(screen.getByText(empty)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each(['expiration', 'usage'] as DashboardCall[])('plan summary: %s failed shows the failure, not "no expiration data"', (call) => {
+    hook.data = data({ [call]: true });
+    render(<Dashboard />);
+
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByText('dashboard.plan.title')).toBeTruthy();
+    expect(screen.queryByText('dashboard.plan.no_expiration_data')).toBeNull();
+  });
+
+  it('plan summary: a correct answer without a plan window keeps its own text', () => {
+    hook.data = data();
+    render(<Dashboard />);
+
+    expect(screen.getByText('dashboard.plan.no_expiration_data')).toBeTruthy();
+  });
+
+  // The big figure of a KPI card, found from its title.
+  const figure = (title: string) =>
+    screen.getAllByText(title)[0].closest('div')!.querySelector('.text-3xl')!.textContent;
+
+  it('metrics show a dash, never a zero, for a failed count', () => {
+    hook.data = data({ parcels: true });
+    render(<Dashboard />);
+
+    expect(figure('dashboard.registered_parcels')).toBe('—');
+    expect(figure('dashboard.registered_entities')).toBe('—');
+    expect(figure('dashboard.active_sensors')).toBe('0');
+  });
+
+  it('metrics show the real zero for a correct empty answer', () => {
+    hook.data = data();
+    render(<Dashboard />);
+
+    expect(figure('dashboard.registered_parcels')).toBe('0');
+    expect(figure('dashboard.registered_entities')).toBe('0');
+  });
+});

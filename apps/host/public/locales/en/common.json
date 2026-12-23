@@ -294,6 +294,7 @@
   "dashboard": {
     "title": "Dashboard",
     "welcome": "Welcome, {{name}}",
+    "load_failed": "This data could not be loaded",
     "weather_load_failed": "The weather could not be loaded",
     "configure_parcel_weather": "Configure at least one parcel to see agro weather",
     "five_day_forecast": "5-day forecast",
