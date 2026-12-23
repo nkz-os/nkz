@@ -52,14 +52,14 @@ import { onEntitySaved } from '@/components/EntityEditor/events';
 
 // Opaque surface styles for viewer overlays
 const overlayPanel = {
-    base: 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl',
-    header: 'bg-slate-50 dark:bg-slate-800',
+    base: 'bg-nkz-surface border border-nkz-border shadow-xl',
+    header: 'bg-nkz-surface-sunken',
 };
 
 // Loading fallback for lazy-loaded content
 const PanelLoadingFallback: React.FC = () => (
     <div className="flex items-center justify-center h-full">
-        <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
+        <Loader2 className="w-6 h-6 animate-spin text-nkz-text-muted" />
     </div>
 );
 
@@ -542,7 +542,7 @@ const UnifiedViewerInner: React.FC = () => {
 
     return (
         <ThemeProvider profile={profile}>
-        <div className="fixed inset-0 w-full h-full overflow-hidden bg-slate-100 dark:bg-slate-950">
+        <div className="fixed inset-0 w-full h-full overflow-hidden bg-nkz-surface-sunken">
             {/* Floating Header - Logo with dropdown menu + controls; right strip includes Layers + Theme + Language */}
             <ViewerHeader />
 
@@ -550,10 +550,10 @@ const UnifiedViewerInner: React.FC = () => {
             {mapMode === 'PICK_LOCATION' && (
                 <div className="absolute top-20 left-1/2 transform -translate-x-1/2 z-50">
                     <div className={`${overlayPanel.base} px-6 py-3 rounded-full flex items-center gap-4`}>
-                        <p className="text-slate-700 dark:text-slate-100 font-medium">{t('viewer.drawing.pick_location')}</p>
+                        <p className="text-nkz-text-secondary font-medium">{t('viewer.drawing.pick_location')}</p>
                         <Button
                             onClick={cancelPicking}
-                            className="bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-100 px-3 py-1 rounded-full text-sm font-medium transition-colors"
+                            className="bg-nkz-surface-sunken hover:bg-nkz-border text-nkz-text-secondary px-3 py-1 rounded-full text-sm font-medium transition-colors"
                         >
                             {t('cancel')}
                         </Button>
@@ -676,14 +676,14 @@ const UnifiedViewerInner: React.FC = () => {
                 >
                     {mapMode === 'DRAW_PARCEL' && drawnGeometry ? (
                         <div className="flex-1 overflow-y-auto p-4">
-                            <h3 className="text-lg font-semibold text-slate-800 mb-2">{t('viewer.parcel.new_parcel')}</h3>
+                            <h3 className="text-lg font-semibold text-nkz-text-primary mb-2">{t('viewer.parcel.new_parcel')}</h3>
                             {cadastralData && (
-                                <p className="text-sm text-slate-600 mb-2">
+                                <p className="text-sm text-nkz-text-secondary mb-2">
                                     {t('viewer.parcel.cadastral_data', { reference: cadastralData.reference })}
                                 </p>
                             )}
                             {drawnArea && (
-                                <p className="text-sm text-slate-600">
+                                <p className="text-sm text-nkz-text-secondary">
                                     {t('viewer.parcel.area', { area: drawnArea.toFixed(2) })}
                                 </p>
                             )}
@@ -734,7 +734,7 @@ const UnifiedViewerInner: React.FC = () => {
             >
                 <Button variant="ghost"
                     onClick={toggleBottomPanel}
-                    className={`absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full z-40 px-4 py-1 rounded-t-lg ${overlayPanel.base} hover:bg-slate-50 dark:hover:bg-slate-800 transition-all text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1`}
+                    className={`absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full z-40 px-4 py-1 rounded-t-lg ${overlayPanel.base} hover:bg-nkz-surface-sunken transition-all text-xs text-nkz-text-secondary flex items-center gap-1`}
                 >
                     {isBottomPanelOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
                     {t('viewer.timeline.button')}
@@ -746,7 +746,7 @@ const UnifiedViewerInner: React.FC = () => {
                     // a module never spills over the map.
                     <div className={`mb-4 rounded-xl ${overlayPanel.base} flex flex-col overflow-hidden`}>
                         <Suspense fallback={<PanelLoadingFallback />}>
-                            <div className="overflow-y-auto max-h-[40vh] min-h-0 border-b border-slate-200 dark:border-slate-700">
+                            <div className="overflow-y-auto max-h-[40vh] min-h-0 border-b border-nkz-border">
                                 <ViewerTimeline range={timeline.range} source={timeline.source} today={timeline.today} />
                                 <SlotRenderer slot="bottom-panel" className="flex flex-col gap-2 p-2" />
                             </div>

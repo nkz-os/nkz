@@ -128,8 +128,8 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = memo(({
       <div
         className={`flex items-center gap-2 py-2 px-2 cursor-pointer transition-colors group ${
           isSelected
-            ? 'bg-nkz-info-soft hover:bg-nkz-info-soft'
-            : 'hover:bg-slate-50'
+            ? 'bg-nkz-surface-raised hover:bg-nkz-surface-raised'
+            : 'hover:bg-nkz-surface-sunken'
         }`}
         style={{ paddingLeft }}
         onClick={() => onAssetClick(asset)}
@@ -162,7 +162,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = memo(({
         {/* Name & Info */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-sm text-slate-800 truncate">
+            <span className="font-medium text-sm text-nkz-text-primary truncate">
               {asset.name}
             </span>
             {hasChildren && (

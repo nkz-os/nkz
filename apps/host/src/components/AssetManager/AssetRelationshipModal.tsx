@@ -213,21 +213,21 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
   
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden">
+      <div className="bg-nkz-surface rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-50 to-white">
+        <div className="px-6 py-4 border-b border-nkz-border flex items-center justify-between bg-nkz-surface-sunken">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-nkz-info-soft flex items-center justify-center">
               <Link2 className="w-5 h-5 text-nkz-info" />
             </div>
             <div>
-              <h2 className="font-semibold text-slate-800">{t('entities.assets.assign.title')}</h2>
-              <p className="text-sm text-slate-500">{asset.name}</p>
+              <h2 className="font-semibold text-nkz-text-primary">{t('entities.assets.assign.title')}</h2>
+              <p className="text-sm text-nkz-text-muted">{asset.name}</p>
             </div>
           </div>
           <Button variant="ghost"
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+            className="p-2 rounded-lg hover:bg-nkz-surface-sunken text-nkz-text-muted hover:text-nkz-text-primary"
           >
             <X className="w-5 h-5" />
           </Button>
@@ -235,13 +235,13 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
         
         {/* Current Assignment */}
         {!isDevice && currentParent && (
-          <div className="px-6 py-3 bg-slate-50 border-b border-slate-100">
-            <p className="text-xs text-slate-500 mb-1">{t('entities.assets.assign.current')}</p>
+          <div className="px-6 py-3 bg-nkz-surface-sunken border-b border-nkz-border">
+            <p className="text-xs text-nkz-text-muted mb-1">{t('entities.assets.assign.current')}</p>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-nkz-success" />
-                <span className="font-medium text-sm text-slate-700">{currentParent.name}</span>
-                <span className="text-xs text-slate-400">
+                <span className="font-medium text-sm text-nkz-text-secondary">{currentParent.name}</span>
+                <span className="text-xs text-nkz-text-muted">
                   ({assetTypeLabel(currentParent.type, t)})
                 </span>
               </div>
@@ -259,7 +259,7 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
         )}
         
         {isDevice && (
-          <div className="px-6 py-3 border-b border-slate-100">
+          <div className="px-6 py-3 border-b border-nkz-border">
             <SensorOwnerSelect
               parks={parkOptions}
               ownerParkId={ownerParkId}
@@ -272,7 +272,7 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
         )}
 
         {isDevice && canInstall && (
-          <div className="px-6 py-3 border-b border-slate-100">
+          <div className="px-6 py-3 border-b border-nkz-border">
             <Button
               variant="ghost"
               data-testid="toggle-deployments"
@@ -293,15 +293,15 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
         )}
 
         {/* Search */}
-        <div className="px-6 py-3 border-b border-slate-100">
+        <div className="px-6 py-3 border-b border-nkz-border">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-nkz-text-muted" />
             <Input
               type="text"
               placeholder={t('entities.assets.assign.search_placeholder')}
               value={search}
               onChange={(e: any) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              className="w-full pl-9 pr-4 py-2 text-sm border border-nkz-border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
             />
           </div>
         </div>
@@ -309,7 +309,7 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
         {/* Parent List */}
         <div className="max-h-72 overflow-y-auto">
           {filteredParents.length === 0 ? (
-            <div className="px-6 py-8 text-center text-sm text-slate-400">
+            <div className="px-6 py-8 text-center text-sm text-nkz-text-muted">
               {t('entities.assets.assign.empty')}
             </div>
           ) : (
@@ -319,7 +319,7 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
                 return (
                   <div
                     key={parent.id}
-                    className="w-full px-6 py-3 flex items-center gap-3 text-left hover:bg-slate-50"
+                    className="w-full px-6 py-3 flex items-center gap-3 text-left hover:bg-nkz-surface-sunken"
                   >
                     <Checkbox
                       checked={checked}
@@ -327,8 +327,8 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
                       onChange={(value: boolean) => toggleLink(parent.id, value)}
                     />
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm text-slate-700">{parent.name}</p>
-                      <p className="text-xs text-slate-500 truncate">
+                      <p className="font-medium text-sm text-nkz-text-secondary">{parent.name}</p>
+                      <p className="text-xs text-nkz-text-muted truncate">
                         {assetTypeLabel(parent.type, t)}
                         {parent.municipality && ` • ${parent.municipality}`}
                       </p>
@@ -344,18 +344,18 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
                   onClick={() => setSelectedParentId(parent.id)}
                   className={`w-full px-6 py-3 flex items-center gap-3 text-left transition-colors ${
                     isSelected
-                      ? 'bg-nkz-info-soft border-l-2 border-blue-500'
-                      : 'hover:bg-slate-50 border-l-2 border-transparent'
+                      ? 'bg-nkz-surface-sunken border-l-2 border-blue-500'
+                      : 'hover:bg-nkz-surface-sunken border-l-2 border-transparent'
                   }`}
                 >
                   <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-nkz-success-soft">
                     <MapPin className="w-4 h-4 text-nkz-success" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className={`font-medium text-sm ${isSelected ? 'text-nkz-info' : 'text-slate-700'}`}>
+                    <p className={`font-medium text-sm ${isSelected ? 'text-nkz-info' : 'text-nkz-text-secondary'}`}>
                       {parent.name}
                     </p>
-                    <p className="text-xs text-slate-500 truncate">
+                    <p className="text-xs text-nkz-text-muted truncate">
                       {assetTypeLabel(parent.type, t)}
                       {parent.municipality && ` • ${parent.municipality}`}
                     </p>
@@ -370,7 +370,7 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
         </div>
         
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-6 py-4 border-t border-nkz-border bg-nkz-surface-sunken flex items-center justify-between">
           {/* Status */}
           <div className="text-sm">
             {error && (
@@ -386,11 +386,11 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
               </div>
             )}
             {!error && !success && isDevice && selectedLinks.length === 1 && (
-              <span className="text-slate-500">{t('entities.assets.assign.last_parcel')}</span>
+              <span className="text-nkz-text-muted">{t('entities.assets.assign.last_parcel')}</span>
             )}
             {!error && !success && !isDevice && selectedParent && (
-              <span className="text-slate-500">
-                {t('entities.assets.assign.located_in')}: <span className="font-medium text-slate-700">{selectedParent.name}</span>
+              <span className="text-nkz-text-muted">
+                {t('entities.assets.assign.located_in')}: <span className="font-medium text-nkz-text-secondary">{selectedParent.name}</span>
               </span>
             )}
             {!error && !success && !isDevice && !selectedParent && asset.parentId && (
@@ -405,7 +405,7 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
             <Button variant="ghost"
               onClick={onClose}
               disabled={isLoading}
-              className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+              className="px-4 py-2 text-sm font-medium text-nkz-text-secondary hover:text-nkz-text-primary hover:bg-nkz-surface-sunken rounded-lg transition-colors"
             >
               {t('entities.assets.assign.cancel')}
             </Button>
@@ -415,7 +415,7 @@ export const AssetRelationshipModal: React.FC<AssetRelationshipModalProps> = ({
               className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 ${
                 hasChanges && !success
                   ? 'bg-blue-600 text-white hover:bg-blue-700'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  : 'bg-nkz-surface-sunken text-nkz-text-muted cursor-not-allowed'
               }`}
             >
               {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}

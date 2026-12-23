@@ -6,7 +6,7 @@ import type { SubmenuSide } from './positionFlip'
 import { Button } from '@nekazari/ui-kit';
 
 const surfaceBase =
-  'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg'
+  'bg-nkz-surface border border-nkz-border shadow-lg'
 
 interface CollapsibleGroupProps {
   storageKey: string
@@ -43,7 +43,7 @@ const CollapsibleGroup: React.FC<CollapsibleGroupProps> = ({
         onClick={() => setIsOpen(v => !v)}
         aria-expanded={isOpen}
         aria-label={title}
-        className="w-full px-3 py-1 flex items-center justify-between text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
+        className="w-full px-3 py-1 flex items-center justify-between text-nkz-text-muted hover:text-nkz-text-primary"
       >
         <span className="text-xs font-semibold uppercase tracking-wider">{title}</span>
         {isOpen ? (
@@ -86,7 +86,7 @@ export const LayersCascadeSubmenu: React.FC<LayersCascadeSubmenuProps> = ({
     >
       {!isOpen ? null : (
         <>
-          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2 text-slate-500 dark:text-slate-400">
+          <div className="px-3 py-2 border-b border-nkz-border flex items-center gap-2 text-nkz-text-muted">
             <Layers className="w-4 h-4" />
             <span className="text-sm font-medium">{t('viewer.layersTitle')}</span>
           </div>
