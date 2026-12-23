@@ -110,7 +110,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     const request = ++parcelRequest.current;
     setParcelLoad('loading');
     try {
-      const result = await api.getParcels();
+      const result = await api.listParcels();
       if (request !== parcelRequest.current) return;
       const items: ParcelOption[] = (result || [])
         .filter((e: any) => e?.id)

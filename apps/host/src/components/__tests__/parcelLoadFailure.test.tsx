@@ -16,7 +16,7 @@ const mockGet = vi.fn();
 vi.mock('@/services/api', () => ({
   default: {
     get: (...args: unknown[]) => mockGet(...args),
-    getParcels: (...args: unknown[]) => mockGetParcels(...args),
+    listParcels: (...args: unknown[]) => mockGetParcels(...args),
     getParcelWeather: () => Promise.resolve({ observations: [] }),
     getParcelAgroStatus: () => Promise.resolve(null),
     getLatestWeatherObservations: () => Promise.resolve([]),
@@ -28,7 +28,7 @@ vi.mock('@/services/api', () => ({
 }));
 
 vi.mock('@/services/parcelApi', () => ({
-  parcelApi: { getParcels: (...args: unknown[]) => mockParcelApiGetParcels(...args) },
+  parcelApi: { listParcels: (...args: unknown[]) => mockParcelApiGetParcels(...args) },
 }));
 
 vi.mock('@/context/I18nContext', () => ({

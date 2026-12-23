@@ -103,12 +103,12 @@ export function useDashboardData(): DashboardData {
     const list = <T,>(set: (value: T[]) => void) => (value: unknown) => set(Array.isArray(value) ? value : []);
 
     const calls: Record<DashboardCall, { timeout: number; run: () => Promise<unknown>; apply: (value: any) => void }> = {
-      robots: { timeout: 8000, run: () => api.getRobots(), apply: list(setRobots) },
-      sensors: { timeout: 8000, run: () => api.getSensors(), apply: list(setSensors) },
-      parcels: { timeout: 8000, run: () => api.getParcels(), apply: list(setParcels) },
-      machines: { timeout: 8000, run: () => api.getMachines(), apply: list(setMachines) },
-      livestock: { timeout: 8000, run: () => api.getLivestock(), apply: list(setLivestock) },
-      weatherStations: { timeout: 8000, run: () => api.getWeatherStations(), apply: list(setWeatherStations) },
+      robots: { timeout: 8000, run: () => api.listRobots(), apply: list(setRobots) },
+      sensors: { timeout: 8000, run: () => api.listSensors(), apply: list(setSensors) },
+      parcels: { timeout: 8000, run: () => api.listParcels(), apply: list(setParcels) },
+      machines: { timeout: 8000, run: () => api.listMachines(), apply: list(setMachines) },
+      livestock: { timeout: 8000, run: () => api.listLivestock(), apply: list(setLivestock) },
+      weatherStations: { timeout: 8000, run: () => api.listWeatherStations(), apply: list(setWeatherStations) },
       expiration: { timeout: 12000, run: () => loadExpirationInfo(), apply: setExpirationInfo },
       usage: {
         timeout: 8000,

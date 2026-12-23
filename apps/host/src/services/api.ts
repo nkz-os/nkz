@@ -492,18 +492,23 @@ class ApiService {
   }
 
   /** Every entity of a type, normalized or keyValues; a failed read is logged and gives none. */
+  /** Every entity of a type, all pages. Throws when the request fails. */
+  private async listTypeStrict(type: string, options?: 'keyValues'): Promise<any[]> {
+    return fetchAllPages<any>(
+      async (offset, limit) => {
+        const response = await this.client.get('/ngsi-ld/v1/entities', {
+          params: { type, ...(options ? { options } : {}), limit, offset },
+          headers: { 'Accept': 'application/ld+json' },
+        });
+        return Array.isArray(response.data) ? response.data : [];
+      },
+      { label: type },
+    );
+  }
+
   private async listType(type: string, caller: string, options?: 'keyValues'): Promise<any[]> {
     try {
-      return await fetchAllPages<any>(
-        async (offset, limit) => {
-          const response = await this.client.get('/ngsi-ld/v1/entities', {
-            params: { type, ...(options ? { options } : {}), limit, offset },
-            headers: { 'Accept': 'application/ld+json' },
-          });
-          return Array.isArray(response.data) ? response.data : [];
-        },
-        { label: type },
-      );
+      return await this.listTypeStrict(type, options);
     } catch (e) {
       logger.warn(`[api] ${caller}: failed to load ${type}`, e);
       return [];
@@ -515,6 +520,15 @@ class ApiService {
     const [legacy, machines] = await Promise.all([
       this.listType('AutonomousMobileRobot', 'getRobots'),
       this.listType('ManufacturingMachine', 'getRobots'),
+    ]);
+    return [...legacy, ...machines.filter(isRobotMachine)];
+  }
+
+  /** The robots. Throws when they cannot be read. */
+  async listRobots(): Promise<Robot[]> {
+    const [legacy, machines] = await Promise.all([
+      this.listTypeStrict('AutonomousMobileRobot'),
+      this.listTypeStrict('ManufacturingMachine'),
     ]);
     return [...legacy, ...machines.filter(isRobotMachine)];
   }
@@ -842,123 +856,147 @@ class ApiService {
   // This duplicate method has been removed to avoid TypeScript errors
 
   // Entities - Parcels
+  /** The machines that are not robots. Throws when they cannot be read. */
+  async listMachines(): Promise<AgriculturalMachine[]> {
+    const machines = await this.listTypeStrict('ManufacturingMachine', 'keyValues');
+
+    // Robots are machines too: getRobots() lists them.
+    return machines.filter((m) => !isRobotMachine(m)).map((m: any) => {
+      const category = m.category?.value || m.category;
+      const typeDesc = category === 'implement' ? 'Implement' : 'Tractor';
+
+      return {
+        id: m.id,
+        name: m.name || 'Unnamed Machine',
+        type: typeDesc,
+        status: m.status || 'offline',
+        location: m.location, // options=keyValues returns direct GeoJSON
+        batteryLevel: m.batteryLevel || 100,
+        task: m.currentTask || 'Idle',
+        operationType: m.operationType,
+        model3d: m.model3d,
+        ...pickVisual(m),
+      };
+    });
+  }
+
+  /** The machines, none when they cannot be read. */
   async getMachines(): Promise<AgriculturalMachine[]> {
     try {
-      const machines = await this.listType('ManufacturingMachine', 'getMachines', 'keyValues');
-
-      // Robots are machines too: getRobots() lists them.
-      return machines.filter((m) => !isRobotMachine(m)).map((m: any) => {
-        const category = m.category?.value || m.category;
-        const typeDesc = category === 'implement' ? 'Implement' : 'Tractor';
-
-        return {
-          id: m.id,
-          name: m.name || 'Unnamed Machine',
-          type: typeDesc,
-          status: m.status || 'offline',
-          location: m.location, // options=keyValues returns direct GeoJSON
-          batteryLevel: m.batteryLevel || 100,
-          task: m.currentTask || 'Idle',
-          operationType: m.operationType,
-          model3d: m.model3d,
-          ...pickVisual(m),
-        };
-      });
+      return await this.listMachines();
     } catch (error) {
       logger.warn('Error fetching machines:', error);
       return [];
     }
   }
 
+  /** The animals. Throws when they cannot be read. */
+  async listLivestock(): Promise<LivestockAnimal[]> {
+    const payload = await fetchAllPages<any>(
+      async (offset, limit) => {
+        const response = await this.client.get('/ngsi-ld/v1/entities', {
+          // SDM Animal (what the wizard creates) plus the legacy LivestockAnimal
+          params: { type: 'LivestockAnimal,Animal', options: 'keyValues', limit, offset },
+          headers: { 'Accept': 'application/ld+json' },
+        });
+        return Array.isArray(response.data) ? response.data : [];
+      },
+      { label: 'LivestockAnimal' },
+    );
+
+    return payload.map((l: any) => ({
+      id: l.id,
+      type: l.type === 'Animal' ? 'Animal' : 'LivestockAnimal',
+      name: l.name || l.legalId || 'Unnamed Animal',
+      species: l.species || 'Unknown',
+      status: l.status || 'healthy',
+      location: l.location, // options=keyValues returns direct GeoJSON
+      lastUpdate: l.modifiedAt || new Date().toISOString(),
+      ...pickVisual(l),
+    }));
+  }
+
+  /** The animals, none when they cannot be read. */
   async getLivestock(): Promise<LivestockAnimal[]> {
     try {
-      const payload = await fetchAllPages<any>(
-        async (offset, limit) => {
-          const response = await this.client.get('/ngsi-ld/v1/entities', {
-            // SDM Animal (what the wizard creates) plus the legacy LivestockAnimal
-            params: { type: 'LivestockAnimal,Animal', options: 'keyValues', limit, offset },
-            headers: { 'Accept': 'application/ld+json' },
-          });
-          return Array.isArray(response.data) ? response.data : [];
-        },
-        { label: 'LivestockAnimal' },
-      );
-
-      return payload.map((l: any) => ({
-        id: l.id,
-        type: l.type === 'Animal' ? 'Animal' : 'LivestockAnimal',
-        name: l.name || l.legalId || 'Unnamed Animal',
-        species: l.species || 'Unknown',
-        status: l.status || 'healthy',
-        location: l.location, // options=keyValues returns direct GeoJSON
-        lastUpdate: l.modifiedAt || new Date().toISOString(),
-        ...pickVisual(l),
-      }));
+      return await this.listLivestock();
     } catch (error) {
       logger.warn('Error fetching livestock:', error);
       return [];
     }
   }
 
+  /** The weather stations. Throws when they cannot be read. */
+  async listWeatherStations(): Promise<WeatherStation[]> {
+    const entities = await fetchAllPages<any>(
+      async (offset, limit) => {
+        const response = await this.client.get('/ngsi-ld/v1/entities', {
+          params: { type: 'WeatherObserved', limit, offset },
+          headers: { 'Accept': 'application/ld+json' },
+        });
+        return Array.isArray(response.data) ? response.data : [];
+      },
+      { label: 'WeatherObserved' },
+    );
+    // Map NGSI-LD response
+    // Per-parcel closed-day series entities are not stations: discriminate by
+    // the dailySummary attribute (#1043); the "-daily" id suffix stays as a
+    // legacy guard.
+    const isClosedDay = (w: any): boolean =>
+      w?.dailySummary === true ||
+      w?.dailySummary?.value === true ||
+      String(w?.id ?? '').endsWith('-daily');
+    const payload = entities.filter((w: any) => !isClosedDay(w));
+
+    return payload.map((w: any) => ({
+      id: w.id,
+      type: 'WeatherStation',
+      name: w.name || 'Weather Station',
+      location: w.location, // options=keyValues returns direct GeoJSON
+      readings: {
+        temperature: w.temperature || 0,
+        humidity: w.humidity || 0,
+        pressure: w.pressure || 1013,
+        windSpeed: w.windSpeed || 0
+      },
+      lastUpdate: w.modifiedAt || new Date().toISOString(),
+      ...pickVisual(w),
+      // Keeps the station under its parcel in the asset tree.
+      ...pickParentRelationships(w),
+    }));
+  }
+
+  /** The weather stations, none when they cannot be read. */
   async getWeatherStations(): Promise<WeatherStation[]> {
     try {
-      const entities = await fetchAllPages<any>(
-        async (offset, limit) => {
-          const response = await this.client.get('/ngsi-ld/v1/entities', {
-            params: { type: 'WeatherObserved', limit, offset },
-            headers: { 'Accept': 'application/ld+json' },
-          });
-          return Array.isArray(response.data) ? response.data : [];
-        },
-        { label: 'WeatherObserved' },
-      );
-      // Map NGSI-LD response
-      // Per-parcel closed-day series entities are not stations: discriminate by
-      // the dailySummary attribute (#1043); the "-daily" id suffix stays as a
-      // legacy guard.
-      const isClosedDay = (w: any): boolean =>
-        w?.dailySummary === true ||
-        w?.dailySummary?.value === true ||
-        String(w?.id ?? '').endsWith('-daily');
-      const payload = entities.filter((w: any) => !isClosedDay(w));
-
-      return payload.map((w: any) => ({
-        id: w.id,
-        type: 'WeatherStation',
-        name: w.name || 'Weather Station',
-        location: w.location, // options=keyValues returns direct GeoJSON
-        readings: {
-          temperature: w.temperature || 0,
-          humidity: w.humidity || 0,
-          pressure: w.pressure || 1013,
-          windSpeed: w.windSpeed || 0
-        },
-        lastUpdate: w.modifiedAt || new Date().toISOString(),
-        ...pickVisual(w),
-        // Keeps the station under its parcel in the asset tree.
-        ...pickParentRelationships(w),
-      }));
+      return await this.listWeatherStations();
     } catch (error) {
       logger.warn('Error fetching weather stations:', error);
       return [];
     }
   }
 
+  /** The parcels. Throws when they cannot be read. */
+  async listParcels(): Promise<Parcel[]> {
+    return await fetchAllPages<Parcel>(
+      async (offset, limit) => {
+        const response = await this.client.get('/ngsi-ld/v1/entities', {
+          params: { type: 'AgriParcel', limit, offset },
+          headers: {
+            'Accept': 'application/json',
+            'Link': `<${config.external.contextUrl}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"`,
+          },
+        });
+        return Array.isArray(response.data) ? response.data : [];
+      },
+      { label: 'AgriParcel' },
+    );
+  }
+
+  /** The parcels, none when they cannot be read. */
   async getParcels(): Promise<Parcel[]> {
     try {
-      return await fetchAllPages<Parcel>(
-        async (offset, limit) => {
-          const response = await this.client.get('/ngsi-ld/v1/entities', {
-            params: { type: 'AgriParcel', limit, offset },
-            headers: {
-              'Accept': 'application/json',
-              'Link': `<${config.external.contextUrl}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"`,
-            },
-          });
-          return Array.isArray(response.data) ? response.data : [];
-        },
-        { label: 'AgriParcel' },
-      );
+      return await this.listParcels();
     } catch (error) {
       logger.warn('Error fetching parcels:', error);
       return [];

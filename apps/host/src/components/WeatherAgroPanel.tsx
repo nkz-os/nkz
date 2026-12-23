@@ -102,7 +102,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const loadParcels = async () => {
     setParcelLoad('loading');
     try {
-      const result = await parcelApi.getParcels();
+      const result = await parcelApi.listParcels();
       if (result && result.length > 0) {
         const list = result.map((p: any) => ({
           id: p.id || p.parcelId || '',

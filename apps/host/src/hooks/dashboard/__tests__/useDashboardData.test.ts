@@ -8,12 +8,12 @@ import { useDashboardData } from '../useDashboardData';
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
-  getRobots: vi.fn(),
-  getSensors: vi.fn(),
-  getParcels: vi.fn(),
-  getMachines: vi.fn(),
-  getLivestock: vi.fn(),
-  getWeatherStations: vi.fn(),
+  listRobots: vi.fn(),
+  listSensors: vi.fn(),
+  listParcels: vi.fn(),
+  listMachines: vi.fn(),
+  listLivestock: vi.fn(),
+  listWeatherStations: vi.fn(),
   getTenantUsage: vi.fn(),
 }));
 
@@ -27,19 +27,19 @@ const parcel = { id: 'urn:ngsi-ld:AgriParcel:tenant-a:p1' };
 
 beforeEach(() => {
   Object.values(api).forEach((mock) => mock.mockReset());
-  api.getRobots.mockResolvedValue([]);
-  api.getSensors.mockResolvedValue([]);
-  api.getParcels.mockResolvedValue([parcel]);
-  api.getMachines.mockResolvedValue([]);
-  api.getLivestock.mockResolvedValue([]);
-  api.getWeatherStations.mockResolvedValue([]);
+  api.listRobots.mockResolvedValue([]);
+  api.listSensors.mockResolvedValue([]);
+  api.listParcels.mockResolvedValue([parcel]);
+  api.listMachines.mockResolvedValue([]);
+  api.listLivestock.mockResolvedValue([]);
+  api.listWeatherStations.mockResolvedValue([]);
   api.getTenantUsage.mockResolvedValue({ usage: { sensors: 0 }, limits: {} });
   api.get.mockResolvedValue({ data: { days_remaining: 12.7, expires_at: '2027-01-05', plan: 'basic' } });
 });
 
 describe('useDashboardData', () => {
   it('flags no call when every request answers, even with empty lists', async () => {
-    api.getParcels.mockResolvedValue([]);
+    api.listParcels.mockResolvedValue([]);
     const { result } = renderHook(() => useDashboardData());
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -49,7 +49,7 @@ describe('useDashboardData', () => {
   });
 
   it('flags only the failed call and leaves the others answered', async () => {
-    api.getParcels.mockRejectedValue(new Error('timeout of 30000ms exceeded'));
+    api.listParcels.mockRejectedValue(new Error('timeout of 30000ms exceeded'));
     const { result } = renderHook(() => useDashboardData());
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -71,7 +71,7 @@ describe('useDashboardData', () => {
   });
 
   it('retries only the failed calls and clears the flag when they answer', async () => {
-    api.getParcels.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue([parcel]);
+    api.listParcels.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue([parcel]);
     const { result } = renderHook(() => useDashboardData());
     await waitFor(() => expect(result.current.failed.parcels).toBe(true));
 
@@ -79,8 +79,8 @@ describe('useDashboardData', () => {
 
     expect(result.current.failed.parcels).toBe(false);
     expect(result.current.parcels).toEqual([parcel]);
-    expect(api.getParcels).toHaveBeenCalledTimes(2);
-    expect(api.getSensors).toHaveBeenCalledTimes(1);
+    expect(api.listParcels).toHaveBeenCalledTimes(2);
+    expect(api.listSensors).toHaveBeenCalledTimes(1);
     expect(api.getTenantUsage).toHaveBeenCalledTimes(1);
   });
 
@@ -88,7 +88,7 @@ describe('useDashboardData', () => {
     const { result } = renderHook(() => useDashboardData());
     await waitFor(() => expect(result.current.parcels).toEqual([parcel]));
 
-    api.getParcels.mockRejectedValue(new Error('timeout'));
+    api.listParcels.mockRejectedValue(new Error('timeout'));
     await act(async () => { await result.current.loadData(); });
 
     expect(result.current.failed.parcels).toBe(true);
