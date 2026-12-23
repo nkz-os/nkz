@@ -1095,8 +1095,10 @@ def enforce_registered_device_writer():
     path = request.path
     if not (path.startswith("/ngsi-ld/v1/entities/") or path.startswith("/api/ngsi-ld/v1/entities/")):
         return None
-    internal_secret = request.headers.get("X-Internal-Service-Secret", "")
-    expected = os.getenv("INTERNAL_SERVICE_SECRET", "")
+    # Compared as bytes: a header with non-ASCII characters would make a str comparison raise
+    # (a 500); here it is simply not the secret, and the rule below applies.
+    internal_secret = request.headers.get("X-Internal-Service-Secret", "").encode("utf-8")
+    expected = os.getenv("INTERNAL_SERVICE_SECRET", "").encode("utf-8")
     if expected and hmac.compare_digest(internal_secret, expected):
         return None
     entity_id, _, rest = path.split("/ngsi-ld/v1/entities/", 1)[1].partition("/")

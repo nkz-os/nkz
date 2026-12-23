@@ -10,9 +10,12 @@ from __future__ import annotations
 import re
 
 from ngsi_read_guard import percent_decoded
+from tenant_utils import TENANT_ID_PATTERN
 
-_TENANT_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-_EXTERNAL_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+# The externalId rule of sensor registration (entity-manager `device_urn.EXTERNAL_ID_RE`, which
+# the registration route checks). That code lives in another image, so the rule is repeated
+# here and services/tests/test_registered_device_id_rule.py fails the build if the two differ.
+EXTERNAL_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
 def is_registered_device_id(entity_id: str) -> bool:
@@ -24,6 +27,6 @@ def is_registered_device_id(entity_id: str) -> bool:
     return (
         len(parts) == 5
         and parts[:3] == ["urn", "ngsi-ld", "Device"]
-        and bool(_TENANT_RE.match(parts[3]))
-        and bool(_EXTERNAL_ID_RE.match(parts[4]))
+        and bool(TENANT_ID_PATTERN.fullmatch(parts[3]))
+        and bool(EXTERNAL_ID_PATTERN.fullmatch(parts[4]))
     )

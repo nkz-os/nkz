@@ -122,3 +122,58 @@ def test_batch_operations_never_reach_the_broker(client, calls, prefix, operatio
     resp = _send(client, "post", f"{prefix}/ngsi-ld/v1/entityOperations/{operation}", body)
     assert resp.status_code in (403, 404, 405)
     assert calls == []
+
+
+# ── path variants: each one is refused or never reaches the broker ─────────────
+
+def _variants(prefix):
+    return [
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}/",
+        f"{prefix}//ngsi-ld/v1/entities/{DEVICE}",
+        f"{prefix}/ngsi-ld//v1/entities/{DEVICE}",
+        f"{prefix}/ngsi-ld/v1//entities/{DEVICE}",
+        f"{prefix}/ngsi-ld/v1/entities//{DEVICE}",
+        f"{prefix}/ngsi-ld/v1/entities/{ENCODED}/",
+        f"{prefix}/NGSI-LD/v1/entities/{DEVICE}",
+        f"{prefix}/ngsi-ld/V1/Entities/{DEVICE}",
+    ]
+
+
+@pytest.mark.parametrize("path", _variants("") + _variants("/api") + [f"/API/ngsi-ld/v1/entities/{DEVICE}"])
+@pytest.mark.parametrize("method,body", [("delete", None), ("put", ENTITY_BODY)])
+def test_path_variants_never_remove_a_registered_device(client, calls, path, method, body):
+    resp = _send(client, method, path, body)
+    assert resp.status_code == 403 or calls == [], (resp.status_code, calls)
+    assert [m for m, _ in calls if m in ("delete", "put")] == []
+
+
+def test_an_encoded_slash_after_the_id_is_an_attribute_delete_and_stays_open(client, calls):
+    # request.path arrives decoded: `%2F` makes it /attrs/<name> of the same entity, which is
+    # an attribute edit (open on purpose), not a removal of the Device.
+    resp = _send(client, "delete", f"/ngsi-ld/v1/entities/{DEVICE}%2Fattrs%2Fname")
+    assert resp.status_code == 204
+    assert [m for m, _ in calls] == ["delete"]
+    assert calls[0][1].endswith(f"/ngsi-ld/v1/entities/{DEVICE}/attrs/name")
+
+
+# ── internal secret header ─────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("header", ["sécret", "ÿ" * 12, "svc-secreté"])
+def test_a_non_ascii_secret_is_no_secret_for_this_guard(monkeypatch, header):
+    # Called directly: the parcel guard runs first in the app and has its own handling.
+    import fiware_api_gateway as gw
+
+    monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "svc-secret")
+    with gw.app.test_request_context(f"/ngsi-ld/v1/entities/{DEVICE}", method="DELETE",
+                                     headers={"X-Internal-Service-Secret": header}):
+        refused = gw.enforce_registered_device_writer()
+    assert refused is not None and refused[1] == 403
+
+
+def test_the_right_secret_still_passes_this_guard(monkeypatch):
+    import fiware_api_gateway as gw
+
+    monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "svc-secret")
+    with gw.app.test_request_context(f"/ngsi-ld/v1/entities/{DEVICE}", method="DELETE",
+                                     headers={"X-Internal-Service-Secret": "svc-secret"}):
+        assert gw.enforce_registered_device_writer() is None
