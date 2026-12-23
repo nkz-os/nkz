@@ -104,6 +104,7 @@ from ngsi_read_guard import (  # noqa: E402
     InvalidQuery,
     entity_params,
     list_params,
+    percent_decoded,
     query_body,
     query_params,
     types_params,
@@ -1101,9 +1102,13 @@ def enforce_registered_device_writer():
     expected = os.getenv("INTERNAL_SERVICE_SECRET", "").encode("utf-8")
     if expected and hmac.compare_digest(internal_secret, expected):
         return None
-    entity_id, _, rest = path.split("/ngsi-ld/v1/entities/", 1)[1].partition("/")
-    if rest.strip("/") or not is_registered_device_id(entity_id):
-        return None
+    # Decode first, split after: the broker decodes the path once more, so `<id>%252F` reaches
+    # it as `<id>/` (the same entity). What does not settle counts as a registered sensor.
+    target = percent_decoded(path.split("/ngsi-ld/v1/entities/", 1)[1])
+    if target is not None:
+        entity_id, _, rest = target.strip("/").partition("/")
+        if rest or not is_registered_device_id(entity_id):
+            return None
     logger.warning("Registered device %s blocked: %s from %s", request.method, path, request.remote_addr)
     return jsonify(REGISTERED_DEVICE_REFUSED), 403
 

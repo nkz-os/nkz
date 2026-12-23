@@ -52,6 +52,8 @@ def calls(monkeypatch):
     seen = []
     for method in ("get", "post", "put", "patch", "delete"):
         monkeypatch.setattr(gw.requests, method, lambda url, _m=method, **kw: seen.append((_m, url)) or _Upstream())
+    monkeypatch.setattr(gw.requests, "request",
+                        lambda method, url, **kw: seen.append((method.lower(), url)) or _Upstream())
     monkeypatch.setattr(gw, "rate_limit", lambda t: True)
     monkeypatch.setattr(
         gw, "validate_jwt_token",
@@ -134,6 +136,11 @@ def _variants(prefix):
         f"{prefix}/ngsi-ld/v1//entities/{DEVICE}",
         f"{prefix}/ngsi-ld/v1/entities//{DEVICE}",
         f"{prefix}/ngsi-ld/v1/entities/{ENCODED}/",
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%252F",
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%252f",
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%252F%252F",
+        f"{prefix}/ngsi-ld/v1/entities/{ENCODED}%252F",
+        f"{prefix}/ngsi-ld/v1/entities/{DEVICE}%25252F",
         f"{prefix}/NGSI-LD/v1/entities/{DEVICE}",
         f"{prefix}/ngsi-ld/V1/Entities/{DEVICE}",
     ]
@@ -160,7 +167,8 @@ def test_an_encoded_slash_after_the_id_is_an_attribute_delete_and_stays_open(cli
 
 @pytest.mark.parametrize("header", ["sécret", "ÿ" * 12, "svc-secreté"])
 def test_a_non_ascii_secret_is_no_secret_for_this_guard(monkeypatch, header):
-    # Called directly: the parcel guard runs first in the app and has its own handling.
+    # Called directly: in the app the parcel guard runs first and still raises on such a
+    # header (a 500, nothing forwarded); that is PND-960, outside this change.
     import fiware_api_gateway as gw
 
     monkeypatch.setenv("INTERNAL_SERVICE_SECRET", "svc-secret")
@@ -177,3 +185,18 @@ def test_the_right_secret_still_passes_this_guard(monkeypatch):
     with gw.app.test_request_context(f"/ngsi-ld/v1/entities/{DEVICE}", method="DELETE",
                                      headers={"X-Internal-Service-Secret": "svc-secret"}):
         assert gw.enforce_registered_device_writer() is None
+
+
+@pytest.mark.parametrize("path", _variants("") + _variants("/api"))
+@pytest.mark.parametrize("method,body", [("delete", None), ("put", ENTITY_BODY)])
+def test_raw_path_variants_as_the_server_passes_them(client, calls, path, method, body):
+    # gunicorn hands the decoded path over as PATH_INFO; the test client would read a leading
+    # `//` as a host name, so the raw form is set directly here.
+    from urllib.parse import unquote
+
+    kw = {"headers": {"Authorization": "Bearer user"}, "environ_overrides": {"PATH_INFO": unquote(path)}}
+    if body is not None:
+        kw.update(data=json.dumps(body), content_type="application/ld+json")
+    resp = getattr(client, method)("/", **kw)
+    assert resp.status_code == 403 or calls == [], (resp.status_code, calls)
+    assert [m for m, _ in calls if m in ("delete", "put")] == []
