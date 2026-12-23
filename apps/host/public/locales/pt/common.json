@@ -322,6 +322,7 @@
     "title": "Painel",
     "welcome": "Bem-vindo, {{name}}",
     "load_failed": "Não foi possível carregar estes dados",
+    "refresh_failed": "Não foi possível atualizar estes dados",
     "weather_load_failed": "Não foi possível carregar o tempo",
     "configure_parcel_weather": "Configure pelo menos uma parcela para ver o tempo agrícola",
     "five_day_forecast": "Previsão de 5 dias",

@@ -491,8 +491,7 @@ class ApiService {
     return response.data;
   }
 
-  /** Every entity of a type, normalized or keyValues; a failed read is logged and gives none. */
-  /** Every entity of a type, all pages. Throws when the request fails. */
+  /** Every entity of a type, normalized or keyValues, all pages. Throws when the request fails. */
   private async listTypeStrict(type: string, options?: 'keyValues'): Promise<any[]> {
     return fetchAllPages<any>(
       async (offset, limit) => {
@@ -506,6 +505,7 @@ class ApiService {
     );
   }
 
+  /** Every entity of a type, normalized or keyValues; a failed read is logged and gives none. */
   private async listType(type: string, caller: string, options?: 'keyValues'): Promise<any[]> {
     try {
       return await this.listTypeStrict(type, options);
@@ -860,7 +860,7 @@ class ApiService {
   async listMachines(): Promise<AgriculturalMachine[]> {
     const machines = await this.listTypeStrict('ManufacturingMachine', 'keyValues');
 
-    // Robots are machines too: getRobots() lists them.
+    // Robots are machines too: listRobots() lists them.
     return machines.filter((m) => !isRobotMachine(m)).map((m: any) => {
       const category = m.category?.value || m.category;
       const typeDesc = category === 'implement' ? 'Implement' : 'Tractor';

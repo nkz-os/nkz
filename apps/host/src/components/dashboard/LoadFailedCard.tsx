@@ -24,3 +24,15 @@ export const LoadFailedCard: React.FC<LoadFailedCardProps> = ({ title, onRetry }
     </div>
   );
 };
+
+/** Under a card that still shows its last good answer after a failed refresh. */
+export const RefreshFailedNote: React.FC<{ onRetry: () => void }> = ({ onRetry }) => {
+  const { t } = useI18n();
+  return (
+    <div role="status" className="mt-2 flex items-center justify-end gap-2 text-xs text-nkz-text-secondary">
+      <AlertCircle className="w-4 h-4 text-nkz-warning flex-shrink-0" />
+      <span>{t('dashboard.refresh_failed')}</span>
+      <Button variant="ghost" size="sm" onClick={onRetry}>{t('retry')}</Button>
+    </div>
+  );
+};

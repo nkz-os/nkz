@@ -26,6 +26,7 @@ import { parcelApi } from '@/services/parcelApi';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
+import { isAccessAnswer } from '@/utils/requestFailure';
 import { Button, Input, ListRow } from '@nekazari/ui-kit';
 
 interface WeatherObservation {
@@ -117,7 +118,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
       setParcelLoad('loaded');
     } catch (err) {
       logger.warn('[WeatherAgroPanel] Error loading parcels:', err);
-      setParcelLoad('failed');
+      setParcelLoad(isAccessAnswer(err) ? 'loaded' : 'failed');
     }
   };
   useEffect(() => {

@@ -295,6 +295,7 @@
     "title": "Panel",
     "welcome": "Bienvenido, {{name}}",
     "load_failed": "No se han podido cargar estos datos",
+    "refresh_failed": "No se han podido actualizar estos datos",
     "weather_load_failed": "No se ha podido cargar el tiempo",
     "configure_parcel_weather": "Configura al menos una parcela para ver el tiempo agrícola",
     "five_day_forecast": "Previsión 5 días",

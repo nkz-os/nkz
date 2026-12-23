@@ -31,11 +31,15 @@ const none: Record<DashboardCall, boolean> = {
   weatherStations: false, expiration: false, usage: false,
 };
 
-const data = (failed: Partial<Record<DashboardCall, boolean>> = {}): DashboardData => ({
+const data = (
+  failed: Partial<Record<DashboardCall, boolean>> = {},
+  loaded: Partial<Record<DashboardCall, boolean>> = {},
+): DashboardData => ({
   robots: [], sensors: [], parcels: [], machines: [], livestock: [], weatherStations: [],
   isLoading: false, expirationInfo: null, tenantUsage: null,
   loadData: () => Promise.resolve(),
   failed: { ...none, ...failed },
+  loaded: { ...none, ...loaded },
   retryFailed,
 });
 
@@ -88,6 +92,35 @@ describe('Dashboard cards on a failed request', () => {
     expect(screen.getByText('dashboard.plan.no_expiration_data')).toBeTruthy();
   });
 
+  // A refresh that fails after a good answer keeps the card and its data.
+  it.each(CARDS)('%s: keeps the card with a "could not refresh" note when a later attempt fails', (call, _title, empty) => {
+    hook.data = data({ [call]: true }, { [call]: true });
+    render(<Dashboard />);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(empty)).toBeTruthy();
+    const note = screen.getByRole('status');
+    expect(within(note).getByText('dashboard.refresh_failed')).toBeTruthy();
+    fireEvent.click(within(note).getByRole('button', { name: 'retry' }));
+    expect(retryFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no note when nothing failed', () => {
+    hook.data = data({}, { parcels: true, sensors: true });
+    render(<Dashboard />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('plan summary: usage not available for the role keeps the plan card', () => {
+    // What the hook gives a user who may not read usage: no figures, no failure.
+    hook.data = { ...data({}, { expiration: true }), tenantUsage: null };
+    render(<Dashboard />);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByText('dashboard.plan.title').length).toBe(1);
+  });
+
   // The big figure of a KPI card, found from its title.
   const figure = (title: string) =>
     screen.getAllByText(title)[0].closest('div')!.querySelector('.text-3xl')!.textContent;
@@ -99,6 +132,14 @@ describe('Dashboard cards on a failed request', () => {
     expect(figure('dashboard.registered_parcels')).toBe('—');
     expect(figure('dashboard.registered_entities')).toBe('—');
     expect(figure('dashboard.active_sensors')).toBe('0');
+  });
+
+  it('metrics keep the last count when a later attempt fails', () => {
+    hook.data = data({ parcels: true }, { parcels: true });
+    render(<Dashboard />);
+
+    expect(figure('dashboard.registered_parcels')).toBe('0');
+    expect(figure('dashboard.registered_entities')).toBe('0');
   });
 
   it('metrics show the real zero for a correct empty answer', () => {

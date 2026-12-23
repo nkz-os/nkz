@@ -44,6 +44,7 @@ vi.mock('@/hooks/useTenantHomeLocation', () => ({
 }));
 
 const timeout = () => Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' });
+const forbidden = () => Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } });
 
 beforeEach(() => {
   [mockGetParcels, mockParcelApiGetParcels, mockGet].forEach((m) => m.mockReset());
@@ -120,5 +121,31 @@ describe('TenantInfoWidget weather', () => {
 
     await waitFor(() => expect(screen.getByText('dashboard.configure_parcel_weather')).toBeTruthy());
     expect(screen.queryByText('dashboard.weather_load_failed')).toBeNull();
+  });
+});
+
+describe('a 403 is an answer, not a failure', () => {
+  it('WeatherWidget keeps its empty state', async () => {
+    mockGetParcels.mockRejectedValue(forbidden());
+    render(<WeatherWidget />);
+
+    expect(await screen.findByText('weather.no_data')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('WeatherAgroPanel keeps its empty state', async () => {
+    mockParcelApiGetParcels.mockRejectedValue(forbidden());
+    render(<WeatherAgroPanel />);
+
+    expect(await screen.findByText('weather.agro_panel.no_data_available')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('TenantInfoWidget keeps its hint', async () => {
+    mockGet.mockRejectedValue(forbidden());
+    render(<TenantInfoWidget />);
+
+    await waitFor(() => expect(screen.getByText('dashboard.configure_parcel_weather')).toBeTruthy());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

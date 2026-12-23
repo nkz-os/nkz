@@ -3,6 +3,7 @@ import { useAuth } from '@/context/KeycloakAuthContext';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { logger } from '@/utils/logger';
+import { isAccessAnswer } from '@/utils/requestFailure';
 import { Clock, Cloud, Sun, CloudRain, Wind } from 'lucide-react';
 import api from '@/services/api';
 
@@ -54,7 +55,7 @@ export const TenantInfoWidget: React.FC = () => {
         } catch (error) {
             // A failed or timed-out request is not "no weather configured".
             logger.debug('Weather data not available:', error);
-            setWeatherFailed(true);
+            setWeatherFailed(!isAccessAnswer(error));
         } finally {
             setLoading(false);
         }

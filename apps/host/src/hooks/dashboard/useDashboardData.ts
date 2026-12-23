@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
+import { isAccessAnswer } from '@/utils/requestFailure';
 import type { Robot, Sensor, Parcel, TenantUsageSummary, AgriculturalMachine, LivestockAnimal, WeatherStation } from '@/types';
 
 export interface ExpirationInfo {
@@ -32,10 +33,16 @@ export interface DashboardData {
   tenantUsage: TenantUsageSummary | null;
   loadData: () => Promise<void>;
   /**
-   * Requests whose last attempt failed or timed out. Their data is not an
-   * answer: show the failure, never a zero or an empty list.
+   * Requests whose last attempt failed or timed out (network error, timeout,
+   * server error; a 401 or 403 is an answer, not a failure).
    */
   failed: Record<DashboardCall, boolean>;
+  /**
+   * Requests that have answered at least once. `failed` without `loaded` means
+   * there is nothing to show: never a zero or an empty list. `failed` with
+   * `loaded` means the data on screen is the last good answer.
+   */
+  loaded: Record<DashboardCall, boolean>;
   /** Repeats only the failed requests. */
   retryFailed: () => Promise<void>;
 }
@@ -55,6 +62,11 @@ export function useDashboardData(): DashboardData {
   const [failed, setFailed] = useState<Record<DashboardCall, boolean>>(NONE_FAILED);
   const failedRef = useRef(failed);
   failedRef.current = failed;
+  const [loaded, setLoaded] = useState<Record<DashboardCall, boolean>>(NONE_FAILED);
+  // Requests still pending, by call. The 8 s cap gives up waiting but the
+  // request goes on until the client's own timeout: a retry or the next poll
+  // reuses it instead of sending a second one to a server that is already slow.
+  const inFlight = useRef<Partial<Record<DashboardCall, Promise<unknown>>>>({});
 
   // Throws on a failed request: null means "no plan window", not "could not ask".
   const loadExpirationInfo = useCallback(async (): Promise<ExpirationInfo | null> => {
@@ -102,6 +114,16 @@ export function useDashboardData(): DashboardData {
     };
     const list = <T,>(set: (value: T[]) => void) => (value: unknown) => set(Array.isArray(value) ? value : []);
 
+    const request = (key: DashboardCall): Promise<unknown> => {
+      const pending = inFlight.current[key];
+      if (pending) return pending;
+      const started: Promise<unknown> = calls[key].run().finally(() => {
+        if (inFlight.current[key] === started) delete inFlight.current[key];
+      });
+      inFlight.current[key] = started;
+      return started;
+    };
+
     const calls: Record<DashboardCall, { timeout: number; run: () => Promise<unknown>; apply: (value: any) => void }> = {
       robots: { timeout: 8000, run: () => api.listRobots(), apply: list(setRobots) },
       sensors: { timeout: 8000, run: () => api.listSensors(), apply: list(setSensors) },
@@ -120,15 +142,21 @@ export function useDashboardData(): DashboardData {
     const keys = only ?? (Object.keys(calls) as DashboardCall[]);
     try {
       const results = await Promise.allSettled(
-        keys.map((key) => withTimeout(calls[key].run(), calls[key].timeout, key)),
+        keys.map((key) => withTimeout(request(key), calls[key].timeout, key)),
       );
       logger.debug(`[Dashboard] Data loads completed in ${Date.now() - startTime}ms`);
 
       const outcome: Partial<Record<DashboardCall, boolean>> = {};
+      const answered: Partial<Record<DashboardCall, boolean>> = {};
       results.forEach((result, index) => {
         const key = keys[index];
         if (result.status === 'fulfilled') {
           calls[key].apply(result.value);
+          outcome[key] = false;
+          answered[key] = true;
+        } else if (isAccessAnswer(result.reason)) {
+          // Not for this role, or a session matter: an answer, with no data in it.
+          logger.debug(`[Dashboard] ${key} not available:`, result.reason);
           outcome[key] = false;
         } else {
           // Keep what was shown before: a failure is not an empty answer.
@@ -137,6 +165,7 @@ export function useDashboardData(): DashboardData {
         }
       });
       setFailed((previous) => ({ ...previous, ...outcome }));
+      setLoaded((previous) => ({ ...previous, ...answered }));
     } finally {
       setIsLoading(false);
     }
@@ -174,6 +203,7 @@ export function useDashboardData(): DashboardData {
     tenantUsage,
     loadData,
     failed,
+    loaded,
     retryFailed,
   };
 }

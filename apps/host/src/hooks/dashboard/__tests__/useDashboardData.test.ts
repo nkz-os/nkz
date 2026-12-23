@@ -92,6 +92,61 @@ describe('useDashboardData', () => {
     await act(async () => { await result.current.loadData(); });
 
     expect(result.current.failed.parcels).toBe(true);
+    expect(result.current.loaded.parcels).toBe(true);
     expect(result.current.parcels).toEqual([parcel]);
+  });
+
+  it('marks a call as loaded only once it has answered', async () => {
+    api.listParcels.mockRejectedValue(new Error('timeout'));
+    const { result } = renderHook(() => useDashboardData());
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.loaded.parcels).toBe(false);
+    expect(result.current.loaded.sensors).toBe(true);
+  });
+
+  const http = (status: number) => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status } });
+
+  it('takes a 403 on usage as "not for this role", not as a failure', async () => {
+    api.getTenantUsage.mockRejectedValue(http(403));
+    const { result } = renderHook(() => useDashboardData());
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.failed.usage).toBe(false);
+    expect(result.current.tenantUsage).toBeNull();
+    expect(result.current.expirationInfo?.days_remaining).toBe(12);
+  });
+
+  it('leaves a 401 to the session handling on every call', async () => {
+    Object.values(api).forEach((mock) => mock.mockRejectedValue(http(401)));
+    const { result } = renderHook(() => useDashboardData());
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(Object.values(result.current.failed).some(Boolean)).toBe(false);
+  });
+
+  it('still flags a server error on usage', async () => {
+    api.getTenantUsage.mockRejectedValue(http(503));
+    const { result } = renderHook(() => useDashboardData());
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.failed.usage).toBe(true);
+  });
+
+  it('reuses a request that is still pending instead of sending it again', async () => {
+    let answer: (value: unknown[]) => void = () => {};
+    api.listParcels.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useDashboardData());
+    await waitFor(() => expect(api.listSensors).toHaveBeenCalledTimes(1));
+
+    // A second load while the first parcels request has not answered.
+    let second: Promise<void> = Promise.resolve();
+    act(() => { second = result.current.loadData(); });
+    await waitFor(() => expect(api.listSensors).toHaveBeenCalledTimes(2));
+    expect(api.listParcels).toHaveBeenCalledTimes(1);
+
+    await act(async () => { answer([parcel]); await second; });
+    expect(result.current.parcels).toEqual([parcel]);
+    expect(result.current.failed.parcels).toBe(false);
   });
 });

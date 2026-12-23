@@ -322,6 +322,7 @@
     "title": "Tableau de bord",
     "welcome": "Bienvenue, {{name}}",
     "load_failed": "Impossible de charger ces données",
+    "refresh_failed": "Impossible d'actualiser ces données",
     "weather_load_failed": "Impossible de charger la météo",
     "configure_parcel_weather": "Configurez au moins une parcelle pour voir la météo agricole",
     "five_day_forecast": "Prévisions sur 5 jours",

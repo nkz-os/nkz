@@ -10,6 +10,7 @@ import api from '@/services/api';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
+import { isAccessAnswer } from '@/utils/requestFailure';
 import { Button, Input } from '@nekazari/ui-kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -122,7 +123,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       setParcelLoad('loaded');
     } catch (err) {
       logger.warn('[WeatherWidget] Error loading parcels:', err);
-      if (request === parcelRequest.current) setParcelLoad('failed');
+      if (request === parcelRequest.current) setParcelLoad(isAccessAnswer(err) ? 'loaded' : 'failed');
     }
   }, []);
 
