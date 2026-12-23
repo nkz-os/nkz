@@ -21,6 +21,14 @@ const NONE_FAILED: Record<DashboardCall, boolean> = {
   weatherStations: false, expiration: false, usage: false,
 };
 
+/** The wait for a call ran out; the request is still pending. */
+class CapReached extends Error {
+  constructor(call: string) {
+    super(`${call} timeout`);
+    this.name = 'CapReached';
+  }
+}
+
 export interface DashboardData {
   robots: Robot[];
   sensors: Sensor[];
@@ -67,6 +75,12 @@ export function useDashboardData(): DashboardData {
   // request goes on until the client's own timeout: a retry or the next poll
   // reuses it instead of sending a second one to a server that is already slow.
   const inFlight = useRef<Partial<Record<DashboardCall, Promise<unknown>>>>({});
+  // A late answer must not touch state after the page is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   // Throws on a failed request: null means "no plan window", not "could not ask".
   const loadExpirationInfo = useCallback(async (): Promise<ExpirationInfo | null> => {
@@ -98,26 +112,50 @@ export function useDashboardData(): DashboardData {
     setIsLoading(true);
     const startTime = Date.now();
 
-    const withTimeout = <T,>(promise: Promise<T>, timeout: number, name: string): Promise<T> => {
-      return Promise.race([
-        promise.then(result => {
-          logger.debug(`[Dashboard] ${name} loaded in ${Date.now() - startTime}ms`);
-          return result;
-        }),
-        new Promise<T>((_, reject) =>
-          setTimeout(() => {
-            logger.warn(`[Dashboard] ${name} timed out after ${timeout}ms`);
-            reject(new Error(`${name} timeout`));
-          }, timeout)
-        )
-      ]);
+    // Gives up waiting after `timeout`; the request itself goes on.
+    const capped = (promise: Promise<unknown>, timeout: number, name: string): Promise<unknown> => {
+      let timer: ReturnType<typeof setTimeout>;
+      const cap = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          logger.warn(`[Dashboard] ${name} not answered after ${timeout}ms`);
+          reject(new CapReached(name));
+        }, timeout);
+      });
+      return Promise.race([promise, cap]).finally(() => clearTimeout(timer));
     };
     const list = <T,>(set: (value: T[]) => void) => (value: unknown) => set(Array.isArray(value) ? value : []);
 
+    // The one place where an answer changes state, whenever it arrives: an
+    // answer that comes after the cap heals the card without a new request.
+    const settle = (change: () => void) => {
+      if (mounted.current) change();
+    };
     const request = (key: DashboardCall): Promise<unknown> => {
       const pending = inFlight.current[key];
       if (pending) return pending;
-      const started: Promise<unknown> = calls[key].run().finally(() => {
+      const started: Promise<unknown> = calls[key].run().then(
+        (value) => {
+          logger.debug(`[Dashboard] ${key} answered in ${Date.now() - startTime}ms`);
+          settle(() => {
+            calls[key].apply(value);
+            setFailed((previous) => ({ ...previous, [key]: false }));
+            setLoaded((previous) => ({ ...previous, [key]: true }));
+          });
+          return value;
+        },
+        (reason) => {
+          if (isAccessAnswer(reason)) {
+            // Not for this role, or a session matter: an answer, with no data in it.
+            logger.debug(`[Dashboard] ${key} not available:`, reason);
+            settle(() => setFailed((previous) => ({ ...previous, [key]: false })));
+          } else {
+            // Keep what was shown before: a failure is not an empty answer.
+            logger.warn(`[Dashboard] Error loading ${key}:`, reason);
+            settle(() => setFailed((previous) => ({ ...previous, [key]: true })));
+          }
+          throw reason;
+        },
+      ).finally(() => {
         if (inFlight.current[key] === started) delete inFlight.current[key];
       });
       inFlight.current[key] = started;
@@ -142,32 +180,24 @@ export function useDashboardData(): DashboardData {
     const keys = only ?? (Object.keys(calls) as DashboardCall[]);
     try {
       const results = await Promise.allSettled(
-        keys.map((key) => withTimeout(request(key), calls[key].timeout, key)),
+        keys.map((key) => capped(request(key), calls[key].timeout, key)),
       );
-      logger.debug(`[Dashboard] Data loads completed in ${Date.now() - startTime}ms`);
+      logger.debug(`[Dashboard] Data loads waited ${Date.now() - startTime}ms`);
 
-      const outcome: Partial<Record<DashboardCall, boolean>> = {};
-      const answered: Partial<Record<DashboardCall, boolean>> = {};
+      // Answers have set their own state in `request`. What is left is a call
+      // that reached its cap and is still pending: failed until it answers.
+      const waiting: Partial<Record<DashboardCall, boolean>> = {};
       results.forEach((result, index) => {
         const key = keys[index];
-        if (result.status === 'fulfilled') {
-          calls[key].apply(result.value);
-          outcome[key] = false;
-          answered[key] = true;
-        } else if (isAccessAnswer(result.reason)) {
-          // Not for this role, or a session matter: an answer, with no data in it.
-          logger.debug(`[Dashboard] ${key} not available:`, result.reason);
-          outcome[key] = false;
-        } else {
-          // Keep what was shown before: a failure is not an empty answer.
-          logger.warn(`[Dashboard] Error loading ${key}:`, result.reason);
-          outcome[key] = true;
+        if (result.status === 'rejected' && result.reason instanceof CapReached && inFlight.current[key]) {
+          waiting[key] = true;
         }
       });
-      setFailed((previous) => ({ ...previous, ...outcome }));
-      setLoaded((previous) => ({ ...previous, ...answered }));
+      if (mounted.current && Object.keys(waiting).length > 0) {
+        setFailed((previous) => ({ ...previous, ...waiting }));
+      }
     } finally {
-      setIsLoading(false);
+      if (mounted.current) setIsLoading(false);
     }
   }, [loadExpirationInfo]);
 

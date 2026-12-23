@@ -2,7 +2,7 @@
  * Dashboard data hook: a failed request is flagged per call and never turned
  * into an empty answer; retry repeats only the failed calls.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useDashboardData } from '../useDashboardData';
 
@@ -148,5 +148,87 @@ describe('useDashboardData', () => {
     await act(async () => { answer([parcel]); await second; });
     expect(result.current.parcels).toEqual([parcel]);
     expect(result.current.failed.parcels).toBe(false);
+  });
+
+  describe('an answer that arrives after the 8 s cap', () => {
+    const deferred = () => {
+      let resolve: (value: unknown[]) => void = () => {};
+      let reject: (reason: unknown) => void = () => {};
+      const promise = new Promise<unknown[]>((res, rej) => { resolve = res; reject = rej; });
+      return { promise, resolve, reject };
+    };
+    const pastTheCap = async () => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(12500); });
+    };
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('is failed while nothing has answered (control: no late answer)', async () => {
+      api.listParcels.mockReturnValue(deferred().promise);
+      const { result } = renderHook(() => useDashboardData());
+      await pastTheCap();
+
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.failed.parcels).toBe(true);
+      expect(result.current.loaded.parcels).toBe(false);
+      expect(result.current.failed.sensors).toBe(false);
+      expect(api.listParcels).toHaveBeenCalledTimes(1);
+    });
+
+    it('heals the call without a retry and without a second request', async () => {
+      const late = deferred();
+      api.listParcels.mockReturnValue(late.promise);
+      const { result } = renderHook(() => useDashboardData());
+      await pastTheCap();
+      expect(result.current.failed.parcels).toBe(true);
+
+      await act(async () => { late.resolve([parcel]); await Promise.resolve(); });
+
+      expect(result.current.failed.parcels).toBe(false);
+      expect(result.current.loaded.parcels).toBe(true);
+      expect(result.current.parcels).toEqual([parcel]);
+      expect(api.listParcels).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays failed when the late answer is a failure', async () => {
+      const late = deferred();
+      api.listParcels.mockReturnValue(late.promise);
+      const { result } = renderHook(() => useDashboardData());
+      await pastTheCap();
+
+      await act(async () => { late.reject(new Error('timeout of 30000ms exceeded')); await Promise.resolve(); });
+
+      expect(result.current.failed.parcels).toBe(true);
+      expect(result.current.loaded.parcels).toBe(false);
+      expect(api.listParcels).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears the failure when the late answer is a 403', async () => {
+      const late = deferred();
+      api.getTenantUsage.mockReturnValue(late.promise);
+      const { result } = renderHook(() => useDashboardData());
+      await pastTheCap();
+      expect(result.current.failed.usage).toBe(true);
+
+      await act(async () => { late.reject(http(403)); await Promise.resolve(); });
+
+      expect(result.current.failed.usage).toBe(false);
+      expect(result.current.tenantUsage).toBeNull();
+    });
+
+    it('does not touch state after the page is gone', async () => {
+      const late = deferred();
+      api.listParcels.mockReturnValue(late.promise);
+      const { result, unmount } = renderHook(() => useDashboardData());
+      await pastTheCap();
+      const before = result.current;
+      unmount();
+
+      await act(async () => { late.resolve([parcel]); await Promise.resolve(); });
+
+      expect(result.current).toBe(before);
+      expect(result.current.parcels).toEqual([]);
+    });
   });
 });
