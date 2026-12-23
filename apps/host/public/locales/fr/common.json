@@ -321,6 +321,7 @@
   "dashboard": {
     "title": "Tableau de bord",
     "welcome": "Bienvenue, {{name}}",
+    "weather_load_failed": "Impossible de charger la météo",
     "configure_parcel_weather": "Configurez au moins une parcelle pour voir la météo agricole",
     "five_day_forecast": "Prévisions sur 5 jours",
     "risk_summary": "Risques actifs",
@@ -766,6 +767,7 @@
     "search_parcel_placeholder": "Rechercher une parcelle...",
     "loading_parcels": "Chargement des parcelles...",
     "no_parcels_found": "Aucune parcelle trouvée",
+    "parcels_load_failed": "Impossible de charger les parcelles",
     "no_parcels": "Aucune parcelle disponible",
     "loading": "Chargement...",
     "no_data": "Aucune donnée météorologique disponible",

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/KeycloakAuthContext';
+import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { logger } from '@/utils/logger';
 import { Clock, Cloud, Sun, CloudRain, Wind } from 'lucide-react';
@@ -28,40 +29,38 @@ export const TenantInfoWidget: React.FC = () => {
     const [weather, setWeather] = useState<WeatherData | null>(null);
     const [forecast, _setForecast] = useState<ForecastDay[]>([]);
     const [loading, setLoading] = useState(true);
+    const [weatherFailed, setWeatherFailed] = useState(false);
 
     useEffect(() => {
         const timer = setInterval(() => setTime(new Date()), 1000);
         return () => clearInterval(timer);
     }, []);
 
-    useEffect(() => {
-        const fetchWeather = async () => {
-            try {
-                // Use correct weather endpoints
-                const [observationsResponse] = await Promise.allSettled([
-                    api.get('/api/weather/observations/latest')
-                ]);
-
-                if (observationsResponse.status === 'fulfilled' && observationsResponse.value.data) {
-                    const observations = observationsResponse.value.data.observations || [];
-                    if (observations.length > 0) {
-                        const latest = observations[0];
-                        setWeather({
-                            temp: Math.round(latest.temp_avg || latest.temp_max || 20),
-                            condition: latest.precip_mm > 0 ? 'rain' : (latest.temp_avg < 15 ? 'cloudy' : 'sunny'),
-                            humidity: Math.round(latest.humidity_avg || 50),
-                            windSpeed: Math.round((latest.wind_speed_ms || 0) * 3.6) // Convert m/s to km/h
-                        });
-                    }
-                }
-            } catch (error) {
-                // Silently handle errors - weather is optional
-                logger.debug('Weather data not available:', error);
-            } finally {
-                setLoading(false);
+    const fetchWeather = async () => {
+        setLoading(true);
+        setWeatherFailed(false);
+        try {
+            const response = await api.get('/api/weather/observations/latest');
+            const observations = response.data?.observations || [];
+            if (observations.length > 0) {
+                const latest = observations[0];
+                setWeather({
+                    temp: Math.round(latest.temp_avg || latest.temp_max || 20),
+                    condition: latest.precip_mm > 0 ? 'rain' : (latest.temp_avg < 15 ? 'cloudy' : 'sunny'),
+                    humidity: Math.round(latest.humidity_avg || 50),
+                    windSpeed: Math.round((latest.wind_speed_ms || 0) * 3.6) // Convert m/s to km/h
+                });
             }
-        };
+        } catch (error) {
+            // A failed or timed-out request is not "no weather configured".
+            logger.debug('Weather data not available:', error);
+            setWeatherFailed(true);
+        } finally {
+            setLoading(false);
+        }
+    };
 
+    useEffect(() => {
         fetchWeather();
     }, []);
 
@@ -130,6 +129,11 @@ export const TenantInfoWidget: React.FC = () => {
                                         </span>
                                     </div>
                                 </div>
+                            </div>
+                        ) : weatherFailed ? (
+                            <div role="alert" className="text-sm text-nkz-text-secondary">
+                                <p className="mb-1">{t('dashboard.weather_load_failed')}</p>
+                                <Button variant="secondary" size="sm" onClick={fetchWeather}>{t('retry')}</Button>
                             </div>
                         ) : (
                             <div className="text-sm text-nkz-muted italic">

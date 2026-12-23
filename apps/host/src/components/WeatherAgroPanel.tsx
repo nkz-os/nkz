@@ -95,26 +95,32 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const [selectedParcelName, setSelectedParcelName] = useState<string>('');
   const [showParcelSearch, setShowParcelSearch] = useState(false);
 
+  // Parcel list request: 'failed' (error or timeout) is not 'loaded' with no parcels.
+  const [parcelLoad, setParcelLoad] = useState<'loading' | 'loaded' | 'failed'>('loading');
+
   // Load tenant parcels on mount — auto-select first as fallback
-  useEffect(() => {
-    const loadParcels = async () => {
-      try {
-        const result = await parcelApi.getParcels();
-        if (result && result.length > 0) {
-          const list = result.map((p: any) => ({
-            id: p.id || p.parcelId || '',
-            name: p.name?.value || p.name || p.parcelName || 'Sin nombre',
-          }));
-          setParcels(list);
-          if (!parcelId && !selectedParcelId && list.length > 0) {
-            setSelectedParcelId(list[0].id);
-            setSelectedParcelName(list[0].name);
-          }
+  const loadParcels = async () => {
+    setParcelLoad('loading');
+    try {
+      const result = await parcelApi.getParcels();
+      if (result && result.length > 0) {
+        const list = result.map((p: any) => ({
+          id: p.id || p.parcelId || '',
+          name: p.name?.value || p.name || p.parcelName || 'Sin nombre',
+        }));
+        setParcels(list);
+        if (!parcelId && !selectedParcelId && list.length > 0) {
+          setSelectedParcelId(list[0].id);
+          setSelectedParcelName(list[0].name);
         }
-      } catch (err) {
-        logger.warn('[WeatherAgroPanel] Error loading parcels:', err);
       }
-    };
+      setParcelLoad('loaded');
+    } catch (err) {
+      logger.warn('[WeatherAgroPanel] Error loading parcels:', err);
+      setParcelLoad('failed');
+    }
+  };
+  useEffect(() => {
     loadParcels();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -506,6 +512,12 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 <MapPin className="w-4 h-4" />
                 {selectedParcelName ? selectedParcelName.substring(0, 20) : t('weather.agro_panel.select_parcel')}
               </Button>
+              {showParcelSearch && parcelLoad === 'failed' && (
+                <div role="alert" className="absolute right-0 mt-1 w-64 p-3 text-sm text-center bg-nkz-surface rounded-lg shadow-lg z-50 border border-nkz-border">
+                  <p className="text-nkz-danger-strong mb-2">{t('weather.parcels_load_failed')}</p>
+                  <Button variant="secondary" size="sm" onClick={loadParcels}>{t('retry')}</Button>
+                </div>
+              )}
               {showParcelSearch && parcels.length > 0 && (
                 <div className="absolute right-0 mt-1 w-64 max-h-64 overflow-y-auto bg-nkz-surface rounded-lg shadow-lg z-50 border border-nkz-border">
                   {parcels.map((p) => (
@@ -729,6 +741,12 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+        ) : parcelLoad === 'failed' ? (
+          <div role="alert" className="text-center py-12">
+            <AlertCircle className="w-16 h-16 text-nkz-danger mx-auto mb-4" />
+            <p className="text-nkz-text-secondary mb-4">{t('weather.parcels_load_failed')}</p>
+            <Button variant="secondary" onClick={loadParcels}>{t('retry')}</Button>
           </div>
         ) : (
           <div className="text-center py-12">

@@ -4,7 +4,7 @@
 // Widget para mostrar información meteorológica de AEMET en el dashboard
 // =============================================================================
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Cloud, Thermometer, Droplets, Wind, MapPin, Search, Loader2, AlertCircle, RefreshCw, Sprout } from 'lucide-react';
 import api from '@/services/api';
 import { useI18n } from '@/context/I18nContext';
@@ -92,7 +92,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
   // Parcel state
   const [parcels, setParcels] = useState<ParcelOption[]>([]);
-  const [loadingParcels, setLoadingParcels] = useState(false);
+  // Parcel list request: 'failed' (error or timeout) is not 'loaded' with no parcels.
+  const [parcelLoad, setParcelLoad] = useState<'loading' | 'loaded' | 'failed'>('loading');
+  const loadingParcels = parcelLoad === 'loading';
+  const parcelRequest = useRef(0);
   const [showParcelSearch, setShowParcelSearch] = useState(false);
   const [parcelSearchTerm, setParcelSearchTerm] = useState('');
   const [localParcelId, setLocalParcelId] = useState<string | undefined>(undefined);
@@ -103,30 +106,30 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const effectiveParcelId = parcelId || localParcelId;
 
   // Fetch parcels on mount + auto-select first if none selected
-  useEffect(() => {
-    let cancelled = false;
-    const loadParcels = async () => {
-      setLoadingParcels(true);
-      try {
-        const result = await api.getParcels();
-        if (!cancelled) {
-          const items: ParcelOption[] = (result || [])
-            .filter((e: any) => e?.id)
-            .map((e: any) => ({
-              id: e.id,
-              name: e.name?.value || e.name || e.id?.split(':')?.pop() || 'Parcela',
-            }));
-          setParcels(items);
-        }
-      } catch (err) {
-        logger.warn('[WeatherWidget] Error loading parcels:', err);
-      } finally {
-        if (!cancelled) setLoadingParcels(false);
-      }
-    };
-    loadParcels();
-    return () => { cancelled = true; };
+  const loadParcels = useCallback(async () => {
+    const request = ++parcelRequest.current;
+    setParcelLoad('loading');
+    try {
+      const result = await api.getParcels();
+      if (request !== parcelRequest.current) return;
+      const items: ParcelOption[] = (result || [])
+        .filter((e: any) => e?.id)
+        .map((e: any) => ({
+          id: e.id,
+          name: e.name?.value || e.name || e.id?.split(':')?.pop() || 'Parcela',
+        }));
+      setParcels(items);
+      setParcelLoad('loaded');
+    } catch (err) {
+      logger.warn('[WeatherWidget] Error loading parcels:', err);
+      if (request === parcelRequest.current) setParcelLoad('failed');
+    }
   }, []);
+
+  useEffect(() => {
+    loadParcels();
+    return () => { parcelRequest.current += 1; };
+  }, [loadParcels]);
 
   // Auto-select first parcel if none selected and parcels are loaded
   useEffect(() => {
@@ -569,6 +572,11 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
               <p className="text-sm">{t('weather.loading_parcels')}</p>
             </div>
+          ) : parcelLoad === 'failed' ? (
+            <div role="alert" className="mt-2 p-3 text-sm text-center bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg">
+              <p className="text-nkz-danger-strong mb-2">{t('weather.parcels_load_failed')}</p>
+              <Button variant="secondary" size="sm" onClick={loadParcels}>{t('retry')}</Button>
+            </div>
           ) : parcels.length > 0 ? (
             <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-nkz-surface shadow-lg">
               {parcels
@@ -762,6 +770,12 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               </div>
             )}
           </>
+        ) : parcelLoad === 'failed' ? (
+          <div role="alert" className="text-center py-12">
+            <AlertCircle className="w-16 h-16 text-nkz-danger mx-auto mb-4" />
+            <p className="text-nkz-text-secondary mb-4">{t('weather.parcels_load_failed')}</p>
+            <Button variant="secondary" onClick={loadParcels}>{t('retry')}</Button>
+          </div>
         ) : (
           <div className="text-center py-12">
             <Cloud className="w-16 h-16 text-nkz-border mx-auto mb-4" />

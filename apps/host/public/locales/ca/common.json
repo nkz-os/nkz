@@ -321,6 +321,7 @@
   "dashboard": {
     "title": "Tauler",
     "welcome": "Benvingut, {{name}}",
+    "weather_load_failed": "No s'ha pogut carregar el temps",
     "configure_parcel_weather": "Configura almenys una parcel·la per veure el temps agrícola",
     "five_day_forecast": "Previsió 5 dies",
     "risk_summary": "Riscos actius",
@@ -766,6 +767,7 @@
     "search_parcel_placeholder": "Cercar parcel·la...",
     "loading_parcels": "Carregant parcel·les...",
     "no_parcels_found": "No s'han trobat parcel·les",
+    "parcels_load_failed": "No s'han pogut carregar les parcel·les",
     "no_parcels": "No hi ha parcel·les disponibles",
     "loading": "Carregant...",
     "no_data": "No hi ha dades meteorològiques disponibles",

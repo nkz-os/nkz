@@ -294,6 +294,7 @@
   "dashboard": {
     "title": "Panel",
     "welcome": "Bienvenido, {{name}}",
+    "weather_load_failed": "No se ha podido cargar el tiempo",
     "configure_parcel_weather": "Configura al menos una parcela para ver el tiempo agrícola",
     "five_day_forecast": "Previsión 5 días",
     "risk_summary": "Riesgos activos",
@@ -752,6 +753,7 @@
     "search_parcel_placeholder": "Buscar parcela...",
     "loading_parcels": "Cargando parcelas...",
     "no_parcels_found": "No se encontraron parcelas",
+    "parcels_load_failed": "No se han podido cargar las parcelas",
     "no_parcels": "No hay parcelas disponibles"
   },
   "wizard": {
