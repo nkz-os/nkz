@@ -42,8 +42,11 @@ def _deleted_ids(route):
 @pytest.mark.asyncio
 @respx.mock
 async def test_remove_all_deletes_deterministic_id_and_counts_404():
+    """A listing that still shows it after the delete (it trails writes) gets a 404: absent."""
     reg = phenology()
-    respx.get(SUBS_URL).mock(return_value=Response(200, json=[]))
+    own = reg._description(reg._subs[0])
+    respx.get(SUBS_URL).mock(return_value=Response(200, json=_listing([
+        (PHENOLOGY_ID, own, [{"type": "CropHealthAssessment"}])])))
     delete = respx.delete(f"{SUBS_URL}/{PHENOLOGY_ID}").mock(
         side_effect=[Response(204), Response(404)]
     )
@@ -60,6 +63,7 @@ async def test_remove_all_leaves_other_registrar_and_other_module_alone():
     reg, cat = phenology(), catalog()
     own = reg._description(reg._subs[0])
     respx.get(SUBS_URL).mock(return_value=Response(200, json=_listing([
+        (PHENOLOGY_ID, own, [{"type": "CropHealthAssessment"}]),
         ("urn:legacy:1", own, [{"type": "CropHealthAssessment"}]),
         ("urn:ngsi-ld:Subscription:bioorchestrator:AgriCrop",
          cat._description(cat._subs[0]), [{"type": "AgriCrop"}]),
@@ -88,17 +92,6 @@ async def test_legacy_match_survives_unwrapped_and_expanded_type():
     assert {"urn:legacy:obj", "urn:legacy:uri"} <= set(_deleted_ids(delete))
 
 
-@pytest.mark.asyncio
-@respx.mock
-async def test_listing_failure_still_removes_deterministic_id():
-    reg = phenology()
-    respx.get(SUBS_URL).mock(return_value=Response(500))
-    delete = respx.delete(url__startswith=f"{SUBS_URL}/").mock(return_value=Response(204))
-    result = await reg.remove_all(["tenant-a"])
-    assert _deleted_ids(delete) == [PHENOLOGY_ID]
-    assert result["removed"] == 1 and len(result["errors"]) == 1
-
-
 def _em(states, status=200):
     body = {"module_id": "bioorchestrator", "tenants": states}
     return respx.get(f"{EM}/api/internal/modules/bioorchestrator/tenants").mock(
@@ -123,10 +116,13 @@ async def test_reconcile_unavailable_touches_nothing():
 @respx.mock
 async def test_reconcile_ensures_enabled_and_removes_the_rest():
     _em({"tenant-a": "enabled", "tenant-b": "disabled", "tenant-c": "not_installed"})
+    reg = phenology()
     post = respx.post(SUBS_URL).mock(return_value=Response(201, headers={"Location": "/x"}))
-    respx.get(SUBS_URL).mock(return_value=Response(200, json=[]))
+    respx.get(f"{SUBS_URL}/{PHENOLOGY_ID}").mock(return_value=Response(404))
+    respx.get(SUBS_URL).mock(return_value=Response(200, json=_listing([
+        (PHENOLOGY_ID, reg._description(reg._subs[0]), [{"type": "CropHealthAssessment"}])])))
     delete = respx.delete(url__startswith=f"{SUBS_URL}/").mock(return_value=Response(204))
-    result = await phenology().reconcile_installations(
+    result = await reg.reconcile_installations(
         "bioorchestrator", base_url=EM, internal_secret="s3")
     assert [c.request.headers["NGSILD-Tenant"] for c in post.calls] == ["tenant-a"]
     assert sorted(c.request.headers["NGSILD-Tenant"] for c in delete.calls) == ["tenant-b", "tenant-c"]

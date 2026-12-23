@@ -65,6 +65,7 @@ def test_name_changes_the_id_and_the_description_and_nothing_else():
 @respx.mock
 async def test_legacy_purge_after_a_create_leaves_a_sibling_of_the_same_type_alone():
     """Two named declarations of one type: creating one must not purge the other as its legacy copy."""
+    respx.get(url__regex=rf"{ORION}/ngsi-ld/v1/subscriptions/.+").mock(return_value=Response(404))
     reg = _registrar([{"type": "Device", "name": "a"}, {"type": "Device", "name": "b"}])
     sibling = reg._body(reg._subs[1])
     respx.post(f"{ORION}/ngsi-ld/v1/subscriptions").mock(
@@ -99,7 +100,8 @@ async def _repair(monkeypatch, readings):
             raise reading
         return reading
 
-    async def ensure(tenant_ids):
+    async def ensure(tenant_ids, *, force=False):
+        assert force, "a confirmed repair writes without reading again"
         ensured.extend(tenant_ids)
         return {"created": 2, "skipped": 0, "converged": 0, "errors": []}
 

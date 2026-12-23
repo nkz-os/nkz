@@ -6,10 +6,13 @@ deterministic subscription id (`urn:ngsi-ld:Subscription:{module}:{type}`,
 see `_subscription_id`): every process that wants this subscription POSTs
 the same id, so Orion's own duplicate-id rejection (409) arbitrates
 concurrent heal cycles instead of a check-then-create read that two
-processes can both pass at once. A 409 is followed by a PATCH that
-converges the existing subscription onto the declared one (endpoint,
-receiverInfo, watched attributes, throttling) and re-arms it if Orion has
-paused it — otherwise a changed declaration never reaches the broker.
+processes can both pass at once. A pass first reads the subscription by
+id: one that matches its declaration and is firing gets no write. One that
+differs (endpoint, receiverInfo, watched attributes, throttling, context) or
+that Orion has paused is PATCHed onto the declaration. When the read cannot
+settle it (not readable yet, read failed, unknown shape) the pass writes as
+it always did: POST, and PATCH on 409. Removal deletes only what the
+tenant's listing shows.
 All Orion-LD I/O goes through OrionClient (NGSI-LD compliance at SDK level).
 """
 
@@ -74,6 +77,129 @@ def _short_type(value: object) -> str:
     return text.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
 
 
+# Members Orion keeps on `notification` by itself: delivery counters and the delivery
+# state of the replica that answers (`status` differs between replicas). Any other
+# undeclared member is a difference: a PATCH replaces the whole notification member.
+_ORION_NOTIFICATION_MEMBERS = frozenset({
+    "status", "timesSent", "timesFailed", "lastNotification", "lastFailure",
+    "lastSuccess", "lastErrorReason", "consecutiveErrors",
+})
+# NGSI-LD defaults a broker may leave out of what it returns.
+_DEFAULT_FORMAT = "normalized"
+_DEFAULT_ACCEPT = "application/json"
+
+
+class _UnknownShape(Exception):
+    """A read the comparison cannot interpret. Messages name members, never values."""
+
+
+def _one_or_many(value: object) -> list:
+    """Orion returns a one-element array as the element itself."""
+    return value if isinstance(value, list) else [value]
+
+
+def _strings(value: object, member: str) -> set[str]:
+    items = _one_or_many(value)
+    if not all(isinstance(i, str) for i in items):
+        raise _UnknownShape(f"{member} is not a list of strings")
+    return set(items)
+
+
+def _entity_selectors(value: object) -> list[tuple]:
+    items = _one_or_many(value)
+    if not all(isinstance(e, dict) and all(isinstance(v, str) for v in e.values()) for e in items):
+        raise _UnknownShape("entities is not a list of selectors")
+    return sorted(tuple(sorted(e.items())) for e in items)
+
+
+def _key_values(value: object, member: str) -> set[tuple[str, str]]:
+    if value is None:
+        return set()
+    items = _one_or_many(value)
+    if not all(isinstance(i, dict) and isinstance(i.get("key"), str)
+               and isinstance(i.get("value"), str) for i in items):
+        raise _UnknownShape(f"{member} is not a list of key/value pairs")
+    return {(i["key"], i["value"]) for i in items}
+
+
+def _is_firing(existing: dict) -> bool:
+    """Same rule as the platform watchdog: not deactivated, and active or no status."""
+    return existing.get("isActive") is not False and existing.get("status") in (None, "active")
+
+
+def _endpoint_differences(declared: dict, got: object) -> list[str]:
+    if not isinstance(got, dict):
+        raise _UnknownShape("notification.endpoint is not an object")
+    diffs = []
+    if set(got) - set(declared):
+        diffs.append("notification.endpoint (undeclared member)")
+    for key, want in declared.items():
+        if key == "uri":
+            same = got.get("uri") == want
+        elif key == "accept":
+            same = got.get("accept", _DEFAULT_ACCEPT) == want
+        elif key == "receiverInfo":
+            same = _key_values(got.get("receiverInfo"), "receiverInfo") == _key_values(want, "receiverInfo")
+        else:
+            raise _UnknownShape(f"declared member notification.endpoint.{key}")
+        if not same:
+            diffs.append(f"notification.endpoint.{key}")
+    return diffs
+
+
+def _notification_differences(declared: dict, got: object) -> list[str]:
+    if not isinstance(got, dict):
+        raise _UnknownShape("notification is not an object")
+    diffs = []
+    if set(got) - set(declared) - _ORION_NOTIFICATION_MEMBERS:
+        diffs.append("notification (undeclared member)")
+    for key, want in declared.items():
+        if key == "endpoint":
+            diffs += _endpoint_differences(want, got.get("endpoint"))
+        elif key == "format":
+            if got.get("format", _DEFAULT_FORMAT) != want:
+                diffs.append("notification.format")
+        else:
+            raise _UnknownShape(f"declared member notification.{key}")
+    return diffs
+
+
+def _differences(declared: dict, existing: object) -> list[str]:
+    """Members of `declared` that `existing` does not carry, by name; [] when it matches
+    and fires. `existing` is the broker's answer to a GET by id compacted with the same
+    context the declaration is written with, so terms compare as returned: a term the
+    broker gives back as another IRI than the context's (a context change) differs.
+
+    Only declared members are compared, as a PATCH changes only those; what Orion adds
+    (status, counters, timestamps) is ignored. Raises `_UnknownShape` on a declared
+    member it does not know how to compare, or a read it cannot interpret.
+    """
+    if not isinstance(existing, dict):
+        raise _UnknownShape("subscription is not an object")
+    diffs = []
+    for key, want in declared.items():
+        if key == "isActive":
+            if want is not True:
+                raise _UnknownShape("declared isActive is not true")
+            if not _is_firing(existing):
+                diffs.append("isActive/status")
+        elif key in ("type", "description", "jsonldContext", "throttling", "condition"):
+            if existing.get(key) != want:
+                diffs.append(key)
+        elif key == "entities":
+            if _entity_selectors(existing.get("entities")) != _entity_selectors(want):
+                diffs.append("entities")
+        elif key == "watchedAttributes":
+            got = existing.get("watchedAttributes")
+            if got is None or _strings(got, key) != _strings(want, key):
+                diffs.append("watchedAttributes")
+        elif key == "notification":
+            diffs += _notification_differences(want, existing.get("notification"))
+        else:
+            raise _UnknownShape(f"declared member {key}")
+    return diffs
+
+
 @dataclass
 class SubscriptionDef:
     type: str
@@ -104,6 +230,9 @@ FIRST_CYCLE_SECONDS = 240
 CHECK_SECONDS = 600
 # A finding is read again after this long: subscription reads lag writes by 5-10 s.
 CONFIRM_SECONDS = 20
+# Each interval between full passes is spread by up to this fraction either way, so
+# services started together drift apart instead of hitting the broker in the same minute.
+FULL_PASS_SPREAD = 0.1
 
 
 class SubscriptionRegistrar:
@@ -258,12 +387,12 @@ class SubscriptionRegistrar:
     ) -> bool:
         """PATCH the existing subscription onto the declared one. True when converged.
 
-        A 409 only proves the id exists, not that it matches: a subscription
+        Called when a read shows the subscription differs from its declaration
+        or is not firing, and on every 409 of the write path (`_create_or_converge`):
+        a 409 only proves the id exists, not that it matches, and a subscription
         created before a declaration change (new auth header, new watched
         attribute) or paused by Orion would otherwise stay wrong forever.
-        Unconditional rather than read-compare-patch: reads are eventually
-        consistent on this platform (see `_reconcile_ambiguous_create_failure`),
-        and the PATCH is idempotent.
+        The PATCH is idempotent.
 
         404 is not an error: the 409 came from a create still settling in
         Orion's subscription cache, and that create carried this same body.
@@ -447,89 +576,154 @@ class SubscriptionRegistrar:
         )
         await self._purge_legacy_duplicates(client, sub, sub_id, tenant_id, errors)
 
-    async def ensure_all(self, tenant_ids: list[str]) -> dict:
-        """Ensure subscriptions exist and match the declaration. Idempotent, never raises.
+    async def _create_or_converge(
+        self,
+        client: OrionClient,
+        sub: SubscriptionDef,
+        sub_id: str,
+        tenant_id: str,
+        errors: list[str],
+        counts: dict[str, int],
+    ) -> str:
+        """The write path: POST under the deterministic id, PATCH it when it exists.
 
-        No listing is done to decide whether to create: each subscription
-        POSTs straight away with its deterministic id (`_subscription_id`)
-        and the create either succeeds (201, this process made it exist)
-        or collides (409, it already existed — the expected outcome when a
-        concurrent heal cycle won the race, not an error). A 409 is
-        followed by `_converge_existing`, which PATCHes the existing
-        subscription onto the declaration and re-arms it if paused;
-        `converged` counts those. A non-409
-        failure is not trusted at face value — the broker can answer 500
-        for the same race loss it would normally answer 409 for — so it is
-        reconciled via `_reconcile_ambiguous_create_failure`, which retries
-        the create rather than reading (reads are eventually consistent on
-        this platform; see that method's docstring). Legacy subscriptions
-        from before this scheme are converged away after a 201 (first-try
-        or on retry) via `_purge_legacy_duplicates`.
+        Returns "created", "exists" or "error". The create either succeeds (201,
+        this process made it exist) or collides (409, it already existed — the
+        expected outcome when a concurrent heal cycle won the race, not an error);
+        a 409 is followed by `_converge_existing`. A non-409 failure is not trusted
+        at face value — the broker can answer 500 for the same race loss it would
+        normally answer 409 for — so it is reconciled via
+        `_reconcile_ambiguous_create_failure`, which retries the create rather than
+        reading (reads are eventually consistent on this platform; see that
+        method's docstring). Legacy subscriptions from before this scheme are
+        converged away after a 201 (first-try or on retry) via
+        `_purge_legacy_duplicates`.
         """
-        created, skipped, converged, errors = 0, 0, 0, []
+        try:
+            await client.create_subscription(self._body(sub, tenant_id))
+        except httpx.HTTPStatusError as e:
+            status = e.response.status_code if e.response is not None else None
+            if status == 409:
+                outcome = "skipped"
+                logger.debug(
+                    "Subscription already exists (concurrent create won): "
+                    "%s (tenant=%s, id=%s)",
+                    self._description(sub), tenant_id, sub_id,
+                )
+            else:
+                outcome = await self._reconcile_ambiguous_create_failure(
+                    client, sub, sub_id, tenant_id, status, e, errors
+                )
+        except Exception as e:
+            outcome = await self._reconcile_ambiguous_create_failure(
+                client, sub, sub_id, tenant_id, None, e, errors
+            )
+        else:
+            outcome = "created"
+        if outcome == "skipped":
+            counts["skipped"] += 1
+            if await self._converge_existing(client, sub, sub_id, tenant_id, errors):
+                counts["converged"] += 1
+            return "exists"
+        if outcome == "created":
+            counts["created"] += 1
+            await self._record_created(client, sub, sub_id, tenant_id, errors)
+            return "created"
+        return "error"
+
+    async def _ensure_one(
+        self,
+        client: OrionClient,
+        sub: SubscriptionDef,
+        tenant_id: str,
+        errors: list[str],
+        counts: dict[str, int],
+        force: bool,
+    ) -> None:
+        """Read, then write only what differs; the write path when the read cannot tell."""
+        sub_id = self._subscription_id(sub)
+        if force:
+            await self._create_or_converge(client, sub, sub_id, tenant_id, errors, counts)
+            return
+        try:
+            existing = await client.get_subscription(sub_id)
+        except httpx.HTTPStatusError as e:
+            if e.response is not None and e.response.status_code == 404:
+                # Missing, or created moments ago and not readable yet on the replica
+                # that answered: the 409 of the write path tells the two apart.
+                outcome = await self._create_or_converge(
+                    client, sub, sub_id, tenant_id, errors, counts
+                )
+                if outcome == "exists":
+                    counts["lagged"] += 1
+                return
+            counts["read_failed"] += 1
+            logger.debug("Subscription read failed, writing it: %s (tenant=%s, id=%s): %s",
+                         self._description(sub), tenant_id, sub_id, e)
+            await self._create_or_converge(client, sub, sub_id, tenant_id, errors, counts)
+            return
+        except (httpx.HTTPError, ValueError) as e:
+            counts["read_failed"] += 1
+            logger.debug("Subscription read failed, writing it: %s (tenant=%s, id=%s): %s",
+                         self._description(sub), tenant_id, sub_id, e)
+            await self._create_or_converge(client, sub, sub_id, tenant_id, errors, counts)
+            return
+        try:
+            diffs = _differences(self._fragment(sub, tenant_id), existing)
+        except Exception as e:  # a comparison that cannot tell never stops a repair
+            counts["compare_unknown"] += 1
+            reason = str(e) if isinstance(e, _UnknownShape) else type(e).__name__
+            logger.warning(
+                "Subscription read not comparable with its declaration (%s), converging it: "
+                "%s (tenant=%s, id=%s)", reason, self._description(sub), tenant_id, sub_id,
+            )
+            diffs = ["unknown"]
+        if not diffs:
+            counts["unchanged"] += 1
+            return
+        log = logger.info if "isActive/status" not in diffs else logger.warning
+        log(
+            "Subscription differs from its declaration in %s, converging it: %s (tenant=%s, id=%s)",
+            ", ".join(diffs), self._description(sub), tenant_id, sub_id,
+        )
+        if await self._converge_existing(client, sub, sub_id, tenant_id, errors):
+            counts["converged"] += 1
+
+    async def ensure_all(self, tenant_ids: list[str], *, force: bool = False) -> dict:
+        """Ensure subscriptions exist, match the declaration and fire. Idempotent, never raises.
+
+        Each subscription is read by its deterministic id (`_subscription_id`) first:
+        - matches its declaration and is firing: no write (`unchanged`);
+        - differs, or Orion paused it: PATCH onto the declaration (`converged`);
+        - 404: the write path (`_create_or_converge`). A 409 there means it existed
+          but the replica that answered could not see it yet (`lagged`); it is
+          PATCHed as before, so a read that keeps missing it never stops a repair;
+        - read failed, or an answer the comparison cannot interpret: the write path,
+          or the PATCH (`read_failed`, `compare_unknown`), as before this read existed.
+        ``force=True`` skips the read and always writes: for a repair already confirmed
+        by two listings, which a GET on a replica that has not refreshed yet could deny.
+
+        `skipped` counts the 409s of the write path, `created` the 201s.
+        """
+        counts = dict.fromkeys(
+            ("created", "skipped", "converged", "unchanged", "lagged", "read_failed",
+             "compare_unknown"), 0,
+        )
+        errors: list[str] = []
         for tenant_id in tenant_ids:
             client = OrionClient(
                 tenant_id, base_url=self.orion_url, context_url=self.context_url
             )
             try:
                 for sub in self._subs:
-                    sub_id = self._subscription_id(sub)
                     try:
-                        await client.create_subscription(self._body(sub, tenant_id))
-                    except httpx.HTTPStatusError as e:
-                        status = e.response.status_code if e.response is not None else None
-                        if status == 409:
-                            skipped += 1
-                            logger.debug(
-                                "Subscription already exists (concurrent create won): "
-                                "%s (tenant=%s, id=%s)",
-                                self._description(sub), tenant_id, sub_id,
-                            )
-                            if await self._converge_existing(
-                                client, sub, sub_id, tenant_id, errors
-                            ):
-                                converged += 1
-                        else:
-                            outcome = await self._reconcile_ambiguous_create_failure(
-                                client, sub, sub_id, tenant_id, status, e, errors
-                            )
-                            if outcome == "skipped":
-                                skipped += 1
-                                if await self._converge_existing(
-                                    client, sub, sub_id, tenant_id, errors
-                                ):
-                                    converged += 1
-                            elif outcome == "created":
-                                created += 1
-                                await self._record_created(
-                                    client, sub, sub_id, tenant_id, errors
-                                )
+                        await self._ensure_one(client, sub, tenant_id, errors, counts, force)
                     except Exception as e:
-                        outcome = await self._reconcile_ambiguous_create_failure(
-                            client, sub, sub_id, tenant_id, None, e, errors
-                        )
-                        if outcome == "skipped":
-                            skipped += 1
-                            if await self._converge_existing(
-                                client, sub, sub_id, tenant_id, errors
-                            ):
-                                converged += 1
-                        elif outcome == "created":
-                            created += 1
-                            await self._record_created(
-                                client, sub, sub_id, tenant_id, errors
-                            )
-                    else:
-                        created += 1
-                        await self._record_created(client, sub, sub_id, tenant_id, errors)
+                        errors.append(f"{tenant_id}/{sub.type}: {type(e).__name__}: {e}")
+                        logger.error("Subscription ensure failed: %s", errors[-1])
             finally:
                 await client.close()
-        return {
-            "created": created,
-            "skipped": skipped,
-            "converged": converged,
-            "errors": errors,
-        }
+        return {**counts, "errors": errors}
 
     async def _not_firing(self, tenant_id: str) -> set[str]:
         """Ids of this registrar's subscriptions that are paused or missing in a tenant.
@@ -584,7 +778,8 @@ class SubscriptionRegistrar:
         second = await findings([t for t in first if t in still_wanted])
         repaired = [t for t in second if first[t] & second[t]]
         if repaired:
-            result = await self.ensure_all(repaired)
+            # Confirmed by two listings: write without reading again.
+            result = await self.ensure_all(repaired, force=True)
             logger.warning(
                 "Subscriptions of %s were not firing in %d tenant(s): created=%d converged=%d errors=%d",
                 self.module_name, len(repaired),
@@ -601,8 +796,9 @@ class SubscriptionRegistrar:
         """Run `full_pass` every interval and `check` in between. Never exits, never raises.
 
         The first full pass comes early: the one a service makes at startup can run
-        before the broker or the platform is up. Waits are spread at random so that
-        modules started together do not all call the broker at once.
+        before the broker or the platform is up. Waits are spread at random, the
+        interval between full passes too (`FULL_PASS_SPREAD`), so that modules started
+        together do not keep calling the broker in the same minute.
         """
         until_full = min(FIRST_CYCLE_SECONDS * random.uniform(1, 1.25), interval_minutes * 60)
         while True:
@@ -611,7 +807,8 @@ class SubscriptionRegistrar:
             until_full -= wait
             run = check
             if until_full <= 0:
-                run, until_full = full_pass, interval_minutes * 60
+                spread = random.uniform(1 - FULL_PASS_SPREAD, 1 + FULL_PASS_SPREAD)
+                run, until_full = full_pass, interval_minutes * 60 * spread
             try:
                 await run()
             except Exception as e:
@@ -633,9 +830,9 @@ class SubscriptionRegistrar:
         async def full_pass() -> None:
             result = await self.ensure_all(await tenants())
             logger.info(
-                "Subscription heal: created=%d skipped=%d converged=%d errors=%d",
+                "Subscription heal: created=%d skipped=%d converged=%d unchanged=%d errors=%d",
                 result["created"], result["skipped"], result["converged"],
-                len(result["errors"]),
+                result["unchanged"], len(result["errors"]),
             )
 
         await self._periodic(interval_minutes, full_pass, lambda: self.repair_not_firing(tenants))
@@ -656,11 +853,17 @@ class SubscriptionRegistrar:
         return types == {sub.type}
 
     async def remove_all(self, tenant_ids: list[str]) -> dict:
-        """Delete this registrar's subscriptions in each tenant. Idempotent, never raises.
+        """Delete this registrar's subscriptions that each tenant's listing shows. Never raises.
 
         Per declared subscription: its deterministic id and legacy copies
-        (`_is_own_legacy`). 404 counts as already absent. Nothing else is
-        touched. A failed listing only skips the legacy sweep.
+        (`_is_own_legacy`), when listed; nothing else is touched. A tenant the
+        broker does not know has none. A listing that cannot be read deletes
+        nothing in that tenant and is reported in `errors`: a failed read is never
+        taken for "nothing there", nor answered with blind deletes; the next pass
+        tries again. The listing trails writes by up to the broker's subscription
+        cache interval, so one created moments ago can survive a pass;
+        ``lifecycle_hint_router``'s follow-up pass, or the next full pass, removes it.
+        404 on delete counts as already absent.
         """
         removed, absent, errors = 0, 0, []
         for tenant_id in tenant_ids:
@@ -670,15 +873,24 @@ class SubscriptionRegistrar:
             try:
                 try:
                     existing = await client.query_all_subscriptions()
-                except Exception as e:
-                    existing = None
+                except httpx.HTTPStatusError as e:
+                    if _is_non_existing_tenant(e.response):
+                        continue
                     errors.append(f"{tenant_id} remove list: {e}")
+                    logger.warning("Subscription listing failed, nothing removed: %s", errors[-1])
+                    continue
+                except Exception as e:
+                    errors.append(f"{tenant_id} remove list: {type(e).__name__}: {e}")
+                    logger.warning("Subscription listing failed, nothing removed: %s", errors[-1])
+                    continue
+                listed = {s.get("id"): s for s in existing if isinstance(s, dict) and s.get("id")}
                 for sub in self._subs:
-                    targets = [self._subscription_id(sub)]
-                    for s in existing or []:
-                        sid = s.get("id")
-                        if sid and sid not in targets and self._is_own_legacy(s, sub):
-                            targets.append(sid)
+                    own_id = self._subscription_id(sub)
+                    targets = [own_id] if own_id in listed else []
+                    targets += [
+                        sid for sid, s in listed.items()
+                        if sid != own_id and self._is_own_legacy(s, sub)
+                    ]
                     for sid in targets:
                         try:
                             await client.delete_subscription(sid)
