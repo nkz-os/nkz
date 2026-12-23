@@ -61,7 +61,7 @@ function getAssetIcon(asset: UnifiedAsset): React.ReactNode {
       return <Layers className={`${iconClass} text-amber-700`} />;
     case 'AgriFarm':
     case 'AgriGreenhouse':
-      return <Warehouse className={`${iconClass} text-slate-600`} />;
+      return <Warehouse className={`${iconClass} text-nkz-text-secondary`} />;
   }
 
   switch (asset.category) {
@@ -72,17 +72,17 @@ function getAssetIcon(asset: UnifiedAsset): React.ReactNode {
     case 'sensors':
       return <Gauge className={`${iconClass} text-teal-600`} />;
     case 'infrastructure':
-      return <Building2 className={`${iconClass} text-slate-600`} />;
+      return <Building2 className={`${iconClass} text-nkz-text-secondary`} />;
     case 'water':
       return <Droplets className={`${iconClass} text-nkz-info`} />;
     case 'weather':
       return <CloudSun className={`${iconClass} text-sky-600`} />;
     case 'fleet':
-      return <Truck className={`${iconClass} text-slate-600`} />;
+      return <Truck className={`${iconClass} text-nkz-text-secondary`} />;
     case 'livestock':
       return <Beef className={`${iconClass} text-amber-700`} />;
     default:
-      return <Box className={`${iconClass} text-slate-500`} />;
+      return <Box className={`${iconClass} text-nkz-text-muted`} />;
   }
 }
 
@@ -128,7 +128,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = memo(({
       <div
         className={`flex items-center gap-2 py-2 px-2 cursor-pointer transition-colors group ${
           isSelected
-            ? 'bg-nkz-surface-raised hover:bg-nkz-surface-raised'
+            ? 'bg-nkz-border hover:bg-nkz-border'
             : 'hover:bg-nkz-surface-sunken'
         }`}
         style={{ paddingLeft }}
@@ -143,7 +143,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = memo(({
           }) as any}
           className={`flex-shrink-0 w-5 h-5 flex items-center justify-center rounded transition-colors ${
             hasChildren 
-              ? 'hover:bg-slate-200 text-slate-500' 
+              ? 'hover:bg-nkz-border text-nkz-text-muted' 
               : 'text-transparent'
           }`}
         >
@@ -166,17 +166,17 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = memo(({
               {asset.name}
             </span>
             {hasChildren && (
-              <span className="text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">
+              <span className="text-xs px-1.5 py-0.5 rounded-full bg-nkz-surface-sunken text-nkz-text-muted">
                 {childCount}
               </span>
             )}
             {asset.extraParentCount ? (
-              <span className="text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 flex-shrink-0">
+              <span className="text-xs px-1.5 py-0.5 rounded-full bg-nkz-surface-sunken text-nkz-text-muted flex-shrink-0">
                 {t('entities.assets.extra_parcels', { count: asset.extraParentCount })}
               </span>
             ) : null}
           </div>
-          <p className="text-xs text-slate-500 truncate">
+          <p className="text-xs text-nkz-text-muted truncate">
             {assetTypeLabel(asset.type, t)}
             {asset.municipality && ` • ${asset.municipality}`}
           </p>
@@ -199,7 +199,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = memo(({
               e.stopPropagation();
               onContextMenu(e, asset);
             }) as any}
-            className="p-1 rounded hover:bg-slate-200 text-slate-400"
+            className="p-1 rounded hover:bg-nkz-border text-nkz-text-muted"
           >
             <MoreVertical className="w-4 h-4" />
           </Button>
@@ -300,8 +300,8 @@ export const AssetTreeView: React.FC<AssetTreeViewProps> = ({
   return (
     <div className="h-full flex flex-col">
       {/* Tree Header */}
-      <div className="flex-shrink-0 px-4 py-2 border-b border-slate-100 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
+      <div className="flex-shrink-0 px-4 py-2 border-b border-nkz-border flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs text-nkz-text-muted">
           <FolderTree className="w-4 h-4" />
           <span>{t('entities.assets.view_tree')}</span>
           {orphanCount > 0 && (
@@ -313,13 +313,13 @@ export const AssetTreeView: React.FC<AssetTreeViewProps> = ({
         <div className="flex items-center gap-1">
           <Button variant="ghost"
             onClick={handleExpandAll}
-            className="text-xs text-slate-500 hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-100"
+            className="text-xs text-nkz-text-muted hover:text-nkz-text-primary px-2 py-1 rounded hover:bg-nkz-surface-sunken"
           >
             {t('entities.assets.tree.expand_all')}
           </Button>
           <Button variant="ghost"
             onClick={handleCollapseAll}
-            className="text-xs text-slate-500 hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-100"
+            className="text-xs text-nkz-text-muted hover:text-nkz-text-primary px-2 py-1 rounded hover:bg-nkz-surface-sunken"
           >
             {t('entities.assets.tree.collapse_all')}
           </Button>
@@ -329,7 +329,7 @@ export const AssetTreeView: React.FC<AssetTreeViewProps> = ({
       {/* Tree Content */}
       <div className="flex-1 overflow-y-auto">
         {tree.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-sm text-slate-400">
+          <div className="flex items-center justify-center h-full text-sm text-nkz-text-muted">
             {t('entities.assets.tree.empty')}
           </div>
         ) : (

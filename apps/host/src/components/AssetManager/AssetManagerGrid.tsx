@@ -268,7 +268,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
     if (someSelected) {
       return <Minus className="w-4 h-4 text-nkz-info" />;
     }
-    return <Square className="w-4 h-4 text-slate-400" />;
+    return <Square className="w-4 h-4 text-nkz-text-muted" />;
   };
 
   // ==========================================================================
@@ -278,12 +278,12 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
   return (
     <div ref={containerRef} className={`flex flex-col h-full ${className}`}>
       {/* Header */}
-      <div className="flex-shrink-0 px-4 py-3 border-b border-white/10 bg-transparent">
+      <div className="flex-shrink-0 px-4 py-3 border-b border-nkz-border bg-transparent">
         <div className="flex items-center justify-between gap-3">
           {/* Title & Count */}
           <div className="flex items-center gap-2">
-            <h2 className="font-semibold text-white">{t('entities.assets.title')}</h2>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white/70">
+            <h2 className="font-semibold text-nkz-text-primary">{t('entities.assets.title')}</h2>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-nkz-surface-sunken text-nkz-text-secondary">
               {filteredCount === totalCount
                 ? totalCount
                 : `${filteredCount} / ${totalCount}`}
@@ -295,7 +295,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
             <Button variant="ghost"
               onClick={() => refresh()}
               disabled={isRefreshing}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-nkz-surface-sunken text-nkz-text-secondary hover:text-nkz-text-primary transition-colors"
               title={t('entities.assets.refresh')}
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -307,21 +307,21 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
                 Array.isArray(v) ? v.length > 0 : v !== '' && v !== null
               )
                 ? 'bg-nkz-info-soft text-nkz-info'
-                : 'hover:bg-white/10 text-white/60 hover:text-white'
+                : 'hover:bg-nkz-surface-sunken text-nkz-text-secondary hover:text-nkz-text-primary'
                 }`}
               title={t('entities.assets.filters')}
             >
               <SlidersHorizontal className="w-4 h-4" />
             </Button>
 
-            <div className="w-px h-4 bg-slate-200 mx-1" />
+            <div className="w-px h-4 bg-nkz-border mx-1" />
 
             {/* View Mode Toggles */}
             <Button variant="ghost"
               onClick={() => setViewMode('list')}
               className={`p-1.5 rounded-lg transition-colors ${viewMode === 'list'
-                ? 'bg-white/15 text-white'
-                : 'hover:bg-white/10 text-white/60 hover:text-white'
+                ? 'bg-nkz-border text-nkz-text-primary'
+                : 'hover:bg-nkz-surface-sunken text-nkz-text-secondary hover:text-nkz-text-primary'
                 }`}
               title={t('entities.assets.view_list')}
             >
@@ -332,7 +332,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
               onClick={() => setViewMode('tree')}
               className={`p-1.5 rounded-lg transition-colors ${viewMode === 'tree'
                 ? 'bg-emerald-100 text-emerald-700'
-                : 'hover:bg-white/10 text-white/60 hover:text-white'
+                : 'hover:bg-nkz-surface-sunken text-nkz-text-secondary hover:text-nkz-text-primary'
                 }`}
               title={t('entities.assets.view_tree')}
             >
@@ -342,8 +342,8 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
             <Button variant="ghost"
               onClick={() => setViewMode('grid')}
               className={`p-1.5 rounded-lg transition-colors ${viewMode === 'grid'
-                ? 'bg-white/15 text-white'
-                : 'hover:bg-white/10 text-white/60 hover:text-white'
+                ? 'bg-nkz-border text-nkz-text-primary'
+                : 'hover:bg-nkz-surface-sunken text-nkz-text-secondary hover:text-nkz-text-primary'
                 }`}
               title={t('entities.assets.view_grid')}
             >
@@ -352,7 +352,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
 
             {onAddEntity && (
               <>
-                <div className="w-px h-4 bg-slate-200 mx-1" />
+                <div className="w-px h-4 bg-nkz-border mx-1" />
                 <Button
                   onClick={onAddEntity}
                   className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors text-sm font-medium"
@@ -367,20 +367,20 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
 
         {/* Search Bar */}
         <div className="mt-3 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-nkz-text-muted" />
           <Input
             type="text"
             placeholder={t('entities.assets.search_placeholder')}
             value={filters.search}
             onChange={handleSearch}
-            className="w-full pl-9 pr-8 py-2 text-sm border border-white/10 rounded-lg bg-white/5 text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-white/20 focus:border-white/30"
+            className="w-full pl-9 pr-8 py-2 text-sm border border-nkz-border rounded-lg bg-transparent text-nkz-text-primary placeholder:text-nkz-text-muted focus:outline-none focus:ring-2 focus:ring-nkz-accent-base focus:border-nkz-accent-base"
           />
           {filters.search && (
-            <Button
+            <Button variant="ghost"
               onClick={() => setFilters({ search: '' })}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-nkz-surface-sunken"
             >
-              <X className="w-3 h-3 text-white/40" />
+              <X className="w-3 h-3 text-nkz-text-muted" />
             </Button>
           )}
         </div>
@@ -424,21 +424,21 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
           <div className="flex items-center gap-2">
             <Button
               onClick={() => handleBulkExport('csv')}
-              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 bg-white rounded border border-slate-200 hover:bg-slate-50"
+              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-nkz-text-secondary bg-nkz-surface rounded border border-nkz-border hover:bg-nkz-surface-sunken"
             >
               <Download className="w-3 h-3" />
               {t('entities.assets.export_csv')}
             </Button>
             <Button
               onClick={() => handleBulkExport('json')}
-              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 bg-white rounded border border-slate-200 hover:bg-slate-50"
+              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-nkz-text-secondary bg-nkz-surface rounded border border-nkz-border hover:bg-nkz-surface-sunken"
             >
               <Download className="w-3 h-3" />
               {t('entities.assets.export_json')}
             </Button>
             <Button
               onClick={handleBulkDelete}
-              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-nkz-danger-strong bg-white rounded border border-red-200 hover:bg-nkz-danger-soft"
+              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-nkz-danger-strong bg-nkz-surface rounded border border-red-200 hover:bg-nkz-danger-soft"
             >
               <Trash2 className="w-3 h-3" />
               {t('entities.assets.delete')}
@@ -454,7 +454,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
           <div className="flex items-center justify-center h-full">
             <div className="flex flex-col items-center gap-3">
               <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-              <p className="text-sm text-white/60">{t('entities.assets.loading')}</p>
+              <p className="text-sm text-nkz-text-secondary">{t('entities.assets.loading')}</p>
             </div>
           </div>
         )}
@@ -464,7 +464,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
           <div className="flex items-center justify-center h-full">
             <div className="flex flex-col items-center gap-3 text-center px-4">
               <AlertCircle className="w-10 h-10 text-red-400" />
-              <p className="text-sm text-slate-600">{error}</p>
+              <p className="text-sm text-nkz-text-secondary">{error}</p>
               <Button variant="ghost"
                 onClick={() => refresh()}
                 className="text-sm text-nkz-info hover:text-blue-800 hover:underline"
@@ -479,10 +479,10 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
         {!isLoading && !error && filteredAssets.length === 0 && (
           <div className="flex items-center justify-center h-full">
             <div className="flex flex-col items-center gap-3 text-center px-4">
-              <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center">
-                <Search className="w-8 h-8 text-white/30" />
+              <div className="w-16 h-16 rounded-full bg-nkz-surface-sunken flex items-center justify-center">
+                <Search className="w-8 h-8 text-nkz-text-muted" />
               </div>
-              <p className="text-sm text-white/60">
+              <p className="text-sm text-nkz-text-secondary">
                 {filters.search || filters.categories.length > 0
                   ? t('entities.assets.no_assets_filtered')
                   : t('entities.assets.no_assets')}
@@ -526,31 +526,31 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
             {/* Table Container with min-width to enable horizontal scroll */}
             <div className="min-w-[600px]">
               {/* Table Header */}
-              <div className="sticky top-0 z-10 flex items-center gap-2 px-4 py-2 bg-white/5 border-b border-white/10 text-xs font-medium text-white/60 uppercase tracking-wider">
+              <div className="sticky top-0 z-10 flex items-center gap-2 px-4 py-2 bg-nkz-surface-sunken border-b border-nkz-border text-xs font-medium text-nkz-text-secondary uppercase tracking-wider">
                 <Button
                   onClick={handleSelectAllToggle}
-                  className="flex-shrink-0 p-1 rounded hover:bg-slate-200"
+                  className="flex-shrink-0 p-1 rounded hover:bg-nkz-border"
                 >
                   {renderCheckbox()}
                 </Button>
 
                 <Button variant="ghost"
                   onClick={() => handleSortChange('name')}
-                  className="flex-1 min-w-[180px] flex items-center gap-1 hover:text-white text-left"
+                  className="flex-1 min-w-[180px] flex items-center gap-1 hover:text-nkz-text-primary text-left"
                 >
                   Nombre {renderSortIcon('name')}
                 </Button>
 
                 <Button variant="ghost"
                   onClick={() => handleSortChange('type')}
-                  className="w-28 flex-shrink-0 flex items-center gap-1 hover:text-white"
+                  className="w-28 flex-shrink-0 flex items-center gap-1 hover:text-nkz-text-primary"
                 >
                   Tipo {renderSortIcon('type')}
                 </Button>
 
                 <Button variant="ghost"
                   onClick={() => handleSortChange('status')}
-                  className="w-24 flex-shrink-0 flex items-center gap-1 hover:text-white"
+                  className="w-24 flex-shrink-0 flex items-center gap-1 hover:text-nkz-text-primary"
                 >
                   Estado {renderSortIcon('status')}
                 </Button>
@@ -558,7 +558,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
                 {!compact && (
                   <Button variant="ghost"
                     onClick={() => handleSortChange('municipality')}
-                    className="w-32 flex-shrink-0 flex items-center gap-1 hover:text-white hidden md:flex"
+                    className="w-32 flex-shrink-0 flex items-center gap-1 hover:text-nkz-text-primary hidden md:flex"
                   >
                     Ubicación {renderSortIcon('municipality')}
                   </Button>
@@ -568,7 +568,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
               </div>
 
               {/* Table Body */}
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-nkz-border">
                 {filteredAssets.map(asset => (
                   <AssetRow
                     key={asset.id}
@@ -677,7 +677,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
     <div
       className={`relative p-3 rounded-xl border transition-all cursor-pointer ${isSelected
         ? 'border-blue-500 bg-nkz-info-soft ring-2 ring-blue-500/20'
-        : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
+        : 'border-nkz-border bg-nkz-surface hover:border-slate-300 hover:shadow-md'
         }`}
       onClick={onClick}
       onContextMenu={onContextMenu}
@@ -688,7 +688,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
           e.stopPropagation();
           onSelect();
         }) as any}
-        className="absolute top-2 right-2 p-1 rounded hover:bg-slate-100"
+        className="absolute top-2 right-2 p-1 rounded hover:bg-nkz-surface-sunken"
       >
         {isSelected
           ? <CheckSquare className="w-4 h-4 text-nkz-info" />
@@ -705,12 +705,12 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
       </div>
 
       {/* Name */}
-      <h3 className="font-medium text-sm text-slate-800 truncate">
+      <h3 className="font-medium text-sm text-nkz-text-primary truncate">
         {asset.name}
       </h3>
 
       {/* Type */}
-      <p className="text-xs text-slate-500 truncate mt-0.5">
+      <p className="text-xs text-nkz-text-muted truncate mt-0.5">
         {assetTypeLabel(asset.type, t)}
       </p>
 
@@ -722,7 +722,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
               asset.status === 'maintenance' ? 'bg-amber-500' :
                 'bg-slate-300'
           }`} />
-        <span className="text-xs text-slate-500 capitalize">
+        <span className="text-xs text-nkz-text-muted capitalize">
           {asset.statusLabel || asset.status}
         </span>
       </div>
@@ -759,13 +759,13 @@ const AssetContextMenu: React.FC<AssetContextMenuProps> = ({
 
   return ReactDOM.createPortal(
     <div
-      className="fixed z-[9999] min-w-[180px] bg-white rounded-lg shadow-xl border border-slate-200 py-1 text-sm"
+      className="fixed z-[9999] min-w-[180px] bg-nkz-surface rounded-lg shadow-xl border border-nkz-border py-1 text-sm"
       style={{ left: x, top: y }}
       onClick={(e) => e.stopPropagation()}
     >
       <Button variant="ghost"
         onClick={onView}
-        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 text-slate-700"
+        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-nkz-surface-sunken text-nkz-text-secondary"
       >
         <Eye className="w-4 h-4" />
         {t('entities.assets.menu.view_on_map')}
@@ -774,7 +774,7 @@ const AssetContextMenu: React.FC<AssetContextMenuProps> = ({
       {canAssignParent && (
         <Button variant="ghost"
           onClick={onAssignParent}
-          className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 text-slate-700"
+          className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-nkz-surface-sunken text-nkz-text-secondary"
         >
           <Link2 className="w-4 h-4" />
           {t('entities.assets.assign.title')}…
@@ -786,13 +786,13 @@ const AssetContextMenu: React.FC<AssetContextMenuProps> = ({
           navigator.clipboard.writeText(asset.id);
           onClose();
         }}
-        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 text-slate-700"
+        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-nkz-surface-sunken text-nkz-text-secondary"
       >
         <Copy className="w-4 h-4" />
         {t('entities.assets.menu.copy_id')}
       </Button>
 
-      <div className="border-t border-slate-100 my-1" />
+      <div className="border-t border-nkz-border my-1" />
 
       <Button variant="ghost"
         onClick={onDelete}
