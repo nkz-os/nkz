@@ -45,7 +45,9 @@ def _not_readable():
 
 
 def _write_path(result: dict) -> dict:
-    """The counters of the write path: POST, and PATCH on 409."""
+    """The counters of the write path: POST, and PATCH on 409. Reached through the 404
+    of the read, never through a failed read (that would pass for the wrong reason)."""
+    assert result["read_failed"] == 0 and result["compare_unknown"] == 0
     return {k: result[k] for k in ("created", "skipped", "converged", "errors")}
 
 

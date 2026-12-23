@@ -126,7 +126,8 @@ async def test_every_declaration_reads_back_unchanged_on_both_replicas():
     await asyncio.sleep(REFRESH)
     for base in (A, B):
         again = await _ensure_everything(base, tenant)
-        expected = {m: (len(s), 0) if m not in ALIASED else (0, len(s))
+        # (unchanged, converged): a matching one is in place without a write.
+        expected = {m: (len(s), len(s)) if m not in ALIASED else (0, len(s))
                     for m, s in DECLARATIONS.items()}
         assert {m: (r["unchanged"], r["converged"]) for m, r in again.items()} == expected, (base, again)
         assert not any(r["errors"] or r["created"] or r["compare_unknown"] or r["lagged"]

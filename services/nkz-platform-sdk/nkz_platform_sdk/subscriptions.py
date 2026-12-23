@@ -384,8 +384,10 @@ class SubscriptionRegistrar:
         sub_id: str,
         tenant_id: str,
         errors: list[str],
-    ) -> bool:
-        """PATCH the existing subscription onto the declared one. True when converged.
+    ) -> str:
+        """PATCH the existing subscription onto the declared one.
+
+        Returns "converged", "not_found" (404) or "error" (recorded in `errors`).
 
         Called when a read shows the subscription differs from its declaration
         or is not firing, and on every 409 of the write path (`_create_or_converge`):
@@ -408,19 +410,19 @@ class SubscriptionRegistrar:
                     "Subscription not yet readable for update: %s (tenant=%s, id=%s)",
                     self._description(sub), tenant_id, sub_id,
                 )
-                return False
+                return "not_found"
             errors.append(f"{tenant_id}/{sub.type} update {sub_id}: {e}")
             logger.warning("Subscription update failed: %s", errors[-1])
-            return False
+            return "error"
         except Exception as e:
             errors.append(f"{tenant_id}/{sub.type} update {sub_id}: {e}")
             logger.warning("Subscription update failed: %s", errors[-1])
-            return False
+            return "error"
         logger.debug(
             "Subscription converged: %s (tenant=%s, id=%s)",
             self._description(sub), tenant_id, sub_id,
         )
-        return True
+        return "converged"
 
     async def _purge_legacy_duplicates(
         self,
@@ -622,7 +624,7 @@ class SubscriptionRegistrar:
             outcome = "created"
         if outcome == "skipped":
             counts["skipped"] += 1
-            if await self._converge_existing(client, sub, sub_id, tenant_id, errors):
+            if await self._converge_existing(client, sub, sub_id, tenant_id, errors) == "converged":
                 counts["converged"] += 1
             return "exists"
         if outcome == "created":
@@ -647,8 +649,9 @@ class SubscriptionRegistrar:
             return
         try:
             existing = await client.get_subscription(sub_id)
-        except httpx.HTTPStatusError as e:
-            if e.response is not None and e.response.status_code == 404:
+        except Exception as e:  # any read that fails gets the write it always got
+            response = e.response if isinstance(e, httpx.HTTPStatusError) else None
+            if response is not None and response.status_code == 404:
                 # Missing, or created moments ago and not readable yet on the replica
                 # that answered: the 409 of the write path tells the two apart.
                 outcome = await self._create_or_converge(
@@ -658,14 +661,9 @@ class SubscriptionRegistrar:
                     counts["lagged"] += 1
                 return
             counts["read_failed"] += 1
-            logger.debug("Subscription read failed, writing it: %s (tenant=%s, id=%s): %s",
-                         self._description(sub), tenant_id, sub_id, e)
-            await self._create_or_converge(client, sub, sub_id, tenant_id, errors, counts)
-            return
-        except (httpx.HTTPError, ValueError) as e:
-            counts["read_failed"] += 1
-            logger.debug("Subscription read failed, writing it: %s (tenant=%s, id=%s): %s",
-                         self._description(sub), tenant_id, sub_id, e)
+            log = logger.debug if isinstance(e, (httpx.HTTPError, ValueError)) else logger.warning
+            log("Subscription read failed, writing it: %s (tenant=%s, id=%s): %s: %s",
+                self._description(sub), tenant_id, sub_id, type(e).__name__, e)
             await self._create_or_converge(client, sub, sub_id, tenant_id, errors, counts)
             return
         try:
@@ -679,6 +677,8 @@ class SubscriptionRegistrar:
             )
             diffs = ["unknown"]
         if not diffs:
+            counts["skipped"] += 1
+            counts["converged"] += 1
             counts["unchanged"] += 1
             return
         log = logger.info if "isActive/status" not in diffs else logger.warning
@@ -686,7 +686,13 @@ class SubscriptionRegistrar:
             "Subscription differs from its declaration in %s, converging it: %s (tenant=%s, id=%s)",
             ", ".join(diffs), self._description(sub), tenant_id, sub_id,
         )
-        if await self._converge_existing(client, sub, sub_id, tenant_id, errors):
+        outcome = await self._converge_existing(client, sub, sub_id, tenant_id, errors)
+        if outcome == "not_found":
+            # The read came from a replica that has not seen a delete made through another.
+            await self._create_or_converge(client, sub, sub_id, tenant_id, errors, counts)
+            return
+        counts["skipped"] += 1
+        if outcome == "converged":
             counts["converged"] += 1
 
     async def ensure_all(self, tenant_ids: list[str], *, force: bool = False) -> dict:
@@ -694,16 +700,23 @@ class SubscriptionRegistrar:
 
         Each subscription is read by its deterministic id (`_subscription_id`) first:
         - matches its declaration and is firing: no write (`unchanged`);
-        - differs, or Orion paused it: PATCH onto the declaration (`converged`);
+        - differs, or Orion paused it: PATCH onto the declaration; a PATCH that finds
+          it gone (a replica that had not seen a delete answered the read) takes the
+          write path;
         - 404: the write path (`_create_or_converge`). A 409 there means it existed
           but the replica that answered could not see it yet (`lagged`); it is
           PATCHed as before, so a read that keeps missing it never stops a repair;
-        - read failed, or an answer the comparison cannot interpret: the write path,
-          or the PATCH (`read_failed`, `compare_unknown`), as before this read existed.
+        - read failed (any error), or an answer the comparison cannot interpret: the
+          write path, or the PATCH (`read_failed`, `compare_unknown`), as before this
+          read existed.
         ``force=True`` skips the read and always writes: for a repair already confirmed
         by two listings, which a GET on a replica that has not refreshed yet could deny.
 
-        `skipped` counts the 409s of the write path, `created` the 201s.
+        Counts keep the meaning callers rely on: `created` = made by this pass;
+        `skipped` = it already existed (a 409, or found by the read); `converged` = an
+        existing one now matches its declaration, patched or found matching
+        (`unchanged` counts those that needed no write). So `created + skipped` is
+        "it exists" and `created + converged` is "it is in place".
         """
         counts = dict.fromkeys(
             ("created", "skipped", "converged", "unchanged", "lagged", "read_failed",

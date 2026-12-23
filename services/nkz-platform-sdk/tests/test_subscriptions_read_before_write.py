@@ -118,7 +118,7 @@ async def test_matching_and_firing_subscription_gets_no_write(shape):
     result = await reg.ensure_all(["tenant-a"])
     assert get.call_count == 1
     assert not post.called and not patch.called
-    assert result["unchanged"] == 1 and result["converged"] == 0
+    assert result["unchanged"] == 1 and result["converged"] == 1 and result["skipped"] == 1
     assert result["errors"] == []
 
 
@@ -431,3 +431,58 @@ async def test_full_pass_interval_is_spread(monkeypatch):
         await registrar()._periodic(60, full_pass, check)
     gaps = [b - a for a, b in zip(full_at, full_at[1:])]
     assert gaps == [pytest.approx(3600 * 1.1)] * 2
+
+
+# ── what callers count keeps its meaning ───────────────────────────────────────
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("change", [None, _set(("throttling",), 60), _set(("status",), "paused")],
+                         ids=["unchanged", "patched", "rearmed"])
+async def test_callers_counts_keep_their_meaning(change):
+    """Callers count `created + skipped` as "it exists" and `created + converged` as "it is
+    in place" (entity-manager refuses a sensor registration without the first, and keeps
+    retired copies without the second). A subscription found by the read existed, and
+    once matching or patched it is in place, whether or not it needed a write."""
+    reg = registrar()
+    got = as_orion(reg)
+    if change:
+        change(got)
+    get_route(return_value=Response(200, json=got))
+    post_route(), patch_route()
+    result = await reg.ensure_all(["tenant-a"])
+    assert result["created"] + result["skipped"] == 1
+    assert result["created"] + result["converged"] == 1
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("error", [RuntimeError("client bug"), AttributeError("no such method"),
+                                   AssertionError("unmocked request")], ids=lambda e: type(e).__name__)
+async def test_any_error_of_the_read_falls_back_to_the_write_path(error):
+    """Whatever the read raises, the subscription gets the write it always got: a caller
+    whose broker client or test double cannot read by id keeps working as before."""
+    reg = registrar()
+    get_route(side_effect=error)
+    post, patch = post_route(409), patch_route()
+    result = await reg.ensure_all(["tenant-a"])
+    assert post.call_count == 1 and patch.call_count == 1
+    assert result["read_failed"] == 1 and result["converged"] == 1 and result["errors"] == []
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_read_found_it_but_patch_finds_it_gone_creates_it():
+    """A replica that has not refreshed still serves a subscription deleted through
+    another one: the read shows it differing, the PATCH answers 404. It is created."""
+    reg = registrar()
+    got = as_orion(reg)
+    got["throttling"] = 60
+    get_route(return_value=Response(200, json=got))
+    respx.get(SUBS_URL).mock(return_value=Response(200, json=[]))  # legacy sweep after 201
+    respx.patch(f"{SUBS_URL}/{SUB_ID}").mock(return_value=Response(404))
+    post = post_route(201)
+    result = await reg.ensure_all(["tenant-a"])
+    assert post.call_count == 1
+    assert result["created"] == 1 and result["errors"] == []
