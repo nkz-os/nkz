@@ -26,11 +26,21 @@ const ALL_PROFILES = Object.keys(profiles) as (keyof typeof profiles)[];
 //   D18 — RESUELTO 2026-09-18: `accentBase`/`accentStrong` se oscurecieron un
 //   paso (emerald-700/800); textOnAccent/accentBase ya cumple AA en los
 //   cuatro perfiles y se retiró de este trinquete.
+//   D19 — the danger button at rest where `danger` is the light-profile red
+//   (#EF4444) under white text. Its hover (`dangerStrong`) passes. Darkening
+//   `danger` changes every red in the product, so it waits for the palette work.
 const KNOWN_AA_FAILURES: Record<string, string[]> = {
+  'page': [
+    'textOnStatus/danger',  // 3.7622:1 — D19
+  ],
+  'viewer-light': [
+    'textOnStatus/danger',  // 3.7622:1 — D19
+  ],
   'field': [
     'textMuted/surfaceSunken',  // 4.3977:1 — D17 (surface/surfaceRaised cumplen AA: 4.7976:1)
   ],
   'viewer': [
+    'textOnStatus/danger',          // 3.7622:1 — D19
     'successStrong/surface',        // 3.2554:1 — D15
     'successStrong/surfaceRaised',  // 2.6676:1 — D15
     'successStrong/surfaceSunken',  // 3.6785:1 — D15
@@ -94,6 +104,18 @@ describe.each(ALL_PROFILES)('perfil %s', (profile) => {
     if (known(profile, pair)) {
       // Fallo conocido: se ASERTA que sigue fallando. Si alguien lo arregla,
       // este test rompe y obliga a quitar la entrada del trinquete.
+      expect(ratio, `${pair}: ¿arreglado? quita la entrada de KNOWN_AA_FAILURES`).toBeLessThan(4.5);
+    } else {
+      expect(ratio, pair).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  // The danger button: `textOnStatus` on `danger` at rest and on `dangerStrong`
+  // on hover.
+  it.each(['danger', 'dangerStrong'])('textOnStatus alcanza AA 4.5:1 sobre %s', (fill) => {
+    const ratio = contrastRatio(c['textOnStatus'], c[fill]);
+    const pair = `textOnStatus/${fill}`;
+    if (known(profile, pair)) {
       expect(ratio, `${pair}: ¿arreglado? quita la entrada de KNOWN_AA_FAILURES`).toBeLessThan(4.5);
     } else {
       expect(ratio, pair).toBeGreaterThanOrEqual(4.5);
