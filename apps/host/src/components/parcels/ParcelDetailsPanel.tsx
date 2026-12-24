@@ -251,7 +251,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
     return (
         <div className="h-full flex flex-col bg-nkz-surface rounded-lg shadow-sm border border-nkz-border overflow-y-auto">
             {/* Header */}
-            <div className="p-4 border-b border-nkz-border bg-gradient-to-r from-green-50 to-blue-50 shrink-0">
+            <div className="p-4 border-b border-nkz-border bg-nkz-surface-sunken shrink-0">
                 <div className="flex items-start justify-between">
                     <div className="flex-1">
                         <h3 className="text-lg font-bold text-nkz-text-primary flex items-center gap-2">
@@ -353,17 +353,17 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                                 <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.country}</span>
                             </div>
                             {!locationInfo.coordinates && !locationInfo.municipality && !locationInfo.province && (
-                                <p className="text-nkz-muted italic">No hay información de ubicación disponible</p>
+                                <p className="text-nkz-text-secondary italic">No hay información de ubicación disponible</p>
                             )}
                         </div>
                     ) : (
-                        <p className="text-nkz-muted italic">No hay información de ubicación disponible</p>
+                        <p className="text-nkz-text-secondary italic">No hay información de ubicación disponible</p>
                     )}
                 </div>
 
                 {/* Características */}
-                <div className="bg-purple-50 rounded-lg p-4 border border-purple-200">
-                    <h4 className="text-sm font-semibold text-purple-900 mb-3 flex items-center gap-2">
+                <div className="bg-nkz-info-soft rounded-lg p-4 border border-nkz-info/30">
+                    <h4 className="text-sm font-semibold text-nkz-info-strong mb-3 flex items-center gap-2">
                         <Ruler className="w-4 h-4" />
                         Características
                     </h4>
