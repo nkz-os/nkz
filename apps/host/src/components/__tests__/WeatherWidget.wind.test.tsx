@@ -13,7 +13,7 @@ const mockGetObservations = vi.fn();
 
 vi.mock('@/services/api', () => ({
   default: {
-    getParcels: (...args: unknown[]) => mockGetParcels(...args),
+    listParcels: (...args: unknown[]) => mockGetParcels(...args),
     getParcelWeather: (...args: unknown[]) => mockGetParcelWeather(...args),
     getLatestWeatherObservations: (...args: unknown[]) => mockGetLatest(...args),
     getWeatherObservations: (...args: unknown[]) => mockGetObservations(...args),

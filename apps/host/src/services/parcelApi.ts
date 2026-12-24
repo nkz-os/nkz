@@ -12,6 +12,7 @@ import { getConfig } from '@/config/environment';
 import { calculatePolygonAreaHectares } from '@/utils/geo';
 import { api } from '@/services/api';
 import { fetchAllPages } from './ngsiPaging';
+import { pageOrEmpty } from '@/utils/requestFailure';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const config = getConfig();
@@ -160,22 +161,28 @@ class ParcelApiService {
     /**
      * Get all parcels for current tenant
      */
+    /** The parcels. Throws when they cannot be read. */
+    async listParcels(): Promise<Parcel[]> {
+        const entities = await fetchAllPages<any>(
+            (offset, limit) => pageOrEmpty(async () => {
+                const response = await this.client.get('/ngsi-ld/v1/entities', {
+                    params: { type: 'AgriParcel', limit, offset },
+                    headers: {
+                        'Accept': 'application/json',
+                        'Link': `<${config.external.contextUrl}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"`,
+                    },
+                });
+                return Array.isArray(response.data) ? response.data : [];
+            }),
+            { label: 'AgriParcel' },
+        );
+        return entities.map(e => this.fromNGSILD(e));
+    }
+
+    /** The parcels, none when they cannot be read. */
     async getParcels(): Promise<Parcel[]> {
         try {
-            const entities = await fetchAllPages<any>(
-                async (offset, limit) => {
-                    const response = await this.client.get('/ngsi-ld/v1/entities', {
-                        params: { type: 'AgriParcel', limit, offset },
-                        headers: {
-                            'Accept': 'application/json',
-                            'Link': `<${config.external.contextUrl}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"`,
-                        },
-                    });
-                    return Array.isArray(response.data) ? response.data : [];
-                },
-                { label: 'AgriParcel' },
-            );
-            return entities.map(e => this.fromNGSILD(e));
+            return await this.listParcels();
         } catch (error) {
             logger.error('Error fetching parcels:', error);
             return [];

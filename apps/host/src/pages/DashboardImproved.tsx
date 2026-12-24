@@ -20,7 +20,8 @@ import { AgriculturalMachinesCard } from '@/components/dashboard/AgriculturalMac
 import { LivestockCard } from '@/components/dashboard/LivestockCard';
 import { WeatherStationsCard } from '@/components/dashboard/WeatherStationsCard';
 import { ParcelsOverviewCard } from '@/components/dashboard/ParcelsOverviewCard';
-import { useDashboardData } from '@/hooks/dashboard/useDashboardData';
+import { useDashboardData, type DashboardCall } from '@/hooks/dashboard/useDashboardData';
+import { LoadFailedCard, RefreshFailedNote } from '@/components/dashboard/LoadFailedCard';
 import { getExpirationAlert } from '@/utils/keycloakHelpers';
 import {
   Bot,
@@ -45,7 +46,7 @@ export const DashboardImproved: React.FC = () => {
 
   const {
     robots, sensors, parcels, machines, livestock, weatherStations,
-    isLoading, expirationInfo, tenantUsage, loadData
+    isLoading, expirationInfo, tenantUsage, loadData, failed, loaded, retryFailed
   } = useDashboardData();
 
   const [showEntityWizard, setShowEntityWizard] = useState(false);
@@ -67,6 +68,15 @@ export const DashboardImproved: React.FC = () => {
   const totalEntities =
     robots.length + sensors.length + parcels.length +
     machines.length + livestock.length + weatherStations.length;
+  // down: failed and never answered, so there is nothing to show (never a zero).
+  // stale: failed after a good answer, so the last good data stays on screen.
+  const down = (call: DashboardCall) => failed[call] && !loaded[call];
+  const stale = (...calls: DashboardCall[]) => calls.some((call) => failed[call] && loaded[call]);
+  const UNKNOWN = '—';
+  const count = (call: DashboardCall, value: number) => (down(call) ? UNKNOWN : value);
+  const anyListFailed =
+    down('robots') || down('sensors') || down('parcels') ||
+    down('machines') || down('livestock') || down('weatherStations');
 
   const expirationAlert = getExpirationAlert(expirationInfo, {
     roles: user?.roles,
@@ -105,7 +115,7 @@ export const DashboardImproved: React.FC = () => {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <MetricCard
             title={t('dashboard.registered_parcels')}
-            value={parcels.length}
+            value={count('parcels', parcels.length)}
             description={t('dashboard.monitoring')}
             icon={MapPin}
             accentIcon={TrendingUp}
@@ -130,7 +140,7 @@ export const DashboardImproved: React.FC = () => {
 
           <MetricCard
             title={t('dashboard.active_sensors')}
-            value={sensors.length}
+            value={count('sensors', sensors.length)}
             description={t('dashboard.online')}
             icon={Gauge}
             accentIcon={Activity}
@@ -153,8 +163,8 @@ export const DashboardImproved: React.FC = () => {
 
           <MetricCard
             title={t('dashboard.total_robots')}
-            value={robots.length}
-            description={t('dashboard.active_count', { count: String(activeRobots) })}
+            value={count('robots', robots.length)}
+            description={down('robots') ? t('dashboard.load_failed') : t('dashboard.active_count', { count: String(activeRobots) })}
             icon={Bot}
             accentIcon={Activity}
             gradientFrom="from-indigo-500"
@@ -176,8 +186,8 @@ export const DashboardImproved: React.FC = () => {
 
           <MetricCard
             title={t('dashboard.registered_entities')}
-            value={isLoading ? '…' : totalEntities}
-            description={t('dashboard.entities_summary', { parcels: String(parcels.length), sensors: String(sensors.length), robots: String(robots.length) })}
+            value={isLoading ? '…' : anyListFailed ? UNKNOWN : totalEntities}
+            description={anyListFailed ? t('dashboard.load_failed') : t('dashboard.entities_summary', { parcels: String(parcels.length), sensors: String(sensors.length), robots: String(robots.length) })}
             icon={Layers}
             gradientFrom="from-purple-500"
             gradientTo="to-purple-600"
@@ -205,43 +215,85 @@ export const DashboardImproved: React.FC = () => {
 
         {/* ── Sensors + Parcels ──────────────────────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <EnvironmentalSensorsCard
-            sensors={sensors}
-            canManageDevices={canManageDevices}
-            onOpenWizard={openWizard}
-          />
-          <ParcelsOverviewCard parcels={parcels} />
+          {down('sensors') ? (
+            <LoadFailedCard title={t('dashboard.environmental_sensors')} onRetry={retryFailed} />
+          ) : (
+            <div>
+              <EnvironmentalSensorsCard
+                sensors={sensors}
+                canManageDevices={canManageDevices}
+                onOpenWizard={openWizard}
+              />
+              {stale('sensors') && <RefreshFailedNote onRetry={retryFailed} />}
+            </div>
+          )}
+          {down('parcels') ? (
+            <LoadFailedCard title={t('dashboard.registered_parcels')} onRetry={retryFailed} />
+          ) : (
+            <div>
+              <ParcelsOverviewCard parcels={parcels} />
+              {stale('parcels') && <RefreshFailedNote onRetry={retryFailed} />}
+            </div>
+          )}
         </div>
 
         {/* ── Machines + Livestock + Weather Stations ────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-          <AgriculturalMachinesCard
-            machines={machines}
-            canManageDevices={canManageDevices}
-            onOpenWizard={openWizard}
-          />
-          <LivestockCard
-            livestock={livestock}
-            canManageDevices={canManageDevices}
-            onOpenWizard={openWizard}
-          />
-          <WeatherStationsCard
-            weatherStations={weatherStations}
-            canManageDevices={canManageDevices}
-            onOpenWizard={openWizard}
-          />
+          {down('machines') ? (
+            <LoadFailedCard title={t('dashboard.machines.title')} onRetry={retryFailed} />
+          ) : (
+            <div>
+              <AgriculturalMachinesCard
+                machines={machines}
+                canManageDevices={canManageDevices}
+                onOpenWizard={openWizard}
+              />
+              {stale('machines') && <RefreshFailedNote onRetry={retryFailed} />}
+            </div>
+          )}
+          {down('livestock') ? (
+            <LoadFailedCard title={t('dashboard.livestock.title')} onRetry={retryFailed} />
+          ) : (
+            <div>
+              <LivestockCard
+                livestock={livestock}
+                canManageDevices={canManageDevices}
+                onOpenWizard={openWizard}
+              />
+              {stale('livestock') && <RefreshFailedNote onRetry={retryFailed} />}
+            </div>
+          )}
+          {down('weatherStations') ? (
+            <LoadFailedCard title={t('dashboard.weather.title')} onRetry={retryFailed} />
+          ) : (
+            <div>
+              <WeatherStationsCard
+                weatherStations={weatherStations}
+                canManageDevices={canManageDevices}
+                onOpenWizard={openWizard}
+              />
+              {stale('weatherStations') && <RefreshFailedNote onRetry={retryFailed} />}
+            </div>
+          )}
         </div>
 
         {/* ── Plan & limits ──────────────────────────────────────────────── */}
         <div className="mb-6">
-          <PlanSummaryCard
-            planType={tenantUsage?.limits?.planType || expirationInfo?.plan}
-            daysRemaining={expirationInfo?.days_remaining ?? null}
-            expiresAt={expirationInfo?.expires_at ?? null}
-            limits={tenantUsage?.limits}
-            usage={usageStats}
-            updatedAt={lastUsageUpdate}
-          />
+          {down('expiration') || down('usage') ? (
+            <LoadFailedCard title={t('dashboard.plan.title')} onRetry={retryFailed} />
+          ) : (
+            <div>
+              <PlanSummaryCard
+                planType={tenantUsage?.limits?.planType || expirationInfo?.plan}
+                daysRemaining={expirationInfo?.days_remaining ?? null}
+                expiresAt={expirationInfo?.expires_at ?? null}
+                limits={tenantUsage?.limits}
+                usage={usageStats}
+                updatedAt={lastUsageUpdate}
+              />
+              {stale('expiration', 'usage') && <RefreshFailedNote onRetry={retryFailed} />}
+            </div>
+          )}
         </div>
 
         {/* ── Module dashboard widgets ───────────────────────────────────── */}

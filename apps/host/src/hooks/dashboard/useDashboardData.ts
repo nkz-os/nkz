@@ -1,13 +1,32 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
+import { isAccessAnswer } from '@/utils/requestFailure';
 import type { Robot, Sensor, Parcel, TenantUsageSummary, AgriculturalMachine, LivestockAnimal, WeatherStation } from '@/types';
 
 export interface ExpirationInfo {
   days_remaining: number | null;
   expires_at: string | null;
   plan: string | null;
+}
+
+/** One entry per request the dashboard makes. */
+export type DashboardCall =
+  | 'robots' | 'sensors' | 'parcels' | 'machines' | 'livestock'
+  | 'weatherStations' | 'expiration' | 'usage';
+
+const NONE_FAILED: Record<DashboardCall, boolean> = {
+  robots: false, sensors: false, parcels: false, machines: false, livestock: false,
+  weatherStations: false, expiration: false, usage: false,
+};
+
+/** The wait for a call ran out; the request is still pending. */
+class CapReached extends Error {
+  constructor(call: string) {
+    super(`${call} timeout`);
+    this.name = 'CapReached';
+  }
 }
 
 export interface DashboardData {
@@ -21,6 +40,19 @@ export interface DashboardData {
   expirationInfo: ExpirationInfo | null;
   tenantUsage: TenantUsageSummary | null;
   loadData: () => Promise<void>;
+  /**
+   * Requests whose last attempt failed or timed out (network error, timeout,
+   * server error; a 401 or 403 is an answer, not a failure).
+   */
+  failed: Record<DashboardCall, boolean>;
+  /**
+   * Requests that have answered at least once. `failed` without `loaded` means
+   * there is nothing to show: never a zero or an empty list. `failed` with
+   * `loaded` means the data on screen is the last good answer.
+   */
+  loaded: Record<DashboardCall, boolean>;
+  /** Repeats only the failed requests. */
+  retryFailed: () => Promise<void>;
 }
 
 export function useDashboardData(): DashboardData {
@@ -35,161 +67,146 @@ export function useDashboardData(): DashboardData {
   const [isLoading, setIsLoading] = useState(true);
   const [expirationInfo, setExpirationInfo] = useState<ExpirationInfo | null>(null);
   const [tenantUsage, setTenantUsage] = useState<TenantUsageSummary | null>(null);
+  const [failed, setFailed] = useState<Record<DashboardCall, boolean>>(NONE_FAILED);
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
+  const [loaded, setLoaded] = useState<Record<DashboardCall, boolean>>(NONE_FAILED);
+  // Requests still pending, by call. The 8 s cap gives up waiting but the
+  // request goes on until the client's own timeout: a retry or the next poll
+  // reuses it instead of sending a second one to a server that is already slow.
+  const inFlight = useRef<Partial<Record<DashboardCall, Promise<unknown>>>>({});
+  // A late answer must not touch state after the page is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
+  // Throws on a failed request: null means "no plan window", not "could not ask".
   const loadExpirationInfo = useCallback(async (): Promise<ExpirationInfo | null> => {
-    try {
-      const token = getToken() || '';
+    const token = getToken() || '';
 
-      // Tenant-scoped endpoint: the server resolves the tenant from the JWT,
-      // so this only ever returns the caller's own plan window (regular
-      // users get 403 on the admin listing this used to read).
-      const response = await api.get('/api/tenant/plan', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      const plan = response.data;
-      if (plan && plan.days_remaining !== null && plan.days_remaining !== undefined) {
-        return {
-          days_remaining: Math.floor(plan.days_remaining),
-          expires_at: plan.expires_at,
-          plan: plan.plan || 'basic'
-        };
+    // Tenant-scoped endpoint: the server resolves the tenant from the JWT,
+    // so this only ever returns the caller's own plan window (regular
+    // users get 403 on the admin listing this used to read).
+    const response = await api.get('/api/tenant/plan', {
+      headers: {
+        'Authorization': `Bearer ${token}`
       }
+    });
 
-      return null;
-    } catch (error) {
-      logger.error('Error loading expiration info', error);
-      return null;
+    const plan = response.data;
+    if (plan && plan.days_remaining !== null && plan.days_remaining !== undefined) {
+      return {
+        days_remaining: Math.floor(plan.days_remaining),
+        expires_at: plan.expires_at,
+        plan: plan.plan || 'basic'
+      };
     }
+
+    return null;
   }, [getToken]);
 
-  const loadData = useCallback(async () => {
-    logger.debug('[Dashboard] Starting loadData');
+  const load = useCallback(async (only?: DashboardCall[]) => {
+    logger.debug('[Dashboard] Starting load', only ?? 'all');
     setIsLoading(true);
     const startTime = Date.now();
 
+    // Gives up waiting after `timeout`; the request itself goes on.
+    const capped = (promise: Promise<unknown>, timeout: number, name: string): Promise<unknown> => {
+      let timer: ReturnType<typeof setTimeout>;
+      const cap = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          logger.warn(`[Dashboard] ${name} not answered after ${timeout}ms`);
+          reject(new CapReached(name));
+        }, timeout);
+      });
+      return Promise.race([promise, cap]).finally(() => clearTimeout(timer));
+    };
+    const list = <T,>(set: (value: T[]) => void) => (value: unknown) => set(Array.isArray(value) ? value : []);
+
+    // The one place where an answer changes state, whenever it arrives: an
+    // answer that comes after the cap heals the card without a new request.
+    const settle = (change: () => void) => {
+      if (mounted.current) change();
+    };
+    const request = (key: DashboardCall): Promise<unknown> => {
+      const pending = inFlight.current[key];
+      if (pending) return pending;
+      const started: Promise<unknown> = calls[key].run().then(
+        (value) => {
+          logger.debug(`[Dashboard] ${key} answered in ${Date.now() - startTime}ms`);
+          settle(() => {
+            calls[key].apply(value);
+            setFailed((previous) => ({ ...previous, [key]: false }));
+            setLoaded((previous) => ({ ...previous, [key]: true }));
+          });
+          return value;
+        },
+        (reason) => {
+          if (isAccessAnswer(reason)) {
+            // Not for this role, or a session matter: an answer, with no data in it.
+            logger.debug(`[Dashboard] ${key} not available:`, reason);
+            settle(() => setFailed((previous) => ({ ...previous, [key]: false })));
+          } else {
+            // Keep what was shown before: a failure is not an empty answer.
+            logger.warn(`[Dashboard] Error loading ${key}:`, reason);
+            settle(() => setFailed((previous) => ({ ...previous, [key]: true })));
+          }
+          throw reason;
+        },
+      ).finally(() => {
+        if (inFlight.current[key] === started) delete inFlight.current[key];
+      });
+      inFlight.current[key] = started;
+      return started;
+    };
+
+    const calls: Record<DashboardCall, { timeout: number; run: () => Promise<unknown>; apply: (value: any) => void }> = {
+      robots: { timeout: 8000, run: () => api.listRobots(), apply: list(setRobots) },
+      sensors: { timeout: 8000, run: () => api.listSensors(), apply: list(setSensors) },
+      parcels: { timeout: 8000, run: () => api.listParcels(), apply: list(setParcels) },
+      machines: { timeout: 8000, run: () => api.listMachines(), apply: list(setMachines) },
+      livestock: { timeout: 8000, run: () => api.listLivestock(), apply: list(setLivestock) },
+      weatherStations: { timeout: 8000, run: () => api.listWeatherStations(), apply: list(setWeatherStations) },
+      expiration: { timeout: 12000, run: () => loadExpirationInfo(), apply: setExpirationInfo },
+      usage: {
+        timeout: 8000,
+        run: () => api.getTenantUsage(),
+        apply: (value) => setTenantUsage(value && value.usage ? value : null),
+      },
+    };
+
+    const keys = only ?? (Object.keys(calls) as DashboardCall[]);
     try {
-      const withTimeout = <T,>(promise: Promise<T>, timeout: number, name: string): Promise<T> => {
-        return Promise.race([
-          promise.then(result => {
-            logger.debug(`[Dashboard] ${name} loaded in ${Date.now() - startTime}ms`);
-            return result;
-          }),
-          new Promise<T>((_, reject) =>
-            setTimeout(() => {
-              logger.warn(`[Dashboard] ${name} timed out after ${timeout}ms`);
-              reject(new Error(`${name} timeout`));
-            }, timeout)
-          )
-        ]);
-      };
+      const results = await Promise.allSettled(
+        keys.map((key) => capped(request(key), calls[key].timeout, key)),
+      );
+      logger.debug(`[Dashboard] Data loads waited ${Date.now() - startTime}ms`);
 
-      logger.debug('[Dashboard] Starting parallel data loads');
-      const results = await Promise.allSettled([
-        withTimeout(
-          api.getRobots().catch(err => {
-            logger.warn('[Dashboard] Error loading robots:', err);
-            return [];
-          }),
-          8000,
-          'Robots'
-        ),
-        withTimeout(
-          api.getSensors().catch(err => {
-            logger.warn('[Dashboard] Error loading sensors:', err);
-            return [];
-          }),
-          8000,
-          'Sensors'
-        ),
-        withTimeout(
-          api.getParcels().catch(err => {
-            logger.warn('[Dashboard] Error loading parcels:', err);
-            return [];
-          }),
-          8000,
-          'Parcels'
-        ),
-        withTimeout(
-          api.getMachines().catch(err => {
-            logger.warn('[Dashboard] Error loading machines:', err);
-            return [];
-          }),
-          8000,
-          'Machines'
-        ),
-        withTimeout(
-          api.getLivestock().catch(err => {
-            logger.warn('[Dashboard] Error loading livestock:', err);
-            return [];
-          }),
-          8000,
-          'Livestock'
-        ),
-        withTimeout(
-          api.getWeatherStations().catch(err => {
-            logger.warn('[Dashboard] Error loading weather stations:', err);
-            return [];
-          }),
-          8000,
-          'WeatherStations'
-        ),
-        withTimeout(
-          loadExpirationInfo().catch(err => {
-            logger.warn('[Dashboard] Error loading expiration info:', err);
-            return null;
-          }),
-          12000,
-          'ExpirationInfo'
-        ),
-        withTimeout(
-          api.getTenantUsage().catch(err => {
-            logger.warn('[Dashboard] Error loading tenant usage:', err);
-            return null;
-          }),
-          8000,
-          'TenantUsage'
-        ),
-      ]);
-
-      const totalTime = Date.now() - startTime;
-      logger.debug(`[Dashboard] All data loads completed in ${totalTime}ms`);
-
-      const robotsData = results[0].status === 'fulfilled' ? results[0].value : [];
-      const sensorsData = results[1].status === 'fulfilled' ? results[1].value : [];
-      const parcelsData = results[2].status === 'fulfilled' ? results[2].value : [];
-      const machinesData = results[3].status === 'fulfilled' ? results[3].value : [];
-      const livestockData = results[4].status === 'fulfilled' ? results[4].value : [];
-      const weatherStationsData = results[5].status === 'fulfilled' ? results[5].value : [];
-      const expirationData = results[6].status === 'fulfilled' ? results[6].value : null;
-      const usageData = results[7].status === 'fulfilled' ? results[7].value : null;
-
-      setRobots(Array.isArray(robotsData) ? robotsData : []);
-      setSensors(Array.isArray(sensorsData) ? sensorsData : []);
-      setParcels(Array.isArray(parcelsData) ? parcelsData : []);
-      setMachines(Array.isArray(machinesData) ? machinesData : []);
-      setLivestock(Array.isArray(livestockData) ? livestockData : []);
-      setWeatherStations(Array.isArray(weatherStationsData) ? weatherStationsData : []);
-      setExpirationInfo(expirationData);
-      setTenantUsage(usageData && usageData.usage ? usageData : null);
-
-      logger.debug('[Dashboard] State updated with results');
-    } catch (error) {
-      logger.error('[Dashboard] Critical error loading dashboard data:', error);
-      setRobots([]);
-      setSensors([]);
-      setParcels([]);
-      setMachines([]);
-      setLivestock([]);
-      setWeatherStations([]);
-      setExpirationInfo(null);
+      // Answers have set their own state in `request`. What is left is a call
+      // that reached its cap and is still pending: failed until it answers.
+      const waiting: Partial<Record<DashboardCall, boolean>> = {};
+      results.forEach((result, index) => {
+        const key = keys[index];
+        if (result.status === 'rejected' && result.reason instanceof CapReached && inFlight.current[key]) {
+          waiting[key] = true;
+        }
+      });
+      if (mounted.current && Object.keys(waiting).length > 0) {
+        setFailed((previous) => ({ ...previous, ...waiting }));
+      }
     } finally {
-      setIsLoading(false);
-      logger.debug('[Dashboard] loadData completed, isLoading set to false');
+      if (mounted.current) setIsLoading(false);
     }
   }, [loadExpirationInfo]);
+
+  const loadData = useCallback(() => load(), [load]);
+
+  const retryFailed = useCallback(() => {
+    const keys = (Object.keys(failedRef.current) as DashboardCall[]).filter((key) => failedRef.current[key]);
+    return keys.length > 0 ? load(keys) : Promise.resolve();
+  }, [load]);
 
   useEffect(() => {
     if (user) {
@@ -215,5 +232,8 @@ export function useDashboardData(): DashboardData {
     expirationInfo,
     tenantUsage,
     loadData,
+    failed,
+    loaded,
+    retryFailed,
   };
 }

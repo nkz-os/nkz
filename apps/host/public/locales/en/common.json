@@ -294,6 +294,9 @@
   "dashboard": {
     "title": "Dashboard",
     "welcome": "Welcome, {{name}}",
+    "load_failed": "This data could not be loaded",
+    "refresh_failed": "This data could not be refreshed",
+    "weather_load_failed": "The weather could not be loaded",
     "configure_parcel_weather": "Configure at least one parcel to see agro weather",
     "five_day_forecast": "5-day forecast",
     "risk_summary": "Active risks",
@@ -739,6 +742,7 @@
     "search_parcel_placeholder": "Search parcel...",
     "loading_parcels": "Loading parcels...",
     "no_parcels_found": "No parcels found",
+    "parcels_load_failed": "The parcels could not be loaded",
     "no_parcels": "No parcels available",
     "loading": "Loading...",
     "no_data": "No weather data available",

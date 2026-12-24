@@ -295,6 +295,9 @@
   "dashboard": {
     "title": "Panela",
     "welcome": "Ongi etorri, {{name}}",
+    "load_failed": "Ezin izan dira datu hauek kargatu",
+    "refresh_failed": "Ezin izan dira datu hauek eguneratu",
+    "weather_load_failed": "Ezin izan da eguraldia kargatu",
     "configure_parcel_weather": "Gutxienez parcela bat konfiguratu nekazaritzako eguraldia ikusteko",
     "five_day_forecast": "5 eguneko iragarpena",
     "risk_summary": "Arrisku aktiboak",
@@ -753,6 +756,7 @@
     "search_parcel_placeholder": "Bilatu partzela...",
     "loading_parcels": "Partzelak kargatzen...",
     "no_parcels_found": "Ez da partzelarik aurkitu",
+    "parcels_load_failed": "Ezin izan dira lursailak kargatu",
     "no_parcels": "Ez dago partzelarik eskuragarri"
   },
   "wizard": {
