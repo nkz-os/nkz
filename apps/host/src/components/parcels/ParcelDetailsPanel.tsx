@@ -251,7 +251,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
     return (
         <div className="h-full flex flex-col bg-nkz-surface rounded-lg shadow-sm border border-nkz-border overflow-y-auto">
             {/* Header */}
-            <div className="p-4 border-b border-nkz-border bg-gradient-to-r from-green-50 to-blue-50 shrink-0">
+            <div className="p-4 border-b border-nkz-border bg-nkz-surface-sunken shrink-0">
                 <div className="flex items-start justify-between">
                     <div className="flex-1">
                         <h3 className="text-lg font-bold text-nkz-text-primary flex items-center gap-2">
@@ -289,8 +289,8 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                 <ParcelAlertsPanel parcelId={parcel.id} />
 
                 {/* Ubicación */}
-                <div className="bg-nkz-success-soft rounded-lg p-4 border border-green-200">
-                    <h4 className="text-sm font-semibold text-green-900 mb-3 flex items-center gap-2">
+                <div className="bg-nkz-success-soft rounded-lg p-4 border border-nkz-success/30">
+                    <h4 className="text-sm font-semibold text-nkz-success-strong mb-3 flex items-center gap-2">
                         <Building2 className="w-4 h-4" />
                         Ubicación
                     </h4>
@@ -353,17 +353,17 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                                 <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.country}</span>
                             </div>
                             {!locationInfo.coordinates && !locationInfo.municipality && !locationInfo.province && (
-                                <p className="text-nkz-muted italic">No hay información de ubicación disponible</p>
+                                <p className="text-nkz-text-secondary italic">No hay información de ubicación disponible</p>
                             )}
                         </div>
                     ) : (
-                        <p className="text-nkz-muted italic">No hay información de ubicación disponible</p>
+                        <p className="text-nkz-text-secondary italic">No hay información de ubicación disponible</p>
                     )}
                 </div>
 
                 {/* Características */}
-                <div className="bg-purple-50 rounded-lg p-4 border border-purple-200">
-                    <h4 className="text-sm font-semibold text-purple-900 mb-3 flex items-center gap-2">
+                <div className="bg-nkz-info-soft rounded-lg p-4 border border-nkz-info/30">
+                    <h4 className="text-sm font-semibold text-nkz-info-strong mb-3 flex items-center gap-2">
                         <Ruler className="w-4 h-4" />
                         Características
                     </h4>
@@ -383,8 +383,8 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                         <div>
                             <span className="text-nkz-text-secondary">Categoría:</span>
                             <span className={`ml-2 px-2 py-1 rounded-full text-xs font-semibold ${parcel.category === 'cadastral'
-                                ? 'bg-nkz-info-soft text-blue-800'
-                                : 'bg-nkz-success-soft text-green-800'
+                                ? 'bg-nkz-info-soft text-nkz-info-strong'
+                                : 'bg-nkz-success-soft text-nkz-success-strong'
                                 }`}>
                                 {parcel.category === 'cadastral' ? 'Catastral' : parcel.category === 'managementZone' ? 'Zona de Gestión' : 'Parcela'}
                             </span>
@@ -400,8 +400,8 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
 
                 {/* Notas */}
                 {parcel.notes && (
-                    <div className="bg-nkz-warning-soft rounded-lg p-4 border border-yellow-200">
-                        <h4 className="text-sm font-semibold text-yellow-900 mb-2 flex items-center gap-2">
+                    <div className="bg-nkz-warning-soft rounded-lg p-4 border border-nkz-warning/30">
+                        <h4 className="text-sm font-semibold text-nkz-warning-strong mb-2 flex items-center gap-2">
                             <FileText className="w-4 h-4" />
                             Notas
                         </h4>

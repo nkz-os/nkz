@@ -306,7 +306,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
               className={`p-1.5 rounded-lg transition-colors ${showFilters || Object.values(filters).some(v =>
                 Array.isArray(v) ? v.length > 0 : v !== '' && v !== null
               )
-                ? 'bg-nkz-info-soft text-nkz-info'
+                ? 'bg-nkz-info-soft text-nkz-info-strong'
                 : 'hover:bg-nkz-surface-sunken text-nkz-text-secondary hover:text-nkz-text-primary'
                 }`}
               title={t('entities.assets.filters')}
@@ -409,13 +409,13 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
 
       {/* Bulk Actions Bar */}
       {selectedAssets.size > 0 && (
-        <div className="flex-shrink-0 px-4 py-2 bg-nkz-info-soft border-b border-blue-100 flex items-center justify-between">
+        <div className="flex-shrink-0 px-4 py-2 bg-nkz-info-soft border-b border-nkz-info/30 flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm text-blue-800">
             <CheckSquare className="w-4 h-4" />
             <span className="font-medium">{t('entities.assets.selected_count', { count: selectedAssets.size })}</span>
             <Button variant="ghost"
               onClick={deselectAll}
-              className="text-nkz-info hover:text-blue-800 hover:underline"
+              className="text-nkz-info hover:text-nkz-info-strong hover:underline"
             >
               {t('entities.assets.deselect')}
             </Button>
@@ -438,7 +438,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
             </Button>
             <Button
               onClick={handleBulkDelete}
-              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-nkz-danger-strong bg-nkz-surface rounded border border-red-200 hover:bg-nkz-danger-soft"
+              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-nkz-danger-strong bg-nkz-surface rounded border border-nkz-danger/30 hover:bg-nkz-danger-soft"
             >
               <Trash2 className="w-3 h-3" />
               {t('entities.assets.delete')}
@@ -467,7 +467,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
               <p className="text-sm text-nkz-text-secondary">{error}</p>
               <Button variant="ghost"
                 onClick={() => refresh()}
-                className="text-sm text-nkz-info hover:text-blue-800 hover:underline"
+                className="text-sm text-nkz-info hover:text-nkz-info-strong hover:underline"
               >
                 {t('entities.assets.retry')}
               </Button>
@@ -490,7 +490,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
               {(filters.search || filters.categories.length > 0) && (
                 <Button variant="ghost"
                   onClick={resetFilters}
-                  className="text-sm text-nkz-info hover:text-blue-800 hover:underline"
+                  className="text-sm text-nkz-info hover:text-nkz-info-strong hover:underline"
                 >
                   {t('entities.assets.clear_filters')}
                 </Button>
@@ -676,7 +676,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
   return (
     <div
       className={`relative p-3 rounded-xl border transition-all cursor-pointer ${isSelected
-        ? 'border-blue-500 bg-nkz-info-soft ring-2 ring-blue-500/20'
+        ? 'border-nkz-info bg-nkz-info-soft ring-2 ring-nkz-info/20'
         : 'border-nkz-border bg-nkz-surface hover:border-slate-300 hover:shadow-md'
         }`}
       onClick={onClick}

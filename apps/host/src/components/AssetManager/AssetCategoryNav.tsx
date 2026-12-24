@@ -116,7 +116,7 @@ export const AssetCategoryNav: React.FC<AssetCategoryNavProps> = memo(({
             },
             water: {
               active: 'bg-blue-600 text-white',
-              inactive: 'bg-nkz-info-soft text-nkz-info hover:bg-nkz-info-soft'
+              inactive: 'bg-nkz-info-soft text-nkz-info-strong hover:bg-nkz-info-soft'
             },
             weather: {
               active: 'bg-sky-600 text-white',

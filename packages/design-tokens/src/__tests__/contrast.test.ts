@@ -21,7 +21,7 @@ const ALL_PROFILES = Object.keys(profiles) as (keyof typeof profiles)[];
 //   `surfaceSunken` (4.3977:1). RESUELTO en `page` y `viewer-light` (2026-12-18):
 //   textMuted pasa a 7.18:1 sobre tarjeta y 6.00:1 sobre superficie hundida.
 //
-//   D15 — `viewer` reutiliza los semánticos de `page`, afinados para fondo claro.
+//   D15 — RESUELTO 2026-12-23: `viewer` usa los semánticos oscuros, como `page-dark`.
 //
 //   D18 — RESUELTO 2026-09-18: `accentBase`/`accentStrong` se oscurecieron un
 //   paso (emerald-700/800); textOnAccent/accentBase ya cumple AA en los
@@ -38,21 +38,6 @@ const KNOWN_AA_FAILURES: Record<string, string[]> = {
   ],
   'field': [
     'textMuted/surfaceSunken',  // 4.3977:1 — D17 (surface/surfaceRaised cumplen AA: 4.7976:1)
-  ],
-  'viewer': [
-    'textOnStatus/danger',          // 3.7622:1 — D19
-    'successStrong/surface',        // 3.2554:1 — D15
-    'successStrong/surfaceRaised',  // 2.6676:1 — D15
-    'successStrong/surfaceSunken',  // 3.6785:1 — D15
-    'warningStrong/surface',        // 3.5551:1 — D15
-    'warningStrong/surfaceRaised',  // 2.9131:1 — D15
-    'warningStrong/surfaceSunken',  // 4.0172:1 — D15
-    'dangerStrong/surface',         // 2.7593:1 — D15
-    'dangerStrong/surfaceRaised',   // 2.2610:1 — D15
-    'dangerStrong/surfaceSunken',   // 3.1179:1 — D15
-    'infoStrong/surface',           // 2.6639:1 — D15
-    'infoStrong/surfaceRaised',     // 2.1829:1 — D15
-    'infoStrong/surfaceSunken',     // 3.0101:1 — D15
   ],
 };
 const known = (p: string, pair: string) => (KNOWN_AA_FAILURES[p] ?? []).includes(pair);
@@ -111,7 +96,7 @@ describe.each(ALL_PROFILES)('perfil %s', (profile) => {
   });
 
   // The danger button: `textOnStatus` on `danger` at rest and on `dangerStrong`
-  // on hover.
+  // on hover. A dark profile makes both fills light, so its text must be dark.
   it.each(['danger', 'dangerStrong'])('textOnStatus alcanza AA 4.5:1 sobre %s', (fill) => {
     const ratio = contrastRatio(c['textOnStatus'], c[fill]);
     const pair = `textOnStatus/${fill}`;

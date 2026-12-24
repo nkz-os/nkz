@@ -233,9 +233,9 @@ const semanticColorsLight = {
 
 const accentDark = { accentBase: '#34D399', accentSoft: '#064E3B', accentStrong: '#6EE7B7' };
 
-// Roles invertidos respecto a `page`: aquí los -strong se ACLARAN (van sobre fondo
-// oscuro) y los -soft se OSCURECEN (son fondos tintados bajo texto claro). Copiar
-// `semanticColors` aquí reproduciría D15, que es el defecto que tiene hoy `viewer`.
+// Dark profiles (`page-dark`, `viewer`). Roles are inverted from `page`: the
+// -strong tones are LIGHT (text on a dark surface) and the -soft tones are DARK
+// (tinted fills under light text). Spreading `semanticColors` here is defect D15.
 const semanticColorsDark = {
   success: '#34D399', successSoft: '#064E3B', successStrong: '#6EE7B7',
   warning: '#FBBF24', warningSoft: '#78350F', warningStrong: '#FCD34D',
@@ -338,10 +338,10 @@ export const profiles: Record<TokenProfile, TokenProfileDefinition> = {
       textSecondary: '#CBD5E1',
       textMuted: '#94A3B8',
       textOnAccent: '#FFFFFF',
-      textOnStatus: '#FFFFFF',
+      textOnStatus: '#052E16',
       textOnInverse: '#0F172A',
       ...defaultAccent,
-      ...semanticColors,
+      ...semanticColorsDark,
     },
     type: typeScaleViewer,
     radii,

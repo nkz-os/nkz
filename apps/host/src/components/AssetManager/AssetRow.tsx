@@ -111,13 +111,13 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
   
   // Category colors for icon background
   const categoryColors: Record<string, string> = {
-    parcels: 'bg-nkz-success-soft text-nkz-success',
+    parcels: 'bg-nkz-success-soft text-nkz-success-strong',
     sensors: 'bg-teal-100 text-teal-600',
     fleet: 'bg-indigo-100 text-indigo-600',
     infrastructure: 'bg-nkz-surface-sunken text-nkz-text-secondary',
     vegetation: 'bg-emerald-100 text-emerald-600',
     livestock: 'bg-amber-100 text-amber-600',
-    water: 'bg-nkz-info-soft text-nkz-info',
+    water: 'bg-nkz-info-soft text-nkz-info-strong',
     weather: 'bg-sky-100 text-sky-600',
   };
   

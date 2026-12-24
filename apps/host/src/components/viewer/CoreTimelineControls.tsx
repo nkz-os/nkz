@@ -50,7 +50,7 @@ export const CoreTimelineControls: React.FC = () => {
                         onClick={() => setPhotoWindowDays(w.days)}
                         className={`px-2 py-1 text-xs rounded-lg transition-all ${
                             photoWindowDays === w.days
-                                ? 'bg-nkz-info-soft text-nkz-info border border-blue-200 dark:bg-blue-900 dark:text-blue-300 dark:border-blue-700'
+                                ? 'bg-nkz-info-soft text-nkz-info-strong border border-nkz-info/30'
                                 : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'
                         }`}
                     >
@@ -67,7 +67,7 @@ export const CoreTimelineControls: React.FC = () => {
                     onClick={() => setPhotoTags(null)}
                     className={`px-2 py-1 text-xs rounded-lg transition-all ${
                             photoTags === null
-                                ? 'bg-nkz-info-soft text-nkz-info border border-blue-200 dark:bg-blue-900 dark:text-blue-300 dark:border-blue-700'
+                                ? 'bg-nkz-info-soft text-nkz-info-strong border border-nkz-info/30'
                                 : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'
                         }`}>
                     {t('viewer.fieldPhotos.allTags')}
@@ -80,7 +80,7 @@ export const CoreTimelineControls: React.FC = () => {
                         onClick={() => toggleTag(tag)}
                         className={`px-2 py-1 text-xs rounded-lg transition-all ${
                             photoTags === null || photoTags.has(tag)
-                                ? 'bg-nkz-info-soft text-nkz-info border border-blue-200 dark:bg-blue-900 dark:text-blue-300 dark:border-blue-700'
+                                ? 'bg-nkz-info-soft text-nkz-info-strong border border-nkz-info/30'
                                 : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'
                         }`}>
                         {t(`viewer.fieldPhotos.tag.${tag}`)}
