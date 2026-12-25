@@ -419,3 +419,168 @@ def test_a_cancel_that_meets_a_lost_connection_mid_write_still_ends_the_pass(mon
         assert asyncio.run(scenario()) == ("cancelled", (0, 0, 1), (1, 1, 0))
     finally:
         _teardown()
+
+
+LATE = "2026-10-01T12:00:00Z"
+LATE_AT = datetime.fromisoformat(LATE.replace("Z", "+00:00"))
+# A literal range, so TimescaleDB plans only that week's chunk of each hypertable.
+OLD_WEEK = "observed_at >= '2026-10-01' AND observed_at < '2026-10-08'"
+
+
+async def _compress_week(sink):
+    return await sink._pool.fetchval(
+        """SELECT count(compress_chunk(format('%I.%I', chunk_schema, chunk_name)::regclass, if_not_compressed => true))
+           FROM timescaledb_information.chunks
+           WHERE hypertable_name IN ('telemetry_events', 'telemetry_measurements')
+             AND range_start <= $1 AND range_end > $1""", LATE_AT)
+
+
+async def _old_week_compressed(sink, seed):
+    """A chunk of each hypertable at LATE, compressed (as the policy leaves a closed week)."""
+    await sink.write(_late_event(seed, LATE))
+    assert await _compress_week(sink) == 2
+
+
+async def _late_cleanup(sink, entity_id, seed):
+    # Leave no compressed chunk behind (a DELETE touching one fails on 2.10).
+    await sink._pool.execute(
+        """SELECT decompress_chunk(format('%I.%I', chunk_schema, chunk_name)::regclass, if_compressed => true)
+           FROM timescaledb_information.chunks
+           WHERE hypertable_name IN ('telemetry_events', 'telemetry_measurements') AND is_compressed
+             AND range_start <= $1 AND range_end > $1""", LATE_AT)
+    await sink._pool.execute("DELETE FROM telemetry_events_dlq WHERE entity_id = $1", entity_id)
+    await _delete_readings(sink, seed, LATE)
+    await _cleanup(sink, entity_id, LATE)
+
+
+async def _enqueue_late(inbox, entity_id):
+    entity = _dm(entity_id)
+    entity["dateObserved"]["value"] = LATE
+    await inbox.enqueue(TENANT, [entity], NOTIFIED)
+
+
+async def _dlq(sink, entity_id):
+    return await sink._pool.fetchval("SELECT count(*) FROM telemetry_events_dlq WHERE entity_id = $1", entity_id)
+
+
+@db
+def test_a_late_reading_closes_no_lock_cycle_with_a_reader_of_both_old_weeks():
+    """A reader holds a read of the old week of telemetry_measurements, then reads the old week of
+    telemetry_events while the consumer writes a late reading into that week. The decompression runs
+    outside the write's transaction, so no chunk lock outlives its statement and the consumer holds
+    nothing the reader needs: no deadlock, and the reading is written once (never dead-lettered)."""
+    import asyncpg
+
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
+    seed = f"{entity_id}-seed"
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        reader = await asyncpg.connect(DSN)
+        try:
+            await _old_week_compressed(sink, seed)
+            await _enqueue_late(inbox, entity_id)
+            tr = reader.transaction()
+            await tr.start()
+            await reader.fetchval(f"SELECT count(*) FROM telemetry_measurements WHERE {OLD_WEEK}")
+            task = asyncio.create_task(consumer.run_once())
+            waiting = 0
+            for _ in range(400):  # until the consumer waits on the reader's lock
+                waiting = await sink._pool.fetchval(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> $1",
+                    reader.get_server_pid())
+                if waiting or task.done():
+                    break
+                await asyncio.sleep(0.05)
+            try:
+                await reader.fetchval(f"SELECT count(*) FROM telemetry_events WHERE {OLD_WEEK}")
+                outcome = "read"
+                await tr.commit()
+            except asyncpg.exceptions.DeadlockDetectedError:
+                outcome = "deadlock"
+                await tr.rollback()
+            await asyncio.wait_for(task, 60)
+            return waiting, outcome, await _dlq(sink, entity_id), await _rows(sink, entity_id)
+        finally:
+            await reader.close()
+            await _late_cleanup(sink, entity_id, seed)
+
+    try:
+        assert asyncio.run(scenario()) == (1, "read", 0, (1, 1, 0))
+    finally:
+        _teardown()
+
+
+@db
+def test_a_chunk_compressed_again_before_the_retry_is_a_transient_failure_that_keeps_the_row(monkeypatch):
+    """The write's transaction after the decompression meets a compressed chunk again (the policy
+    compressed it in between, or another chunk): a transient failure. The row stays in the inbox
+    with a backoff, nothing is written or dead-lettered, and the pass does not try a third time."""
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
+    seed = f"{entity_id}-seed"
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        try:
+            await _old_week_compressed(sink, seed)
+            await _enqueue_late(inbox, entity_id)
+            decompress = PostgreSQLSink._decompress_at
+            calls = []
+
+            async def compressed_again_in_between(self, conn, event):
+                calls.append(event.entity_id)
+                await decompress(self, conn, event)
+                await _compress_week(sink)
+
+            monkeypatch.setattr(PostgreSQLSink, "_decompress_at", compressed_again_in_between)
+            await consumer.run_once()
+            row = await sink._pool.fetchrow(
+                "SELECT attempts, available_at > now() AS later FROM notification_inbox WHERE entity_id = $1", entity_id)
+            first = (len(calls), row["attempts"], row["later"], await _dlq(sink, entity_id), await _rows(sink, entity_id))
+            monkeypatch.setattr(PostgreSQLSink, "_decompress_at", decompress)
+            await sink._pool.execute("UPDATE notification_inbox SET available_at = now() WHERE entity_id = $1", entity_id)
+            await consumer.run_once()
+            return first, await _rows(sink, entity_id)
+        finally:
+            await _late_cleanup(sink, entity_id, seed)
+
+    try:
+        assert asyncio.run(scenario()) == ((1, 1, True, 0, (0, 0, 1)), (1, 1, 0))
+    finally:
+        _teardown()
+
+
+@db
+def test_a_cancel_between_the_rollback_and_the_retry_keeps_the_row_and_writes_nothing(monkeypatch):
+    """The worker stops after the write's transaction rolled back on the compressed chunk and the chunk
+    was decompressed, before the transaction runs again: the row stays and nothing is written; the next
+    pass writes the reading once. (No other consumer takes the row meanwhile: one consumer per queue,
+    held by the advisory lock, see inbox_consumer.)"""
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
+    seed = f"{entity_id}-seed"
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        try:
+            await _old_week_compressed(sink, seed)
+            await _enqueue_late(inbox, entity_id)
+            decompress = PostgreSQLSink._decompress_at
+
+            async def cancelled_after_decompressing(self, conn, event):
+                await decompress(self, conn, event)
+                raise asyncio.CancelledError()
+
+            monkeypatch.setattr(PostgreSQLSink, "_decompress_at", cancelled_after_decompressing)
+            with pytest.raises(asyncio.CancelledError):
+                await consumer.run_once()
+            after_cancel = await _rows(sink, entity_id)
+            monkeypatch.setattr(PostgreSQLSink, "_decompress_at", decompress)
+            await consumer.run_once()  # the next pass, after the restart
+            return after_cancel, await _rows(sink, entity_id)
+        finally:
+            await _late_cleanup(sink, entity_id, seed)
+
+    try:
+        assert asyncio.run(scenario()) == ((0, 0, 1), (1, 1, 0))
+    finally:
+        _teardown()

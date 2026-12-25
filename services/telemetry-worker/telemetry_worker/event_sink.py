@@ -70,6 +70,23 @@ class WriteConnectionLostError(ConnectionError):
     between two statements; the connection is closed by then. A connection error: retried."""
 
 
+class TransientWriteError(Exception):
+    """The database cannot take this write right now; the record itself is fine. Like a
+    connection error it propagates out of write() (is_connection_error) and the caller
+    retries it later; it is never dead-lettered."""
+
+
+class _CompressedChunkInTransaction(TransientWriteError):
+    """A write inside the ack transaction met a compressed chunk. The transaction rolls back
+    and write() decompresses outside it (see write)."""
+
+
+class ChunkStillCompressedError(TransientWriteError):
+    """The ack transaction, run again after the decompression, met a compressed chunk once
+    more: the compression policy compressed it in between, or another chunk. Retried later
+    with the row in the inbox."""
+
+
 def _connection_closed(conn: Any) -> bool:
     try:
         return conn.is_closed()
@@ -96,6 +113,7 @@ def is_connection_error(err: BaseException) -> bool:
             OSError,
             asyncio.TimeoutError,
             SinkNotStartedError,
+            TransientWriteError,
             *_SERVER_STATE_ERRORS,
         ),
     )
@@ -321,6 +339,14 @@ class PostgreSQLSink(EventSink):
         writes the reading again. A row no longer in the inbox (already applied) writes
         nothing and returns False. Any error rolls both back: the row stays in the inbox.
         An error that left the connection closed is raised as WriteConnectionLostError.
+
+        Late data in a compressed chunk, with `ack`: the transaction rolls back, the chunks
+        are decompressed outside it, each decompress_chunk its own statement as without an
+        ack, and the transaction runs once more. Decompressing inside it would hold the
+        chunk's AccessExclusiveLock until the COMMIT and can close a lock cycle with a reader
+        of that week; the deadlock victim may be the write, and its reading then went to the
+        dead-letter table (PND-929). A compressed chunk met again on that second run raises
+        ChunkStillCompressedError (transient): the row stays, nothing is written.
         """
         if not self._pool:
             raise SinkNotStartedError("PostgreSQLSink not started")
@@ -330,7 +356,16 @@ class PostgreSQLSink(EventSink):
             if ack is None:
                 return await self._store(conn, record, event, in_transaction=False)
             try:
-                return await self._write_with_ack(conn, record, event, ack)
+                try:
+                    return await self._write_with_ack(conn, record, event, ack)
+                except _CompressedChunkInTransaction:
+                    pass  # rolled back: the row is still in the inbox and nothing is written
+                await self._decompress_at(conn, event)
+                try:
+                    return await self._write_with_ack(conn, record, event, ack)
+                except _CompressedChunkInTransaction as again:
+                    raise ChunkStillCompressedError(
+                        f"compressed chunk again after decompressing: {again}") from again
             except Exception as exc:
                 if not is_connection_error(exc) and _connection_closed(conn):
                     raise WriteConnectionLostError(
@@ -380,8 +415,9 @@ class PostgreSQLSink(EventSink):
         event time are decompressed and the insert retried once; the compression
         policy recompresses them on its next run. Anything else raises.
 
-        `in_transaction`: the first attempt runs in a savepoint, so its failure leaves the
-        caller's transaction usable for the decompression and the retry.
+        `in_transaction` (the ack transaction): the attempt runs in a savepoint and a
+        compressed chunk raises _CompressedChunkInTransaction instead of decompressing
+        there; write() decompresses outside the transaction (see write).
         """
         try:
             async with _savepoint(conn, in_transaction):
@@ -390,16 +426,26 @@ class PostgreSQLSink(EventSink):
         except asyncpg.exceptions.FeatureNotSupportedError as err:
             if "compressed chunk" not in str(err):
                 raise
-            chunks = [r["chunk"] for r in await conn.fetch(self.CHUNKS_AT_SQL, event.observed_at)]
-            if not chunks:
+            if in_transaction:
+                raise _CompressedChunkInTransaction(str(err)) from err
+            if not await self._decompress_at(conn, event):
                 raise
-            for chunk in chunks:
-                logger.warning(
-                    "Decompressing chunk %s for late telemetry (entity_id=%s, tenant_id=%s, observed_at=%s)",
-                    chunk, event.entity_id, event.tenant_id, event.observed_at.isoformat(),
-                )
-                await conn.execute(self.DECOMPRESS_SQL, chunk)
         await conn.execute(self.INSERT_SQL, *record)
+
+    async def _decompress_at(self, conn: asyncpg.Connection, event: TelemetryEvent) -> int:
+        """Decompress the compressed chunks covering the event's instant; how many there were.
+
+        Never inside a transaction: each decompress_chunk is its own statement and its locks
+        (AccessExclusiveLock on the chunk's indexes and on its compressed chunk) end with it.
+        """
+        chunks = [r["chunk"] for r in await conn.fetch(self.CHUNKS_AT_SQL, event.observed_at)]
+        for chunk in chunks:
+            logger.warning(
+                "Decompressing chunk %s for late telemetry (entity_id=%s, tenant_id=%s, observed_at=%s)",
+                chunk, event.entity_id, event.tenant_id, event.observed_at.isoformat(),
+            )
+            await conn.execute(self.DECOMPRESS_SQL, chunk)
+        return len(chunks)
 
     async def write_batch(self, events: List[TelemetryEvent]) -> List[TelemetryEvent]:
         """
