@@ -85,7 +85,7 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
 
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-nkz-surface rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                 {/* Header */}
                 <div className="bg-gradient-to-r from-blue-600 to-indigo-700 px-6 py-5 flex justify-between items-start rounded-t-2xl">
                     <div className="flex items-center gap-3">
@@ -109,12 +109,12 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
                 <div className="p-6 space-y-6">
 
                     {/* Introduction */}
-                    <div className="bg-nkz-info-soft border border-blue-100 rounded-xl p-4">
-                        <h3 className="font-semibold text-blue-900 mb-2 flex items-center gap-2">
+                    <div className="bg-nkz-info-soft border border-nkz-info/30 rounded-xl p-4">
+                        <h3 className="font-semibold text-nkz-info-strong mb-2 flex items-center gap-2">
                             <HelpCircle className="w-5 h-5 text-nkz-info" />
                             What is a Device Profile?
                         </h3>
-                        <p className="text-blue-800 text-sm leading-relaxed">
+                        <p className="text-nkz-info-strong text-sm leading-relaxed">
                             A profile acts as a translator between your physical device and the platform.
                             It defines how each sensor field (e.g. <code className="bg-nkz-info-soft px-1 rounded">temp_c</code>) maps to a
                             standard SDM attribute (e.g. <code className="bg-nkz-info-soft px-1 rounded">airTemperature</code>).
@@ -124,7 +124,7 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
 
                     {/* Example Section */}
                     <div>
-                        <h3 className="text-lg font-semibold text-gray-800 mb-3">Practical Example: Weather Station</h3>
+                        <h3 className="text-lg font-semibold text-nkz-text-primary mb-3">Practical Example: Weather Station</h3>
                         <div className="grid md:grid-cols-2 gap-4">
                             <div className="bg-nkz-bg-secondary rounded-xl p-4 border border-nkz-border">
                                 <h4 className="text-sm font-semibold text-nkz-muted uppercase tracking-wider mb-2">Your Sensor (MQTT JSON)</h4>
@@ -139,21 +139,21 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
                             <div className="flex items-center justify-center md:hidden">
                                 <div className="text-nkz-muted">Translated to</div>
                             </div>
-                            <div className="bg-indigo-50 rounded-xl p-4 border border-indigo-200">
-                                <h4 className="text-sm font-semibold text-indigo-500 uppercase tracking-wider mb-2">Digital Twin (SDM)</h4>
+                            <div className="bg-nkz-info-soft rounded-xl p-4 border border-nkz-info/30">
+                                <h4 className="text-sm font-semibold text-nkz-info-strong uppercase tracking-wider mb-2">Digital Twin (SDM)</h4>
                                 <div className="space-y-2 text-sm">
-                                    <div className="flex justify-between border-b border-indigo-100 pb-1">
-                                        <span className="text-gray-600 font-mono">airTemperature</span>
-                                        <span className="font-mono font-semibold text-indigo-700">24.5</span>
+                                    <div className="flex justify-between border-b border-nkz-info/30 pb-1">
+                                        <span className="text-nkz-text-secondary font-mono">airTemperature</span>
+                                        <span className="font-mono font-semibold text-nkz-info-strong">24.5</span>
                                     </div>
-                                    <div className="flex justify-between border-b border-indigo-100 pb-1">
-                                        <span className="text-gray-600 font-mono">relativeHumidity</span>
-                                        <span className="font-mono font-semibold text-indigo-700">0.65</span>
+                                    <div className="flex justify-between border-b border-nkz-info/30 pb-1">
+                                        <span className="text-nkz-text-secondary font-mono">relativeHumidity</span>
+                                        <span className="font-mono font-semibold text-nkz-info-strong">0.65</span>
                                         <span className="text-xs text-nkz-muted self-center">( / 100 )</span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span className="text-gray-600 font-mono">solarRadiation</span>
-                                        <span className="font-mono font-semibold text-indigo-700">450</span>
+                                        <span className="text-nkz-text-secondary font-mono">solarRadiation</span>
+                                        <span className="font-mono font-semibold text-nkz-info-strong">450</span>
                                     </div>
                                 </div>
                             </div>
@@ -162,24 +162,24 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
 
                     {/* Key Concepts */}
                     <div className="grid md:grid-cols-3 gap-4">
-                        <div className="p-4 border rounded-xl hover:shadow-md transition bg-gradient-to-br from-white to-gray-50">
-                            <div className="font-semibold text-gray-900 mb-1">incoming_key</div>
+                        <div className="p-4 border rounded-xl hover:shadow-md transition bg-nkz-surface">
+                            <div className="font-semibold text-nkz-text-primary mb-1">incoming_key</div>
                             <p className="text-xs text-nkz-muted">Exact field name in the JSON your device sends over MQTT.</p>
                         </div>
-                        <div className="p-4 border rounded-xl hover:shadow-md transition bg-gradient-to-br from-white to-gray-50">
-                            <div className="font-semibold text-gray-900 mb-1">target_attribute</div>
+                        <div className="p-4 border rounded-xl hover:shadow-md transition bg-nkz-surface">
+                            <div className="font-semibold text-nkz-text-primary mb-1">target_attribute</div>
                             <p className="text-xs text-nkz-muted">Standard SDM attribute name. Must be from the list below.</p>
                         </div>
-                        <div className="p-4 border rounded-xl hover:shadow-md transition bg-gradient-to-br from-white to-gray-50">
-                            <div className="font-semibold text-gray-900 mb-1">transformation</div>
+                        <div className="p-4 border rounded-xl hover:shadow-md transition bg-nkz-surface">
+                            <div className="font-semibold text-nkz-text-primary mb-1">transformation</div>
                             <p className="text-xs text-nkz-muted">Optional JEXL expression (e.g. <code>val * 0.1</code>) to convert units.</p>
                         </div>
                     </div>
 
                     {/* Valid SDM Attributes */}
                     <div>
-                        <h3 className="text-lg font-semibold text-gray-800 mb-3 flex items-center gap-2">
-                            <List className="w-5 h-5 text-indigo-600" />
+                        <h3 className="text-lg font-semibold text-nkz-text-primary mb-3 flex items-center gap-2">
+                            <List className="w-5 h-5 text-nkz-info-strong" />
                             Valid target_attribute values (AgriSensor)
                         </h3>
                         <div className="bg-nkz-bg-secondary border border-nkz-border rounded-xl overflow-hidden">
@@ -187,16 +187,16 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
                                 <table className="w-full text-xs">
                                     <thead className="bg-nkz-bg-secondary sticky top-0">
                                         <tr>
-                                            <th className="text-left px-3 py-2 font-semibold text-gray-700">Attribute</th>
-                                            <th className="text-left px-3 py-2 font-semibold text-gray-700">Description</th>
-                                            <th className="text-left px-3 py-2 font-semibold text-gray-700">Unit</th>
+                                            <th className="text-left px-3 py-2 font-semibold text-nkz-text-secondary">Attribute</th>
+                                            <th className="text-left px-3 py-2 font-semibold text-nkz-text-secondary">Description</th>
+                                            <th className="text-left px-3 py-2 font-semibold text-nkz-text-secondary">Unit</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {SDM_ATTRIBUTES.AgriSensor.map((row, i) => (
-                                            <tr key={row.attr} className={i % 2 === 0 ? 'bg-white' : 'bg-nkz-bg-secondary'}>
-                                                <td className="px-3 py-1.5 font-mono text-indigo-700">{row.attr}</td>
-                                                <td className="px-3 py-1.5 text-gray-600">{row.desc}</td>
+                                            <tr key={row.attr} className={i % 2 === 0 ? 'bg-nkz-surface' : 'bg-nkz-bg-secondary'}>
+                                                <td className="px-3 py-1.5 font-mono text-nkz-info-strong">{row.attr}</td>
+                                                <td className="px-3 py-1.5 text-nkz-text-secondary">{row.desc}</td>
                                                 <td className="px-3 py-1.5 text-nkz-muted">{row.unit}</td>
                                             </tr>
                                         ))}
@@ -210,30 +210,30 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
                     </div>
 
                     {/* DaTaK auto-generation */}
-                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
-                        <h3 className="font-semibold text-emerald-900 mb-2 flex items-center gap-2">
-                            <FileJson className="w-5 h-5 text-emerald-600" />
+                    <div className="bg-nkz-success-soft border border-nkz-success/30 rounded-xl p-4">
+                        <h3 className="font-semibold text-nkz-success-strong mb-2 flex items-center gap-2">
+                            <FileJson className="w-5 h-5 text-nkz-success-strong" />
                             Auto-generate from DaTaK
                         </h3>
-                        <p className="text-sm text-emerald-800 leading-relaxed">
+                        <p className="text-sm text-nkz-success-strong leading-relaxed">
                             If you use <a href="https://github.com/nkz-os/datak" target="_blank" rel="noopener noreferrer" className="underline font-medium">DaTaK</a> as
                             your edge gateway, it can auto-generate a compatible profile from your registered sensors:
                         </p>
                         <pre className="text-xs bg-gray-900 text-green-400 p-3 rounded-lg mt-2 font-mono overflow-x-auto">
                             {`curl http://<datak-ip>:8000/api/config/device-profile`}
                         </pre>
-                        <p className="text-xs text-emerald-700 mt-2">
+                        <p className="text-xs text-nkz-success-strong mt-2">
                             Save the JSON output and import it here with the "Import JSON" button.
                         </p>
                     </div>
 
                     {/* How to Get Data Section */}
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                        <h3 className="font-semibold text-amber-900 mb-2 flex items-center gap-2">
-                            <AlertCircle className="w-5 h-5 text-amber-600" />
+                    <div className="bg-nkz-warning-soft border border-nkz-warning/30 rounded-xl p-4">
+                        <h3 className="font-semibold text-nkz-warning-strong mb-2 flex items-center gap-2">
+                            <AlertCircle className="w-5 h-5 text-nkz-warning-strong" />
                             How do I find my device's JSON format?
                         </h3>
-                        <ol className="text-sm text-amber-800 space-y-2 list-decimal list-inside">
+                        <ol className="text-sm text-nkz-warning-strong space-y-2 list-decimal list-inside">
                             <li><b>Check the manual:</b> Look for "payload format", "API output" or "MQTT message".</li>
                             <li><b>Use a test tool:</b> MQTT Explorer, Postman, or the manufacturer's console.</li>
                             <li><b>Capture a message:</b> Connect your sensor to a test broker and observe the JSON.</li>
@@ -242,27 +242,27 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
                     </div>
 
                     {/* Crop Health Sensors */}
-                    <div className="bg-nkz-success-soft -mx-6 px-6 py-4 border-t border-b border-green-100 mt-4">
-                        <h4 className="text-sm font-semibold text-green-800 mb-2 flex items-center gap-2">
+                    <div className="bg-nkz-success-soft -mx-6 px-6 py-4 border-t border-b border-nkz-success/30 mt-4">
+                        <h4 className="text-sm font-semibold text-nkz-success-strong mb-2 flex items-center gap-2">
                             🌱 Crop Health Sensors
                         </h4>
                         <p className="text-xs text-nkz-success-strong mb-3">
                             For crop water stress monitoring, use these attributes. Templates available in the <code className="bg-nkz-success-soft px-1 rounded">nkz-module-crop-health/templates/</code> folder.
                         </p>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
-                            <div className="bg-white rounded-lg p-2 border border-green-200">
+                            <div className="bg-nkz-surface rounded-lg p-2 border border-nkz-success/30">
                                 <span className="font-semibold text-nkz-success-strong">IR Canopy</span>
-                                <p className="text-gray-600">→ <code>leafTemperature</code> (CEL)</p>
+                                <p className="text-nkz-text-secondary">→ <code>leafTemperature</code> (CEL)</p>
                                 <p className="text-nkz-muted">for CWSI calculation</p>
                             </div>
-                            <div className="bg-white rounded-lg p-2 border border-green-200">
+                            <div className="bg-nkz-surface rounded-lg p-2 border border-nkz-success/30">
                                 <span className="font-semibold text-nkz-success-strong">Dendrometer</span>
-                                <p className="text-gray-600">→ <code>trunkDiameter</code> (µm)</p>
+                                <p className="text-nkz-text-secondary">→ <code>trunkDiameter</code> (µm)</p>
                                 <p className="text-nkz-muted">for MDS calculation</p>
                             </div>
-                            <div className="bg-white rounded-lg p-2 border border-green-200">
+                            <div className="bg-nkz-surface rounded-lg p-2 border border-nkz-success/30">
                                 <span className="font-semibold text-nkz-success-strong">TDR Probe</span>
-                                <p className="text-gray-600">→ <code>soilMoisture</code> (%)</p>
+                                <p className="text-nkz-text-secondary">→ <code>soilMoisture</code> (%)</p>
                                 <p className="text-nkz-muted">for Water Balance</p>
                             </div>
                         </div>
@@ -270,8 +270,8 @@ export const DeviceProfileHelpModal: React.FC<DeviceProfileHelpModalProps> = ({
 
                     {/* Action Footer */}
                     <div className="bg-nkz-bg-secondary -mx-6 -mb-6 px-6 py-4 flex flex-col md:flex-row items-center justify-between gap-4 border-t mt-2 rounded-b-2xl">
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                            <AlertCircle className="w-4 h-4 text-amber-500" />
+                        <div className="flex items-center gap-2 text-sm text-nkz-text-secondary">
+                            <AlertCircle className="w-4 h-4 text-nkz-warning-strong" />
                             <span>Need a template to get started?</span>
                         </div>
                         <Button

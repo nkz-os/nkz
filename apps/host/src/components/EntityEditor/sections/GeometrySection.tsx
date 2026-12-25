@@ -23,7 +23,7 @@ export const GeometrySection: React.FC = () => {
 
   return (
     <details className="border border-nkz-border rounded-lg" open>
-      <summary className="px-4 py-3 bg-nkz-bg-secondary cursor-pointer text-sm font-semibold text-gray-700 hover:bg-nkz-bg-secondary rounded-lg">
+      <summary className="px-4 py-3 bg-nkz-bg-secondary cursor-pointer text-sm font-semibold text-nkz-text-secondary hover:bg-nkz-bg-secondary rounded-lg">
         {t('editor.section.geometry') || 'Geometría'} — {geomType}
       </summary>
       <div className="p-4">
@@ -38,7 +38,7 @@ export const GeometrySection: React.FC = () => {
         {coords && geomType === 'Point' && (
           <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-gray-600">Longitud</label>
+              <label className="text-xs font-medium text-nkz-text-secondary">Longitud</label>
               <Input
                 type="number"
                 step="0.000001"
@@ -48,7 +48,7 @@ export const GeometrySection: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-gray-600">Latitud</label>
+              <label className="text-xs font-medium text-nkz-text-secondary">Latitud</label>
               <Input
                 type="number"
                 step="0.000001"

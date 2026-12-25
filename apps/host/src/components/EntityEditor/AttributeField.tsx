@@ -41,7 +41,7 @@ export const AttributeField: React.FC<Props> = ({ schema, value, onChange, requi
           onChange={(e: any) => emit(e.target.checked)}
           className="w-4 h-4 rounded border-nkz-border text-nkz-info focus:ring-blue-500"
         />
-        <span className="text-sm text-gray-700">{t(schema.labelKey)}</span>
+        <span className="text-sm text-nkz-text-secondary">{t(schema.labelKey)}</span>
       </label>
     );
   }
@@ -49,7 +49,7 @@ export const AttributeField: React.FC<Props> = ({ schema, value, onChange, requi
   if (schema.type === 'select') {
     return (
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-gray-600">{t(schema.labelKey)}</label>
+        <label className="text-xs font-medium text-nkz-text-secondary">{t(schema.labelKey)}</label>
         <select
           value={String(currentValue ?? '')}
           onChange={(e: any) => emit(e.target.value)}
@@ -72,7 +72,7 @@ export const AttributeField: React.FC<Props> = ({ schema, value, onChange, requi
   if (schema.type === 'number') {
     return (
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-gray-600">{t(schema.labelKey)}</label>
+        <label className="text-xs font-medium text-nkz-text-secondary">{t(schema.labelKey)}</label>
         <div className="flex items-center gap-1">
           <Input
             type="number"
@@ -95,7 +95,7 @@ export const AttributeField: React.FC<Props> = ({ schema, value, onChange, requi
   // text (default)
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-xs font-medium text-gray-600">{t(schema.labelKey)}</label>
+      <label className="text-xs font-medium text-nkz-text-secondary">{t(schema.labelKey)}</label>
       <Input
         type="text"
         value={currentValue != null ? String(currentValue) : ''}

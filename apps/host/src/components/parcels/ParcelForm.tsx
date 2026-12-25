@@ -82,13 +82,13 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
 
     return (
         <form onSubmit={handleSubmit} className="p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">
+            <h2 className="text-xl font-bold text-nkz-text-primary mb-6">
                 {mode === 'create' ? 'Nueva Parcela' : 'Editar Parcela'}
             </h2>
 
             {/* Name */}
             <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                     Nombre de la Parcela <span className="text-nkz-danger-strong">*</span>
                 </label>
                 <Input
@@ -104,14 +104,14 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
             {/* Cadastral Reference - Show if provided */}
             {formData.cadastralReference && (
                 <div className="mb-4">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                    <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                         Referencia Catastral
                     </label>
                     <Input
                         type="text"
                         value={formData.cadastralReference}
                         readOnly
-                        className="w-full px-3 py-2 border border-nkz-border rounded-md bg-nkz-bg-secondary text-gray-600 cursor-not-allowed"
+                        className="w-full px-3 py-2 border border-nkz-border rounded-md bg-nkz-bg-secondary text-nkz-text-secondary cursor-not-allowed"
                     />
                 </div>
             )}
@@ -121,27 +121,27 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                 <div className="mb-4 grid grid-cols-2 gap-4">
                     {formData.municipality && (
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                            <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                                 Municipio
                             </label>
                             <Input
                                 type="text"
                                 value={formData.municipality}
                                 readOnly
-                                className="w-full px-3 py-2 border border-nkz-border rounded-md bg-nkz-bg-secondary text-gray-600 cursor-not-allowed"
+                                className="w-full px-3 py-2 border border-nkz-border rounded-md bg-nkz-bg-secondary text-nkz-text-secondary cursor-not-allowed"
                             />
                         </div>
                     )}
                     {formData.province && (
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                            <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                                 Provincia
                             </label>
                             <Input
                                 type="text"
                                 value={formData.province}
                                 readOnly
-                                className="w-full px-3 py-2 border border-nkz-border rounded-md bg-nkz-bg-secondary text-gray-600 cursor-not-allowed"
+                                className="w-full px-3 py-2 border border-nkz-border rounded-md bg-nkz-bg-secondary text-nkz-text-secondary cursor-not-allowed"
                             />
                         </div>
                     )}
@@ -150,7 +150,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
 
             {/* Crop Type */}
             <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                     Tipo de Cultivo <span className="text-nkz-danger-strong">*</span>
                 </label>
                 <select
@@ -173,10 +173,10 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
             {/* Area (read-only, calculated from geometry) */}
             {geometry && (
                 <div className="mb-4">
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                    <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                         Área Estimada
                     </label>
-                    <div className="px-3 py-2 bg-nkz-bg-secondary border border-nkz-border rounded-md text-gray-700">
+                    <div className="px-3 py-2 bg-nkz-bg-secondary border border-nkz-border rounded-md text-nkz-text-secondary">
                         {area ? `${area} hectáreas` : 'Calculando...'}
                     </div>
                 </div>
@@ -184,7 +184,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
 
             {/* Notes */}
             <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
                     Notas
                     <span className="text-nkz-muted ml-1">(Opcional)</span>
                 </label>
@@ -235,7 +235,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                 <Button
                     type="button"
                     onClick={onCancel}
-                    className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 font-medium transition-colors"
+                    className="px-4 py-2 bg-nkz-surface-sunken text-nkz-text-secondary rounded-md hover:bg-nkz-border font-medium transition-colors"
                 >
                     Cancelar
                 </Button>

@@ -253,7 +253,7 @@ export function StepIoTSensorConfig() {
       <div className="pt-4 border-t bg-nkz-surface-sunken p-4 rounded-xl border border-nkz-info/30">
         <div className="flex items-center gap-2 mb-3">
           <div className="p-2 bg-nkz-info-soft rounded-lg">
-            <Cable className="w-5 h-5 text-purple-600" />
+            <Cable className="w-5 h-5 text-nkz-info-strong" />
           </div>
           <div>
             <h4 className="text-sm font-bold text-nkz-text-primary">{t('wizard.iot.connectivity_title')}</h4>

@@ -96,16 +96,16 @@ const EditorContent: React.FC<{ onClose: () => void; onSuccess?: () => void }> =
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col mx-4">
+      <div className="bg-nkz-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col mx-4">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <div>
-            <h2 className="text-lg font-bold text-gray-900">
+            <h2 className="text-lg font-bold text-nkz-text-primary">
               {t('editor.title') || 'Editar entidad'}
             </h2>
             <p className="text-xs text-nkz-muted">{entityType} &mdash; {entityId.split(':').pop()}</p>
           </div>
-          <Button variant="ghost" onClick={handleClose} className="p-1 text-nkz-muted hover:text-gray-600">
+          <Button variant="ghost" onClick={handleClose} className="p-1 text-nkz-muted hover:text-nkz-text-primary">
             <X className="w-5 h-5" />
           </Button>
         </div>
@@ -113,7 +113,7 @@ const EditorContent: React.FC<{ onClose: () => void; onSuccess?: () => void }> =
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
           {saveError && (
-            <div className="p-3 bg-nkz-danger-soft border border-red-200 rounded-lg text-sm text-nkz-danger-strong">{saveError}</div>
+            <div className="p-3 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg text-sm text-nkz-danger-strong">{saveError}</div>
           )}
 
           <BasicAttributes />
@@ -128,7 +128,7 @@ const EditorContent: React.FC<{ onClose: () => void; onSuccess?: () => void }> =
         <div className="flex items-center justify-between px-6 py-4 border-t bg-nkz-bg-secondary rounded-b-2xl">
           <div>
             {hasChanges && (
-              <span className="text-xs text-amber-600">
+              <span className="text-xs text-nkz-warning-strong">
                 {t('editor.unsaved_changes') || 'Cambios sin guardar'}
               </span>
             )}
@@ -136,7 +136,7 @@ const EditorContent: React.FC<{ onClose: () => void; onSuccess?: () => void }> =
           <div className="flex gap-3">
             <Button variant="ghost"
               onClick={handleClose}
-              className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-200 rounded-lg transition"
+              className="px-4 py-2 text-sm text-nkz-text-secondary hover:bg-nkz-surface-sunken rounded-lg transition"
             >
               {confirmClose ? (t('editor.confirm_discard') || '¿Descartar cambios?') : (t('common.cancel') || 'Cancelar')}
             </Button>
@@ -189,17 +189,17 @@ export const EntityEditorModal: React.FC<EntityEditorProps> = ({ entityId, entit
     <>
       {loading || (!entity && !fetchError) ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-8 text-center">
+          <div className="bg-nkz-surface rounded-2xl p-8 text-center">
             <Loader2 className="w-8 h-8 animate-spin text-nkz-info mx-auto mb-4" />
-            <p className="text-gray-600">Cargando entidad...</p>
+            <p className="text-nkz-text-secondary">Cargando entidad...</p>
           </div>
         </div>
       ) : fetchError ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-8 text-center max-w-md">
+          <div className="bg-nkz-surface rounded-2xl p-8 text-center max-w-md">
             <p className="text-nkz-danger-strong font-medium mb-2">Error</p>
-            <p className="text-gray-600 text-sm">{fetchError}</p>
-            <Button onClick={onClose} className="mt-4 px-4 py-2 bg-gray-200 rounded-lg text-sm">Cerrar</Button>
+            <p className="text-nkz-text-secondary text-sm">{fetchError}</p>
+            <Button onClick={onClose} className="mt-4 px-4 py-2 bg-nkz-surface-sunken text-nkz-text-primary rounded-lg text-sm">Cerrar</Button>
           </div>
         </div>
       ) : (
