@@ -128,6 +128,19 @@ def test_items_from_gpx_and_csv():
     assert rejected and rejected[0]["reason"] == "invalid_point"
 
 
+def test_dimensions_use_the_sdm_agriplant_names():
+    """crownDiameter (m) and trunkPerimeter (cm), as SDM AgriPlant and UrbanTree name them;
+    the retired name canopyDiameter is never written."""
+    lat, lon = _off(10, 10)
+    csv = (f"plantCode;lat;lon;trunkPerimeter;crownDiameter;canopyDiameter\n"
+           f"T-1;{lat};{lon};95,5;3,8;9\n")
+    items, rejected = items_from_file("csv", csv)
+    assert rejected == [] and items[0]["trunkPerimeter"] == 95.5 and items[0]["crownDiameter"] == 3.8
+    e = _run(items)["accepted"][0]["entity"]
+    assert e["trunkPerimeter"]["value"] == 95.5 and e["crownDiameter"]["value"] == 3.8
+    assert "canopyDiameter" not in e
+
+
 # ---- final review fixes ---------------------------------------------------------
 
 def _parcel(geom):

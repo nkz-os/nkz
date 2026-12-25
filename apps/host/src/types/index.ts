@@ -471,7 +471,7 @@ export interface AgriTree {
   };
   height?: { type: 'Property'; value: number }; // meters
   trunkDiameter?: { type: 'Property'; value: number }; // centimeters
-  canopyDiameter?: { type: 'Property'; value: number }; // meters
+  crownDiameter?: { type: 'Property'; value: number }; // meters
   location?: {
     type: 'GeoProperty';
     value: {
