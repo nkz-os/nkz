@@ -78,7 +78,7 @@ const badgeColor = (value: Semaphore) => {
     case 'deficit':
       return 'bg-nkz-danger-soft text-nkz-danger-strong border-nkz-danger/30';
     default:
-      return 'bg-nkz-bg-secondary text-gray-600 border-nkz-border';
+      return 'bg-nkz-bg-secondary text-nkz-text-secondary border-nkz-border';
   }
 };
 
@@ -147,22 +147,22 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
         {icon}
       </div>
       <div className="flex-1">
-        <p className="text-sm font-semibold text-gray-900">{title}</p>
-        <p className="text-sm text-gray-700">{label}</p>
+        <p className="text-sm font-semibold text-nkz-text-primary">{title}</p>
+        <p className="text-sm text-nkz-text-secondary">{label}</p>
         {extra && <p className="text-xs text-nkz-muted mt-1">{extra}</p>}
       </div>
     </div>
   );
 
   return (
-    <div className="bg-gradient-to-br from-green-50 to-blue-50 border border-nkz-border rounded-lg p-5 space-y-4">
+    <div className="bg-nkz-surface-sunken border border-nkz-border rounded-lg p-5 space-y-4">
       <div className="flex items-center justify-between mb-2">
-        <h4 className="text-base font-bold text-gray-900 flex items-center gap-2">
-          <Sprout className="w-5 h-5 text-nkz-success" />
+        <h4 className="text-base font-bold text-nkz-text-primary flex items-center gap-2">
+          <Sprout className="w-5 h-5 text-nkz-success-strong" />
           Condiciones agronómicas
         </h4>
         <div
-          className="flex items-center gap-1 text-xs text-gray-600 bg-white/80 px-2 py-1 rounded-full"
+          className="flex items-center gap-1 text-xs text-nkz-text-secondary bg-nkz-surface px-2 py-1 rounded-full"
           title={source_confidence === 'SENSOR_REAL' ? 'Datos de sensor real' : 'Datos de modelo meteorológico'}
         >
           {source_confidence === 'SENSOR_REAL' ? (
@@ -180,7 +180,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
       </div>
 
       {/* Expanded metrics grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 gap-3 mb-4">
         {detailRow(
           'Pulverización',
           statusLabel('spraying', semaphores.spraying),
@@ -216,30 +216,30 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
 
       {/* Detailed metrics section */}
       {(metrics?.temperature != null || metrics?.humidity != null || metrics?.delta_t != null || metrics?.water_balance != null) && (
-        <div className="bg-white/60 rounded-lg p-3 border border-nkz-border">
-          <p className="text-xs font-semibold text-gray-700 mb-2">Métricas detalladas</p>
+        <div className="bg-nkz-surface rounded-lg p-3 border border-nkz-border">
+          <p className="text-xs font-semibold text-nkz-text-secondary mb-2">Métricas detalladas</p>
           <div className="grid grid-cols-2 gap-2 text-xs">
             {metrics?.temperature != null && (
               <div className="flex justify-between">
-                <span className="text-gray-600">Temperatura:</span>
-                <span className="font-semibold text-gray-900">{safeFixed(metrics.temperature, 1)}°C</span>
+                <span className="text-nkz-text-secondary">Temperatura:</span>
+                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.temperature, 1)}°C</span>
               </div>
             )}
             {metrics?.humidity != null && (
               <div className="flex justify-between">
-                <span className="text-gray-600">Humedad:</span>
-                <span className="font-semibold text-gray-900">{safeFixed(metrics.humidity, 0)}%</span>
+                <span className="text-nkz-text-secondary">Humedad:</span>
+                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.humidity, 0)}%</span>
               </div>
             )}
             {metrics?.delta_t != null && (
               <div className="flex justify-between">
-                <span className="text-gray-600">Delta T:</span>
-                <span className="font-semibold text-gray-900">{safeFixed(metrics.delta_t, 1)}°C</span>
+                <span className="text-nkz-text-secondary">Delta T:</span>
+                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.delta_t, 1)}°C</span>
               </div>
             )}
             {metrics?.water_balance != null && (
               <div className="flex justify-between">
-                <span className="text-gray-600">Balance hídrico:</span>
+                <span className="text-nkz-text-secondary">Balance hídrico:</span>
                 <span className={`font-semibold ${metrics.water_balance >= 0 ? 'text-nkz-success-strong' : 'text-nkz-danger-strong'}`}>
                   {metrics.water_balance > 0 ? '+' : ''}{safeFixed(metrics.water_balance)} mm
                 </span>

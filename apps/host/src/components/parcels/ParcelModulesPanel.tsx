@@ -120,7 +120,7 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
             {!collapsed && (
                 <div className="px-4 pb-4">
                     {loading ? (
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
+                        <div className="flex items-center gap-2 text-sm text-nkz-text-secondary">
                             <Spinner size="sm" />
                             <span>{t('parcelModules.loading')}</span>
                         </div>

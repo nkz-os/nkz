@@ -86,11 +86,11 @@ export const EntitySearchInput: React.FC<Props> = ({
 
   return (
     <div className="flex flex-col gap-1" ref={ref}>
-      <label className="text-xs font-medium text-gray-600">{t(labelKey)}</label>
+      <label className="text-xs font-medium text-nkz-text-secondary">{t(labelKey)}</label>
       {currentObject ? (
         <div className="flex items-center gap-2 px-3 py-2 bg-nkz-bg-secondary border border-nkz-border rounded-lg text-sm">
           <MapPin className="w-3.5 h-3.5 text-nkz-muted" />
-          <span className="flex-1 truncate text-gray-700">{displayName}</span>
+          <span className="flex-1 truncate text-nkz-text-secondary">{displayName}</span>
           <Button variant="ghost" onClick={handleClear} className="text-nkz-muted hover:text-nkz-danger-strong">
             <X className="w-4 h-4" />
           </Button>
@@ -98,7 +98,7 @@ export const EntitySearchInput: React.FC<Props> = ({
       ) : (
         <Button variant="ghost"
           onClick={() => setOpen(true)}
-          className="px-3 py-2 border border-dashed border-nkz-border rounded-lg text-sm text-nkz-muted hover:border-blue-400 hover:text-nkz-info text-left"
+          className="px-3 py-2 border border-dashed border-nkz-border rounded-lg text-sm text-nkz-muted hover:border-nkz-info hover:text-nkz-info text-left"
         >
           {t('editor.select_entity') || 'Seleccionar entidad...'}
         </Button>
@@ -118,22 +118,22 @@ export const EntitySearchInput: React.FC<Props> = ({
             {searching && <Loader2 className="w-4 h-4 animate-spin text-nkz-muted mr-3" />}
           </div>
           {results.length > 0 && (
-            <div className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto bg-white border border-nkz-border rounded-lg shadow-lg">
+            <div className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto bg-nkz-surface border border-nkz-border rounded-lg shadow-lg">
               {results.map(r => (
                 <ListRow
                   key={r.id}
                   onClick={() => handleSelect(r)}
-                  className="px-3 py-2 hover:bg-nkz-info-soft border-b border-gray-100 last:border-b-0"
-                  leading={<MapPin className="w-3.5 h-3.5 text-blue-400" />}
+                  className="px-3 py-2 hover:bg-nkz-info-soft border-b border-nkz-border last:border-b-0"
+                  leading={<MapPin className="w-3.5 h-3.5 text-nkz-info-strong" />}
                   trailing={<span className="text-xs text-nkz-muted">{r.type}</span>}
                 >
-                  <span className="block text-gray-900 truncate">{r.name}</span>
+                  <span className="block text-nkz-text-primary truncate">{r.name}</span>
                 </ListRow>
               ))}
             </div>
           )}
           {!searching && searchTerm.length >= 2 && results.length === 0 && (
-            <div className="absolute z-20 mt-1 w-full p-3 text-sm text-nkz-muted text-center bg-white border border-nkz-border rounded-lg shadow-lg">
+            <div className="absolute z-20 mt-1 w-full p-3 text-sm text-nkz-muted text-center bg-nkz-surface border border-nkz-border rounded-lg shadow-lg">
               {t('editor.no_results') || 'Sin resultados'}
             </div>
           )}

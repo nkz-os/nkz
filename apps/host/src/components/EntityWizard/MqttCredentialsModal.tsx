@@ -216,7 +216,7 @@ ${JSON.stringify(credentials.example_payload || { temperature: 22.5, humidity: 6
               <div className="flex items-center gap-2 mb-3">
                 <Key className="w-5 h-5 text-nkz-danger-strong" />
                 <h4 className="font-bold text-nkz-danger-strong">{t('wizard.mqtt.api_key_secret')}</h4>
-                <span className="text-xs bg-red-200 text-nkz-danger-strong px-2 py-0.5 rounded-full">{t('wizard.mqtt.once')}</span>
+                <span className="text-xs bg-nkz-danger-soft text-nkz-danger-strong px-2 py-0.5 rounded-full">{t('wizard.mqtt.once')}</span>
               </div>
               <CredentialField 
                 label={t('wizard.mqtt.api_key_label')} 
@@ -254,7 +254,7 @@ ${JSON.stringify(credentials.example_payload || { temperature: 22.5, humidity: 6
             {/* Topics Section */}
             <div className="bg-nkz-surface-sunken rounded-xl p-4">
               <div className="flex items-center gap-2 mb-3">
-                <Zap className="w-4 h-4 text-indigo-600" />
+                <Zap className="w-4 h-4 text-nkz-info-strong" />
                 <h4 className="font-medium text-nkz-info-strong">{t('wizard.mqtt.topics')}</h4>
               </div>
               <div className="space-y-2">

@@ -460,7 +460,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                             <div className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${status === 'active' || status === 'online' || status === 'working'
                                 ? 'bg-nkz-success-soft text-nkz-success-strong'
                                 : status === 'idle'
-                                    ? 'bg-amber-100 text-amber-700'
+                                    ? 'bg-nkz-warning-soft text-nkz-warning-strong'
                                     : status === 'error'
                                         ? 'bg-nkz-danger-soft text-nkz-danger-strong'
                                         : 'bg-nkz-surface-sunken text-nkz-text-secondary'
@@ -682,57 +682,57 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                 <div className="border border-nkz-border rounded-lg p-4 bg-nkz-surface-sunken">
                     <div className="grid grid-cols-2 gap-3">
                         {temperature !== null && (
-                            <div className="bg-gradient-to-br from-red-50 to-orange-50 p-2 rounded-lg border border-red-100">
+                            <div className="bg-nkz-danger-soft p-2 rounded-lg border border-nkz-danger/30">
                                 <div className="flex items-center justify-between mb-1">
                                     <Thermometer className="w-4 h-4 text-nkz-danger-strong" />
-                                    <span className="text-xs text-slate-600">{getMeasurementUnit('temperature') || '°C'}</span>
+                                    <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('temperature') || '°C'}</span>
                                 </div>
                                 <div className="text-lg font-bold text-nkz-danger-strong">{temperature.toFixed(1)}</div>
-                                <div className="text-xs text-slate-600 mt-0.5">{t('weather.temperature')}</div>
+                                <div className="text-xs text-nkz-text-secondary mt-0.5">{t('weather.temperature')}</div>
                             </div>
                         )}
 
                         {humidity !== null && (
-                            <div className="bg-gradient-to-br from-blue-50 to-cyan-50 p-2 rounded-lg border border-blue-100">
+                            <div className="bg-nkz-info-soft p-2 rounded-lg border border-nkz-info/30">
                                 <div className="flex items-center justify-between mb-1">
-                                    <Droplets className="w-4 h-4 text-nkz-info" />
-                                    <span className="text-xs text-slate-600">{getMeasurementUnit('humidity') || '%'}</span>
+                                    <Droplets className="w-4 h-4 text-nkz-info-strong" />
+                                    <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('humidity') || '%'}</span>
                                 </div>
-                                <div className="text-lg font-bold text-nkz-info">{humidity.toFixed(1)}</div>
-                                <div className="text-xs text-slate-600 mt-0.5">{t('weather.humidity')}</div>
+                                <div className="text-lg font-bold text-nkz-info-strong">{humidity.toFixed(1)}</div>
+                                <div className="text-xs text-nkz-text-secondary mt-0.5">{t('weather.humidity')}</div>
                             </div>
                         )}
 
                         {moisture !== null && (
-                            <div className="bg-gradient-to-br from-green-50 to-emerald-50 p-2 rounded-lg border border-green-100">
+                            <div className="bg-nkz-success-soft p-2 rounded-lg border border-nkz-success/30">
                                 <div className="flex items-center justify-between mb-1">
-                                    <Droplets className="w-4 h-4 text-nkz-success" />
-                                    <span className="text-xs text-slate-600">{getMeasurementUnit('moisture') || '%'}</span>
+                                    <Droplets className="w-4 h-4 text-nkz-success-strong" />
+                                    <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('moisture') || '%'}</span>
                                 </div>
                                 <div className="text-lg font-bold text-nkz-success-strong">{moisture.toFixed(1)}</div>
-                                <div className="text-xs text-slate-600 mt-0.5">{t('viewer.telemetry.soil_moisture')}</div>
+                                <div className="text-xs text-nkz-text-secondary mt-0.5">{t('viewer.telemetry.soil_moisture')}</div>
                             </div>
                         )}
 
                         {battery !== null && (
-                            <div className="bg-gradient-to-br from-emerald-50 to-teal-50 p-2 rounded-lg border border-emerald-100">
+                            <div className="bg-nkz-success-soft p-2 rounded-lg border border-nkz-success/30">
                                 <div className="flex items-center justify-between mb-1">
-                                    <Zap className="w-4 h-4 text-emerald-600" />
-                                    <span className="text-xs text-slate-600">{getMeasurementUnit('batteryLevel') || '%'}</span>
+                                    <Zap className="w-4 h-4 text-nkz-success-strong" />
+                                    <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('batteryLevel') || '%'}</span>
                                 </div>
-                                <div className="text-lg font-bold text-emerald-700">{battery.toFixed(1)}</div>
-                                <div className="text-xs text-slate-600 mt-0.5">{t('sensors.battery')}</div>
+                                <div className="text-lg font-bold text-nkz-success-strong">{battery.toFixed(1)}</div>
+                                <div className="text-xs text-nkz-text-secondary mt-0.5">{t('sensors.battery')}</div>
                             </div>
                         )}
 
                         {pressure !== null && (
-                            <div className="bg-gradient-to-br from-purple-50 to-indigo-50 p-2 rounded-lg border border-purple-100">
+                            <div className="bg-nkz-info-soft p-2 rounded-lg border border-nkz-info/30">
                                 <div className="flex items-center justify-between mb-1">
-                                    <Gauge className="w-4 h-4 text-purple-600" />
-                                    <span className="text-xs text-slate-600">{getMeasurementUnit('pressure') || 'hPa'}</span>
+                                    <Gauge className="w-4 h-4 text-nkz-info-strong" />
+                                    <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('pressure') || 'hPa'}</span>
                                 </div>
-                                <div className="text-lg font-bold text-purple-700">{pressure.toFixed(1)}</div>
-                                <div className="text-xs text-slate-600 mt-0.5">{t('weather.pressure')}</div>
+                                <div className="text-lg font-bold text-nkz-info-strong">{pressure.toFixed(1)}</div>
+                                <div className="text-xs text-nkz-text-secondary mt-0.5">{t('weather.pressure')}</div>
                             </div>
                         )}
 
