@@ -1057,6 +1057,30 @@ def delete_iota_device(tenant: str, external_id: str) -> None:
         raise ApiError(502, 'IoT Agent device removal failed', 'iota_device')
 
 
+def delete_own_iota_device(tenant: str, external_id: str, urn: str) -> None:
+    """Remove the agent device only when it maps to `urn`.
+
+    The agent keys a device on its externalId alone, so `Device:<t>:X` and
+    `ManufacturingMachine:<t>:X` share one agent id: the namesake's device is left alone.
+    Absent (404) means nothing to remove. A read that fails removes nothing and answers 502,
+    so the entity (removed last) stays and a retry finishes the job.
+    """
+    try:
+        document = iot_agent.get_device(iota_url(), iota_headers(tenant), external_id)
+    except Exception as exc:
+        if isinstance(exc, iot_agent.IotAgentError) and exc.status_code == 404:
+            return
+        logger.error("IoT Agent read before delete failed, device left in place: device=%s "
+                     "entity=%s error=%s", external_id, urn, type(exc).__name__)
+        raise ApiError(502, 'IoT Agent device read failed; device left in place', 'iota_device')
+    owner = document.get('entity_name')
+    if owner != urn:
+        logger.warning("IoT Agent device belongs to another entity, left in place: device=%s "
+                       "entity=%s owner=%s", external_id, urn, owner)
+        return
+    delete_iota_device(tenant, external_id)
+
+
 @in_step('orion_entity', 'Entity removal failed')
 def delete_orion_entity(tenant: str, urn: str) -> None:
     resp = requests.delete(f"{ORION_URL}/ngsi-ld/v1/entities/{urn}",
@@ -1074,7 +1098,7 @@ def delete_device(tenant: str, urn: str) -> None:
     """
     external_id = parse_device_urn(tenant, urn)
     unlink_and_reconcile(tenant, urn)
-    delete_iota_device(tenant, external_id)
+    delete_own_iota_device(tenant, external_id, urn)
     delete_orion_entity(tenant, urn)
 
 

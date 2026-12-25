@@ -9,7 +9,8 @@ import pytest
 
 from tests.telemetry_fakes import _resp  # noqa: E402
 from tests.telemetry_fakes import (AUTH, PARCEL, PROFILE, TENANT, FakeState, client,
-                                   seed_datalogger, seed_device, wired)
+                                   seed_agent_device, seed_datalogger, seed_device,
+                                   wired)
 
 import dataloggers  # noqa: E402
 import gateways  # noqa: E402
@@ -41,13 +42,15 @@ def post(c, path, body=None):
     return c.post(path, headers=AUTH, content_type="application/json", data=json.dumps(body or {}))
 
 
-def base_state(*, second=False, sensors=("S1",), status="active"):
+def base_state(*, second=False, sensors=("S1",), status="active", agent=False):
     st = FakeState()
     seed_datalogger(st, dl_id=DL, username=ROLE, status=status)
     if second:
         seed_datalogger(st, dl_id=DL2, username=ROLE2)
     for s in sensors:
-        seed_device(st, DL, s)
+        urn = seed_device(st, DL, s)
+        if agent:
+            seed_agent_device(st, s, urn)
     st.profiles["p"] = dict(PROFILE)
     return st
 
@@ -97,7 +100,7 @@ OPS = {
                  lambda s: [d["device_urn"] for d in s["devices"]] == [S1], [DL]),
     "move": (lambda: base_state(second=True), _move, lambda st: st.fail.update(set_role_topics=True),
              lambda s: s["devices"][0]["datalogger_id"] == DL2, [DL2, DL]),
-    "delete_sensor": (lambda: base_state(), _delete_sensor, lambda st: st.fail.update(set_role_topics=True),
+    "delete_sensor": (lambda: base_state(agent=True), _delete_sensor, lambda st: st.fail.update(set_role_topics=True),
                       lambda s: s["devices"] == [], [DL]),
 }
 
@@ -176,7 +179,7 @@ def test_a_failed_operation_starts_no_projection(name, rec):
 
 def test_a_sensor_deleted_after_its_commit_is_projected_even_when_the_agent_refuses(rec):
     # the link row is gone and committed: the gateway must lose that sensor from controlledAsset
-    st = base_state()
+    st = base_state(agent=True)
     r = rec(st)
     st.fail["iota_delete"] = True
     with wired(st):

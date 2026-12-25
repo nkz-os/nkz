@@ -5,7 +5,8 @@ import pytest
 from unittest.mock import patch
 
 from tests.telemetry_fakes import (AUTH, PARCEL, PROFILE, TENANT, FakeState, client,
-                                   seed_datalogger, seed_device, wired)
+                                   seed_agent_device, seed_datalogger, seed_device,
+                                   wired)
 
 DL = "11111111-1111-1111-1111-111111111111"
 DL2 = "22222222-2222-2222-2222-222222222222"
@@ -253,6 +254,7 @@ def test_mqtt_credentials_manager_is_not_called():
 def test_delete_device_cleans_iota_link_and_acl():
     st = _state()
     urn = seed_device(st, DL, "S1")
+    seed_agent_device(st, "S1", urn)
     st.role_topics[ROLE] = {"/KEY123/S1/attrs"}
     with wired(st) as w:
         w.orion.entities[urn] = {"id": urn}
@@ -267,6 +269,7 @@ def test_delete_device_cleans_iota_link_and_acl():
 def test_delete_device_reports_the_failed_step():
     st = _state()
     urn = seed_device(st, DL, "S1")
+    seed_agent_device(st, "S1", urn)
     st.fail["iota_delete"] = True
     with wired(st) as w:
         w.orion.entities[urn] = {"id": urn}
@@ -372,6 +375,7 @@ def test_generic_instance_delete_of_a_registered_device_cleans_everything():
 
     st = _state()
     urn = seed_device(st, DL, "S1")
+    seed_agent_device(st, "S1", urn)
     st.role_topics[ROLE] = {"/KEY123/S1/attrs"}
     app = Flask(__name__)
 
@@ -561,6 +565,7 @@ def test_generic_delete_with_a_failing_link_lookup_is_502_and_deletes_nothing():
 def test_generic_delete_retry_after_a_partial_delete_cleans_the_iota_device():
     st = _state()
     urn = seed_device(st, DL, "S1")
+    seed_agent_device(st, "S1", urn)
     st.fail["iota_delete"] = True
     with wired(st) as w:
         w.orion.entities[urn] = {"id": urn}
