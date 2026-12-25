@@ -1307,6 +1307,7 @@
       },
       "file_label": "O importa-les des d'un fitxer (GPX, KML, KMZ, GeoJSON o CSV)",
       "file_hint": "El nom del punt (o la columna plantCode) és el codi de la planta. Coordenades WGS84.",
+      "file_columns": "Columnes opcionals del CSV: variety, datePlanted, plantStatus, rowNumber, positionInRow, height (m), trunkPerimeter (cm), trunkPerimeterHeight (m), crownDiameter (m).",
       "file_unsupported": "Format no admès: fes servir GPX, KML, KMZ, GeoJSON o CSV.",
       "import_confirm": "Importa",
       "import_failed": "No s'han pogut importar les plantes.",
