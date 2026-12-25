@@ -449,6 +449,7 @@ async def _late_cleanup(sink, entity_id, seed):
            WHERE hypertable_name IN ('telemetry_events', 'telemetry_measurements') AND is_compressed
              AND range_start <= $1 AND range_end > $1""", LATE_AT)
     await sink._pool.execute("DELETE FROM telemetry_events_dlq WHERE entity_id = $1", entity_id)
+    await sink._pool.execute("DELETE FROM notification_inbox_dead WHERE entity_id = $1", entity_id)
     await _delete_readings(sink, seed, LATE)
     await _cleanup(sink, entity_id, LATE)
 
@@ -553,9 +554,9 @@ def test_a_chunk_compressed_again_before_the_retry_is_a_transient_failure_that_k
 @db
 def test_a_cancel_between_the_rollback_and_the_retry_keeps_the_row_and_writes_nothing(monkeypatch):
     """The worker stops after the write's transaction rolled back on the compressed chunk and the chunk
-    was decompressed, before the transaction runs again: the row stays and nothing is written; the next
-    pass writes the reading once. (No other consumer takes the row meanwhile: one consumer per queue,
-    held by the advisory lock, see inbox_consumer.)"""
+    was decompressed, before the transaction runs again: the pass ends as cancelled, the row stays and
+    nothing is written; the next pass writes the reading once. (No other consumer takes the row
+    meanwhile: one consumer per queue, held by the advisory lock, see inbox_consumer.)"""
     entity_id = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
     seed = f"{entity_id}-seed"
 
@@ -565,22 +566,61 @@ def test_a_cancel_between_the_rollback_and_the_retry_keeps_the_row_and_writes_no
             await _old_week_compressed(sink, seed)
             await _enqueue_late(inbox, entity_id)
             decompress = PostgreSQLSink._decompress_at
+            inside = asyncio.Event()
 
-            async def cancelled_after_decompressing(self, conn, event):
-                await decompress(self, conn, event)
-                raise asyncio.CancelledError()
+            async def held_after_decompressing(self, conn, event):
+                found = await decompress(self, conn, event)
+                if not inside.is_set():
+                    inside.set()
+                    await asyncio.sleep(3600)  # between the decompression and the second run
+                return found
 
-            monkeypatch.setattr(PostgreSQLSink, "_decompress_at", cancelled_after_decompressing)
-            with pytest.raises(asyncio.CancelledError):
-                await consumer.run_once()
+            monkeypatch.setattr(PostgreSQLSink, "_decompress_at", held_after_decompressing)
+            task = asyncio.create_task(consumer.run_once())
+            await asyncio.wait_for(inside.wait(), 30)
+            task.cancel()
+            done, _ = await asyncio.wait({task}, timeout=5)
+            outcome = ("cancelled" if task.cancelled() else repr(task.exception())) if done else "kept running"
             after_cancel = await _rows(sink, entity_id)
-            monkeypatch.setattr(PostgreSQLSink, "_decompress_at", decompress)
             await consumer.run_once()  # the next pass, after the restart
-            return after_cancel, await _rows(sink, entity_id)
+            return outcome, after_cancel, await _rows(sink, entity_id), await _dlq(sink, entity_id)
+        finally:
+            await _late_cleanup(sink, entity_id, seed)  # ends with sink.stop(): no connection left in use
+
+    try:
+        assert asyncio.run(scenario()) == ("cancelled", (0, 0, 1), (1, 1, 0), 0)
+    finally:
+        _teardown()
+
+
+@db
+def test_a_failed_decompression_is_a_transient_failure_that_keeps_the_row(monkeypatch):
+    """The decompression itself fails with a server error (a lock or statement timeout, a deadlock):
+    not the record's fault. The row stays with a backoff and nothing is written or dead-lettered."""
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
+    seed = f"{entity_id}-seed"
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        try:
+            await _old_week_compressed(sink, seed)
+            await _enqueue_late(inbox, entity_id)
+            monkeypatch.setattr(PostgreSQLSink, "DECOMPRESS_SQL", "SELECT 1 / 0 WHERE $1::regclass IS NOT NULL")
+            await consumer.run_once()
+            row = await sink._pool.fetchrow(
+                "SELECT attempts, last_error FROM notification_inbox WHERE entity_id = $1", entity_id)
+            dead = await sink._pool.fetchval(
+                "SELECT count(*) FROM notification_inbox_dead WHERE entity_id = $1", entity_id)
+            first = (row and row["attempts"], row and "division by zero" in row["last_error"], dead,
+                     await _dlq(sink, entity_id), await _rows(sink, entity_id))
+            monkeypatch.undo()
+            await sink._pool.execute("UPDATE notification_inbox SET available_at = now() WHERE entity_id = $1", entity_id)
+            await consumer.run_once()
+            return first, await _rows(sink, entity_id)
         finally:
             await _late_cleanup(sink, entity_id, seed)
 
     try:
-        assert asyncio.run(scenario()) == ((0, 0, 1), (1, 1, 0))
+        assert asyncio.run(scenario()) == ((1, True, 0, 0, (0, 0, 1)), (1, 1, 0))
     finally:
         _teardown()

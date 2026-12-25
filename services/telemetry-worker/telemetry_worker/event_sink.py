@@ -81,6 +81,12 @@ class _CompressedChunkInTransaction(TransientWriteError):
     and write() decompresses outside it (see write)."""
 
 
+class ChunkDecompressionError(TransientWriteError):
+    """Decompressing the chunks for a write with an ack failed with a server error (a lock or
+    statement timeout, a deadlock): the record is not at fault. Retried later with the row in
+    the inbox."""
+
+
 class ChunkStillCompressedError(TransientWriteError):
     """The ack transaction, run again after the decompression, met a compressed chunk once
     more: the compression policy compressed it in between, or another chunk. Retried later
@@ -343,10 +349,10 @@ class PostgreSQLSink(EventSink):
         Late data in a compressed chunk, with `ack`: the transaction rolls back, the chunks
         are decompressed outside it, each decompress_chunk its own statement as without an
         ack, and the transaction runs once more. Decompressing inside it would hold the
-        chunk's AccessExclusiveLock until the COMMIT and can close a lock cycle with a reader
-        of that week; the deadlock victim may be the write, and its reading then went to the
-        dead-letter table (PND-929). A compressed chunk met again on that second run raises
-        ChunkStillCompressedError (transient): the row stays, nothing is written.
+        chunk's AccessExclusiveLock until the COMMIT and could close a lock cycle with a
+        reader of that week. A failed decompression (ChunkDecompressionError) and a
+        compressed chunk met again on the second run (ChunkStillCompressedError) are
+        transient: the row stays, nothing is written.
         """
         if not self._pool:
             raise SinkNotStartedError("PostgreSQLSink not started")
@@ -360,7 +366,13 @@ class PostgreSQLSink(EventSink):
                     return await self._write_with_ack(conn, record, event, ack)
                 except _CompressedChunkInTransaction:
                     pass  # rolled back: the row is still in the inbox and nothing is written
-                await self._decompress_at(conn, event)
+                try:
+                    await self._decompress_at(conn, event)
+                except Exception as err:
+                    if is_connection_error(err):
+                        raise
+                    raise ChunkDecompressionError(
+                        f"decompressing for a late write failed: {err!r}") from err
                 try:
                     return await self._write_with_ack(conn, record, event, ack)
                 except _CompressedChunkInTransaction as again:
