@@ -152,6 +152,9 @@ def test_one_free_connection_is_enough_and_nothing_stays_open(monkeypatch):
         def terminate(self):
             opened.remove(self)
 
+        def is_closed(self):  # asyncpg >= 0.32 asks the holder's connection
+            return self not in opened
+
     async def connect(holder):
         if len(opened) >= free:
             await asyncio.sleep(0)

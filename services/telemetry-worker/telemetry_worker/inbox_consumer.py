@@ -8,7 +8,8 @@ one entity per call (a multi-entity call that fails half-way would re-insert the
 rows already written when retried).
 
 Outcomes per row:
-- success: deleted (`ack`, one call per round);
+- success: deleted, by the sink in the transaction that writes the entity
+  (see below), else (nothing written) by the round's `ack`, one call per round;
 - TransientProcessingError (database unavailable, handler not ready): `retry`
   with backoff; `claim_round` then holds that entity's later rows back;
 - any other exception (a bug): `bury` to the dead table, no retry.
@@ -20,10 +21,13 @@ buried row holds nothing back after that: it leaves the inbox, so its successors
 are claimed in the next pass (a one-reading gap, visible in the dead table and
 recoverable with redrive).
 
-Delivery is at least once: a pass killed after processing and before `ack`
-processes the rows again, and the handler's Redis dedup / replay guard keeps
-TimescaleDB free of duplicates. `asyncio.CancelledError` always propagates: a
-cancelled row is neither retried nor buried, it stays in the inbox.
+A row whose entity is written leaves the inbox in the transaction of that write
+(`InboxAck`, see EventSink.write): a pass stopped after the write and before the
+round's `ack`, or cancelled with the insert already run, never writes it again.
+The round's `ack` removes the rows that wrote nothing (filtered, duplicate); for
+those, delivery is at least once and harmless. `asyncio.CancelledError` always
+propagates: a cancelled row is neither retried nor buried, it stays in the inbox
+unless its write committed.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Set, Tuple
 import asyncpg
 from prometheus_client import Counter, Gauge
 
+from telemetry_worker.event_sink import InboxAck
 from telemetry_worker.inbox import InboxRow, NotificationInbox
 from telemetry_worker.notification_handler import TransientProcessingError, process_entities
 
@@ -94,7 +99,7 @@ INBOX_OLDEST_AGE = Gauge(
 INBOX_STATS_FAILED = Counter(
     "inbox_stats_failed_total", "Failed inbox stats refreshes (gauges are NaN meanwhile).", ["queue"])
 
-# process(entities, tenant_id, fallback_observed_at=...): see process_entities.
+# process(entities, tenant_id, fallback_observed_at=..., ack=...): see process_entities.
 ProcessFn = Callable[..., Awaitable[None]]
 
 
@@ -222,7 +227,8 @@ class InboxConsumer:
                 # The row's observed_at stands in for an entity without its own instant:
                 # reprocessing (backoff, crash before the ack, redrive) keeps the same time.
                 await self._process(
-                    [row.payload], row.tenant_id, fallback_observed_at=row.observed_at)
+                    [row.payload], row.tenant_id, fallback_observed_at=row.observed_at,
+                    ack=InboxAck(self._queue, row.id))
             except TransientProcessingError as exc:
                 logger.warning(
                     f"inbox_row_transient_failure {_fmt(context)} error={exc}",

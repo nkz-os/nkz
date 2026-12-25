@@ -8,10 +8,12 @@ Future: swap in KafkaSink when scale demands it (>2000 devices).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -62,6 +64,42 @@ class SinkNotStartedError(RuntimeError):
     """The sink's pool does not exist yet (or any more): nothing can be written now."""
 
 
+class WriteConnectionLostError(ConnectionError):
+    """The write's connection ended under it. asyncpg can report that as a protocol error
+    (InternalClientError, "cannot switch to state ...") when the server's goodbye arrives
+    between two statements; the connection is closed by then. A connection error: retried."""
+
+
+class TransientWriteError(Exception):
+    """The database cannot take this write right now; the record itself is fine. Like a
+    connection error it propagates out of write() (is_connection_error) and the caller
+    retries it later; it is never dead-lettered."""
+
+
+class _CompressedChunkInTransaction(TransientWriteError):
+    """A write inside the ack transaction met a compressed chunk. The transaction rolls back
+    and write() decompresses outside it (see write)."""
+
+
+class ChunkDecompressionError(TransientWriteError):
+    """Decompressing the chunks for a write with an ack failed with a server error (a lock or
+    statement timeout, a deadlock): the record is not at fault. Retried later with the row in
+    the inbox."""
+
+
+class ChunkStillCompressedError(TransientWriteError):
+    """The ack transaction, run again after the decompression, met a compressed chunk once
+    more: the compression policy compressed it in between, or another chunk. Retried later
+    with the row in the inbox."""
+
+
+def _connection_closed(conn: Any) -> bool:
+    try:
+        return conn.is_closed()
+    except asyncpg.exceptions.InterfaceError:  # the pool took a connection the server ended back
+        return True
+
+
 def is_connection_error(err: BaseException) -> bool:
     """True when `err` means the database cannot take writes now, not that the record is bad.
 
@@ -81,6 +119,7 @@ def is_connection_error(err: BaseException) -> bool:
             OSError,
             asyncio.TimeoutError,
             SinkNotStartedError,
+            TransientWriteError,
             *_SERVER_STATE_ERRORS,
         ),
     )
@@ -130,6 +169,19 @@ class TelemetryEvent:
         )
 
 
+@dataclass(frozen=True)
+class InboxAck:
+    """The inbox row an event comes from: its removal commits with the event (see write)."""
+
+    queue: str
+    row_id: int
+
+
+def _savepoint(conn: asyncpg.Connection, active: bool):
+    """A savepoint inside an open transaction (a failed statement leaves it usable); else nothing."""
+    return conn.transaction() if active else contextlib.nullcontext()
+
+
 class EventSink(ABC):
     """Abstract interface for telemetry event persistence."""
 
@@ -142,8 +194,12 @@ class EventSink(ABC):
         """Release resources."""
 
     @abstractmethod
-    async def write(self, event: TelemetryEvent) -> bool:
-        """Persist a single event. True only when it was inserted (not dead-lettered)."""
+    async def write(self, event: TelemetryEvent, ack: Optional[InboxAck] = None) -> bool:
+        """Persist a single event. True only when it was inserted now.
+
+        With `ack`, the event (inserted or dead-lettered) and the removal of that inbox row
+        commit together; a row no longer in the inbox writes nothing (False).
+        """
 
     @abstractmethod
     async def write_batch(self, events: List[TelemetryEvent]) -> List[TelemetryEvent]:
@@ -192,6 +248,9 @@ class PostgreSQLSink(EventSink):
         ORDER BY hypertable_name
     """
     DECOMPRESS_SQL = "SELECT decompress_chunk($1::regclass, if_compressed => true)"
+
+    # The inbox row of the event being written (write with `ack`), in the same transaction.
+    TAKE_INBOX_ROW_SQL = "DELETE FROM notification_inbox WHERE queue = $1 AND id = $2"
 
     COLUMNS = [
         "tenant_id",
@@ -273,32 +332,93 @@ class PostgreSQLSink(EventSink):
             await self._pool.close()
             logger.info("PostgreSQLSink pool closed")
 
-    async def write(self, event: TelemetryEvent) -> bool:
+    async def write(self, event: TelemetryEvent, ack: Optional[InboxAck] = None) -> bool:
         """Persist a single event; a record that cannot be stored is dead-lettered.
 
         Returns True when the event was inserted, False when it was dead-lettered.
         Connection failures (is_connection_error) propagate as-is, never dead-lettered.
         A failed dead-letter insert propagates too (see _dead_letter).
+
+        With `ack` (the inbox consumer), the event and the removal of its inbox row commit
+        in one transaction: a pass stopped before its round's ack, or cancelled with the
+        insert already run on the server, leaves both or neither, so the next pass never
+        writes the reading again. A row no longer in the inbox (already applied) writes
+        nothing and returns False. Any error rolls both back: the row stays in the inbox.
+        An error that left the connection closed is raised as WriteConnectionLostError.
+
+        Late data in a compressed chunk, with `ack`: the transaction rolls back, the chunks
+        are decompressed outside it, each decompress_chunk its own statement as without an
+        ack, and the transaction runs once more. Decompressing inside it would hold the
+        chunk's AccessExclusiveLock until the COMMIT and could close a lock cycle with a
+        reader of that week. A failed decompression (ChunkDecompressionError) and a
+        compressed chunk met again on the second run (ChunkStillCompressedError) are
+        transient: the row stays, nothing is written.
         """
         if not self._pool:
             raise SinkNotStartedError("PostgreSQLSink not started")
 
         record = event.as_tuple()
         async with self._pool.acquire() as conn:
+            if ack is None:
+                return await self._store(conn, record, event, in_transaction=False)
             try:
-                await self._insert_one(conn, record, event)
-            except Exception as insert_err:
-                if is_connection_error(insert_err):
-                    raise
+                try:
+                    return await self._write_with_ack(conn, record, event, ack)
+                except _CompressedChunkInTransaction:
+                    pass  # rolled back: the row is still in the inbox and nothing is written
+                try:
+                    await self._decompress_at(conn, event)
+                except Exception as err:
+                    if is_connection_error(err):
+                        raise
+                    raise ChunkDecompressionError(
+                        f"decompressing for a late write failed: {err!r}") from err
+                try:
+                    return await self._write_with_ack(conn, record, event, ack)
+                except _CompressedChunkInTransaction as again:
+                    raise ChunkStillCompressedError(
+                        f"compressed chunk again after decompressing: {again}") from again
+            except Exception as exc:
+                if not is_connection_error(exc) and _connection_closed(conn):
+                    raise WriteConnectionLostError(
+                        f"connection lost during the write: {exc!r}") from exc
+                raise
+
+    async def _write_with_ack(
+        self, conn: asyncpg.Connection, record: tuple, event: TelemetryEvent, ack: InboxAck
+    ) -> bool:
+        """write() with `ack`: take the inbox row and store the event in one transaction."""
+        async with conn.transaction():
+            taken = await conn.execute(self.TAKE_INBOX_ROW_SQL, ack.queue, ack.row_id)
+            if taken != "DELETE 1":
                 logger.warning(
-                    "Telemetry record not stored (entity_id=%s, device_id=%s, tenant_id=%s): %s - dead-lettering",
-                    event.entity_id, event.device_id, event.tenant_id, insert_err,
+                    f"inbox_row_already_applied queue={ack.queue} inbox_row_id={ack.row_id} "
+                    f"tenant_id={event.tenant_id} entity_id={event.entity_id}"
                 )
-                await self._dead_letter(conn, record, str(insert_err), event)
                 return False
+            return await self._store(conn, record, event, in_transaction=True)
+
+    async def _store(
+        self, conn: asyncpg.Connection, record: tuple, event: TelemetryEvent, in_transaction: bool
+    ) -> bool:
+        """Insert one record, or dead-letter it when it cannot be stored. True when inserted."""
+        try:
+            async with _savepoint(conn, in_transaction):
+                await self._insert_one(conn, record, event, in_transaction)
+        except Exception as insert_err:
+            if is_connection_error(insert_err):
+                raise
+            logger.warning(
+                "Telemetry record not stored (entity_id=%s, device_id=%s, tenant_id=%s): %s - dead-lettering",
+                event.entity_id, event.device_id, event.tenant_id, insert_err,
+            )
+            await self._dead_letter(conn, record, str(insert_err), event)
+            return False
         return True
 
-    async def _insert_one(self, conn: asyncpg.Connection, record: tuple, event: TelemetryEvent) -> None:
+    async def _insert_one(
+        self, conn: asyncpg.Connection, record: tuple, event: TelemetryEvent, in_transaction: bool = False
+    ) -> None:
         """
         INSERT one record. Late data (a lab sample dated weeks ago) can fall in a chunk
         the compression policy already compressed; before TimescaleDB 2.11 inserting
@@ -306,23 +426,38 @@ class PostgreSQLSink(EventSink):
         ON CONFLICT insert fails the same way. Then the compressed chunks covering the
         event time are decompressed and the insert retried once; the compression
         policy recompresses them on its next run. Anything else raises.
+
+        `in_transaction` (the ack transaction): the attempt runs in a savepoint and a
+        compressed chunk raises _CompressedChunkInTransaction instead of decompressing
+        there; write() decompresses outside the transaction (see write).
         """
         try:
-            await conn.execute(self.INSERT_SQL, *record)
+            async with _savepoint(conn, in_transaction):
+                await conn.execute(self.INSERT_SQL, *record)
             return
         except asyncpg.exceptions.FeatureNotSupportedError as err:
             if "compressed chunk" not in str(err):
                 raise
-            chunks = [r["chunk"] for r in await conn.fetch(self.CHUNKS_AT_SQL, event.observed_at)]
-            if not chunks:
+            if in_transaction:
+                raise _CompressedChunkInTransaction(str(err)) from err
+            if not await self._decompress_at(conn, event):
                 raise
-            for chunk in chunks:
-                logger.warning(
-                    "Decompressing chunk %s for late telemetry (entity_id=%s, tenant_id=%s, observed_at=%s)",
-                    chunk, event.entity_id, event.tenant_id, event.observed_at.isoformat(),
-                )
-                await conn.execute(self.DECOMPRESS_SQL, chunk)
         await conn.execute(self.INSERT_SQL, *record)
+
+    async def _decompress_at(self, conn: asyncpg.Connection, event: TelemetryEvent) -> int:
+        """Decompress the compressed chunks covering the event's instant; how many there were.
+
+        Never inside a transaction: each decompress_chunk is its own statement and its locks
+        (AccessExclusiveLock on the chunk's indexes and on its compressed chunk) end with it.
+        """
+        chunks = [r["chunk"] for r in await conn.fetch(self.CHUNKS_AT_SQL, event.observed_at)]
+        for chunk in chunks:
+            logger.warning(
+                "Decompressing chunk %s for late telemetry (entity_id=%s, tenant_id=%s, observed_at=%s)",
+                chunk, event.entity_id, event.tenant_id, event.observed_at.isoformat(),
+            )
+            await conn.execute(self.DECOMPRESS_SQL, chunk)
+        return len(chunks)
 
     async def write_batch(self, events: List[TelemetryEvent]) -> List[TelemetryEvent]:
         """

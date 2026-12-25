@@ -51,7 +51,7 @@ class FakeSink:
         self.dead_letter = dead_letter
         self.inserted = []
 
-    async def write(self, event):
+    async def write(self, event, ack=None):
         if self.dead_letter:
             return False
         self.inserted.append(event)
