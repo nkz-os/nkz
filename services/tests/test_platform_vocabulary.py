@@ -393,8 +393,8 @@ def test_every_emitted_attribute_is_in_the_context(rel_path):
 # the platform context.
 SAMPLING_TERMS = [
     "activeLime", "ammoniumN", "analysisMethod", "boron", "bulkDensity", "calcium",
-    "canopyDiameter", "carbonates", "cec", "chloride", "clay", "coarseFragments",
-    "copper", "dateAnalysed", "datePlanted", "dateSampled", "dateZoned", "electricalConductivity", "hasAgriManagementZone", "hasAgriPlant", "hasAgriPlantReplacement", "height",
+    "carbonates", "cationExchangeCapacity", "chloride", "clay", "coarseFragments",
+    "copper", "crownDiameter", "dateAnalysed", "datePlanted", "dateSampled", "dateZoned", "electricalConductivity", "hasAgriManagementZone", "hasAgriPlant", "hasAgriPlantReplacement", "height",
     "iron", "laboratory", "magnesium", "manganese", "nitrateN", "nitrogen",
     "numberOfSubsamples", "organicCarbon", "organicMatter", "otherResults", "penetrationResistance", "phenologicalStage",
     "phosphorus", "phosphorusAvailable", "phosphorusMethod", "plantCode", "plantStatus", "plantTissue",

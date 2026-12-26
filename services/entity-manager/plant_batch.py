@@ -29,7 +29,8 @@ SAME_SPOT_M = 0.5          # an uncoded point this close to an existing plant is
 MOVED_M = 2.0              # an update that moves a plant farther than this: warning
 MAX_PLANTS = 5000          # per request
 PLANT_STATUS = ("alive", "dead", "removed", "replaced")
-_NUMERIC = ("height", "trunkPerimeter", "trunkPerimeterHeight", "canopyDiameter")
+# Units as in SDM AgriPlant: height m, trunkPerimeter cm, trunkPerimeterHeight m, crownDiameter m
+_NUMERIC = ("height", "trunkPerimeter", "trunkPerimeterHeight", "crownDiameter")
 _TEXT = ("variety",)
 _INT = ("rowNumber", "positionInRow")
 _CODE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")

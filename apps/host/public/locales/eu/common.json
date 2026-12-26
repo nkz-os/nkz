@@ -1281,6 +1281,7 @@
       },
       "file_label": "Edo inportatu fitxategi batetik (GPX, KML, KMZ, GeoJSON edo CSV)",
       "file_hint": "Puntuaren izena (edo plantCode zutabea) da landarearen kodea. WGS84 koordenatuak.",
+      "file_columns": "CSVaren aukerako zutabeak: variety, datePlanted, plantStatus, rowNumber, positionInRow, height (m), trunkPerimeter (cm), trunkPerimeterHeight (m), crownDiameter (m).",
       "file_unsupported": "Formatu ez onartua: erabili GPX, KML, KMZ, GeoJSON edo CSV.",
       "import_confirm": "Inportatu",
       "import_failed": "Ezin izan dira landareak inportatu.",

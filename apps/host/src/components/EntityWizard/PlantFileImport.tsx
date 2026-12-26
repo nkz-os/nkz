@@ -78,6 +78,7 @@ export function PlantFileImport({ parcelId, onImported }: { parcelId: string; on
         className="block w-full text-sm"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = ''; }} />
       <p className="text-xs text-nkz-text-secondary">{t('wizard.plants.file_hint')}</p>
+      <p className="text-xs text-nkz-text-secondary">{t('wizard.plants.file_columns')}</p>
       {error && <p className="text-sm text-nkz-danger" role="alert">{t(error)}{detail ? ` (${detail})` : ''}</p>}
       {written !== null && <p className="text-sm text-nkz-success" role="status">{t('wizard.plants.imported', { count: written })}</p>}
       {preview && (
