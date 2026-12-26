@@ -260,6 +260,8 @@
     "signalMapping": "GreenEnergyGenerator: which measurement feeds each input of the park's algorithm; not modelled in SDM",
     "panelDimension": "SDM PhotovoltaicDevice attribute (dataModel.GreenEnergy), also used on SolarTracker for the panels the tracker carries.",
     "NominalPower": "SDM PhotovoltaicDevice attribute (dataModel.GreenEnergy), also used on SolarTracker for the panels the tracker carries.",
-    "refGreenEnergyGenerator": "SDM GreenEnergyMeasurement relationship (dataModel.GreenEnergy), also used on SolarTracker to link a tracker to its park (GreenEnergyGenerator). Official name kept on purpose; no nkz alias."
+    "refGreenEnergyGenerator": "SDM GreenEnergyMeasurement relationship (dataModel.GreenEnergy), also used on SolarTracker to link a tracker to its park (GreenEnergyGenerator). Official name kept on purpose; no nkz alias.",
+    "crownDiameter": "Official attribute of SDM AgriPlant (crown diameter in m), mapped to the Agrifood subject IRI; published after the pinned Agrifood commit. Smart Data Models gives the same name another IRI in the ParksAndGardens subject (UrbanTree); no platform entity uses that one.",
+    "cationExchangeCapacity": "Official attribute of SDM AgriSoilSample (cmol(+)/kg), mapped to the Agrifood subject IRI; published after the pinned Agrifood commit."
   }
 }
