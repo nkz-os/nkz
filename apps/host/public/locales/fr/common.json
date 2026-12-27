@@ -1,4 +1,14 @@
 {
+  "failure": {
+    "offline": "Le serveur est injoignable.",
+    "timeout": "Le serveur a mis trop de temps à répondre.",
+    "not_allowed": "Vous n'avez pas l'autorisation de le faire.",
+    "not_found": "Il n'existe plus ou est introuvable.",
+    "conflict": "Cela entre en conflit avec l'état actuel des données : rechargez et réessayez.",
+    "invalid": "Les données envoyées ne sont pas valides.",
+    "unavailable": "Le service n'est pas disponible pour le moment : réessayez plus tard.",
+    "unknown": "Réessayez."
+  },
   "delete_dialog": {
     "title_confirm": "Confirmer la suppression",
     "title_blocked": "Suppression impossible",
@@ -2222,6 +2232,8 @@
       "add": "Ajouter",
       "retry": "Réessayer",
       "delete_success": "{{count}} entité(s) supprimée(s) avec succès",
+      "delete_incomplete": "Supprimées : {{deleted}}. Non supprimées : {{failed}}.",
+      "delete_not_allowed": "Vous n'avez pas l'autorisation de les supprimer : un équipement enregistré ne peut être supprimé que par un administrateur ou un installateur.",
       "delete_error": "Erreur lors de la suppression des entités",
       "export_empty": "Aucune ressource à exporter",
       "extra_parcels_one": "+{{count}} parcelle",

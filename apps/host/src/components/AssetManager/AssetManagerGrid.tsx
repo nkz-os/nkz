@@ -31,7 +31,7 @@ import {
   FolderTree,
   Link2,
 } from 'lucide-react';
-import { useAssets } from '@/hooks/useAssets';
+import { AssetDeletionError, useAssets } from '@/hooks/useAssets';
 import { useViewer } from '@/context/ViewerContext';
 import {
   UnifiedAsset,
@@ -209,11 +209,20 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
       toastSuccess(t('entities.assets.delete_success', { count: deleteModal.entities.length }));
       setDeleteModal(null);
       deselectAll();
-    } catch (err: any) {
-      toastError(err.message || t('entities.assets.delete_error'));
-      // Don't close modal on error so user can retry
+    } catch (err: unknown) {
+      if (err instanceof AssetDeletionError) {
+        // One reason when every failure shares it; what was not deleted stays listed and selected.
+        const reasons = new Set(err.failed.map(f => f.reason));
+        const reason = reasons.size === 1 ? err.failed[0].reason : 'unknown';
+        const counts = t('entities.assets.delete_incomplete', { deleted: err.deleted, failed: err.failed.length });
+        toastError(`${counts} ${reason === 'not_allowed' ? t('entities.assets.delete_not_allowed') : t(`failure.${reason}`)}`);
+      } else {
+        toastError(t('entities.assets.delete_error'));
+      }
+      // The dialog listed what was asked for, which no longer holds: close it.
+      setDeleteModal(null);
     }
-  }, [deleteModal, deleteAssets, toastSuccess, toastError, deselectAll]);
+  }, [deleteModal, deleteAssets, toastSuccess, toastError, deselectAll, t]);
 
   const handleSingleDelete = useCallback(async (entity: UnifiedAsset) => {
     // Check dependencies

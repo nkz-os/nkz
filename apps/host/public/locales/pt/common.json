@@ -1,4 +1,14 @@
 {
+  "failure": {
+    "offline": "Não há ligação ao servidor.",
+    "timeout": "O servidor demorou demasiado a responder.",
+    "not_allowed": "Não tem permissão para o fazer.",
+    "not_found": "Já não existe ou não se encontra.",
+    "conflict": "Entra em conflito com o estado atual dos dados: recarregue e tente de novo.",
+    "invalid": "Os dados enviados não são válidos.",
+    "unavailable": "O serviço não está disponível neste momento: tente mais tarde.",
+    "unknown": "Tente de novo."
+  },
   "delete_dialog": {
     "title_confirm": "Confirmar eliminação",
     "title_blocked": "Não é possível eliminar",
@@ -2222,6 +2232,8 @@
       "add": "Adicionar",
       "retry": "Tentar novamente",
       "delete_success": "{{count}} entidade(s) excluída(s) com sucesso",
+      "delete_incomplete": "Eliminadas: {{deleted}}. Por eliminar: {{failed}}.",
+      "delete_not_allowed": "Não tem permissão para as eliminar: um equipamento registado só pode ser eliminado por um administrador ou um técnico instalador.",
       "delete_error": "Erro ao excluir entidades",
       "export_empty": "Não há recursos para exportar",
       "extra_parcels_one": "+{{count}} parcela",

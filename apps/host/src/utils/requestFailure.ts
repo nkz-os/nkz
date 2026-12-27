@@ -29,3 +29,25 @@ export async function pageOrEmpty<T>(fetchPage: () => Promise<T[]>): Promise<T[]
     throw error;
   }
 }
+
+/** Why a request failed, told from its status and transport code only, never from the text it carried. */
+export type FailureReason =
+  | 'offline' | 'timeout' | 'not_allowed' | 'not_found' | 'conflict' | 'invalid' | 'unavailable' | 'unknown';
+
+export function failureReason(error: unknown): FailureReason {
+  const e = (error !== null && typeof error === 'object' ? error : {}) as
+    { code?: unknown; request?: unknown; response?: { status?: unknown } };
+  const status = typeof e.response?.status === 'number' ? e.response.status : null;
+  if (status === null) {
+    if (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') return 'timeout';
+    if (e.code === 'ERR_NETWORK' || e.request !== undefined) return 'offline';
+    return 'unknown';
+  }
+  if (status === 401 || status === 403) return 'not_allowed';
+  if (status === 404) return 'not_found';
+  if (status === 409) return 'conflict';
+  if (status === 400 || status === 422) return 'invalid';
+  if (status === 408 || status === 504) return 'timeout';
+  if (status >= 500) return 'unavailable';
+  return 'unknown';
+}

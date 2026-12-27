@@ -9,6 +9,7 @@ import { logger } from '@/utils/logger';
 import api from '@/services/api';
 import { isGatewayDevice } from '@/utils/deviceIds';
 import { parcelApi } from '@/services/parcelApi';
+import { failureReason, type FailureReason } from '@/utils/requestFailure';
 import { useToastContext } from '@/context/ToastContext';
 import {
   UnifiedAsset,
@@ -34,6 +35,14 @@ export interface UseAssetsOptions {
   initialFilters?: Partial<AssetFilters>;
   /** Initial sort */
   initialSort?: SortConfig;
+}
+
+/** Some of the assets asked to be deleted were not: how many were, and which were not and why. */
+export class AssetDeletionError extends Error {
+  constructor(readonly deleted: number, readonly failed: { id: string; reason: FailureReason }[]) {
+    super(`${failed.length} of ${deleted + failed.length} assets were not deleted`);
+    this.name = 'AssetDeletionError';
+  }
 }
 
 export interface UseAssetsReturn {
@@ -363,17 +372,26 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
         }
       });
       
-      await Promise.allSettled(deletePromises);
-      
-      // Refresh and clear selection
+      const outcomes = await Promise.allSettled(deletePromises);
+      const failed = outcomes.flatMap((outcome, index) =>
+        outcome.status === 'rejected' ? [{ id: ids[index], reason: failureReason(outcome.reason) }] : []);
+      const kept = new Set(failed.map(f => f.id));
+      for (const [index, outcome] of outcomes.entries()) {
+        if (outcome.status === 'rejected') logger.error('[useAssets] Deleting failed:', ids[index], outcome.reason);
+      }
+
+      // Refresh; only what was deleted leaves the selection.
       await fetchAssets(true);
       setSelectedAssets(prev => {
         const next = new Set(prev);
-        ids.forEach(id => next.delete(id));
+        ids.forEach(id => { if (!kept.has(id)) next.delete(id); });
         return next;
       });
-      
+
+      if (failed.length > 0) throw new AssetDeletionError(ids.length - failed.length, failed);
     } catch (err: any) {
+      // A deletion the server refused is the caller's to tell; the list itself loaded fine.
+      if (err instanceof AssetDeletionError) throw err;
       logger.error('[useAssets] Error deleting assets:', err);
       setError(err.message || 'Error al eliminar assets');
       throw err; // Re-throw so caller can handle it

@@ -1,4 +1,14 @@
 {
+  "failure": {
+    "offline": "No hay conexión con el servidor.",
+    "timeout": "El servidor ha tardado demasiado en responder.",
+    "not_allowed": "No tienes permiso para hacerlo.",
+    "not_found": "Ya no existe o no se encuentra.",
+    "conflict": "Choca con el estado actual de los datos: recarga y vuelve a intentarlo.",
+    "invalid": "Los datos enviados no son válidos.",
+    "unavailable": "El servicio no está disponible ahora mismo: inténtalo más tarde.",
+    "unknown": "Inténtalo de nuevo."
+  },
   "delete_dialog": {
     "title_confirm": "Confirmar eliminación",
     "title_blocked": "No se puede eliminar",
@@ -2195,6 +2205,8 @@
       "add": "Añadir",
       "retry": "Reintentar",
       "delete_success": "{{count}} entidad(es) eliminada(s) correctamente",
+      "delete_incomplete": "Eliminadas: {{deleted}}. Sin eliminar: {{failed}}.",
+      "delete_not_allowed": "No tienes permiso para eliminarlas: un equipo registrado solo lo elimina un administrador o un técnico instalador.",
       "delete_error": "Error al eliminar entidades",
       "export_empty": "No hay assets para exportar",
       "extra_parcels_one": "+{{count}} parcela",
