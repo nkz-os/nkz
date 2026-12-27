@@ -172,7 +172,7 @@ export const CookieBanner: React.FC = () => {
                   <Button
                     type="button"
                     onClick={handleAcceptAll}
-                    className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700"
+                    className="px-4 py-2 text-sm font-medium text-nkz-text-on-accent bg-nkz-accent-base rounded-lg hover:bg-nkz-accent-strong"
                   >
                     {t('cookies.accept_all')}
                   </Button>
@@ -192,7 +192,7 @@ export const CookieBanner: React.FC = () => {
                   <Button
                     type="button"
                     onClick={handleSaveCustom}
-                    className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700"
+                    className="px-4 py-2 text-sm font-medium text-nkz-text-on-accent bg-nkz-accent-base rounded-lg hover:bg-nkz-accent-strong"
                   >
                     {t('cookies.save_preferences')}
                   </Button>

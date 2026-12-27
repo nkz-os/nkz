@@ -121,7 +121,7 @@ export const MapToolbar: React.FC<MapToolbarProps> = ({
                     {onAccept && (
                         <Button
                             onClick={onAccept}
-                            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2 font-medium"
+                            className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition-colors flex items-center gap-2 font-medium"
                             title={t('viewer.toolbar.accept')}
                         >
                             <CheckCircle2 className="w-4 h-4" />

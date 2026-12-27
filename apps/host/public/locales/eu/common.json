@@ -1691,8 +1691,6 @@
       "role_farmer_desc": "Ustiategiko panelerako eta datuetarako oinarrizko sarbidea",
       "role_technical_consultant": "Aholkulari teknikoa",
       "role_technical_consultant_desc": "Datu teknikoetarako eta azterketa-moduluetarako sarbidea",
-      "role_device_manager": "Gailu-kudeatzailea",
-      "role_device_manager_desc": "Robot, sentsore eta IoT gailuen kudeaketa",
       "limit_reached": "Zure planaren erabiltzaile-mugara iritsi zara.",
       "platform_only_roles_warning": "PlatformAdmin-ek bakarrik esleitu ditzake PlatformAdmin, TenantAdmin eta GestorCUE rolak.",
       "usage_hint": "Erabiltzaileak"

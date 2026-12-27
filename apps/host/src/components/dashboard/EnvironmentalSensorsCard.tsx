@@ -32,7 +32,7 @@ export const EnvironmentalSensorsCard: React.FC<EnvironmentalSensorsCardProps> =
             {canManageDevices && (
               <Button
                 onClick={() => onOpenWizard('Device')}
-                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition flex items-center gap-2 mx-auto"
+                className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition flex items-center gap-2 mx-auto"
               >
                 <Plus className="w-4 h-4" />
                 {t('sensors.new_sensor')}

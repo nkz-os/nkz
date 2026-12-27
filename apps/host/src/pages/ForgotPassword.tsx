@@ -73,7 +73,7 @@ export const ForgotPassword: React.FC = () => {
           </p>
           <Link
             to="/login"
-            className="inline-block px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium"
+            className="inline-block px-6 py-3 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition font-medium"
           >
             {t('forgot_password.back_to_login')}
           </Link>
@@ -87,7 +87,7 @@ export const ForgotPassword: React.FC = () => {
       <div className="max-w-md w-full bg-white rounded-lg shadow-xl p-8">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-nkz-accent-base rounded-full mb-4">
-            <Mail className="w-8 h-8 text-white" />
+            <Mail className="w-8 h-8 text-nkz-text-on-accent" />
           </div>
           <h1 className="text-3xl font-bold text-gray-900">{t('forgot_password.title')}</h1>
           <p className="text-gray-600 mt-2">{t('forgot_password.subtitle')}</p>
@@ -123,7 +123,7 @@ export const ForgotPassword: React.FC = () => {
           <Button
             type="submit"
             disabled={loading || !email.trim()}
-            className="w-full bg-green-600 text-white py-3 rounded-lg font-medium hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full bg-nkz-accent-base text-nkz-text-on-accent py-3 rounded-lg font-medium hover:bg-nkz-accent-strong focus:outline-none focus:ring-2 focus:ring-nkz-accent-base focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {loading ? (
               <>
