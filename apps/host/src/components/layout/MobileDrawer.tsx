@@ -74,11 +74,11 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
         onClick={onClose}
         className={`flex items-center px-4 py-3 text-base font-medium rounded-lg transition-colors ${
           isActive
-            ? 'bg-nkz-success-soft dark:bg-green-900/30 text-nkz-success-strong dark:text-green-400'
-            : 'text-gray-700 dark:text-gray-300 hover:bg-nkz-bg-secondary dark:hover:bg-gray-800'
+            ? 'bg-nkz-success-soft text-nkz-success-strong'
+            : 'text-nkz-text-secondary hover:bg-nkz-bg-secondary'
         }`}
       >
-        <Icon className={`mr-3 flex-shrink-0 h-5 w-5 ${isActive ? 'text-green-500 dark:text-green-400' : 'text-nkz-muted dark:text-nkz-muted'}`} />
+        <Icon className={`mr-3 flex-shrink-0 h-5 w-5 ${isActive ? 'text-nkz-success-strong' : 'text-nkz-muted'}`} />
         {t(item.label)}
       </Link>
     );
@@ -97,12 +97,12 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
 
       {/* Drawer */}
       <div
-        className={`fixed top-0 left-0 bottom-0 w-80 bg-nkz-surface dark:bg-gray-900 shadow-xl z-50 md:hidden transform transition-transform duration-300 ease-in-out ${
+        className={`fixed top-0 left-0 bottom-0 w-80 bg-nkz-surface shadow-xl z-50 md:hidden transform transition-transform duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between h-16 px-4 border-b border-nkz-border dark:border-gray-700">
+        <div className="flex items-center justify-between h-16 px-4 border-b border-nkz-border">
           <Link to="/dashboard" onClick={onClose} className="flex items-center">
             <img
               src="/nkz-os-logo.svg"
@@ -112,7 +112,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
           </Link>
           <Button variant="ghost"
             onClick={onClose}
-            className="p-2 rounded-md text-nkz-muted dark:text-nkz-muted hover:text-nkz-muted dark:hover:text-nkz-muted hover:bg-nkz-bg-secondary dark:hover:bg-gray-800 transition-colors"
+            className="p-2 rounded-md text-nkz-muted hover:text-nkz-muted hover:bg-nkz-bg-secondary transition-colors"
             aria-label={t("closeMenu")}
           >
             <X className="h-6 w-6" />
@@ -130,8 +130,8 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
             {/* ADDONS Section */}
             {modules && modules.length > 0 && (
               <>
-                <div className="pt-4 pb-2 border-t border-nkz-border dark:border-gray-700">
-                  <div className="px-4 text-xs font-semibold text-nkz-muted dark:text-nkz-muted uppercase tracking-wider">
+                <div className="pt-4 pb-2 border-t border-nkz-border">
+                  <div className="px-4 text-xs font-semibold text-nkz-muted uppercase tracking-wider">
                     {t('navigation.section_modules', { defaultValue: 'Módulos' })}
                   </div>
                 </div>
@@ -146,8 +146,8 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
                       onClick={onClose}
                       className={`flex items-center px-4 py-3 text-base font-medium rounded-lg transition-colors ${
                         isActive
-                          ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
-                          : 'text-gray-700 dark:text-gray-300 hover:bg-nkz-bg-secondary dark:hover:bg-gray-800'
+                          ? 'bg-nkz-success-soft text-nkz-success-strong'
+                          : 'text-nkz-text-secondary hover:bg-nkz-bg-secondary'
                       }`}
                     >
                       <ModuleIcon
@@ -155,7 +155,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
                         alt={moduleLabel(module, language)}
                         variant="nav"
                         className="mr-3"
-                        iconClassName={`mr-3 flex-shrink-0 h-5 w-5 ${isActive ? 'text-emerald-500 dark:text-emerald-400' : 'text-nkz-muted dark:text-nkz-muted'}`}
+                        iconClassName={`mr-3 flex-shrink-0 h-5 w-5 ${isActive ? 'text-nkz-success-strong' : 'text-nkz-muted'}`}
                       />
                       {moduleLabel(module, language)}
                     </Link>
@@ -167,7 +167,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) =
             {/* Admin/Settings Section */}
             {visibleAdminItems.length > 0 && (
               <>
-                <div className="pt-4 pb-2 border-t border-nkz-border dark:border-gray-700 mt-4" />
+                <div className="pt-4 pb-2 border-t border-nkz-border mt-4" />
                 {visibleAdminItems.map((item) => renderNavLink(item))}
               </>
             )}

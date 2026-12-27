@@ -36,7 +36,7 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-nkz-canvas dark:bg-gray-900 transition-colors duration-200 host-protected">
+    <div className="min-h-screen bg-nkz-canvas transition-colors duration-200 host-protected">
       {/* Global Loading Bar */}
       <LoadingBar />
 
@@ -61,18 +61,18 @@ export const Layout: React.FC<LayoutProps> = ({
         {/* Footer */}
         <footer className="mt-auto py-6">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="border-t border-nkz-border dark:border-gray-700 pt-4 flex justify-between items-center">
-              <div className="text-sm text-nkz-muted dark:text-nkz-muted">
+            <div className="border-t border-nkz-border pt-4 flex justify-between items-center">
+              <div className="text-sm text-nkz-muted">
                 {t('layout.copyright')}
               </div>
               <div className="flex items-center space-x-4">
-                <div className="flex items-center text-sm text-nkz-muted dark:text-nkz-muted">
+                <div className="flex items-center text-sm text-nkz-muted">
                   <User className="w-4 h-4 mr-1" />
                   {user?.email}
                 </div>
                 <Button variant="ghost"
                   onClick={handleLogout}
-                  className="flex items-center text-sm text-nkz-muted dark:text-nkz-muted hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                  className="flex items-center text-sm text-nkz-muted hover:text-nkz-text-primary transition-colors"
                 >
                   <LogOut className="w-4 h-4 mr-1" />
                   {t('layout.logout')}
@@ -80,11 +80,11 @@ export const Layout: React.FC<LayoutProps> = ({
               </div>
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-nkz-muted dark:text-nkz-muted">
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-nkz-muted">
               <Button variant="ghost"
                 type="button"
                 onClick={openPreferences}
-                className="underline hover:text-gray-700 dark:hover:text-gray-200"
+                className="underline hover:text-nkz-text-primary"
               >
                 {t('layout.cookie_settings')}
               </Button>
