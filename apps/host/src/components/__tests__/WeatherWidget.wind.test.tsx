@@ -67,6 +67,17 @@ describe('WeatherWidget wind tile', () => {
       expect(tile).not.toHaveTextContent('N/A km/h');
     });
 
+    it('reports the same reading it shows, for the page header', async () => {
+      const onCurrentChange = vi.fn();
+      mockGetParcelWeather.mockImplementation((_id: string, params: { data_type: string }) =>
+        Promise.resolve({ observations: params.data_type === 'HISTORY' ? [observation({ wind_speed_ms: 3.2 })] : [] }));
+      render(<WeatherWidget parcelId="urn:ngsi-ld:AgriParcel:test-tenant:p1" onCurrentChange={onCurrentChange} />);
+      const tile = await windTile();
+      await waitFor(() => expect(tile).toHaveTextContent('12 km/h'));
+      await waitFor(() => expect(onCurrentChange).toHaveBeenLastCalledWith(
+        { state: 'ready', tempC: 24.3, windKmh: 12, precipMm: null }));
+    });
+
     it('shows calm wind as 0 km/h, not as missing', async () => {
       renderWith({ wind_speed_ms: 0, wind_direction_deg: 225 });
       const tile = await windTile();

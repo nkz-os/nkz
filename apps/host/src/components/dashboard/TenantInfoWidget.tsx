@@ -2,17 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
-import { logger } from '@/utils/logger';
-import { isAccessAnswer } from '@/utils/requestFailure';
-import { Clock, Cloud, Sun, CloudRain, Wind } from 'lucide-react';
-import api from '@/services/api';
+import { Clock, Cloud, CloudRain, Wind } from 'lucide-react';
+import type { CurrentConditions } from '@/components/WeatherWidget';
 
-interface WeatherData {
-    temp: number;
-    condition: string;
-    humidity: number;
-    windSpeed: number;
-}
+/** Shown in place of a value the observation does not carry. */
+const NO_VALUE = '—';
 
 interface ForecastDay {
     date: string;
@@ -23,55 +17,30 @@ interface ForecastDay {
     precipitation: number;
 }
 
-export const TenantInfoWidget: React.FC = () => {
+interface TenantInfoWidgetProps {
+    /** The conditions the weather card of the same page is showing; this header never asks for its own. */
+    weather: CurrentConditions;
+    /** Asks the weather card to load again. */
+    onRetryWeather: () => void;
+}
+
+export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onRetryWeather }) => {
     const { user, tenantName } = useAuth();
     const { t } = useI18n();
     const [time, setTime] = useState(new Date());
-    const [weather, setWeather] = useState<WeatherData | null>(null);
     const [forecast, _setForecast] = useState<ForecastDay[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [weatherFailed, setWeatherFailed] = useState(false);
+    const loading = weather.state === 'loading';
 
     useEffect(() => {
         const timer = setInterval(() => setTime(new Date()), 1000);
         return () => clearInterval(timer);
     }, []);
 
-    const fetchWeather = async () => {
-        setLoading(true);
-        setWeatherFailed(false);
-        try {
-            const response = await api.get('/api/weather/observations/latest');
-            const observations = response.data?.observations || [];
-            if (observations.length > 0) {
-                const latest = observations[0];
-                setWeather({
-                    temp: Math.round(latest.temp_avg || latest.temp_max || 20),
-                    condition: latest.precip_mm > 0 ? 'rain' : (latest.temp_avg < 15 ? 'cloudy' : 'sunny'),
-                    humidity: Math.round(latest.humidity_avg || 50),
-                    windSpeed: Math.round((latest.wind_speed_ms || 0) * 3.6) // Convert m/s to km/h
-                });
-            }
-        } catch (error) {
-            // A failed or timed-out request is not "no weather configured".
-            logger.debug('Weather data not available:', error);
-            setWeatherFailed(!isAccessAnswer(error));
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchWeather();
-    }, []);
-
-    const getWeatherIcon = (condition: string, size: string = "w-8 h-8") => {
-        switch (condition.toLowerCase()) {
-            case 'rain': return <CloudRain className={`${size} text-blue-500`} />;
-            case 'cloudy': return <Cloud className={`${size} text-nkz-muted`} />;
-            default: return <Sun className={`${size} text-yellow-500`} />;
-        }
-    };
+    // Rain is the only sky state an observation states; anything else gets a neutral icon.
+    const getWeatherIcon = (condition: string, size: string = "w-8 h-8") =>
+        condition === 'rain'
+            ? <CloudRain className={`${size} text-blue-500`} />
+            : <Cloud className={`${size} text-nkz-muted`} />;
 
     return (
         <div className="bg-nkz-surface rounded-2xl shadow-lg p-6 mb-8">
@@ -117,24 +86,24 @@ export const TenantInfoWidget: React.FC = () => {
                                     <div className="w-12 h-3 bg-nkz-surface-sunken rounded"></div>
                                 </div>
                             </div>
-                        ) : weather ? (
+                        ) : weather.state === 'ready' ? (
                             <div className="flex items-center gap-3">
-                                {getWeatherIcon(weather.condition)}
+                                {getWeatherIcon(weather.precipMm !== null && weather.precipMm > 0 ? 'rain' : 'unknown')}
                                 <div>
                                     <div className="text-2xl font-bold text-nkz-text-primary">
-                                        {weather.temp}°C
+                                        {weather.tempC !== null ? `${weather.tempC.toFixed(1)}°C` : NO_VALUE}
                                     </div>
                                         <div className="text-xs text-nkz-muted flex items-center gap-2">
                                         <span className="flex items-center gap-1">
-                                            <Wind className="w-3 h-3" /> {weather.windSpeed} {t('dashboard.tenant_info.wind_unit')}
+                                            <Wind className="w-3 h-3" /> {weather.windKmh !== null ? `${weather.windKmh} ${t('dashboard.tenant_info.wind_unit')}` : NO_VALUE}
                                         </span>
                                     </div>
                                 </div>
                             </div>
-                        ) : weatherFailed ? (
+                        ) : weather.state === 'failed' ? (
                             <div role="alert" className="text-sm text-nkz-text-secondary">
                                 <p className="mb-1">{t('dashboard.weather_load_failed')}</p>
-                                <Button variant="secondary" size="sm" onClick={fetchWeather}>{t('retry')}</Button>
+                                <Button variant="secondary" size="sm" onClick={onRetryWeather}>{t('retry')}</Button>
                             </div>
                         ) : (
                             <div className="text-sm text-nkz-muted italic">

@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useI18n } from '@/context/I18nContext';
 import { Layout } from '@/components/Layout';
-import { WeatherWidget } from '@/components/WeatherWidget';
+import { WeatherWidget, type CurrentConditions } from '@/components/WeatherWidget';
 import { WeatherAgroPanel } from '@/components/WeatherAgroPanel';
 import { PlanSummaryCard } from '@/components/dashboard/PlanSummaryCard';
 import { ProgressBar } from '@/components/dashboard/ProgressBar';
@@ -49,6 +49,11 @@ export const DashboardImproved: React.FC = () => {
     isLoading, expirationInfo, tenantUsage, loadData, failed, loaded, retryFailed
   } = useDashboardData();
 
+  // The header repeats what the weather card shows; the card is the only one that asks for it.
+  const [currentWeather, setCurrentWeather] = useState<CurrentConditions>(
+    { state: 'loading', tempC: null, windKmh: null, precipMm: null });
+  const [weatherReload, setWeatherReload] = useState(0);
+  const retryWeather = useCallback(() => setWeatherReload((n) => n + 1), []);
   const [showEntityWizard, setShowEntityWizard] = useState(false);
   const [wizardInitialType, setWizardInitialType] = useState<string | undefined>(undefined);
 
@@ -109,7 +114,7 @@ export const DashboardImproved: React.FC = () => {
         )}
 
         {/* ── Tenant header ──────────────────────────────────────────────── */}
-        <TenantInfoWidget />
+        <TenantInfoWidget weather={currentWeather} onRetryWeather={retryWeather} />
 
         {/* ── KPI row ────────────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -208,7 +213,7 @@ export const DashboardImproved: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
           {/* Left: weather stacked */}
           <div className="lg:col-span-3 flex flex-col gap-6">
-            <WeatherWidget />
+            <WeatherWidget onCurrentChange={setCurrentWeather} reloadSignal={weatherReload} />
             <WeatherAgroPanel />
           </div>
         </div>
