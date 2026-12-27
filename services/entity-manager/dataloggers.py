@@ -187,6 +187,40 @@ def is_registered_device_urn(tenant: str, urn: str) -> bool:
     return external_id_of(tenant, urn) is not None
 
 
+def removal_needs_installer(tenant: str, urn: str) -> bool:
+    """Whether removing `urn` takes an installer role.
+
+    A Device of the registered shape always does (a sensor, or a gateway). A machine does only
+    when registration left a fact for it: a datalogger link row, a declared sensor placed on
+    it, or an IoT Agent device that maps to it. Its id's shape is not one, since robot twins
+    and fleet machines share it, and whoever may delete those today still may. An id outside
+    this tenant's registered shape and a lookup that fails count as registered, so a failed
+    read removes nothing.
+    """
+    external_id = external_id_of(tenant, urn)
+    if external_id is None or is_device_type(urn):
+        return True
+    step = 'link'
+    try:
+        if device_link(tenant, urn) or declared_sensors_on_device(tenant, urn):
+            return True
+        step = 'iota_device'
+        try:
+            document = iot_agent.get_device(iota_url(), iota_headers(tenant), external_id)
+        except iot_agent.IotAgentError as exc:
+            if exc.status_code == 404:
+                return False
+            raise
+        owner = document.get('entity_name')
+        if not isinstance(owner, str):
+            raise ValueError('IoT Agent device without an entity_name')
+        return owner == urn
+    except Exception as exc:
+        logger.warning("registration lookup failed, removal kept to installers: tenant=%s entity=%s "
+                       "step=%s error=%s", tenant, urn, step, type(exc).__name__)
+        return True
+
+
 def _dl_id(value) -> str:
     try:
         return str(uuid.UUID(str(value)))
