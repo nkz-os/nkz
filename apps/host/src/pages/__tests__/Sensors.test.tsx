@@ -158,9 +158,12 @@ describe('Sensors page', () => {
   it('says why a sensor could not be deleted', async () => {
     held = [device('a')];
     await show('Probe a');
-    del.mockRejectedValue(Object.assign(new Error('status 502'), { response: { data: { error: 'IoT Agent unreachable' } } }));
+    del.mockRejectedValue(Object.assign(new Error('Request failed with status code 502'),
+      { response: { status: 502, data: { error: 'IoT Agent unreachable' } } }));
     await confirmDeletion();
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith('IoT Agent unreachable'));
+    // In the user's language; what the failing server says stays in the log.
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('sensors.delete_error. failure.unavailable'));
+    expect(toastError.mock.calls.flat().join(' ')).not.toMatch(/IoT Agent|status code/);
     expect(screen.getByText('Probe a', { selector: 'td *' })).toBeTruthy();
   });
 

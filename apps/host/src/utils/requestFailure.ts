@@ -51,3 +51,43 @@ export function failureReason(error: unknown): FailureReason {
   if (status >= 500) return 'unavailable';
   return 'unknown';
 }
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/** What failed, then why, both in the user's language. */
+export function failureText(t: Translate, what: string, reason: FailureReason): string {
+  const subject = what.trim();
+  return `${/[.!?…]$/.test(subject) ? subject : `${subject}.`} ${t(`failure.${reason}`)}`;
+}
+
+/**
+ * The reason a rejection states for the user: only of a request the server
+ * understood and refused (400, 409, 422), a short plain sentence in `error`
+ * or `detail`. A failure of the server or of the network never has one:
+ * what those carry is internal detail.
+ */
+export function statedReason(error: unknown): string | null {
+  const reason = failureReason(error);
+  if (reason !== 'invalid' && reason !== 'conflict') return null;
+  const data = (error as { response?: { data?: unknown } }).response?.data;
+  if (data === null || typeof data !== 'object') return null;
+  const { error: text, detail } = data as { error?: unknown; detail?: unknown };
+  const stated = [text, detail].find((v) => typeof v === 'string' && v.trim() !== '') as string | undefined;
+  return stated !== undefined && stated.length <= 200 ? stated.trim() : null;
+}
+
+/**
+ * The message to show for a failed request: `what` is the already translated
+ * sentence of the action that failed. The text of the response and of the
+ * error can carry internal detail: it goes to the log of the caller, never here.
+ * With `withStatedReason`, a refusal the server explains (see statedReason)
+ * shows that explanation in place of the general reason.
+ */
+export function failureMessage(
+  t: Translate, error: unknown, what: string, options: { withStatedReason?: boolean } = {},
+): string {
+  const stated = options.withStatedReason ? statedReason(error) : null;
+  if (stated === null) return failureText(t, what, failureReason(error));
+  const subject = what.trim();
+  return `${/[.!?…]$/.test(subject) ? subject : `${subject}.`} ${stated}`;
+}

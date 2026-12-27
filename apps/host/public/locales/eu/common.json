@@ -1845,6 +1845,8 @@
     "no_roles": "Rolik esleitu gabe"
   },
   "editor": {
+    "load_error": "Ezin izan da entitatea kargatu",
+    "save_error": "Ezin izan dira aldaketak gorde",
     "title": "Editatu entitatea",
     "unsaved_changes": "Gorde gabeko aldaketak",
     "confirm_discard": "Aldaketak baztertu nahi dituzu?",
@@ -2008,7 +2010,7 @@
     },
     "cadastral": {
       "not_found": "Ez da katastrala informatzioa aurkitu kokaleku honetan.",
-      "error": "Katastrala zerbitzuaren errorea: {{errorMsg}}"
+      "error": "Ezin izan da katastroa kontsultatu"
     },
     "parcel": {
       "new_parcel": "Lursail Berria",
@@ -2048,6 +2050,7 @@
       "clear_selection": "Hautapena garbitu"
     },
     "telemetry": {
+      "load_error": "Ezin izan da telemetria irakurri",
       "realtime": "Denbora Errealeko Telemetria",
       "loading": "Telemetria kargatzen...",
       "no_data": "Ez dago telemetria daturarik disponible",

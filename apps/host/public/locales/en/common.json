@@ -1844,6 +1844,8 @@
     }
   },
   "editor": {
+    "load_error": "The entity could not be loaded",
+    "save_error": "The changes could not be saved",
     "title": "Edit entity",
     "unsaved_changes": "Unsaved changes",
     "confirm_discard": "Discard changes?",
@@ -2015,7 +2017,7 @@
     },
     "cadastral": {
       "not_found": "No cadastral information found for this location.",
-      "error": "Cadastral service error: {{errorMsg}}"
+      "error": "The cadastre could not be queried"
     },
     "parcel": {
       "new_parcel": "New Parcel",
@@ -2055,6 +2057,7 @@
       "clear_selection": "Clear selection"
     },
     "telemetry": {
+      "load_error": "The telemetry could not be read",
       "realtime": "Real-time Telemetry",
       "loading": "Loading telemetry...",
       "no_data": "No telemetry data available",

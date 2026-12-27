@@ -1871,6 +1871,8 @@
     "no_roles": "Aucun rôle attribué"
   },
   "editor": {
+    "load_error": "L'entité n'a pas pu être chargée",
+    "save_error": "Les modifications n'ont pas pu être enregistrées",
     "title": "Modifier l'entité",
     "unsaved_changes": "Modifications non enregistrées",
     "confirm_discard": "Abandonner les modifications ?",
@@ -2034,7 +2036,7 @@
     },
     "cadastral": {
       "not_found": "Aucune information cadastrale trouvée pour cette localisation.",
-      "error": "Erreur du service cadastral : {{errorMsg}}"
+      "error": "Le cadastre n'a pas pu être consulté"
     },
     "parcel": {
       "new_parcel": "Nouvelle Parcelle",
@@ -2074,6 +2076,7 @@
       "clear_selection": "Effacer la sélection"
     },
     "telemetry": {
+      "load_error": "La télémétrie n'a pas pu être lue",
       "realtime": "Télémétrie en Temps Réel",
       "loading": "Chargement de la télémétrie...",
       "no_data": "Aucune donnée de télémétrie disponible",

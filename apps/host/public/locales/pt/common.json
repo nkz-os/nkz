@@ -1871,6 +1871,8 @@
     "no_roles": "Sem funções atribuídas"
   },
   "editor": {
+    "load_error": "Não foi possível carregar a entidade",
+    "save_error": "Não foi possível guardar as alterações",
     "title": "Editar entidade",
     "unsaved_changes": "Alterações por guardar",
     "confirm_discard": "Descartar alterações?",
@@ -2034,7 +2036,7 @@
     },
     "cadastral": {
       "not_found": "Nenhuma informação cadastral encontrada para esta localização.",
-      "error": "Erro do serviço cadastral: {{errorMsg}}"
+      "error": "Não foi possível consultar o cadastro"
     },
     "parcel": {
       "new_parcel": "Nova Parcela",
@@ -2074,6 +2076,7 @@
       "clear_selection": "Limpar seleção"
     },
     "telemetry": {
+      "load_error": "Não foi possível ler a telemetria",
       "realtime": "Telemetria em Tempo Real",
       "loading": "A carregar telemetria...",
       "no_data": "Nenhum dado de telemetria disponível",

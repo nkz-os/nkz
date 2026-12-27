@@ -1871,6 +1871,8 @@
     "no_roles": "Sense rols assignats"
   },
   "editor": {
+    "load_error": "No s'ha pogut carregar l'entitat",
+    "save_error": "No s'han pogut desar els canvis",
     "title": "Edita l'entitat",
     "unsaved_changes": "Canvis sense desar",
     "confirm_discard": "Vols descartar els canvis?",
@@ -2034,7 +2036,7 @@
     },
     "cadastral": {
       "not_found": "No s'ha trobat informació cadastral per a aquesta ubicació.",
-      "error": "Error al consultar el servei cadastral: {{errorMsg}}"
+      "error": "No s'ha pogut consultar el cadastre"
     },
     "parcel": {
       "new_parcel": "Nova Parcel·la",
@@ -2074,6 +2076,7 @@
       "clear_selection": "Neteja la selecció"
     },
     "telemetry": {
+      "load_error": "No s'ha pogut llegir la telemetria",
       "realtime": "Telemetria en Temps Real",
       "loading": "Carregant telemetria...",
       "no_data": "No hi ha dades de telemetria disponibles",

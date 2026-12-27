@@ -1844,6 +1844,8 @@
     }
   },
   "editor": {
+    "load_error": "No se ha podido cargar la entidad",
+    "save_error": "No se han podido guardar los cambios",
     "title": "Editar entidad",
     "unsaved_changes": "Cambios sin guardar",
     "confirm_discard": "¿Descartar cambios?",
@@ -2015,7 +2017,7 @@
     },
     "cadastral": {
       "not_found": "No se encontró información catastral para esta ubicación.",
-      "error": "Error al consultar el servicio catastral: {{errorMsg}}"
+      "error": "No se ha podido consultar el catastro"
     },
     "parcel": {
       "new_parcel": "Nueva Parcela",
@@ -2055,6 +2057,7 @@
       "clear_selection": "Limpiar selección"
     },
     "telemetry": {
+      "load_error": "No se ha podido leer la telemetría",
       "realtime": "Telemetría en Tiempo Real",
       "loading": "Cargando telemetría...",
       "no_data": "No hay datos de telemetría disponibles",

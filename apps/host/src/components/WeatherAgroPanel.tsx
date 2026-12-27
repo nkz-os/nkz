@@ -26,7 +26,7 @@ import { parcelApi } from '@/services/parcelApi';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
-import { isAccessAnswer } from '@/utils/requestFailure';
+import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { Button, Input, ListRow } from '@nekazari/ui-kit';
 
 interface WeatherObservation {
@@ -300,7 +300,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
       }
     } catch (err: any) {
       logger.error('Error loading weather data:', err);
-      const errorMessage = err.response?.data?.detail || err.message || t('weather.agro_panel.error');
+      const errorMessage = failureMessage(t, err, t('weather.error_loading'));
       setError(errorMessage);
       // Clear data on error
       setCurrentWeather(null);
