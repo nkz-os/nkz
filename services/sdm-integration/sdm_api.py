@@ -861,8 +861,11 @@ def create_entity_instance(entity_type):
         # Ensure proper URN format
         if not entity_id.startswith('urn:ngsi-ld:'):
             entity_id = f"urn:ngsi-ld:{entity_type}:{entity_id}"
-        elif entity_id.split(':')[2] != local_name(entity_type):
+        elif data.get('id') and entity_id.split(':')[2] != local_name(entity_type):
             return jsonify({'error': 'The id must be of the entity type'}), 400
+        # urn:ngsi-ld:<type>:<own part>, with no empty part
+        if len(entity_id.split(':')) < 4 or not all(entity_id.split(':')):
+            return jsonify({'error': 'Invalid identifier'}), 400
 
         # The last part of the id becomes the device id in the IoT Agent, one per tenant
         # whatever the entity type: choosing it takes the roles that register sensors.

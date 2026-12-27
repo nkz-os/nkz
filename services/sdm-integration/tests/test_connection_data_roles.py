@@ -163,6 +163,37 @@ def test_an_id_of_another_type_is_refused(sdm, token, entity_type, entity_id):
     prov.assert_not_called()
 
 
+@pytest.mark.parametrize("token", ["Farmer", "TenantAdmin"])
+@pytest.mark.parametrize("entity_id", ["urn:ngsi-ld:", "urn:ngsi-ld:Building", "urn:ngsi-ld:Building:",
+                                       "urn:ngsi-ld:Building::b1", ":", "b1:", 7, ["b1"]])
+def test_a_malformed_id_is_refused(sdm, token, entity_id):
+    status, calls, prov = _post(sdm, token, "Building", id=entity_id)
+    assert (status, calls) == (400, [])
+    prov.assert_not_called()
+
+
+@pytest.mark.parametrize("entity_id, stored", [
+    ("b1", "urn:ngsi-ld:Building:b1"), ("urn:x", "urn:ngsi-ld:Building:urn:x")])
+def test_a_short_id_gets_the_entity_type(sdm, entity_id, stored):
+    status, calls, _ = _post(sdm, "Farmer", "Building", id=entity_id)
+    assert status == 201
+    assert calls[0].kwargs["json"]["id"] == stored
+
+
+def test_a_farmer_creates_a_machine_without_sending_an_id(sdm):
+    status, calls, prov = _post(sdm, "Farmer", "ManufacturingMachine")
+    assert status == 201
+    created = calls[0].kwargs["json"]
+    assert created["type"] == "ManufacturingMachine"
+    assert re.fullmatch(r"urn:ngsi-ld:ManufacturingMachine:[0-9a-f]{16}", created["id"])
+    assert prov.call_args.kwargs["entity_id"] == created["id"]
+
+
+def test_the_generated_id_of_a_prefixed_type_is_accepted(sdm):
+    status, calls, _ = _post(sdm, "Farmer", "sdm:Building")
+    assert status == 201 and calls
+
+
 def test_an_installer_chooses_the_device_id(sdm):
     status, _, prov = _post(sdm, "TenantAdmin", "ManufacturingMachine", id="urn:ngsi-ld:ManufacturingMachine:d1")
     assert status == 201
