@@ -50,8 +50,8 @@ import { Button } from '@nekazari/ui-kit';
 /** The age of a sensor's newest reading. It does not say whether the sensor is well. */
 const SENSOR_COLORS: Record<SensorMark['band'], string> = { live: '#10B981', late: '#F59E0B', old: '#EF4444' };
 const SENSOR_LABEL_REACH_M = 2000;
-/** Height of a sensor label (name and reading, with its background), to pile those of one point. */
-const SENSOR_LABEL_STEP_PX = 40;
+/** Height of a sensor label (name, reading and its age, with the background), to pile those of one point. */
+const SENSOR_LABEL_STEP_PX = 60;
 
 interface CesiumMapProps {
   title?: string;

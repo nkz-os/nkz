@@ -98,7 +98,7 @@ describe('sensor marks', () => {
   it('piles the labels of sensors at the same point, without moving the sensors', () => {
     render(map(marks(['a', 'live', 'x'], ['b', 'live', 'x'], ['c', 'old', 'x'])));
     // a and c are points (-12), b carries an icon (-36); each one a label higher than the one before.
-    expect(['a', 'b', 'c'].map((id) => added[`sensor-${id}`].label.pixelOffset.y)).toEqual([-12, -76, -92]);
+    expect(['a', 'b', 'c'].map((id) => added[`sensor-${id}`].label.pixelOffset.y)).toEqual([-12, -96, -132]);
     expect(['a', 'b', 'c'].map((id) => added[`sensor-${id}`].position)).toEqual(['-2,42', '-2,42', '-2,42']);
   });
 
