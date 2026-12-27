@@ -571,7 +571,8 @@ def delete_instance(entity_type, entity_id):
             # Every step is idempotent and a failed link lookup is a 502, never an
             # Orion-only delete that would orphan the rest.
             try:
-                dataloggers.require_installer(_get_user_roles())
+                if dataloggers.removal_needs_installer(g.tenant, entity_id):
+                    dataloggers.require_installer(_get_user_roles())
                 dataloggers.delete_device(g.tenant, entity_id)
                 import link_confirm
                 link_confirm.device_removed(g.tenant, entity_id, str(g.get('user_id') or g.farmer_id))

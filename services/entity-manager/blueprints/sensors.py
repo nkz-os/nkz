@@ -947,8 +947,9 @@ def change_device_profile(device_urn):
 @require_auth
 @_guard
 def delete_sensor_device(device_urn):
-    _require_installer()
     tenant_id = _tenant()
+    if dataloggers.removal_needs_installer(tenant_id, device_urn):
+        _require_installer()
     dataloggers.delete_device(tenant_id, device_urn)
     # After the entity is gone, so a half-deleted device keeps its deployment and a
     # retry of this call finishes the job (every step is idempotent).
