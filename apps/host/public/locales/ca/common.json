@@ -1,4 +1,21 @@
 {
+  "delete_dialog": {
+    "title_confirm": "Confirma l'eliminació",
+    "title_blocked": "No es pot eliminar",
+    "irreversible": "Aquesta acció no es pot desfer",
+    "deps_found_title": "Dependències trobades",
+    "deps_found_intro": "Aquestes entitats tenen elements associats que cal eliminar o moure primer:",
+    "dep_count": "{{count}} {{type}} associats",
+    "deps_blocked_hint": "Elimina o mou els elements dependents abans de continuar.",
+    "deps_info_title": "Informació sobre dependències",
+    "deps_info_text": "S'han trobat elements associats. Quedaran orfes (apuntant a entitats que ja no existeixen).",
+    "about_to_delete": "Eliminaràs {{count}} entitats:",
+    "and_more": "... i {{count}} més",
+    "type_to_confirm": "Escriu {{word}} per confirmar:",
+    "confirm_word": "ELIMINAR",
+    "checking": "Comprovant dependències...",
+    "deleting": "Eliminant..."
+  },
   "loading": "Carregant...",
   "refresh": "Actualitzar",
   "save": "Desar",

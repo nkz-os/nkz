@@ -112,8 +112,8 @@ describe('Sensors page', () => {
 
   async function confirmDeletion() {
     fireEvent.click(rows()[0]);
-    const input = await screen.findByPlaceholderText(/ELIMINAR/);
-    fireEvent.change(input, { target: { value: 'ELIMINAR' } });
+    const input = await screen.findByPlaceholderText('delete_dialog.confirm_word');
+    fireEvent.change(input, { target: { value: 'delete_dialog.confirm_word' } });
     const buttons = within(input.closest('.fixed') as HTMLElement).getAllByRole('button');
     fireEvent.click(buttons[buttons.length - 1]);
   }

@@ -1,4 +1,21 @@
 {
+  "delete_dialog": {
+    "title_confirm": "Berretsi ezabatzea",
+    "title_blocked": "Ezin da ezabatu",
+    "irreversible": "Ekintza hau ezin da desegin",
+    "deps_found_title": "Mendekotasunak aurkitu dira",
+    "deps_found_intro": "Entitate hauek lotutako elementuak dituzte, eta lehenik ezabatu edo mugitu egin behar dira:",
+    "dep_count": "lotutako {{count}} {{type}}",
+    "deps_blocked_hint": "Ezabatu edo mugitu mendeko elementuak jarraitu aurretik.",
+    "deps_info_title": "Mendekotasunei buruzko informazioa",
+    "deps_info_text": "Lotutako elementuak aurkitu dira. Umezurtz geratuko dira (jada existitzen ez diren entitateei begira).",
+    "about_to_delete": "{{count}} entitate ezabatzera zoaz:",
+    "and_more": "... eta beste {{count}}",
+    "type_to_confirm": "Idatzi {{word}} berresteko:",
+    "confirm_word": "EZABATU",
+    "checking": "Mendekotasunak egiaztatzen...",
+    "deleting": "Ezabatzen..."
+  },
   "loading": "Kargatzen...",
   "refresh": "Eguneratu",
   "save": "Gorde",
