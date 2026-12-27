@@ -116,6 +116,7 @@ def test_the_entity_routes(sdm):
 
 @pytest.mark.parametrize("entity_id", GOOD)
 def test_well_formed_ids_are_created(client, broker, monkeypatch, sdm, entity_id):
+    entity_id = entity_id.replace(":Device:", ":Building:")
     monkeypatch.setattr(sdm, "_check_tenant_limits", lambda tenant, entity_type: True)
     client.post("/sdm/entities/Building/instances", json={"id": entity_id, "name": "x"})
     assert broker[0][1]["json"]["id"] == entity_id
