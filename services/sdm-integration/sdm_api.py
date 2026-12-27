@@ -22,6 +22,8 @@ from api_errors import internal_error
 from entity_utils import generate_entity_id
 from common.csrf_guard import install_csrf_guard
 from common.entity_type_guard import EntityTypeGuard
+from common.installer_roles import is_installer
+from parcel_guard import local_name
 from route_identifiers import install_identifier_check
 from ngsi_read_guard import valid_identifier
 from ngsi_write_guard import attribute_problem
@@ -111,10 +113,6 @@ def mqtt_endpoint_for_devices() -> dict:
 
 # Types that require IoT provisioning
 IOT_ENTITY_TYPES = {'Device', 'AgriSensor', 'Sensor', 'Actuator', 'WeatherStation', 'ManufacturingMachine', 'LivestockAnimal', 'AgriculturalMachine'}
-
-# Who is given the connection data of a new device: the roles that register sensors
-# (INSTALLER_ROLES in entity-manager; a test keeps the two equal).
-CONNECTION_DATA_ROLES = frozenset({'PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant'})
 
 
 def _device_profile_id(attrs: dict):
@@ -843,6 +841,10 @@ def create_entity_instance(entity_type):
         if rejection:
             return rejection
 
+        # The same roles as registering a sensor in entity-manager.
+        if local_name(entity_type) == 'Device' and not is_installer(getattr(g, 'user_roles', None)):
+            return jsonify({'error': 'Insufficient permissions'}), 403
+
         # Check tenant limits
         if not _check_tenant_limits(g.tenant, entity_type):
             return jsonify({
@@ -987,7 +989,7 @@ def create_entity_instance(entity_type):
                 }
                 
                 if iot_result['provisioned']:
-                    if CONNECTION_DATA_ROLES & getattr(g, 'user_roles', frozenset()):
+                    if is_installer(getattr(g, 'user_roles', None)):
                         response_data['mqtt_credentials'] = iot_result['mqtt']
                         # Also at the top level for easier access in Success Modal
                         response_data['api_key'] = iot_result['api_key']

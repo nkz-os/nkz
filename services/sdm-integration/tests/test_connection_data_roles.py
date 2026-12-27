@@ -2,6 +2,7 @@
 
 import ast
 import os
+import re
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -16,6 +17,12 @@ for _p in [_SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")]:
 
 KEY = "tenant-connection-key"
 MQTT = {"api_key": KEY, "device_id": "d1", "topics": {"publish_data": f"/{KEY}/d1/attrs"}}
+BODY = {
+    "name": "a1",
+    "hasDeviceProfile": {"type": "Relationship", "object": "urn:ngsi-ld:DeviceProfile:p1"},
+    "location": {"type": "GeoProperty", "value": {"type": "Point", "coordinates": [1.0, 2.0]}},
+    "controlledAsset": {"type": "Relationship", "object": ["urn:ngsi-ld:AgriParcel:p1"]},
+}
 INSTALLERS = ["PlatformAdmin", "TenantAdmin", "TechnicalConsultant"]
 
 
@@ -57,15 +64,12 @@ def _create(sdm, token, entity_type="LivestockAnimal"):
              "provisioned": True, "mqtt": MQTT, "api_key": KEY, "error": None}) as prov, \
          patch.object(sdm, "_check_tenant_limits", return_value=True):
         resp = sdm.app.test_client().post(
-            f"/sdm/entities/{entity_type}/instances", headers={"Authorization": f"Bearer {token}"}, json={
-                "name": "a1", "hasDeviceProfile": {"type": "Relationship", "object": "urn:ngsi-ld:DeviceProfile:p1"},
-                "location": {"type": "GeoProperty", "value": {"type": "Point", "coordinates": [1.0, 2.0]}},
-                "controlledAsset": {"type": "Relationship", "object": ["urn:ngsi-ld:AgriParcel:p1"]}})
+            f"/sdm/entities/{entity_type}/instances", headers={"Authorization": f"Bearer {token}"}, json=BODY)
     assert post.called and prov.called
     return resp
 
 
-@pytest.mark.parametrize("entity_type", ["LivestockAnimal", "Device", "ManufacturingMachine"])
+@pytest.mark.parametrize("entity_type", ["LivestockAnimal", "Sensor", "ManufacturingMachine"])
 @pytest.mark.parametrize("token", ["Farmer", "GestorCUE", "offline_access,Farmer", "tenantadmin", "none"])
 def test_other_roles_create_without_the_connection_data(sdm, token, entity_type):
     resp = _create(sdm, token, entity_type)
@@ -84,9 +88,37 @@ def test_an_installer_still_gets_it(sdm, role):
     assert (body["mqtt_credentials"], body["api_key"], body["mqtt_topics"]) == (MQTT, KEY, MQTT["topics"])
 
 
-def test_the_roles_are_those_that_register_sensors(sdm):
+@pytest.mark.parametrize("entity_type", ["Device", "sdm:Device"])
+@pytest.mark.parametrize("token", ["Farmer", "GestorCUE", "offline_access,Farmer", "tenantadmin", "none"])
+def test_other_roles_do_not_create_a_device(sdm, token, entity_type):
+    with patch.object(sdm, "requests") as requests, patch.object(sdm, "provision_iot_device") as prov, \
+         patch.object(sdm, "_check_tenant_limits", return_value=True):
+        resp = sdm.app.test_client().post(
+            f"/sdm/entities/{entity_type}/instances", headers={"Authorization": f"Bearer {token}"}, json=BODY)
+    assert resp.status_code == 403
+    assert resp.get_json() == {"error": "Insufficient permissions"}
+    assert requests.method_calls == []
+    prov.assert_not_called()
+
+
+@pytest.mark.parametrize("role", INSTALLERS)
+def test_an_installer_still_creates_a_device(sdm, role):
+    assert _create(sdm, role, "Device").status_code == 201
+
+
+def test_a_type_without_a_device_is_not_affected(sdm):
+    with patch.object(sdm.requests, "post", return_value=MagicMock(status_code=201, text="")) as post, \
+         patch.object(sdm, "_check_tenant_limits", return_value=True):
+        resp = sdm.app.test_client().post(
+            "/sdm/entities/Building/instances", headers={"Authorization": "Bearer Farmer"}, json={"name": "b1"})
+    assert resp.status_code == 201
+    post.assert_called_once()
+
+
+def test_the_roles_are_those_that_register_sensors():
+    from common.installer_roles import INSTALLER_ROLES
+
     path = os.path.join(_SERVICES_DIR, "entity-manager", "dataloggers.py")
     with open(path, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    call, = [n.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "INSTALLER_ROLES"]
-    assert sdm.CONNECTION_DATA_ROLES == set(ast.literal_eval(call.args[0])) == set(INSTALLERS)
+        found = re.search(r"^INSTALLER_ROLES = frozenset\((\{[^}]*\})\)", f.read(), re.M)
+    assert INSTALLER_ROLES == ast.literal_eval(found.group(1)) == set(INSTALLERS)
