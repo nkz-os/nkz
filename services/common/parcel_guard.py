@@ -1,4 +1,4 @@
-"""Which entity ids and payloads belong to an AgriParcel or an AgriPlant.
+"""Which entity ids and payloads belong to an AgriParcel, an AgriPlant or a Device.
 
 Pure rules for the single-writer guards; no Flask import.
 """
@@ -12,6 +12,7 @@ from ngsi_read_guard import percent_decoded
 
 PARCEL_TYPE = "AgriParcel"
 PLANT_TYPE = "AgriPlant"
+DEVICE_TYPE = "Device"
 MAX_HOPS = 5
 # No real entity comes near these bounds; a payload beyond them is refused.
 MAX_TYPE_CHARS = 2048
@@ -147,3 +148,7 @@ def declares_plant(body: object) -> bool:
 
 def creates_plant_id(body: object) -> bool:
     return _creates_id_of(body, PLANT_TYPE)
+
+
+def declares_device(body: object) -> bool:
+    return _declares_type(body, DEVICE_TYPE)

@@ -23,7 +23,7 @@ from entity_utils import generate_entity_id
 from common.csrf_guard import install_csrf_guard
 from common.entity_type_guard import EntityTypeGuard
 from common.installer_roles import is_installer
-from parcel_guard import local_name
+from parcel_guard import declares_device
 from route_identifiers import install_identifier_check
 from ngsi_read_guard import valid_identifier
 from ngsi_write_guard import attribute_problem
@@ -841,8 +841,10 @@ def create_entity_instance(entity_type):
         if rejection:
             return rejection
 
-        # The same roles as registering a sensor in entity-manager.
-        if local_name(entity_type) == 'Device' and not is_installer(getattr(g, 'user_roles', None)):
+        # The same roles as registering a sensor in entity-manager. The entity takes the
+        # type of the URL; a body that names a Device under another one is refused too.
+        names_device = declares_device({'type': entity_type}) or declares_device(data)
+        if names_device and not is_installer(getattr(g, 'user_roles', None)):
             return jsonify({'error': 'Insufficient permissions'}), 403
 
         # Check tenant limits

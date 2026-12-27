@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from unittest.mock import MagicMock, patch
+from urllib.parse import quote
 
 import pytest
 
@@ -99,6 +100,46 @@ def test_other_roles_do_not_create_a_device(sdm, token, entity_type):
     assert resp.get_json() == {"error": "Insufficient permissions"}
     assert requests.method_calls == []
     prov.assert_not_called()
+
+
+IRI = "https://smartdatamodels.org/dataModel.Device/Device"
+NAMES_DEVICE = [
+    {"type": "Device"},
+    {"@type": "Device"},
+    {"type": ["Sensor", "Device"]},
+    {"type": IRI},
+    {"type": "sdm:Device"},
+    {"type": "Thing", "@context": {"Thing": IRI}},
+]
+
+
+@pytest.mark.parametrize("entity_type", ["Building", "Sensor"])
+@pytest.mark.parametrize("extra", NAMES_DEVICE)
+def test_a_device_named_in_the_body_is_refused_too(sdm, entity_type, extra):
+    with patch.object(sdm, "requests") as requests, patch.object(sdm, "provision_iot_device") as prov, \
+         patch.object(sdm, "_check_tenant_limits", return_value=True):
+        resp = sdm.app.test_client().post(
+            f"/sdm/entities/{entity_type}/instances", headers={"Authorization": "Bearer Farmer"}, json={**BODY, **extra})
+    assert resp.status_code == 403
+    assert resp.get_json() == {"error": "Insufficient permissions"}
+    assert requests.method_calls == []
+    prov.assert_not_called()
+
+
+@pytest.mark.parametrize("token", ["Farmer", "TenantAdmin"])
+def test_a_full_iri_in_the_url_matches_no_route(sdm, token):
+    with patch.object(sdm, "requests") as requests:
+        resp = sdm.app.test_client().post(
+            f"/sdm/entities/{quote(IRI, safe='')}/instances", headers={"Authorization": f"Bearer {token}"}, json=BODY)
+    assert resp.status_code == 404
+    assert requests.method_calls == []
+
+
+@pytest.mark.parametrize("extra", [{}, {"type": "Sensor"}, {"type": "PhotovoltaicDevice"},
+                                   {"id": "urn:ngsi-ld:Sensor:Device"}])
+def test_a_body_that_names_no_device_is_not_affected(sdm, extra):
+    with patch.dict(BODY, extra):
+        assert _create(sdm, "Farmer", "Sensor").status_code == 201
 
 
 @pytest.mark.parametrize("role", INSTALLERS)
