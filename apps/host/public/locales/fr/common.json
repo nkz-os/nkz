@@ -1,4 +1,21 @@
 {
+  "delete_dialog": {
+    "title_confirm": "Confirmer la suppression",
+    "title_blocked": "Suppression impossible",
+    "irreversible": "Cette action est irréversible",
+    "deps_found_title": "Dépendances trouvées",
+    "deps_found_intro": "Ces entités ont des éléments associés qu'il faut d'abord supprimer ou déplacer :",
+    "dep_count": "{{count}} {{type}} associés",
+    "deps_blocked_hint": "Supprimez ou déplacez les éléments dépendants avant de continuer.",
+    "deps_info_title": "À propos des dépendances",
+    "deps_info_text": "Des éléments associés ont été trouvés. Ils resteront orphelins (pointant vers des entités qui n'existent plus).",
+    "about_to_delete": "Vous allez supprimer {{count}} entités :",
+    "and_more": "... et {{count}} de plus",
+    "type_to_confirm": "Saisissez {{word}} pour confirmer :",
+    "confirm_word": "SUPPRIMER",
+    "checking": "Vérification des dépendances...",
+    "deleting": "Suppression..."
+  },
   "loading": "Chargement...",
   "refresh": "Actualiser",
   "save": "Enregistrer",

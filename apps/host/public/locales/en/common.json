@@ -1,4 +1,21 @@
 {
+  "delete_dialog": {
+    "title_confirm": "Confirm deletion",
+    "title_blocked": "Cannot delete",
+    "irreversible": "This action cannot be undone",
+    "deps_found_title": "Dependencies found",
+    "deps_found_intro": "These entities have linked items that must be deleted or moved first:",
+    "dep_count": "{{count}} linked {{type}}",
+    "deps_blocked_hint": "Delete or move the dependent items before continuing.",
+    "deps_info_title": "About dependencies",
+    "deps_info_text": "Linked items were found. They will be left orphaned (pointing to entities that no longer exist).",
+    "about_to_delete": "You are about to delete {{count}} entities:",
+    "and_more": "... and {{count}} more",
+    "type_to_confirm": "Type {{word}} to confirm:",
+    "confirm_word": "DELETE",
+    "checking": "Checking dependencies...",
+    "deleting": "Deleting..."
+  },
   "loading": "Loading...",
   "refresh": "Refresh",
   "save": "Save",

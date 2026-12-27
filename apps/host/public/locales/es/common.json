@@ -1,4 +1,21 @@
 {
+  "delete_dialog": {
+    "title_confirm": "Confirmar eliminación",
+    "title_blocked": "No se puede eliminar",
+    "irreversible": "Esta acción no se puede deshacer",
+    "deps_found_title": "Dependencias encontradas",
+    "deps_found_intro": "Estas entidades tienen elementos asociados que hay que eliminar o mover primero:",
+    "dep_count": "{{count}} {{type}} asociados",
+    "deps_blocked_hint": "Elimina o mueve los elementos dependientes antes de continuar.",
+    "deps_info_title": "Información sobre dependencias",
+    "deps_info_text": "Se han encontrado elementos asociados. Quedarán huérfanos (apuntando a entidades que ya no existen).",
+    "about_to_delete": "Vas a eliminar {{count}} entidades:",
+    "and_more": "... y {{count}} más",
+    "type_to_confirm": "Escribe {{word}} para confirmar:",
+    "confirm_word": "ELIMINAR",
+    "checking": "Comprobando dependencias...",
+    "deleting": "Eliminando..."
+  },
   "loading": "Cargando...",
   "refresh": "Actualizar",
   "save": "Guardar",

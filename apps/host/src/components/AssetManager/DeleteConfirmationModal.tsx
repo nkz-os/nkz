@@ -16,6 +16,7 @@ import {
 import { UnifiedAsset } from '@/types/assets';
 import { EntityDependency } from '@/hooks/useEntityDependencies';
 import { Button, Input } from '@nekazari/ui-kit';
+import { useI18n } from '@/context/I18nContext';
 
 // =============================================================================
 // Types
@@ -38,7 +39,8 @@ export interface DeleteConfirmationModalProps {
   isOpen: boolean;
 }
 
-const REQUIRED_CONFIRM_TEXT = 'ELIMINAR';
+/** Placeholder swapped for the confirmation word, so the word can be set in bold inside its sentence. */
+const WORD_SLOT = '\u0000';
 
 // =============================================================================
 // Component
@@ -53,6 +55,8 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
   onCancel,
   isOpen,
 }) => {
+  const { t } = useI18n();
+  const confirmWord = t('delete_dialog.confirm_word');
   const [confirmText, setConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -64,8 +68,10 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
     }
   }, [isOpen]);
 
+  const isWordTyped = confirmText === confirmWord;
+
   const handleConfirm = async () => {
-    if (confirmText !== REQUIRED_CONFIRM_TEXT || isBlockedByDependencies) return;
+    if (!isWordTyped || isBlockedByDependencies) return;
     
     setIsDeleting(true);
     try {
@@ -100,12 +106,13 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
   if (!isOpen) return null;
 
   const isConfirmEnabled = 
-    confirmText === REQUIRED_CONFIRM_TEXT && 
+    isWordTyped && 
     !isBlockedByDependencies && 
     !isDeleting &&
     !isCheckingDependencies;
 
   const entityCount = entities.length;
+  const confirmLabel = t('delete_dialog.type_to_confirm', { word: WORD_SLOT }).split(WORD_SLOT);
   const hasDependencies = dependencies.length > 0;
 
   return (
@@ -133,13 +140,13 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             </div>
             <div>
               <h3 className="text-lg font-semibold text-nkz-text-primary">
-                {isBlockedByDependencies 
-                  ? 'No se puede eliminar'
-                  : 'Confirmar eliminación'
+                {isBlockedByDependencies
+                  ? t('delete_dialog.title_blocked')
+                  : t('delete_dialog.title_confirm')
                 }
               </h3>
               <p className="text-sm text-nkz-muted mt-0.5">
-                Esta acción no se puede deshacer
+                {t('delete_dialog.irreversible')}
               </p>
             </div>
           </div>
@@ -147,7 +154,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             <Button variant="ghost"
               onClick={handleCancel}
               className="p-1 rounded-lg hover:bg-nkz-bg-secondary text-nkz-muted hover:text-nkz-text-secondary transition-colors"
-              aria-label="Cerrar"
+              aria-label={t('close')}
             >
               <X className="w-5 h-5" />
             </Button>
@@ -163,23 +170,24 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
                 <AlertCircle className="w-5 h-5 text-nkz-danger-strong flex-shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <h4 className="font-medium text-nkz-danger-strong mb-2">
-                    Dependencias encontradas
+                    {t('delete_dialog.deps_found_title')}
                   </h4>
                   <p className="text-sm text-nkz-danger-strong mb-3">
-                    Esta(s) entidad(es) tienen elementos asociados que deben ser eliminados o movidos primero:
+                    {t('delete_dialog.deps_found_intro')}
                   </p>
                   <ul className="space-y-2">
                     {dependencies.map((dep, idx) => (
                       <li key={idx} className="text-sm text-nkz-danger-strong">
                         <span className="font-medium">{dep.entityName}</span>
-                        {' '}tiene{' '}
-                        <span className="font-semibold">{dep.dependentCount} {dep.dependentType}</span>
-                        {' '}asociado(s)
+                        {': '}
+                        <span className="font-semibold">
+                          {t('delete_dialog.dep_count', { count: dep.dependentCount, type: dep.dependentType })}
+                        </span>
                       </li>
                     ))}
                   </ul>
                   <p className="text-sm text-nkz-danger-strong mt-3 font-medium">
-                    Por favor, elimine o mueva los elementos dependientes antes de continuar.
+                    {t('delete_dialog.deps_blocked_hint')}
                   </p>
                 </div>
               </div>
@@ -193,10 +201,10 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
                 <AlertTriangle className="w-5 h-5 text-nkz-warning flex-shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <h4 className="font-medium text-nkz-warning-strong mb-2">
-                    Información sobre dependencias
+                    {t('delete_dialog.deps_info_title')}
                   </h4>
                   <p className="text-sm text-nkz-warning-strong">
-                    Se encontraron elementos asociados. Estos quedarán huérfanos (apuntando a entidades que ya no existen).
+                    {t('delete_dialog.deps_info_text')}
                   </p>
                 </div>
               </div>
@@ -206,7 +214,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
           {/* Entities List */}
           <div className="mb-6">
             <p className="text-sm text-nkz-text-secondary mb-3">
-              Estás a punto de eliminar <strong>{entityCount}</strong> entidad(es):
+              {t('delete_dialog.about_to_delete', { count: entityCount })}
             </p>
             <div className="max-h-60 overflow-y-auto border border-nkz-border rounded-lg">
               <ul className="divide-y divide-nkz-border">
@@ -226,7 +234,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
                 ))}
                 {entities.length > 10 && (
                   <li className="p-3 text-sm text-nkz-muted italic bg-nkz-bg-secondary">
-                    ... y {entities.length - 10} más
+                    {t('delete_dialog.and_more', { count: entities.length - 10 })}
                   </li>
                 )}
               </ul>
@@ -237,7 +245,9 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
           {!isBlockedByDependencies && (
             <div>
               <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                Escribe <strong className="text-nkz-danger-strong">{REQUIRED_CONFIRM_TEXT}</strong> para confirmar:
+                {confirmLabel[0]}
+                <strong className="text-nkz-danger-strong">{confirmWord}</strong>
+                {confirmLabel[1] ?? ''}
               </label>
               <Input
                 type="text"
@@ -250,7 +260,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
                 }}
                 disabled={isDeleting || isCheckingDependencies}
                 className="w-full px-4 py-2.5 border border-nkz-border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 disabled:bg-nkz-bg-secondary disabled:cursor-not-allowed font-mono"
-                placeholder={REQUIRED_CONFIRM_TEXT}
+                placeholder={confirmWord}
                 autoFocus
               />
             </div>
@@ -260,7 +270,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
           {isCheckingDependencies && (
             <div className="flex items-center justify-center py-4 gap-2 text-sm text-nkz-text-secondary">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Verificando dependencias...</span>
+              <span>{t('delete_dialog.checking')}</span>
             </div>
           )}
         </div>
@@ -272,7 +282,7 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             disabled={isDeleting || isCheckingDependencies}
             className="px-4 py-2 text-nkz-text-secondary bg-nkz-surface border border-nkz-border rounded-lg hover:bg-nkz-bg-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            Cancelar
+            {t('cancel')}
           </Button>
           <Button variant="ghost"
             onClick={handleConfirm}
@@ -286,12 +296,12 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             {isDeleting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Eliminando...
+                {t('delete_dialog.deleting')}
               </>
             ) : (
               <>
                 <Trash2 className="w-4 h-4" />
-                Eliminar
+                {t('delete')}
               </>
             )}
           </Button>
