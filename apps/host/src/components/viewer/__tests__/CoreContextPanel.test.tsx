@@ -91,6 +91,23 @@ describe('CoreContextPanel battery level', () => {
   });
 });
 
+describe('CoreContextPanel readings of zero', () => {
+  it('shows a temperature of 0 from the first source that has it', () => {
+    selectedEntityType = 'AgriSensor';
+    render(<CoreContextPanel entityData={{ ...base, airTemperature: { type: 'Property', value: 0 } }} />);
+    expect(screen.getByText('weather.temperature')).toBeTruthy();
+    expect(screen.getByText('0.0')).toBeTruthy();
+  });
+
+  it('does not replace a reading of 0 with a later source', () => {
+    selectedEntityType = 'AgriSensor';
+    render(<CoreContextPanel entityData={{ ...base, relativeHumidity: { type: 'Property', value: 0 },
+      humidity: { type: 'Property', value: 55 } }} />);
+    expect(screen.getByText('0.0')).toBeTruthy();
+    expect(screen.queryByText('55.0')).toBeNull();
+  });
+});
+
 describe('CoreContextPanel edit', () => {
   it('opens the entity editor on the selected entity', () => {
     selectedEntityType = 'AgriSensor';
