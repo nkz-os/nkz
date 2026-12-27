@@ -3,13 +3,14 @@
  * tile shows km/h; calm (0) is a value and a missing speed is "N/A".
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { WeatherWidget } from '../WeatherWidget';
 
 const mockGetParcels = vi.fn();
 const mockGetParcelWeather = vi.fn();
 const mockGetLatest = vi.fn();
 const mockGetObservations = vi.fn();
+const mockGetLocations = vi.fn();
 
 vi.mock('@/services/api', () => ({
   default: {
@@ -18,7 +19,7 @@ vi.mock('@/services/api', () => ({
     getLatestWeatherObservations: (...args: unknown[]) => mockGetLatest(...args),
     getWeatherObservations: (...args: unknown[]) => mockGetObservations(...args),
     getWeatherAlerts: () => Promise.resolve({ alerts: [], count: 0 }),
-    getWeatherLocations: () => Promise.resolve([]),
+    getWeatherLocations: (...args: unknown[]) => mockGetLocations(...args),
   },
 }));
 
@@ -48,6 +49,7 @@ describe('WeatherWidget wind tile', () => {
     vi.clearAllMocks();
     mockGetParcels.mockResolvedValue([]);
     mockGetObservations.mockResolvedValue({ observations: [], count: 0 });
+    mockGetLocations.mockResolvedValue([]);
   });
 
   describe('parcel route', () => {
@@ -65,6 +67,51 @@ describe('WeatherWidget wind tile', () => {
       const tile = await windTile();
       await waitFor(() => expect(tile).toHaveTextContent('12 km/h'));
       expect(tile).not.toHaveTextContent('N/A km/h');
+    });
+
+    it('keeps the parcel reading: no other place is asked for while the parcel list decides', async () => {
+      // A late answer for another place used to replace the parcel's reading with "no data".
+      let answerLocations: (value: unknown[]) => void = () => undefined;
+      mockGetLocations.mockReturnValue(new Promise((resolve) => { answerLocations = resolve; }));
+      mockGetParcels.mockResolvedValue([{ id: 'urn:ngsi-ld:AgriParcel:test-tenant:p1', name: 'North' }]);
+      mockGetParcelWeather.mockImplementation((_id: string, params: { data_type: string }) =>
+        Promise.resolve({ observations: params.data_type === 'HISTORY' ? [observation({ wind_speed_ms: 3.2 })] : [] }));
+      render(<WeatherWidget />);
+      const tile = await windTile();
+      await waitFor(() => expect(tile).toHaveTextContent('12 km/h'));
+
+      await act(async () => { answerLocations([]); });
+      expect(screen.getByText('weather.wind')).toBeTruthy();
+      expect(mockGetLocations).not.toHaveBeenCalled();
+    });
+
+    it('shows the latest parcel asked for, even if an earlier one answers after it', async () => {
+      const slow: Array<(value: unknown) => void> = [];
+      mockGetParcelWeather.mockImplementation((id: string, params: { data_type: string }) => {
+        const answer = { observations: params.data_type === 'HISTORY'
+          ? [observation({ wind_speed_ms: id.endsWith(':a') ? 10 : 3.2 })] : [] };
+        return id.endsWith(':a') ? new Promise((resolve) => { slow.push(() => resolve(answer)); }) : Promise.resolve(answer);
+      });
+      const { rerender } = render(<WeatherWidget parcelId="urn:ngsi-ld:AgriParcel:test-tenant:a" />);
+      await waitFor(() => expect(slow).toHaveLength(2));
+      rerender(<WeatherWidget parcelId="urn:ngsi-ld:AgriParcel:test-tenant:b" />);
+      const tile = await windTile();
+      await waitFor(() => expect(tile).toHaveTextContent('12 km/h'));
+
+      await act(async () => { slow.forEach((answer) => answer(undefined)); });
+      expect(await windTile()).toHaveTextContent('12 km/h');
+      expect(screen.queryByText('36 km/h')).toBeNull();
+    });
+
+    it('reports the same reading it shows, for the page header', async () => {
+      const onCurrentChange = vi.fn();
+      mockGetParcelWeather.mockImplementation((_id: string, params: { data_type: string }) =>
+        Promise.resolve({ observations: params.data_type === 'HISTORY' ? [observation({ wind_speed_ms: 3.2 })] : [] }));
+      render(<WeatherWidget parcelId="urn:ngsi-ld:AgriParcel:test-tenant:p1" onCurrentChange={onCurrentChange} />);
+      const tile = await windTile();
+      await waitFor(() => expect(tile).toHaveTextContent('12 km/h'));
+      await waitFor(() => expect(onCurrentChange).toHaveBeenLastCalledWith(
+        { state: 'ready', tempC: 24.3, windKmh: 12, precipMm: null }));
     });
 
     it('shows calm wind as 0 km/h, not as missing', async () => {

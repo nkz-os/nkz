@@ -3,21 +3,23 @@
  * retry, never as the "no parcels" / "nothing configured" empty state. The
  * empty state stays for a correct, empty answer (negative control).
  */
+import { useCallback, useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { WeatherWidget } from '../WeatherWidget';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { WeatherWidget, type CurrentConditions } from '../WeatherWidget';
 import { WeatherAgroPanel } from '../WeatherAgroPanel';
 import { TenantInfoWidget } from '../dashboard/TenantInfoWidget';
 
 const mockGetParcels = vi.fn();
 const mockParcelApiGetParcels = vi.fn();
 const mockGet = vi.fn();
+const mockGetParcelWeather = vi.fn();
 
 vi.mock('@/services/api', () => ({
   default: {
     get: (...args: unknown[]) => mockGet(...args),
     listParcels: (...args: unknown[]) => mockGetParcels(...args),
-    getParcelWeather: () => Promise.resolve({ observations: [] }),
+    getParcelWeather: (...args: unknown[]) => mockGetParcelWeather(...args),
     getParcelAgroStatus: () => Promise.resolve(null),
     getLatestWeatherObservations: () => Promise.resolve([]),
     getWeatherObservations: () => Promise.resolve({ observations: [], count: 0 }),
@@ -47,7 +49,8 @@ const timeout = () => Object.assign(new Error('timeout of 30000ms exceeded'), { 
 const forbidden = () => Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } });
 
 beforeEach(() => {
-  [mockGetParcels, mockParcelApiGetParcels, mockGet].forEach((m) => m.mockReset());
+  [mockGetParcels, mockParcelApiGetParcels, mockGet, mockGetParcelWeather].forEach((m) => m.mockReset());
+  mockGetParcelWeather.mockResolvedValue({ observations: [] });
   localStorage.clear();
 });
 
@@ -99,28 +102,66 @@ describe('WeatherAgroPanel parcel list', () => {
   });
 });
 
+/** The header and the weather card as the dashboard page wires them: the card asks, the header repeats. */
+const HeaderWithCard = () => {
+  const [current, setCurrent] = useState<CurrentConditions>({ state: 'loading', tempC: null, windKmh: null, precipMm: null });
+  const [reload, setReload] = useState(0);
+  const retry = useCallback(() => setReload((n) => n + 1), []);
+  return (
+    <>
+      <header><TenantInfoWidget weather={current} onRetryWeather={retry} /></header>
+      <WeatherWidget onCurrentChange={setCurrent} reloadSignal={reload} />
+    </>
+  );
+};
+const header = () => within(screen.getByRole('banner'));
+
 describe('TenantInfoWidget weather', () => {
   it('shows an error with retry when the request fails, and recovers on retry', async () => {
-    mockGet
+    mockGetParcels
       .mockRejectedValueOnce(timeout())
-      .mockResolvedValueOnce({ data: { observations: [{ temp_avg: 18.2, humidity_avg: 60, wind_speed_ms: 2, precip_mm: 0 }] } });
-    render(<TenantInfoWidget />);
+      .mockResolvedValueOnce([{ id: 'urn:ngsi-ld:AgriParcel:tenant-a:p1', name: 'North' }]);
+    mockGetParcelWeather.mockImplementation((_id: string, params: { data_type: string }) => Promise.resolve({
+      observations: params.data_type === 'HISTORY' ? [{ temp_avg: 18.2, humidity_avg: 60, wind_speed_ms: 2, precip_mm: 0 }] : [],
+    }));
+    render(<HeaderWithCard />);
 
-    const alert = await screen.findByRole('alert');
+    const alert = await header().findByRole('alert');
     expect(alert.textContent).toContain('dashboard.weather_load_failed');
-    expect(screen.queryByText('dashboard.configure_parcel_weather')).toBeNull();
+    expect(header().queryByText('dashboard.configure_parcel_weather')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
-    expect(await screen.findByText('18°C')).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(header().getByRole('button', { name: 'retry' }));
+    expect(await header().findByText('18.2°C')).toBeTruthy();
+    expect(header().getByText(/7 dashboard\.tenant_info\.wind_unit/)).toBeTruthy();
+    expect(header().queryByRole('alert')).toBeNull();
+    // One source: the header never asks on its own.
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('shows the error with retry when the weather request itself fails, and recovers on retry', async () => {
+    mockGetParcels.mockResolvedValue([{ id: 'urn:ngsi-ld:AgriParcel:tenant-a:p1', name: 'North' }]);
+    let failing = true;
+    mockGetParcelWeather.mockImplementation((_id: string, params: { data_type: string }) => failing
+      ? Promise.reject(timeout())
+      : Promise.resolve({ observations: params.data_type === 'HISTORY' ? [{ temp_avg: 18.2, wind_speed_ms: 2 }] : [] }));
+    render(<HeaderWithCard />);
+
+    const alert = await header().findByRole('alert');
+    expect(alert.textContent).toContain('dashboard.weather_load_failed');
+    expect(header().queryByText('dashboard.configure_parcel_weather')).toBeNull();
+
+    failing = false;
+    fireEvent.click(header().getByRole('button', { name: 'retry' }));
+    expect(await header().findByText('18.2°C')).toBeTruthy();
+    expect(header().queryByRole('alert')).toBeNull();
   });
 
   it('keeps the "configure a parcel" hint for a correct empty answer', async () => {
-    mockGet.mockResolvedValue({ data: { observations: [] } });
-    render(<TenantInfoWidget />);
+    mockGetParcels.mockResolvedValue([]);
+    render(<HeaderWithCard />);
 
-    await waitFor(() => expect(screen.getByText('dashboard.configure_parcel_weather')).toBeTruthy());
-    expect(screen.queryByText('dashboard.weather_load_failed')).toBeNull();
+    await waitFor(() => expect(header().getByText('dashboard.configure_parcel_weather')).toBeTruthy());
+    expect(header().queryByText('dashboard.weather_load_failed')).toBeNull();
   });
 });
 
@@ -142,10 +183,20 @@ describe('a 403 is an answer, not a failure', () => {
   });
 
   it('TenantInfoWidget keeps its hint', async () => {
-    mockGet.mockRejectedValue(forbidden());
-    render(<TenantInfoWidget />);
+    mockGetParcels.mockRejectedValue(forbidden());
+    render(<HeaderWithCard />);
 
-    await waitFor(() => expect(screen.getByText('dashboard.configure_parcel_weather')).toBeTruthy());
-    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(header().getByText('dashboard.configure_parcel_weather')).toBeTruthy());
+    expect(header().queryByRole('alert')).toBeNull();
+  });
+
+  it('TenantInfoWidget keeps its hint when the weather request is refused', async () => {
+    mockGetParcels.mockResolvedValue([{ id: 'urn:ngsi-ld:AgriParcel:tenant-a:p1', name: 'North' }]);
+    mockGetParcelWeather.mockRejectedValue(forbidden());
+    render(<HeaderWithCard />);
+
+    await waitFor(() => expect(mockGetParcelWeather).toHaveBeenCalled());
+    await waitFor(() => expect(header().getByText('dashboard.configure_parcel_weather')).toBeTruthy());
+    expect(header().queryByRole('alert')).toBeNull();
   });
 });
