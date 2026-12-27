@@ -106,7 +106,7 @@ const KeycloakLogin: React.FC = () => {
                 setStatus(t('auth.login_error_retry_again'));
               }
             }}
-            className="w-full px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium"
+            className="w-full px-6 py-3 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition font-medium"
           >
             {t('auth.retry_login_button')}
           </Button>

@@ -1717,8 +1717,6 @@
       "role_farmer_desc": "Accés bàsic al tauler i a les dades de l'explotació",
       "role_technical_consultant": "Consultor tècnic",
       "role_technical_consultant_desc": "Accés a dades tècniques i mòduls d'anàlisi",
-      "role_device_manager": "Gestor de dispositius",
-      "role_device_manager_desc": "Gestió de robots, sensors i dispositius IoT",
       "limit_reached": "Has arribat al límit d'usuaris del teu pla.",
       "platform_only_roles_warning": "Només PlatformAdmin pot assignar els rols PlatformAdmin, TenantAdmin i GestorCUE.",
       "usage_hint": "Usuaris"

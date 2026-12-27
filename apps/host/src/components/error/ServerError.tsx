@@ -93,7 +93,7 @@ export const ServerError: React.FC<ServerErrorProps> = ({ error, resetError }) =
             </Button>
             <Link
               to="/dashboard"
-              className="inline-flex items-center px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+              className="inline-flex items-center px-6 py-3 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition-colors"
             >
               <Home className="w-5 h-5 mr-2" />
               Ir al Dashboard

@@ -228,7 +228,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                 <Button
                     type="submit"
                     disabled={!geometry}
-                    className="flex-1 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed font-medium transition-colors"
+                    className="flex-1 px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-md hover:bg-nkz-accent-strong disabled:bg-gray-300 disabled:cursor-not-allowed font-medium transition-colors"
                 >
                     {mode === 'create' ? 'Crear Parcela' : 'Guardar Cambios'}
                 </Button>

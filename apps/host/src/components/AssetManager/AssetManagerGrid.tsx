@@ -355,7 +355,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
                 <div className="w-px h-4 bg-nkz-border mx-1" />
                 <Button
                   onClick={onAddEntity}
-                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors text-sm font-medium"
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-nkz-accent-base text-nkz-text-on-accent hover:bg-nkz-accent-strong transition-colors text-sm font-medium"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">{t('entities.assets.add')}</span>
@@ -498,7 +498,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
               {onAddEntity && !filters.search && filters.categories.length === 0 && (
                 <Button
                   onClick={onAddEntity}
-                  className="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700"
+                  className="flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-nkz-text-on-accent bg-nkz-accent-base rounded-lg hover:bg-nkz-accent-strong"
                 >
                   <Plus className="w-4 h-4" />
                   {t('entities.assets.create_first')}

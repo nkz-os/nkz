@@ -1684,8 +1684,6 @@
       "role_farmer_desc": "Acceso básico al dashboard y datos de la explotación",
       "role_technical_consultant": "Consultor Técnico",
       "role_technical_consultant_desc": "Acceso a datos técnicos y módulos de análisis",
-      "role_device_manager": "Gestor de Dispositivos",
-      "role_device_manager_desc": "Gestión de robots, sensores y dispositivos IoT",
       "limit_reached": "Has alcanzado el límite de usuarios de tu plan.",
       "platform_only_roles_warning": "Solo PlatformAdmin puede asignar los roles PlatformAdmin, TenantAdmin y GestorCUE.",
       "usage_hint": "Usuarios"
