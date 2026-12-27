@@ -75,6 +75,22 @@ describe('CoreContextPanel of a registered sensor', () => {
   });
 });
 
+describe('CoreContextPanel battery level', () => {
+  it('shows the SDM fraction as a whole percentage', () => {
+    selectedEntityType = 'AgriSensor';
+    render(<CoreContextPanel entityData={{ ...base, batteryLevel: { type: 'Property', value: 0.82 } }} />);
+    expect(screen.getByText('sensors.battery')).toBeTruthy();
+    expect(screen.getByText('82')).toBeTruthy();
+    expect(screen.queryByText('0.8')).toBeNull();
+  });
+
+  it('shows no battery tile when the level is unknown', () => {
+    selectedEntityType = 'AgriSensor';
+    render(<CoreContextPanel entityData={{ ...base, batteryLevel: { type: 'Property', value: -1 } }} />);
+    expect(screen.queryByText('sensors.battery')).toBeNull();
+  });
+});
+
 describe('CoreContextPanel edit', () => {
   it('opens the entity editor on the selected entity', () => {
     selectedEntityType = 'AgriSensor';
