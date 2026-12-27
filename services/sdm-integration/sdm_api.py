@@ -23,7 +23,7 @@ from entity_utils import generate_entity_id
 from common.csrf_guard import install_csrf_guard
 from common.entity_type_guard import EntityTypeGuard
 from common.installer_roles import is_installer
-from parcel_guard import declares_device
+from parcel_guard import declares_device, local_name
 from route_identifiers import install_identifier_check
 from ngsi_read_guard import valid_identifier
 from ngsi_write_guard import attribute_problem
@@ -861,7 +861,15 @@ def create_entity_instance(entity_type):
         # Ensure proper URN format
         if not entity_id.startswith('urn:ngsi-ld:'):
             entity_id = f"urn:ngsi-ld:{entity_type}:{entity_id}"
-        
+        elif entity_id.split(':')[2] != local_name(entity_type):
+            return jsonify({'error': 'The id must be of the entity type'}), 400
+
+        # The last part of the id becomes the device id in the IoT Agent, one per tenant
+        # whatever the entity type: choosing it takes the roles that register sensors.
+        if (entity_type in IOT_ENTITY_TYPES and data.get('id')
+                and not is_installer(getattr(g, 'user_roles', None))):
+            return jsonify({'error': 'Insufficient permissions'}), 403
+
         # IoT types: validate everything BEFORE writing to Orion, so a rejected
         # request leaves no orphan entity behind.
         profile_id = None

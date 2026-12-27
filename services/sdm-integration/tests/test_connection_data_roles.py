@@ -135,8 +135,46 @@ def test_a_full_iri_in_the_url_matches_no_route(sdm, token):
     assert requests.method_calls == []
 
 
-@pytest.mark.parametrize("extra", [{}, {"type": "Sensor"}, {"type": "PhotovoltaicDevice"},
-                                   {"id": "urn:ngsi-ld:Sensor:Device"}])
+def _post(sdm, token, entity_type, **extra):
+    """Status, broker calls and provisioning of a creation with an agent that accepts it."""
+    with patch.object(sdm, "requests") as requests, patch.object(sdm, "provision_iot_device", return_value={
+             "provisioned": True, "mqtt": MQTT, "api_key": KEY, "error": None}) as prov, \
+         patch.object(sdm, "_check_tenant_limits", return_value=True):
+        requests.post.return_value = MagicMock(status_code=201, text="")
+        resp = sdm.app.test_client().post(
+            f"/sdm/entities/{entity_type}/instances", headers={"Authorization": f"Bearer {token}"}, json={**BODY, **extra})
+    return resp.status_code, requests.method_calls, prov
+
+
+@pytest.mark.parametrize("entity_id", ["d1", "urn:ngsi-ld:ManufacturingMachine:d1",
+                                       "urn:ngsi-ld:ManufacturingMachine:test-tenant:d1"])
+def test_other_roles_do_not_choose_the_device_id(sdm, entity_id):
+    status, calls, prov = _post(sdm, "Farmer", "ManufacturingMachine", id=entity_id)
+    assert (status, calls) == (403, [])
+    prov.assert_not_called()
+
+
+@pytest.mark.parametrize("token", ["Farmer", "TenantAdmin"])
+@pytest.mark.parametrize("entity_type", ["ManufacturingMachine", "Building"])
+@pytest.mark.parametrize("entity_id", ["urn:ngsi-ld:Device:test-tenant:d1", "urn:ngsi-ld:Sensor:d1", "urn:ngsi-ld:d1"])
+def test_an_id_of_another_type_is_refused(sdm, token, entity_type, entity_id):
+    status, calls, prov = _post(sdm, token, entity_type, id=entity_id)
+    assert (status, calls) == (400, [])
+    prov.assert_not_called()
+
+
+def test_an_installer_chooses_the_device_id(sdm):
+    status, _, prov = _post(sdm, "TenantAdmin", "ManufacturingMachine", id="urn:ngsi-ld:ManufacturingMachine:d1")
+    assert status == 201
+    assert prov.call_args.kwargs["entity_id"] == "urn:ngsi-ld:ManufacturingMachine:d1"
+
+
+def test_other_types_keep_their_own_id(sdm):
+    status, calls, _ = _post(sdm, "Farmer", "Building", id="urn:ngsi-ld:Building:b1")
+    assert status == 201 and calls
+
+
+@pytest.mark.parametrize("extra", [{}, {"type": "Sensor"}, {"type": "PhotovoltaicDevice"}])
 def test_a_body_that_names_no_device_is_not_affected(sdm, extra):
     with patch.dict(BODY, extra):
         assert _create(sdm, "Farmer", "Sensor").status_code == 201
