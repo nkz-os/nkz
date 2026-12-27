@@ -36,13 +36,14 @@ import {
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import { es, enUS, eu } from 'date-fns/locale';
 import { Button, Input } from '@nekazari/ui-kit';
+import { batteryPercent } from '@/utils/batteryLevel';
 
 interface SensorEntity {
   id: string;
   type: string;
   name?: { value: string };
   description?: { value: string };
-  batteryLevel?: { value: number; observedAt?: string };
+  batteryLevel?: { value: number; unitCode?: string; observedAt?: string };
   location?: { value: any };
   observedAt?: string;
   // Dynamic attributes
@@ -405,7 +406,7 @@ export const Sensors: React.FC = () => {
               ) : (
                 shown.map((sensor) => {
                     const status = getStatus(sensor);
-                    const battery = sensor.batteryLevel?.value;
+                    const battery = batteryPercent(sensor.batteryLevel?.value, sensor.batteryLevel?.unitCode);
                     // Find most recent observedAt from any NGSI-LD attribute
                     let lastSignalDate: string | undefined;
                     for (const val of Object.values(sensor)) {
@@ -460,7 +461,7 @@ export const Sensors: React.FC = () => {
                           )}
                         </td>
                         <td className="px-6 py-4">
-                          {battery !== undefined ? (
+                          {battery !== null ? (
                             <div className="flex items-center gap-2">
                               <Battery className={`w-4 h-4 ${battery > 50 ? 'text-green-500' :
                                   battery > 20 ? 'text-yellow-500' : 'text-nkz-danger-strong'

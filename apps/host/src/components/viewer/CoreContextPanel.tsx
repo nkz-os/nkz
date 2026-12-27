@@ -9,6 +9,7 @@ import { useViewer } from '@/context/ViewerContext';
 import { useModules } from '@/context/ModuleContext';
 import { useI18n } from '@/context/I18nContext';
 import { moduleLabel } from '@/utils/moduleI18n';
+import { batteryPercent } from '@/utils/batteryLevel';
 import { ParcelDetailsPanel } from '@/components/parcels/ParcelDetailsPanel';
 import { TimelineView } from '@/components/Timeline/TimelineView';
 import { useTelemetry } from '@/hooks/useTelemetry';
@@ -610,8 +611,10 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
         || getEntityAttrValue('relativeHumidity') || getEntityAttrValue('humidity');
     const moisture = getMeasurementValue('moisture') || getMeasurementValue('soilMoisture')
         || getEntityAttrValue('soilMoisture') || getEntityAttrValue('moisture');
-    const battery = getMeasurementValue('batteryLevel') || getMeasurementValue('battery')
-        || getEntityAttrValue('batteryLevel');
+    const batteryMeasured = getMeasurementValue('batteryLevel');
+    const battery = batteryMeasured !== null
+        ? batteryPercent(batteryMeasured, getMeasurementUnit('batteryLevel'))
+        : batteryPercent(getMeasurementValue('battery') ?? getEntityAttrValue('batteryLevel'));
     const pressure = getMeasurementValue('pressure') || getMeasurementValue('atmosphericPressure')
         || getEntityAttrValue('atmosphericPressure') || getEntityAttrValue('pressure');
 
@@ -718,9 +721,9 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                             <div className="bg-nkz-success-soft p-2 rounded-lg border border-nkz-success/30">
                                 <div className="flex items-center justify-between mb-1">
                                     <Zap className="w-4 h-4 text-nkz-success-strong" />
-                                    <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('batteryLevel') || '%'}</span>
+                                    <span className="text-xs text-nkz-text-secondary">%</span>
                                 </div>
-                                <div className="text-lg font-bold text-nkz-success-strong">{battery.toFixed(1)}</div>
+                                <div className="text-lg font-bold text-nkz-success-strong">{battery}</div>
                                 <div className="text-xs text-nkz-text-secondary mt-0.5">{t('sensors.battery')}</div>
                             </div>
                         )}
