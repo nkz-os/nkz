@@ -597,7 +597,8 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
         {/* Grid View */}
         {!isLoading && !error && filteredAssets.length > 0 && viewMode === 'grid' && (
           <div className="h-full overflow-auto p-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {/* Two columns: the grid lives in the viewer's side panel, whose width does not follow the window. */}
+            <div className="grid grid-cols-2 gap-3">
               {filteredAssets.map(asset => (
                 <AssetGridCard
                   key={asset.id}
