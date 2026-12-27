@@ -591,10 +591,10 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
         // Check top-level first
         let attr = entityData[key];
         // Fallback: getWeatherStations() nests telemetry under "readings"
-        if (!attr && entityData.readings && typeof entityData.readings === 'object') {
+        if (attr == null && entityData.readings && typeof entityData.readings === 'object') {
             attr = entityData.readings[key];
         }
-        if (!attr) return null;
+        if (attr == null) return null;
         if (typeof attr === 'number') return attr;
         if (typeof attr === 'object' && attr !== null && 'value' in attr) {
             const v = (attr as any).value;
@@ -605,18 +605,19 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
     };
 
     // Try telemetry API first, fall back to NGSI-LD entity data
-    const temperature = getMeasurementValue('temperature') || getMeasurementValue('airTemperature')
-        || getEntityAttrValue('airTemperature') || getEntityAttrValue('temperature');
-    const humidity = getMeasurementValue('humidity') || getMeasurementValue('relativeHumidity')
-        || getEntityAttrValue('relativeHumidity') || getEntityAttrValue('humidity');
-    const moisture = getMeasurementValue('moisture') || getMeasurementValue('soilMoisture')
-        || getEntityAttrValue('soilMoisture') || getEntityAttrValue('moisture');
+    // A reading of 0 is a value: only a missing one falls through to the next source.
+    const temperature = getMeasurementValue('temperature') ?? getMeasurementValue('airTemperature')
+        ?? getEntityAttrValue('airTemperature') ?? getEntityAttrValue('temperature');
+    const humidity = getMeasurementValue('humidity') ?? getMeasurementValue('relativeHumidity')
+        ?? getEntityAttrValue('relativeHumidity') ?? getEntityAttrValue('humidity');
+    const moisture = getMeasurementValue('moisture') ?? getMeasurementValue('soilMoisture')
+        ?? getEntityAttrValue('soilMoisture') ?? getEntityAttrValue('moisture');
     const batteryMeasured = getMeasurementValue('batteryLevel');
     const battery = batteryMeasured !== null
         ? batteryPercent(batteryMeasured, getMeasurementUnit('batteryLevel'))
         : batteryPercent(getMeasurementValue('battery') ?? getEntityAttrValue('batteryLevel'));
-    const pressure = getMeasurementValue('pressure') || getMeasurementValue('atmosphericPressure')
-        || getEntityAttrValue('atmosphericPressure') || getEntityAttrValue('pressure');
+    const pressure = getMeasurementValue('pressure') ?? getMeasurementValue('atmosphericPressure')
+        ?? getEntityAttrValue('atmosphericPressure') ?? getEntityAttrValue('pressure');
 
     // Extract most recent observedAt from NGSI-LD entity attributes
     const entityObservedAt = (() => {

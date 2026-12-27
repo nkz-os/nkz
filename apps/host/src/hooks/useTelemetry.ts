@@ -243,8 +243,8 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
     if (!latestTelemetry?.payload) return null;
     
     // Try different key formats
-    const value = latestTelemetry.payload[key] || 
-                  latestTelemetry.payload[key.toLowerCase()] ||
+    const value = latestTelemetry.payload[key] ??
+                  latestTelemetry.payload[key.toLowerCase()] ??
                   latestTelemetry.payload[key.toUpperCase()];
     
     if (typeof value === 'number') return value;
@@ -257,8 +257,8 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
   const getMeasurementUnit = useCallback((key: string): string => {
     if (!latestTelemetry?.payload) return '';
     
-    const value = latestTelemetry.payload[key] || 
-                  latestTelemetry.payload[key.toLowerCase()] ||
+    const value = latestTelemetry.payload[key] ??
+                  latestTelemetry.payload[key.toLowerCase()] ??
                   latestTelemetry.payload[key.toUpperCase()];
     
     if (typeof value === 'object' && value !== null) {
