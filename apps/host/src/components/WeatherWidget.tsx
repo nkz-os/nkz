@@ -203,17 +203,23 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveParcelId, effectiveMunicipalityCode, municipalityCode, homeLocation, reloadSignal, loadingParcels, parcels.length]);
 
-  const loadWeatherFromPrimaryLocation = async () => {
+  // Each load takes a number; only the latest one may write. An answer that
+  // arrives after a newer load started (another parcel, a retry) is dropped.
+  const weatherRequest = useRef(0);
+  const isStale = (request: number) => request !== weatherRequest.current;
+
+  const loadWeatherFromPrimaryLocation = async (request = ++weatherRequest.current) => {
     setLoading(true);
     setError(null);
 
     try {
       // Get tenant weather locations and use primary one
       const locations = await api.getWeatherLocations();
+      if (isStale(request)) return;
       const primaryLocation = locations.find((loc: any) => loc.is_primary) || locations[0];
       
       if (primaryLocation) {
-        await loadWeatherByMunicipality(primaryLocation.municipality_code, primaryLocation.municipality_name);
+        await loadWeatherByMunicipality(primaryLocation.municipality_code, primaryLocation.municipality_name, undefined, request);
       } else {
         // No error if no location - just show empty state
         setError(null);
@@ -222,6 +228,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       }
     } catch (err: any) {
       logger.error('Error loading weather from primary location:', err);
+      if (isStale(request)) return;
       // Don't show error if it's just that there's no location configured
       if (err.response?.status !== 404) {
       setError(err.message || t('weather.error_loading'));
@@ -231,11 +238,11 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         setForecast([]);
       }
     } finally {
-      setLoading(false);
+      if (!isStale(request)) setLoading(false);
     }
   };
 
-  const loadWeatherByParcel = async (pid: string) => {
+  const loadWeatherByParcel = async (pid: string, request = ++weatherRequest.current) => {
     setLoading(true);
     setError(null);
     try {
@@ -243,6 +250,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         api.getParcelWeather(pid, { source: 'OPEN-METEO', data_type: 'HISTORY', limit: 1 }),
         api.getParcelWeather(pid, { source: 'OPEN-METEO', data_type: 'FORECAST', limit: 72 }),
       ]);
+      if (isStale(request)) return;
 
       const observations = historyRes?.observations || [];
       const forecastObs = forecastRes?.observations || [];
@@ -322,18 +330,20 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       if (historyRes?.municipality_code) {
         try {
           const alertData = await api.getWeatherAlerts({ municipality_code: historyRes.municipality_code });
-          setAlerts(alertData.alerts || []);
+          if (!isStale(request)) setAlerts(alertData.alerts || []);
         } catch {
-          setAlerts([]);
+          if (!isStale(request)) setAlerts([]);
         }
       }
     } catch (err: any) {
       logger.warn('[WeatherWidget] Parcel weather failed, falling back to municipality:', err);
+      if (isStale(request)) return;
       if (effectiveMunicipalityCode) {
         await loadWeatherByMunicipality(
           effectiveMunicipalityCode,
           municipalityName || homeLocation?.name,
-          homeLocation?.municipalityCode
+          homeLocation?.municipalityCode,
+          request
         );
       } else if (!isAccessAnswer(err)) {
         // Nowhere to fall back to: a failed request is shown as a failure, not as "no data".
@@ -342,7 +352,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         setForecast([]);
       }
     } finally {
-      setLoading(false);
+      if (!isStale(request)) setLoading(false);
     }
   };
 
@@ -356,7 +366,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     }
   };
 
-  const loadWeatherByMunicipality = async (code?: string, name?: string, _province?: string) => {
+  const loadWeatherByMunicipality = async (code?: string, name?: string, _province?: string, request = ++weatherRequest.current) => {
     const targetCode = code || municipalityCode;
     if (!targetCode) return;
 
@@ -371,6 +381,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         source: 'OPEN-METEO',
         data_type: 'HISTORY',
       });
+      if (isStale(request)) return;
 
       // Get forecast data
       let forecastData: { observations?: any[]; count?: number } | null = null;
@@ -384,6 +395,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       } catch (forecastErr) {
         logger.warn('Error fetching forecast data:', forecastErr);
       }
+      if (isStale(request)) return;
 
       // No data in DB for this municipality — show clean empty state
       if (observations.length === 0 && (!forecastData || forecastData.observations?.length === 0)) {
@@ -535,20 +547,21 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       // Load active weather alerts for this municipality
       try {
         const alertData = await api.getWeatherAlerts({ municipality_code: targetCode });
-        setAlerts(alertData.alerts || []);
+        if (!isStale(request)) setAlerts(alertData.alerts || []);
       } catch (alertErr) {
         logger.warn('Error fetching weather alerts:', alertErr);
-        setAlerts([]);
+        if (!isStale(request)) setAlerts([]);
       }
     } catch (err: any) {
       logger.error('Error loading weather by municipality:', err);
+      if (isStale(request)) return;
       const errorMessage = err.response?.data?.detail || err.message || t('weather.error_loading');
       setError(errorMessage);
       // Clear data on error
       setWeatherData(null);
       setForecast([]);
     } finally {
-      setLoading(false);
+      if (!isStale(request)) setLoading(false);
     }
   };
 
