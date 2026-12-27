@@ -100,6 +100,7 @@ export const TenantSidebar: React.FC<TenantSidebarProps> = ({
           filtered.map((tenant) => (
             <Button
               key={tenant.tenant_id}
+              variant="ghost"
               onClick={() => onSelect(tenant.tenant_id)}
               className={`w-full text-left p-3 border-b border-nkz-border hover:bg-nkz-canvas transition-colors ${
                 selectedTenantId === tenant.tenant_id

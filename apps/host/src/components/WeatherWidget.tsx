@@ -625,9 +625,9 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           <div className="mb-4 space-y-2">
             {alerts.map((alert, idx) => {
               const alertColors: Record<string, string> = {
-                RED: 'bg-red-600 border-red-700',
-                ORANGE: 'bg-orange-500 border-orange-600',
-                YELLOW: 'bg-nkz-warning border-yellow-600',
+                RED: 'bg-red-600 border-red-700 text-white',
+                ORANGE: 'bg-orange-700 border-orange-800 text-white',
+                YELLOW: 'bg-nkz-warning-soft border-nkz-warning text-nkz-warning-strong',
               };
               const alertLabels: Record<string, string> = {
                 RED: 'Alerta Roja',
@@ -639,7 +639,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               return (
                 <div
                   key={idx}
-                  className={`${bg} text-white px-4 py-3 rounded-lg border flex items-start gap-3`}
+                  className={`${bg} px-4 py-3 rounded-lg border flex items-start gap-3`}
                 >
                   <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
                   <div className="min-w-0">
