@@ -73,3 +73,19 @@ def test_the_host_routes_to_the_sensors_api_exactly_what_the_guard_refuses():
         assert bool(external.fullmatch(external_id)) == bool(device_guard.EXTERNAL_ID_PATTERN.fullmatch(external_id)), external_id
     for t in TENANTS:
         assert bool(tenant.fullmatch(t)) == bool(device_guard.TENANT_ID_PATTERN.fullmatch(t)), t
+
+
+def _host_string_list(name):
+    """A `['a', 'b']` constant from the host's deviceIds.ts, as a tuple of its strings."""
+    import re
+
+    source = open(_HOST_DEVICE_IDS, encoding="utf-8").read()
+    found = re.search(rf"const {name}\b[^=]*= \[([^\]]*)\];", source)
+    assert found, f"{name} not found in deviceIds.ts"
+    return tuple(re.findall(r"'([^']*)'", found.group(1)))
+
+
+def test_the_host_sends_to_the_sensors_api_the_types_registration_writes():
+    # A type registration writes but the host leaves out would be deleted on the broker path,
+    # leaving its IoT Agent device and ACL entry behind; one it adds would answer 404 there.
+    assert _host_string_list("REGISTERED_TYPES") == _em_module("device_urn").DEVICE_TYPES
