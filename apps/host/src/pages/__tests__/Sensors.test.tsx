@@ -110,6 +110,32 @@ describe('Sensors page', () => {
     });
   });
 
+  describe('opening a sensor', () => {
+    const opened = `/entities?selectedEntity=${encodeURIComponent(urn('a'))}`;
+    beforeEach(() => { navigate.mockClear(); held = [device('a')]; });
+
+    it('opens it when the row is pressed anywhere', async () => {
+      await show('Probe a');
+      fireEvent.click(screen.getByText('Probe a'));
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith(opened);
+    });
+
+    it('opens it with Enter on the row', async () => {
+      await show('Probe a');
+      fireEvent.keyDown(screen.getByText('Probe a').closest('tr') as HTMLElement, { key: 'Enter' });
+      expect(navigate).toHaveBeenCalledWith(opened);
+    });
+
+    it('pressing delete does not open it, and the map button opens it once', async () => {
+      await show('Probe a');
+      fireEvent.click(rows()[0]);
+      expect(navigate).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTitle('sensors.view_on_map'));
+      expect(navigate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   async function confirmDeletion() {
     fireEvent.click(rows()[0]);
     const input = await screen.findByPlaceholderText('delete_dialog.confirm_word');
