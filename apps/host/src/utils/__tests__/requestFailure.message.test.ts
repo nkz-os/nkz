@@ -46,6 +46,8 @@ describe('statedReason', () => {
     expect(statedReason(answered(422, { detail: [{ loc: ['body', 'name'], msg: 'field required' }] }))).toBeNull();
     expect(statedReason(answered(422, { error: 'x'.repeat(201) }))).toBeNull();
     expect(statedReason(answered(422, '<html>Bad Gateway</html>'))).toBeNull();
+    expect(statedReason(answered(422, { error: '<html><body>Bad Request</body></html>' }))).toBeNull();
+    expect(statedReason(answered(400, { detail: 'Invalid <script>alert(1)</script>' }))).toBeNull();
     expect(statedReason(answered(404, { error: 'No such entity' }))).toBeNull();
     expect(statedReason(answered(502, { error: 'IoT Agent unreachable' }))).toBeNull();
   });

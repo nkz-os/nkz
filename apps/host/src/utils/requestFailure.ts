@@ -63,7 +63,7 @@ export function failureText(t: Translate, what: string, reason: FailureReason): 
 /**
  * The reason a rejection states for the user: only of a request the server
  * understood and refused (400, 409, 422), a short plain sentence in `error`
- * or `detail`. A failure of the server or of the network never has one:
+ * or `detail`, without markup. A failure of the server or of the network never has one:
  * what those carry is internal detail.
  */
 export function statedReason(error: unknown): string | null {
@@ -73,7 +73,8 @@ export function statedReason(error: unknown): string | null {
   if (data === null || typeof data !== 'object') return null;
   const { error: text, detail } = data as { error?: unknown; detail?: unknown };
   const stated = [text, detail].find((v) => typeof v === 'string' && v.trim() !== '') as string | undefined;
-  return stated !== undefined && stated.length <= 200 ? stated.trim() : null;
+  // Markup is a page of some proxy, not a sentence for the user.
+  return stated !== undefined && stated.length <= 200 && !stated.includes('<') ? stated.trim() : null;
 }
 
 /**
