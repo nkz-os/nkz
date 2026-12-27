@@ -247,7 +247,8 @@ export const Sensors: React.FC = () => {
     } catch (err: any) {
       logger.error('[Sensors] Deleting failed:', err);
       toastError(failureMessage(t, err, t('sensors.delete_error')));
-      // Don't close modal on error so user can retry
+      // The dialog stays open; passing the failure on is what takes it out of «deleting» so the user can retry.
+      throw err;
     }
   };
 

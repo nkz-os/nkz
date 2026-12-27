@@ -164,6 +164,8 @@ describe('Sensors page', () => {
     // In the user's language; what the failing server says stays in the log.
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('sensors.delete_error. failure.unavailable'));
     expect(toastError.mock.calls.flat().join(' ')).not.toMatch(/IoT Agent|status code/);
+    // The dialog is usable again: not left on «deleting».
+    await waitFor(() => expect(screen.queryByText('delete_dialog.deleting')).toBeNull());
     expect(screen.getByText('Probe a', { selector: 'td *' })).toBeTruthy();
   });
 
