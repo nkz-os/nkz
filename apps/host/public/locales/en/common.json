@@ -1,4 +1,14 @@
 {
+  "failure": {
+    "offline": "The server cannot be reached.",
+    "timeout": "The server took too long to answer.",
+    "not_allowed": "You are not allowed to do this.",
+    "not_found": "It no longer exists or cannot be found.",
+    "conflict": "It conflicts with the current data: reload and try again.",
+    "invalid": "The data sent is not valid.",
+    "unavailable": "The service is not available right now: try again later.",
+    "unknown": "Try again."
+  },
   "delete_dialog": {
     "title_confirm": "Confirm deletion",
     "title_blocked": "Cannot delete",
@@ -2195,6 +2205,8 @@
       "add": "Add",
       "retry": "Retry",
       "delete_success": "{{count}} entity(ies) deleted successfully",
+      "delete_incomplete": "Deleted: {{deleted}}. Not deleted: {{failed}}.",
+      "delete_not_allowed": "You are not allowed to delete them: a registered device can only be deleted by an administrator or an installer.",
       "delete_error": "Error deleting entities",
       "export_empty": "There are no assets to export",
       "extra_parcels_one": "+{{count}} parcel",

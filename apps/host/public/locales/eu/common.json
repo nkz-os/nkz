@@ -1,4 +1,14 @@
 {
+  "failure": {
+    "offline": "Ez dago konexiorik zerbitzariarekin.",
+    "timeout": "Zerbitzariak gehiegi behar izan du erantzuteko.",
+    "not_allowed": "Ez duzu hau egiteko baimenik.",
+    "not_found": "Ez da existitzen edo ezin da aurkitu.",
+    "conflict": "Datuen uneko egoerarekin talka egiten du: birkargatu eta saiatu berriro.",
+    "invalid": "Bidalitako datuak ez dira baliozkoak.",
+    "unavailable": "Zerbitzua ez dago erabilgarri une honetan: saiatu geroago.",
+    "unknown": "Saiatu berriro."
+  },
   "delete_dialog": {
     "title_confirm": "Berretsi ezabatzea",
     "title_blocked": "Ezin da ezabatu",
@@ -2196,6 +2206,8 @@
       "add": "Gehitu",
       "retry": "Saiatu berriro",
       "delete_success": "{{count}} entitate ondo ezabatu d(ir)a",
+      "delete_incomplete": "Ezabatuak: {{deleted}}. Ezabatu gabe: {{failed}}.",
+      "delete_not_allowed": "Ez duzu horiek ezabatzeko baimenik: erregistratutako ekipo bat administratzaile batek edo teknikari instalatzaile batek bakarrik ezaba dezake.",
       "delete_error": "Errorea entitateak ezabatzean",
       "export_empty": "Ez dago esportatzeko asset-ik",
       "extra_parcels_one": "+{{count}} lursail",

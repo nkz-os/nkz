@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 const PARCEL = 'urn:ngsi-ld:AgriParcel:tenant-a:p1';
 const rel = { type: 'Relationship', object: PARCEL };
@@ -33,6 +33,7 @@ const { api } = vi.hoisted(() => ({
     getLivestock: vi.fn(),
     getWeatherStations: vi.fn(),
     getSDMEntityInstances: vi.fn(),
+    deleteSDMEntity: vi.fn(),
   },
 }));
 
@@ -46,7 +47,7 @@ vi.mock('@/utils/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn(), info: vi.fn(), log: vi.fn() },
 }));
 
-import { useAssets } from '../useAssets';
+import { AssetDeletionError, useAssets } from '../useAssets';
 
 describe('useAssets', () => {
   it('lists fleet and livestock as their SDM entities, once each, under their parcel', async () => {
@@ -158,5 +159,51 @@ describe('useAssets', () => {
       expect(result.current.countsByCategory.sensors).toBe(kept.length + 1);
       expect(result.current.totalCount).toBe(kept.length + 2); // + the AgriSensor and the parcel
     });
+  });
+});
+
+describe('useAssets deletion', () => {
+  const refused = Object.assign(new Error('Request failed with status code 403'), { response: { status: 403, data: {} } });
+
+  const loaded = async () => {
+    api.getRobots.mockResolvedValue([robot]);
+    api.getMachines.mockResolvedValue([]);
+    api.getLivestock.mockResolvedValue([]);
+    api.getWeatherStations.mockResolvedValue([]);
+    api.getSDMEntityInstances.mockImplementation(async (type: string) => sdm[type] ?? []);
+    const hook = renderHook(() => useAssets());
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.assets.map(x => x.id)).toEqual(expect.arrayContaining([robot.id, animal.id]));
+    act(() => { hook.result.current.toggleAsset(robot.id); hook.result.current.toggleAsset(animal.id); });
+    return hook;
+  };
+
+  it('reports what the server refused, keeps it selected and reloads the list', async () => {
+    api.deleteSDMEntity.mockReset();
+    api.deleteSDMEntity.mockImplementation(async (_type: string, id: string) => { if (id === animal.id) throw refused; });
+    const { result } = await loaded();
+    const loads = api.getSDMEntityInstances.mock.calls.length;
+
+    let thrown: unknown;
+    await act(async () => { thrown = await result.current.deleteAssets([robot.id, animal.id]).catch(e => e); });
+
+    expect(thrown).toBeInstanceOf(AssetDeletionError);
+    expect((thrown as AssetDeletionError).deleted).toBe(1);
+    expect((thrown as AssetDeletionError).failed).toEqual([{ id: animal.id, reason: 'not_allowed' }]);
+    expect([...result.current.selectedAssets]).toEqual([animal.id]);
+    expect(api.getSDMEntityInstances.mock.calls.length).toBeGreaterThan(loads);
+    // The list loaded fine: a refused deletion is not a failure of the list.
+    expect(result.current.error).toBeNull();
+  });
+
+  it('resolves and clears the selection when everything was deleted', async () => {
+    api.deleteSDMEntity.mockReset();
+    api.deleteSDMEntity.mockResolvedValue(undefined);
+    const { result } = await loaded();
+
+    await act(async () => { await result.current.deleteAssets([robot.id, animal.id]); });
+
+    expect(api.deleteSDMEntity).toHaveBeenCalledTimes(2);
+    expect(result.current.selectedAssets.size).toBe(0);
   });
 });

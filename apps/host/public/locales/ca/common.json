@@ -1,4 +1,14 @@
 {
+  "failure": {
+    "offline": "No hi ha connexió amb el servidor.",
+    "timeout": "El servidor ha trigat massa a respondre.",
+    "not_allowed": "No tens permís per fer-ho.",
+    "not_found": "Ja no existeix o no es troba.",
+    "conflict": "Xoca amb l'estat actual de les dades: recarrega i torna-ho a provar.",
+    "invalid": "Les dades enviades no són vàlides.",
+    "unavailable": "El servei no està disponible ara mateix: torna-ho a provar més tard.",
+    "unknown": "Torna-ho a provar."
+  },
   "delete_dialog": {
     "title_confirm": "Confirma l'eliminació",
     "title_blocked": "No es pot eliminar",
@@ -2222,6 +2232,8 @@
       "add": "Afegir",
       "retry": "Tornar a intentar",
       "delete_success": "{{count}} entitat(s) eliminada(es) correctament",
+      "delete_incomplete": "Eliminades: {{deleted}}. Sense eliminar: {{failed}}.",
+      "delete_not_allowed": "No tens permís per eliminar-les: un equip registrat només l'elimina un administrador o un tècnic instal·lador.",
       "delete_error": "Error en eliminar entitats",
       "export_empty": "No hi ha assets per exportar",
       "extra_parcels_one": "+{{count}} parcel·la",
