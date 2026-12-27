@@ -187,6 +187,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   useEffect(() => {
     if (effectiveParcelId) {
       loadWeatherByParcel(effectiveParcelId);
+    } else if (loadingParcels || parcels.length > 0) {
+      // The parcel list decides first: a request for another place started now
+      // could answer after the parcel's and replace its reading.
+      return;
     } else if (effectiveMunicipalityCode) {
       loadWeatherByMunicipality(
         effectiveMunicipalityCode,
@@ -197,7 +201,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       loadWeatherFromPrimaryLocation();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveParcelId, effectiveMunicipalityCode, municipalityCode, homeLocation, reloadSignal]);
+  }, [effectiveParcelId, effectiveMunicipalityCode, municipalityCode, homeLocation, reloadSignal, loadingParcels, parcels.length]);
 
   const loadWeatherFromPrimaryLocation = async () => {
     setLoading(true);
@@ -710,7 +714,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           </div>
         )}
 
-        {loading && !weatherData ? (
+        {/* A failed parcel list keeps its notice while a fallback place is being asked for. */}
+        {loading && !weatherData && parcelLoad !== 'failed' ? (
           <div className="text-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-nkz-info mx-auto mb-4" />
               <p className="text-nkz-text-secondary">{t('weather.loading')}</p>
