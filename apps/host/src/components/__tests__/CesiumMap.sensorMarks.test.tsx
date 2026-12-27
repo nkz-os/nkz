@@ -53,7 +53,7 @@ beforeEach(() => {
     isDestroyed: () => false,
   } as any, { get: (t, key) => (key in t ? t[key] : anything()), set: () => true });
   const Viewer = function () { return viewer; };
-  (window as any).Cesium = new Proxy({ Viewer, Color: { fromCssColorString: (c: string) => c, WHITE: 'white', BLACK: 'black', CYAN: 'cyan' } } as any, { get: (t, key) => t[key] ?? anything() });
+  (window as any).Cesium = new Proxy({ Viewer, Cartesian2: function (x: number, y: number) { return { x, y }; }, Cartesian3: new Proxy({ fromDegrees: (lng: number, lat: number) => `${lng},${lat}` } as any, { get: (t, key) => t[key] ?? anything() }), Color: { fromCssColorString: (c: string) => c, WHITE: 'white', BLACK: 'black', CYAN: 'cyan' } } as any, { get: (t, key) => t[key] ?? anything() });
 });
 
 afterEach(() => {
@@ -93,6 +93,18 @@ describe('sensor marks', () => {
     render(map(marks(['a', 'live', 'x'])));
     expect(added['sensor-c'].point.color).toBe('cyan');
     expect(added['sensor-c'].label.text).toBe('C');
+  });
+
+  it('piles the labels of sensors at the same point, without moving the sensors', () => {
+    render(map(marks(['a', 'live', 'x'], ['b', 'live', 'x'], ['c', 'old', 'x'])));
+    // a and c are points (-12), b carries an icon (-36); each one a label higher than the one before.
+    expect(['a', 'b', 'c'].map((id) => added[`sensor-${id}`].label.pixelOffset.y)).toEqual([-12, -76, -92]);
+    expect(['a', 'b', 'c'].map((id) => added[`sensor-${id}`].position)).toEqual(['-2,42', '-2,42', '-2,42']);
+  });
+
+  it('a label alone at its point stays where it was', () => {
+    render(map(marks(['c', 'live', 'x'])));
+    expect(added['sensor-c'].label.pixelOffset.y).toBe(-12);
   });
 
   it('a new reading does not redraw the sensors', () => {
