@@ -1081,17 +1081,43 @@ def enforce_agriparcel_single_writer():
 _ID_END = re.compile(r"[?#\x00-\x1f\x7f]")
 
 REGISTERED_DEVICE_REFUSED = {
-    "error": "A registered sensor is removed or replaced only through the sensors API",
+    "error": "A registered sensor or machine is removed or replaced only through the sensors API",
     "hint": "Use DELETE /api/sensors/devices/<urn>",
 }
 
 
+def _verified_ngsi_tenant():
+    """The NGSILD-Tenant this request would be forwarded with, from its verified credential.
+
+    The tenant enforce_pat_scopes resolved for a PAT, or the tenant of a JWT that validates,
+    normalised exactly as the route's headers are; never a tenant header the client sent.
+    None when neither resolves or the check itself fails.
+    """
+    try:
+        token = get_request_token()
+        if not token:
+            return None
+        if is_pat_token(token):
+            tenant = getattr(g, "pat_tenant_id", None)
+        else:
+            payload = validate_jwt_token(token)
+            tenant = extract_tenant_id(payload) if payload else None
+        if not tenant:
+            return None
+        return inject_fiware_headers({}, tenant=tenant).get("NGSILD-Tenant") or None
+    except Exception as exc:
+        logger.warning("Registered device guard could not resolve the tenant: %s", type(exc).__name__)
+        return None
+
+
 @app.before_request
 def enforce_registered_device_writer():
-    """A registered sensor's Device is deleted or replaced only through the sensors API.
+    """A registered sensor or machine is deleted or replaced only through the sensors API.
 
-    Its IoT Agent device, datalogger link and broker ACL entry go with it there; a direct
-    DELETE or PUT of the entity would leave them behind. Attribute edits stay open.
+    Its IoT Agent device, datalogger link and broker ACL entry go with it there, and
+    entity-manager decides who may remove it; a direct DELETE or PUT of the entity would
+    leave them behind. Attribute edits stay open. Only ids of the caller's verified tenant
+    count; without one (no or invalid credential) the shape alone is refused.
     """
     if request.method not in ("PUT", "DELETE"):
         return None
@@ -1113,6 +1139,9 @@ def enforce_registered_device_writer():
         target = _ID_END.split(target, 1)[0]
         entity_id, _, rest = target.strip("/").partition("/")
         if rest or not is_registered_device_id(entity_id):
+            return None
+        tenant = _verified_ngsi_tenant()
+        if tenant is not None and not is_registered_device_id(entity_id, tenant):
             return None
     logger.warning("Registered device %s blocked: %s from %s", request.method, path, request.remote_addr)
     return jsonify(REGISTERED_DEVICE_REFUSED), 403

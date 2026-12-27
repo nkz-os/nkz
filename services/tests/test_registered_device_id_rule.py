@@ -89,3 +89,19 @@ def test_the_host_sends_to_the_sensors_api_the_types_registration_writes():
     # A type registration writes but the host leaves out would be deleted on the broker path,
     # leaving its IoT Agent device and ACL entry behind; one it adds would answer 404 there.
     assert _host_string_list("REGISTERED_TYPES") == _em_module("device_urn").DEVICE_TYPES
+
+
+def test_the_guard_refuses_the_types_registration_writes():
+    # A type registration writes but the guard leaves out could be deleted on the broker path,
+    # leaving its IoT Agent device and ACL entry behind.
+    assert device_guard.REGISTERED_TYPES == _em_module("device_urn").DEVICE_TYPES
+
+
+@pytest.mark.parametrize("tenant", ["acme", "Demo Coop", "tenant_a"])
+def test_every_machine_id_registration_builds_is_guarded_for_its_tenant(tenant):
+    registration = _em_module("device_urn").EXTERNAL_ID_RE
+    canonical = tenant_utils.normalize_tenant_id(tenant)
+    for external_id in EXTERNAL_IDS:
+        if registration.fullmatch(external_id):
+            urn = f"urn:ngsi-ld:ManufacturingMachine:{canonical}:{external_id}"
+            assert device_guard.is_registered_device_id(urn, canonical), external_id
