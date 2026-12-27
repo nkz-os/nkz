@@ -112,6 +112,10 @@ def mqtt_endpoint_for_devices() -> dict:
 # Types that require IoT provisioning
 IOT_ENTITY_TYPES = {'Device', 'AgriSensor', 'Sensor', 'Actuator', 'WeatherStation', 'ManufacturingMachine', 'LivestockAnimal', 'AgriculturalMachine'}
 
+# Who is given the connection data of a new device: the roles that register sensors
+# (INSTALLER_ROLES in entity-manager; a test keeps the two equal).
+CONNECTION_DATA_ROLES = frozenset({'PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant'})
+
 
 def _device_profile_id(attrs: dict):
     """Profile id from hasDeviceProfile (canonical) or refDeviceProfile (legacy).
@@ -921,9 +925,13 @@ def create_entity_instance(entity_type):
             response = requests.post(orion_url, json=entity_data, headers=headers, timeout=10)
         except requests.exceptions.Timeout:
             # The entity may have been written despite the timeout; a DELETE of a
-            # missing entity is a harmless 404, so compensate for IoT types.
+            # missing entity is a harmless 404, so compensate for IoT types. Only for
+            # an id generated here: one sent by the client may be of an older entity.
             if entity_type in IOT_ENTITY_TYPES:
-                _rollback_entity(entity_id, g.tenant)
+                if data.get('id'):
+                    logger.error(f"Creation of {entity_id} (tenant {g.tenant}) timed out; it may exist without provisioning")
+                else:
+                    _rollback_entity(entity_id, g.tenant)
             raise
         logger.info(f"Orion response status: {response.status_code}")
         
@@ -979,13 +987,11 @@ def create_entity_instance(entity_type):
                 }
                 
                 if iot_result['provisioned']:
-                    # Include MQTT credentials (shown ONLY ONCE)
-                    response_data['mqtt_credentials'] = iot_result['mqtt']
-                    response_data['message'] = 'Entity created and IoT device provisioned successfully'
-                    response_data['mqtt_credentials'] = iot_result['mqtt']
-                    # Also include credentials at the top level for easier access in Success Modal
-                    response_data['api_key'] = iot_result['api_key']
-                    response_data['mqtt_topics'] = iot_result['mqtt']['topics'] if iot_result['mqtt'] else None
+                    if CONNECTION_DATA_ROLES & getattr(g, 'user_roles', frozenset()):
+                        response_data['mqtt_credentials'] = iot_result['mqtt']
+                        # Also at the top level for easier access in Success Modal
+                        response_data['api_key'] = iot_result['api_key']
+                        response_data['mqtt_topics'] = iot_result['mqtt']['topics'] if iot_result['mqtt'] else None
                     response_data['message'] = 'Entity created and IoT device provisioned successfully'
                     logger.info(f"IoT provisioning successful for {entity_id}")
                 else:

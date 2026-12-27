@@ -1,0 +1,92 @@
+"""The connection data of a new device goes only to the roles that register sensors."""
+
+import ast
+import os
+import sys
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+_TEST_DIR = os.path.dirname(os.path.abspath(__file__))
+_SVC_DIR = os.path.normpath(os.path.join(_TEST_DIR, ".."))
+_SERVICES_DIR = os.path.normpath(os.path.join(_SVC_DIR, ".."))
+for _p in [_SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")]:
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+KEY = "tenant-connection-key"
+MQTT = {"api_key": KEY, "device_id": "d1", "topics": {"publish_data": f"/{KEY}/d1/attrs"}}
+INSTALLERS = ["PlatformAdmin", "TenantAdmin", "TechnicalConsultant"]
+
+
+@pytest.fixture(scope="module")
+def sdm():
+    """sdm_api with the service's own require_auth; only the token check is replaced."""
+    mp = pytest.MonkeyPatch()
+    mp.setenv("ORION_URL", "http://orion.invalid:1026")
+    mp.setenv("MONGODB_URL", "mongodb://localhost:1/x")
+    mp.setenv("CORS_ORIGINS", "https://app.invalid")
+    mp.delenv("REQUIRE_HMAC_SIGNATURE", raising=False)
+    names = ("sdm_api", "auth_middleware", "device_profiles")
+    saved = {n: sys.modules.pop(n, None) for n in names}
+    # First, as in the image: services/common has a module with the same name.
+    mp.syspath_prepend(_SVC_DIR)
+    import auth_middleware
+
+    assert os.path.dirname(os.path.abspath(auth_middleware.__file__)) == _SVC_DIR
+    mp.setattr(auth_middleware, "KEYCLOAK_AUTH_AVAILABLE", True)
+    # The token is the comma-separated list of roles; "none" has no realm_access at all.
+    mp.setattr(auth_middleware, "validate_keycloak_token", lambda t: {
+        "sub": "u1", "tenant_id": "test-tenant",
+        **({} if t == "none" else {"realm_access": {"roles": t.split(",")}})})
+    mp.setattr(auth_middleware, "extract_tenant_id", lambda p: p["tenant_id"])
+    import sdm_api
+
+    yield sdm_api
+
+    for n in names:
+        sys.modules.pop(n, None)
+        if saved[n] is not None:
+            sys.modules[n] = saved[n]
+    mp.undo()
+
+
+def _create(sdm, token, entity_type="LivestockAnimal"):
+    with patch.object(sdm.requests, "post", return_value=MagicMock(status_code=201, text="")) as post, \
+         patch.object(sdm, "provision_iot_device", return_value={
+             "provisioned": True, "mqtt": MQTT, "api_key": KEY, "error": None}) as prov, \
+         patch.object(sdm, "_check_tenant_limits", return_value=True):
+        resp = sdm.app.test_client().post(
+            f"/sdm/entities/{entity_type}/instances", headers={"Authorization": f"Bearer {token}"}, json={
+                "name": "a1", "hasDeviceProfile": {"type": "Relationship", "object": "urn:ngsi-ld:DeviceProfile:p1"},
+                "location": {"type": "GeoProperty", "value": {"type": "Point", "coordinates": [1.0, 2.0]}},
+                "controlledAsset": {"type": "Relationship", "object": ["urn:ngsi-ld:AgriParcel:p1"]}})
+    assert post.called and prov.called
+    return resp
+
+
+@pytest.mark.parametrize("entity_type", ["LivestockAnimal", "Device", "ManufacturingMachine"])
+@pytest.mark.parametrize("token", ["Farmer", "GestorCUE", "offline_access,Farmer", "tenantadmin", "none"])
+def test_other_roles_create_without_the_connection_data(sdm, token, entity_type):
+    resp = _create(sdm, token, entity_type)
+    body = resp.get_json()
+    assert resp.status_code == 201
+    assert body["iot_provisioning"] == {"provisioned": True, "status": "ready"}
+    assert not {"mqtt_credentials", "api_key", "mqtt_topics"} & set(body)
+    assert KEY not in resp.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("role", INSTALLERS)
+def test_an_installer_still_gets_it(sdm, role):
+    resp = _create(sdm, f"Farmer,{role}")
+    body = resp.get_json()
+    assert resp.status_code == 201
+    assert (body["mqtt_credentials"], body["api_key"], body["mqtt_topics"]) == (MQTT, KEY, MQTT["topics"])
+
+
+def test_the_roles_are_those_that_register_sensors(sdm):
+    path = os.path.join(_SERVICES_DIR, "entity-manager", "dataloggers.py")
+    with open(path, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    call, = [n.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "INSTALLER_ROLES"]
+    assert sdm.CONNECTION_DATA_ROLES == set(ast.literal_eval(call.args[0])) == set(INSTALLERS)
