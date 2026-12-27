@@ -36,34 +36,15 @@ def allowed(monkeypatch, sdm):
 
 @pytest.mark.parametrize("entity_type", ["AgriParcel", "saref4agri:AgriParcel", "x:AgriParcel"])
 def test_parcel_routes_are_refused(client, broker, allowed, entity_type):
-    for method, route, body in (
-        ("post", f"/sdm/entities/{entity_type}/instances", {"name": "x"}),
-        ("post", f"/sdm/entities/{entity_type}/batch", {"entities": [{"name": "x", "lat": 1, "lng": 1}]}),
-        ("patch", f"/sdm/entities/{entity_type}/instances/urn:ngsi-ld:Device:1", {"n": {"type": "Property", "value": 1}}),
-        ("delete", f"/sdm/entities/{entity_type}/instances/urn:ngsi-ld:Device:1", None),
-    ):
-        resp = getattr(client, method)(route, json=body)
-        assert resp.status_code == 403, (method, route)
-        assert resp.get_json() == REFUSED
+    resp = client.post(f"/sdm/entities/{entity_type}/instances", json={"name": "x"})
+    assert resp.status_code == 403
+    assert resp.get_json() == REFUSED
     assert broker == []
 
 
 @pytest.mark.parametrize("body", _cases.PARCEL_BODIES)
 def test_parcel_bodies_are_refused(client, broker, allowed, body):
-    for method, route in (
-        ("post", "/sdm/entities/Building/instances"),
-        ("patch", "/sdm/entities/Building/instances/urn:ngsi-ld:Building:1"),
-    ):
-        resp = getattr(client, method)(route, json={"name": "x", **body})
-        assert resp.status_code == 403, (method, body)
-    assert broker == []
-
-
-@pytest.mark.parametrize("method", ["patch", "delete"])
-def test_parcel_ids_are_refused_whatever_the_route_type(client, broker, method):
-    body = {"n": {"type": "Property", "value": 1}} if method == "patch" else None
-    resp = getattr(client, method)(f"/sdm/entities/Device/instances/{PARCEL}", json=body)
-    assert resp.status_code == 403
+    assert client.post("/sdm/entities/Building/instances", json={"name": "x", **body}).status_code == 403
     assert broker == []
 
 
@@ -74,10 +55,10 @@ def test_a_parcel_id_is_not_created_under_another_type(client, broker, allowed):
 
 @pytest.mark.parametrize("body", [b for b in _cases.OTHER_BODIES if isinstance(b, dict) and "type" not in b or b == {"type": "Device"}])
 def test_other_writes_still_reach_the_broker(client, broker, allowed, body):
-    client.patch("/sdm/entities/Building/instances/urn:ngsi-ld:Building:1", json={"n": {"type": "Property", "value": 1}, **body})
+    client.post("/sdm/entities/Building/instances", json={"n": {"type": "Property", "value": 1}, **body})
     assert broker, body
 
 
-def test_parcels_can_still_be_read(client, broker):
-    client.get(f"/sdm/entities/AgriParcel/instances/{PARCEL}")
-    assert broker and broker[0][0][0].endswith(f"/ngsi-ld/v1/entities/{PARCEL}")
+def test_parcels_can_still_be_listed(client, broker):
+    client.get("/sdm/entities/AgriParcel/instances")
+    assert broker

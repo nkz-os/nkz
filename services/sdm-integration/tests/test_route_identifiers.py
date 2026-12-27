@@ -42,7 +42,6 @@ def sdm():
         return wrapper
 
     mp.setattr(auth_middleware, "require_auth", fake_auth)
-    mp.setattr(auth_middleware, "require_entity_ownership", lambda f: f)
     import sdm_api
 
     yield sdm_api
@@ -87,28 +86,39 @@ def broker(monkeypatch, sdm):
     return calls
 
 
-ROUTES = [
-    ("get", "/sdm/entities/Device/instances/{}"),
-    ("patch", "/sdm/entities/Device/instances/{}"),
-    ("delete", "/sdm/entities/Device/instances/{}"),
-    ("post", "/sdm/entities/{}/iot/regenerate-key"),
-    ("get", "/sdm/entities/{}/iot/details"),
+PATHS = [
+    "/sdm/entities/Device/instances/urn:ngsi-ld:Device:tenant-a:d1",
+    "/sdm/entities/Device/batch",
+    "/sdm/entities/urn:ngsi-ld:Device:tenant-a:d1/iot/regenerate-key",
+    "/sdm/entities/urn:ngsi-ld:Device:tenant-a:d1/iot/details",
 ]
 
 
-@pytest.mark.parametrize("method, route", ROUTES)
-@pytest.mark.parametrize("entity_id", OTHER)
-def test_other_ids_are_refused(client, broker, method, route, entity_id):
-    resp = getattr(client, method)(route.format(quote(entity_id, safe="")), json={"n": {"type": "Property", "value": 1}})
-    assert resp.status_code == 400
-    assert resp.get_json() == {"error": "Invalid identifier"}
+@pytest.mark.parametrize("method", ["get", "post", "put", "patch", "delete"])
+@pytest.mark.parametrize("path", PATHS)
+def test_one_entity_is_not_served_here(client, broker, method, path):
+    resp = getattr(client, method)(path, json={"entities": [{"name": "x"}], "n": {"type": "Property", "value": 1}})
+    assert resp.status_code == 404
     assert broker == []
 
 
+def test_the_entity_routes(sdm):
+    """A new route by entity id needs its own role and type checks: add it here with them."""
+    served = {(rule.rule, method) for rule in sdm.app.url_map.iter_rules() if rule.rule.startswith("/sdm/entities")
+              for method in rule.methods - {"HEAD", "OPTIONS"}}
+    assert served == {
+        ("/sdm/entities", "GET"),
+        ("/sdm/entities/<entity_type>", "GET"),
+        ("/sdm/entities/<entity_type>/instances", "GET"),
+        ("/sdm/entities/<entity_type>/instances", "POST"),
+    }
+
+
 @pytest.mark.parametrize("entity_id", GOOD)
-def test_well_formed_ids_are_asked(client, broker, entity_id):
-    client.get(f"/sdm/entities/Device/instances/{quote(entity_id, safe='')}")
-    assert broker[0][0][0].endswith(f"/ngsi-ld/v1/entities/{entity_id}")
+def test_well_formed_ids_are_created(client, broker, monkeypatch, sdm, entity_id):
+    monkeypatch.setattr(sdm, "_check_tenant_limits", lambda tenant, entity_type: True)
+    client.post("/sdm/entities/Building/instances", json={"id": entity_id, "name": "x"})
+    assert broker[0][1]["json"]["id"] == entity_id
 
 
 @pytest.mark.parametrize("entity_type", ['Device"', "Dev?ice", "Device%23"])
@@ -118,7 +128,7 @@ def test_other_types_are_refused(client, broker, entity_type):
 
 
 def test_preflight_is_not_judged(client):
-    assert client.options("/sdm/entities/Device/instances/a%3Fb").status_code != 400
+    assert client.options("/sdm/entities/Dev%3Fice/instances").status_code != 400
 
 
 @pytest.mark.parametrize("entity_id", OTHER + ["urn:ngsi-ld:Device:x/../../subscriptions/s1", "x/y"])

@@ -42,7 +42,6 @@ def sdm():
         return wrapper
 
     mp.setattr(auth_middleware, "require_auth", fake_auth)
-    mp.setattr(auth_middleware, "require_entity_ownership", lambda f: f)
     import sdm_api
 
     yield sdm_api
@@ -188,21 +187,6 @@ def test_failed_provisioning_and_failed_delete_still_502(sdm, env):
     prov.return_value = {"provisioned": False, "error": "boom", "mqtt": None}
     delete.side_effect = sdm.requests.exceptions.ConnectionError("down")
     assert client.post(URL, json=_body()).status_code == 502
-
-
-def test_regenerate_key_reads_has_device_profile(sdm):
-    entity = {
-        "id": "urn:ngsi-ld:Device:d1", "type": "Device",
-        "hasDeviceProfile": {"type": "Relationship", "object": "urn:ngsi-ld:DeviceProfile:p9"},
-    }
-    got = MagicMock(status_code=200)
-    got.json.return_value = entity
-    with patch.object(sdm.requests, "get", return_value=got), \
-         patch.object(sdm, "provision_iot_device", return_value={
-             "provisioned": True, "api_key": "k", "mqtt": {}, "error": None}) as prov:
-        r = sdm.app.test_client().post("/sdm/entities/urn:ngsi-ld:Device:d1/iot/regenerate-key")
-    assert r.status_code == 200
-    assert prov.call_args.kwargs["profile_id"] == "p9"
 
 
 def test_exception_after_orion_write_removes_the_entity(env):
