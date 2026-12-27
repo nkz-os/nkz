@@ -54,12 +54,10 @@ fails on it.
 | `boron` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `bulkDensity` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `calcium` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
-| `canopyDiameter` | atributo | propuesta-sdm | Attribute of AgriPlant (smart-data-models/incubated#283) |
 | `CarbonAssessment` | entidad | extension-declarada | Annual carbon balance of a parcel; no SDM equivalent |
 | `carbonates` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `CarbonCalculationRun` | entidad | extension-declarada | Record of one carbon engine run with a snapshot of its inputs; no SDM equivalent |
 | `CarbonStock` | entidad | extension-declarada | Platform extension — no SDM equivalent |
-| `cec` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
 | `channelOverrides` | atributo | extension-declarada | Per-channel feature or context that differs from the device default; SDM Device has no per-channel model |
 | `chloride` | atributo | propuesta-sdm | Attribute of AgriPlantSample (smart-data-models/incubated#283) |
 | `clay` | atributo | propuesta-sdm | Attribute of AgriSoilSample (smart-data-models/incubated#283) |
