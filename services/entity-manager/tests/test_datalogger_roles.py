@@ -94,21 +94,3 @@ def test_require_installer_rejects_no_roles():
         dataloggers.require_installer(None)
     assert e.value.status == 403
     dataloggers.require_installer(["Farmer", "TechnicalConsultant"])
-
-
-def test_generic_delete_of_a_registered_device_refuses_a_farmer():
-    from flask import Flask, g
-    import blueprints.entities as entities
-    st = _state()
-    app = Flask(__name__)
-    with wired(st) as w:
-        w.orion.entities[URN] = {"id": URN}
-        view = entities.delete_instance
-        while hasattr(view, "__wrapped__"):
-            view = view.__wrapped__
-        with app.test_request_context(), patch.object(entities, "log_entity_operation"):
-            g.tenant, g.farmer_id, g.roles = TENANT, "f1", ["Farmer"]
-            resp = view("Device", URN)
-    assert resp[1] == 403
-    assert URN in w.orion.entities and len(st.devices) == 1
-    assert not any(e[0] == "iota" for e in st.log)

@@ -18,7 +18,6 @@ import requests
 
 from common.auth_middleware import require_auth, inject_fiware_headers
 from common.api_errors import internal_error
-from common.ngsi_payload_guard import shorthand_null_attributes
 from db_helper import get_db_connection_with_tenant, return_db_connection, get_db_connection_simple
 from ngsi_read_guard import valid_identifier, valid_name
 from helpers.route_identifiers import is_stored_entity_id
@@ -33,7 +32,7 @@ from helpers import (
     MAX_ROBOTS, MAX_SENSORS, MAX_AREA_HECTARES,
     SENSOR_ENTITY_TYPES, PARCEL_ENTITY_TYPES,
     ROBOT_ENTITY_TYPES, ROBOT_MACHINE_TYPE, ROBOT_MACHINE_CATEGORY,
-    log_entity_operation, require_entity_ownership
+    log_entity_operation
 )
 
 logger = logging.getLogger(__name__)
@@ -53,16 +52,6 @@ SDM_ALLOWED_TYPES = {
 }
 
 entities_bp = Blueprint('entities', __name__)
-
-
-def _get_user_roles():
-    """Get user roles from Flask g (set by auth middleware)"""
-    roles = g.get('roles', [])
-    if not roles:
-        payload = g.get('current_user', {})
-        if payload:
-            roles = payload.get('realm_access', {}).get('roles', [])
-    return roles
 
 
 def get_entity_types():
@@ -304,43 +293,6 @@ def delete_entity_type(category, type_name):
         return jsonify({'error': 'Internal server error'}), 500
 
 
-# === Lines 822-855 from entity_management_api.py ===
-@entities_bp.route('/instances/<entity_type>', methods=['GET'])
-@require_auth
-def list_instances(entity_type):
-    """List instances of a specific entity type"""
-    try:
-        # Query Orion-LD for entities of this type
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities"
-        params = {'type': entity_type}
-
-        headers = {
-            'Accept': 'application/ld+json'
-        }
-        headers = inject_fiware_headers(headers, g.tenant)
-
-        response = requests.get(orion_url, params=params, headers=headers)
-        if response.status_code != 200:
-            return jsonify({'error': 'Failed to query Orion'}), 500
-
-        entities = response.json()
-
-        # Log the operation
-        log_entity_operation('list', None, entity_type, g.tenant, g.farmer_id,
-                           {'count': len(entities)})
-
-        return jsonify({
-            'entity_type': entity_type,
-            'instances': entities,
-            'count': len(entities),
-            'tenant': g.tenant
-        })
-
-    except Exception as e:
-        logger.error(f"Error listing instances: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-
 def _build_ngsild_urn(entity_type: str, tenant: str, custom_id: str | None = None) -> str:
     """Build NGSI-LD compliant URN: urn:ngsi-ld:<type>:<tenant>:<id>
 
@@ -471,137 +423,6 @@ def create_instance(entity_type):
 
     except Exception as e:
         logger.error(f"Error creating instance: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-
-# === Lines 972-998 from entity_management_api.py ===
-@entities_bp.route('/instances/<entity_type>/<entity_id>', methods=['GET'])
-@require_auth
-@require_entity_ownership
-def get_instance(entity_type, entity_id):
-    """Get specific entity instance"""
-    try:
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}"
-        headers = {
-            'Accept': 'application/ld+json'
-        }
-        headers = inject_fiware_headers(headers, g.tenant)
-
-        response = requests.get(orion_url, headers=headers)
-        if response.status_code == 200:
-            entity = response.json()
-            return jsonify({
-                'entity': entity,
-                'tenant': g.tenant
-            })
-        elif response.status_code == 404:
-            return jsonify({'error': 'Entity not found'}), 404
-        else:
-            return jsonify({'error': 'Failed to get entity from Orion'}), 500
-
-    except Exception as e:
-        logger.error(f"Error getting instance: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-
-# === Lines 1000-1038 from entity_management_api.py ===
-@entities_bp.route('/instances/<entity_type>/<entity_id>', methods=['PATCH'])
-@require_auth
-@require_entity_ownership
-def update_instance(entity_type, entity_id):
-    """Update specific entity instance attributes"""
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'No data provided'}), 400
-
-        # Attribute fragments carry no @context: PATCH /attrs goes as
-        # application/json + Link header (ETSI GS CIM 009 mutual exclusivity).
-        data.pop('@context', None)
-
-        # The broker mishandles the bare null token on /attrs; removal goes
-        # through DELETE /entities/{id}/attrs/{name}.
-        offending = shorthand_null_attributes(data)
-        if offending:
-            logger.warning(
-                "Rejected NGSI-LD null shorthand: tenant=%s entity=%s attributes=%s",
-                g.tenant, entity_id, offending,
-            )
-            return jsonify({
-                'error': "Bare 'urn:ngsi-ld:null' is not accepted as an attribute value",
-                'attributes': offending,
-            }), 400
-
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}/attrs"
-        headers = inject_fiware_headers({}, g.tenant, body=data)
-
-        response = requests.patch(orion_url, json=data, headers=headers)
-        if response.status_code in [200, 204]:
-            # Log the operation
-            log_entity_operation('update', entity_id, entity_type, g.tenant, g.farmer_id,
-                               {'updated_attributes': list(data.keys())})
-
-            return jsonify({
-                'message': 'Entity updated successfully',
-                'entity_id': entity_id,
-                'updated_attributes': list(data.keys()),
-                'tenant': g.tenant
-            })
-        elif response.status_code == 404:
-            return jsonify({'error': 'Entity not found'}), 404
-        else:
-            return jsonify({'error': 'Failed to update entity in Orion'}), 500
-
-    except Exception as e:
-        logger.error(f"Error updating instance: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-
-# === Lines 1040-1067 from entity_management_api.py ===
-@entities_bp.route('/instances/<entity_type>/<entity_id>', methods=['DELETE'])
-@require_auth
-@require_entity_ownership
-def delete_instance(entity_type, entity_id):
-    """Delete specific entity instance"""
-    try:
-        import dataloggers
-        if dataloggers.is_registered_device_urn(g.tenant, entity_id):
-            # Sensors registered through /api/sensors/register also own an IoT Agent
-            # device, a datalogger link and a broker ACL entry: remove them all.
-            # Every step is idempotent and a failed link lookup is a 502, never an
-            # Orion-only delete that would orphan the rest.
-            try:
-                if dataloggers.removal_needs_installer(g.tenant, entity_id):
-                    dataloggers.require_installer(_get_user_roles())
-                dataloggers.delete_device(g.tenant, entity_id)
-                import link_confirm
-                link_confirm.device_removed(g.tenant, entity_id, str(g.get('user_id') or g.farmer_id))
-            except dataloggers.ApiError as e:
-                return jsonify(e.body()), e.status
-            log_entity_operation('delete', entity_id, entity_type, g.tenant, g.farmer_id)
-            return jsonify({'message': 'Entity deleted successfully',
-                            'entity_id': entity_id, 'tenant': g.tenant})
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}"
-        headers = {}
-        headers = inject_fiware_headers(headers, g.tenant)
-
-        response = requests.delete(orion_url, headers=headers)
-        if response.status_code in [200, 204]:
-            # Log the operation
-            log_entity_operation('delete', entity_id, entity_type, g.tenant, g.farmer_id)
-
-            return jsonify({
-                'message': 'Entity deleted successfully',
-                'entity_id': entity_id,
-                'tenant': g.tenant
-            })
-        elif response.status_code == 404:
-            return jsonify({'error': 'Entity not found'}), 404
-        else:
-            return jsonify({'error': 'Failed to delete entity from Orion'}), 500
-
-    except Exception as e:
-        logger.error(f"Error deleting instance: {e}")
         return jsonify({'error': 'Internal server error'}), 500
 
 
