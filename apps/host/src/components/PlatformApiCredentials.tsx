@@ -8,6 +8,8 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from '@nekazari/sdk';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import api from '@/services/api';
+import { failureMessage, failureReason } from '@/utils/requestFailure';
+import { logger } from '@/utils/logger';
 import { Button, Input } from '@nekazari/ui-kit';
 import {
 
@@ -98,7 +100,8 @@ export const PlatformApiCredentials: React.FC = () => {
     } catch (err: any) {
       // 404 is OK - means credentials not configured yet
       if (err?.response?.status !== 404) {
-        setError(err?.response?.data?.error || 'Error cargando credenciales');
+        logger.error('Error loading platform credentials:', failureReason(err));
+        setError(failureMessage(t, err, t('admin.credentials_load_error')));
       }
     } finally {
       setLoading(false);
@@ -129,7 +132,10 @@ export const PlatformApiCredentials: React.FC = () => {
       setCopernicus(prev => ({ ...prev, password: '', configured: true }));
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Error guardando credenciales de Copernicus CDSE');
+      // Only the kind of failure: the error object carries what was sent.
+      logger.error('Error saving platform credentials:', failureReason(err));
+      setError(failureMessage(t, err, t('admin.credentials_save_error', { service: 'Copernicus CDSE' }),
+        { whenInvalid: t('admin.credentials_incomplete') }));
     } finally {
       setSaving(prev => ({ ...prev, copernicus: false }));
     }
@@ -158,7 +164,10 @@ export const PlatformApiCredentials: React.FC = () => {
       setAemet(prev => ({ ...prev, api_key: '', configured: true }));
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Error guardando credenciales de AEMET');
+      // Only the kind of failure: the error object carries what was sent.
+      logger.error('Error saving platform credentials:', failureReason(err));
+      setError(failureMessage(t, err, t('admin.credentials_save_error', { service: 'AEMET' }),
+        { whenInvalid: t('admin.credentials_incomplete') }));
     } finally {
       setSaving(prev => ({ ...prev, aemet: false }));
     }

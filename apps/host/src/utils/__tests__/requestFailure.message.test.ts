@@ -39,6 +39,23 @@ describe('failureMessage', () => {
     expect(failureMessage(t, answered(409, { detail: 'Name already in use' }), 'Saving failed', { withStatedReason: true }))
       .toBe('Saving failed. Name already in use');
   });
+
+  it('can limit the reason of the server to a conflict', () => {
+    const only = { withStatedReason: 'conflict' as const };
+    expect(failureMessage(t, answered(409, { error: 'Already suspended' }), 'Suspending failed', only)).toBe('Suspending failed. Already suspended');
+    expect(failureMessage(t, answered(422, { error: 'Internal words' }), 'Suspending failed', only)).not.toMatch(/Internal words/);
+  });
+
+  it('puts a sentence of the page in place of an invalid request where the server must not speak', () => {
+    const fixed = { whenInvalid: 'The credentials were rejected.' };
+    expect(failureMessage(t, answered(400, { error: 'secret abc refused' }), 'Saving failed', fixed)).toBe('Saving failed. The credentials were rejected.');
+    expect(failureMessage(t, answered(422, { detail: 'secret abc refused' }), 'Saving failed', fixed)).toBe('Saving failed. The credentials were rejected.');
+    expect(failureMessage(t, answered(500, { error: 'secret abc refused' }), 'Saving failed', fixed)).not.toMatch(/rejected|secret abc/);
+    expect(failureMessage(t, answered(409, { error: 'secret abc refused' }), 'Saving failed', fixed)).not.toMatch(/rejected|secret abc/);
+    const taken = { whenConflict: 'That name is already in use.' };
+    expect(failureMessage(t, answered(409, { error: 'Service name already exists' }), 'Saving failed', taken)).toBe('Saving failed. That name is already in use.');
+    expect(failureMessage(t, answered(400, { error: 'x' }), 'Saving failed', taken)).not.toMatch(/already in use/);
+  });
 });
 
 describe('statedReason', () => {

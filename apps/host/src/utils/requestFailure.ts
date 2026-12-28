@@ -55,9 +55,13 @@ export function failureReason(error: unknown): FailureReason {
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /** What failed, then why, both in the user's language. */
-export function failureText(t: Translate, what: string, reason: FailureReason): string {
+function sentence(what: string): string {
   const subject = what.trim();
-  return `${/[.!?…]$/.test(subject) ? subject : `${subject}.`} ${t(`failure.${reason}`)}`;
+  return /[.!?…]$/.test(subject) ? subject : `${subject}.`;
+}
+
+export function failureText(t: Translate, what: string, reason: FailureReason): string {
+  return `${sentence(what)} ${t(`failure.${reason}`)}`;
 }
 
 /**
@@ -82,13 +86,21 @@ export function statedReason(error: unknown): string | null {
  * sentence of the action that failed. The text of the response and of the
  * error can carry internal detail: it goes to the log of the caller, never here.
  * With `withStatedReason`, a refusal the server explains (see statedReason)
- * shows that explanation in place of the general reason.
+ * shows that explanation in place of the general reason; `'conflict'` limits
+ * that to a 409. `whenInvalid` and `whenConflict` are already translated
+ * sentences that stand for a 400 or 422, and for a 409, where the server's own
+ * words must not be shown.
  */
 export function failureMessage(
-  t: Translate, error: unknown, what: string, options: { withStatedReason?: boolean } = {},
+  t: Translate, error: unknown, what: string,
+  options: { withStatedReason?: boolean | 'conflict'; whenInvalid?: string; whenConflict?: string } = {},
 ): string {
-  const stated = options.withStatedReason ? statedReason(error) : null;
-  if (stated === null) return failureText(t, what, failureReason(error));
-  const subject = what.trim();
-  return `${/[.!?…]$/.test(subject) ? subject : `${subject}.`} ${stated}`;
+  const reason = failureReason(error);
+  const mayState = options.withStatedReason === true
+    || (options.withStatedReason === 'conflict' && reason === 'conflict');
+  const stated = mayState ? statedReason(error) : null;
+  if (stated !== null) return `${sentence(what)} ${stated}`;
+  if (reason === 'invalid' && options.whenInvalid !== undefined) return `${sentence(what)} ${options.whenInvalid}`;
+  if (reason === 'conflict' && options.whenConflict !== undefined) return `${sentence(what)} ${options.whenConflict}`;
+  return failureText(t, what, reason);
 }
