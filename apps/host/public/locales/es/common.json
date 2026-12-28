@@ -2111,7 +2111,12 @@
       "no_data": "Sin datos en este periodo",
       "load_error": "No se ha podido leer el histórico",
       "extremes": "mín. {{low}} · máx. {{high}}",
-      "bad_range": "Periodo no válido"
+      "bad_range": "Periodo no válido",
+      "history_of": "Histórico — {{name}}",
+      "attributes": "Atributos:",
+      "loading": "Cargando datos…",
+      "now_visible": "Momento actual visible",
+      "footer": "{{points}} puntos · agregación: {{aggregation}} · haz clic en el gráfico para saltar a ese momento"
     },
     "sensor_age": {
       "legend": "Sensores: color según la antigüedad del último dato. No indica si el sensor está bien.",
@@ -2403,7 +2408,31 @@
   "save_changes_error": "Error al guardar los cambios",
   "saved_successfully": "Guardado correctamente",
   "parcelAgroStatus": {
-    "load_error": "No se pudo cargar el estado agronómico de la parcela. Inténtalo de nuevo más tarde."
+    "load_error": "No se pudo cargar el estado agronómico de la parcela. Inténtalo de nuevo más tarde.",
+    "title": "Condiciones agronómicas",
+    "source_sensor": "Sensor",
+    "source_model": "Modelo",
+    "source_sensor_title": "Datos de un sensor en la parcela",
+    "source_model_title": "Datos de modelo meteorológico",
+    "spraying_optimal": "Óptimo para pulverizar",
+    "spraying_caution": "Precaución: condiciones límite",
+    "spraying_not_suitable": "No recomendado",
+    "workability_optimal": "Suelo en buen tempero",
+    "workability_too_wet": "Suelo demasiado húmedo",
+    "workability_too_dry": "Suelo demasiado seco",
+    "workability_caution": "Precaución",
+    "irrigation_satisfied": "Riego satisfecho",
+    "irrigation_alert": "Alerta: vigilar",
+    "irrigation_deficit": "Déficit hídrico",
+    "not_applicable": "No aplica",
+    "unknown": "Sin datos",
+    "no_data": "Sin datos climatológicos",
+    "water_balance_3d": "Balance hídrico 3 días: {{value}} mm",
+    "detailed": "Métricas detalladas",
+    "temperature": "Temperatura:",
+    "humidity": "Humedad:",
+    "water_balance": "Balance hídrico:",
+    "updated": "Actualizado: {{when}}"
   },
   "parcelModules": {
     "title": "Servicios de la parcela",

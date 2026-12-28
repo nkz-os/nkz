@@ -100,7 +100,31 @@
   "save_changes": "Desar Canvis",
   "saved_successfully": "Desat correctament",
   "parcelAgroStatus": {
-    "load_error": "No s'ha pogut carregar l'estat agronòmic de la parcel·la. Torna-ho a provar més tard."
+    "load_error": "No s'ha pogut carregar l'estat agronòmic de la parcel·la. Torna-ho a provar més tard.",
+    "title": "Condicions agronòmiques",
+    "source_sensor": "Sensor",
+    "source_model": "Model",
+    "source_sensor_title": "Dades d'un sensor a la parcel·la",
+    "source_model_title": "Dades de model meteorològic",
+    "spraying_optimal": "Òptim per polvoritzar",
+    "spraying_caution": "Precaució: condicions límit",
+    "spraying_not_suitable": "No recomanat",
+    "workability_optimal": "Sòl en bona saó",
+    "workability_too_wet": "Sòl massa humit",
+    "workability_too_dry": "Sòl massa sec",
+    "workability_caution": "Precaució",
+    "irrigation_satisfied": "Reg satisfet",
+    "irrigation_alert": "Alerta: vigilar",
+    "irrigation_deficit": "Dèficit hídric",
+    "not_applicable": "No aplica",
+    "unknown": "Sense dades",
+    "no_data": "Sense dades climatològiques",
+    "water_balance_3d": "Balanç hídric 3 dies: {{value}} mm",
+    "detailed": "Mètriques detallades",
+    "temperature": "Temperatura:",
+    "humidity": "Humitat:",
+    "water_balance": "Balanç hídric:",
+    "updated": "Actualitzat: {{when}}"
   },
   "parcelModules": {
     "title": "Serveis de la parcel·la",
@@ -2130,7 +2154,12 @@
       "no_data": "Sense dades en aquest període",
       "load_error": "No s'ha pogut llegir l'històric",
       "extremes": "mín. {{low}} · màx. {{high}}",
-      "bad_range": "Període no vàlid"
+      "bad_range": "Període no vàlid",
+      "history_of": "Històric — {{name}}",
+      "attributes": "Atributs:",
+      "loading": "Carregant dades…",
+      "now_visible": "Moment actual visible",
+      "footer": "{{points}} punts · agregació: {{aggregation}} · fes clic al gràfic per saltar a aquell moment"
     },
     "sensor_age": {
       "legend": "Sensors: color segons l'antiguitat de l'última dada. No indica si el sensor està bé.",

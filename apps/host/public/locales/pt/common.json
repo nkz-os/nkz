@@ -100,7 +100,31 @@
   "save_changes": "Salvar Alterações",
   "saved_successfully": "Salvo com sucesso",
   "parcelAgroStatus": {
-    "load_error": "Não foi possível carregar o estado agronómico da parcela. Tente novamente mais tarde."
+    "load_error": "Não foi possível carregar o estado agronómico da parcela. Tente novamente mais tarde.",
+    "title": "Condições agronómicas",
+    "source_sensor": "Sensor",
+    "source_model": "Modelo",
+    "source_sensor_title": "Dados de um sensor na parcela",
+    "source_model_title": "Dados de modelo meteorológico",
+    "spraying_optimal": "Ótimo para pulverizar",
+    "spraying_caution": "Precaução: condições limite",
+    "spraying_not_suitable": "Não recomendado",
+    "workability_optimal": "Solo em boa sazão",
+    "workability_too_wet": "Solo demasiado húmido",
+    "workability_too_dry": "Solo demasiado seco",
+    "workability_caution": "Precaução",
+    "irrigation_satisfied": "Rega satisfeita",
+    "irrigation_alert": "Alerta: vigiar",
+    "irrigation_deficit": "Défice hídrico",
+    "not_applicable": "Não aplicável",
+    "unknown": "Sem dados",
+    "no_data": "Sem dados climatológicos",
+    "water_balance_3d": "Balanço hídrico 3 dias: {{value}} mm",
+    "detailed": "Métricas detalhadas",
+    "temperature": "Temperatura:",
+    "humidity": "Humidade:",
+    "water_balance": "Balanço hídrico:",
+    "updated": "Atualizado: {{when}}"
   },
   "parcelModules": {
     "title": "Serviços da parcela",
@@ -2130,7 +2154,12 @@
       "no_data": "Sem dados neste período",
       "load_error": "Não foi possível ler o histórico",
       "extremes": "mín. {{low}} · máx. {{high}}",
-      "bad_range": "Período inválido"
+      "bad_range": "Período inválido",
+      "history_of": "Histórico — {{name}}",
+      "attributes": "Atributos:",
+      "loading": "A carregar dados…",
+      "now_visible": "Momento atual visível",
+      "footer": "{{points}} pontos · agregação: {{aggregation}} · clique no gráfico para saltar para esse momento"
     },
     "sensor_age": {
       "legend": "Sensores: cor segundo a antiguidade do último dado. Não indica se o sensor está bem.",

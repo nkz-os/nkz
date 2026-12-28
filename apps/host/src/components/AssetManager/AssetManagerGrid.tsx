@@ -745,7 +745,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
                 'bg-slate-300'
           }`} />
         <span className="text-xs text-nkz-text-muted capitalize">
-          {asset.statusLabel || asset.status}
+          {asset.statusLabel || t(`entities.status.${asset.status}`, { defaultValue: asset.status })}
         </span>
       </div>
     </div>
