@@ -9,3 +9,6 @@ from any real tenant and from Orion-LD's implicit un-tenanted fallback
 import os
 
 SHARED_TENANT = os.getenv("SHARED_GEO_TENANT", "shared")
+
+# Roles a TenantAdmin may give to a user; every other role needs a PlatformAdmin.
+TENANT_ADMIN_ASSIGNABLE_ROLES = ("Farmer", "TechnicalConsultant")

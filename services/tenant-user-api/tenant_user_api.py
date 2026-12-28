@@ -17,6 +17,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from typing import Dict, Any, Optional, List
 from functools import wraps
+from common.tenant_constants import TENANT_ADMIN_ASSIGNABLE_ROLES
 from common.tenant_utils import normalize_tenant_id
 from common.api_errors import internal_error
 
@@ -39,8 +40,6 @@ KEYCLOAK_CLIENT_SECRET = os.getenv('KEYCLOAK_CLIENT_SECRET', '')
 POSTGRES_URL = os.getenv('POSTGRES_URL', '')
 INTERNAL_SERVICE_SECRET = os.getenv('INTERNAL_SERVICE_SECRET', '')
 
-# Roles that TenantAdmin can assign
-TENANT_ADMIN_ASSIGNABLE_ROLES = ['Farmer', 'TechnicalConsultant']
 # Roles that only PlatformAdmin can assign
 PLATFORM_ONLY_ROLES = ['PlatformAdmin', 'TenantAdmin', 'GestorCUE']
 
