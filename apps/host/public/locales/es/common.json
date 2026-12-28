@@ -2116,7 +2116,9 @@
       "attributes": "Atributos:",
       "loading": "Cargando datos…",
       "now_visible": "Momento actual visible",
-      "footer": "{{points}} puntos · agregación: {{aggregation}} · haz clic en el gráfico para saltar a ese momento"
+      "footer": "{{points}} puntos · agregación: {{aggregation}} · haz clic en el gráfico para saltar a ese momento",
+      "axis_time": "Tiempo",
+      "axis_value": "Valor"
     },
     "sensor_age": {
       "legend": "Sensores: color según la antigüedad del último dato. No indica si el sensor está bien.",

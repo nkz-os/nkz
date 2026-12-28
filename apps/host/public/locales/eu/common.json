@@ -2109,7 +2109,9 @@
       "attributes": "Atributuak:",
       "loading": "Datuak kargatzen…",
       "now_visible": "Uneko unea ikusgai",
-      "footer": "{{points}} puntu · agregazioa: {{aggregation}} · egin klik grafikoan une horretara joateko"
+      "footer": "{{points}} puntu · agregazioa: {{aggregation}} · egin klik grafikoan une horretara joateko",
+      "axis_time": "Denbora",
+      "axis_value": "Balioa"
     },
     "sensor_age": {
       "legend": "Sentsoreak: kolorea azken datuaren antzinatasuna da. Ez du esaten sentsorea ondo dagoen.",
