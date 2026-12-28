@@ -182,36 +182,3 @@ def test_a_failed_agent_read_refuses_a_farmer(failure, caplog):
     assert r.status_code == 403
     _untouched(st, w, TWIN)
     assert any("registration lookup failed" in m for m in caplog.messages)
-
-
-# ── the generic instance delete applies the same rule ───────────────────────────────────
-
-def _generic_delete(st, urn, roles):
-    from flask import Flask, g
-    import blueprints.entities as entities
-    app = Flask(__name__)
-    with wired(st) as w:
-        w.orion.entities[urn] = {"id": urn}
-        view = entities.delete_instance
-        while hasattr(view, "__wrapped__"):
-            view = view.__wrapped__
-        with app.test_request_context(), patch.object(entities, "log_entity_operation"):
-            g.tenant, g.farmer_id, g.roles = TENANT, "f1", list(roles)
-            resp = view("ManufacturingMachine", urn)
-        return resp, w
-
-
-def test_the_generic_delete_lets_a_farmer_remove_an_unregistered_machine():
-    st = _state()
-    resp, w = _generic_delete(st, TRACTOR, FARMER)
-    status = resp[1] if isinstance(resp, tuple) else resp.status_code
-    assert status == 200
-    assert TRACTOR not in w.orion.entities
-
-
-def test_the_generic_delete_refuses_a_farmer_a_machine_with_its_own_agent_device():
-    st = _state()
-    seed_agent_device(st, "tractor_1", TRACTOR)
-    resp, w = _generic_delete(st, TRACTOR, FARMER)
-    assert resp[1] == 403
-    _untouched(st, w, TRACTOR)

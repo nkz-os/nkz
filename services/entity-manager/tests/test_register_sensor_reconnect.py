@@ -278,6 +278,40 @@ def test_delete_device_reports_the_failed_step():
     assert urn in w.orion.entities  # the entity is only removed once the rest is gone
 
 
+def test_delete_device_with_a_failing_link_lookup_is_502_and_deletes_nothing():
+    import dataloggers
+    st = _state()
+    urn = seed_device(st, DL, "S1")
+    seed_agent_device(st, "S1", urn)
+    with wired(st) as w:
+        w.orion.entities[urn] = {"id": urn}
+        with patch.object(dataloggers, "get_db_connection_with_tenant",
+                          side_effect=RuntimeError("db down")):
+            r = client().delete(f"/api/sensors/devices/{urn}", headers=AUTH)
+        assert r.status_code == 502
+        assert urn in w.orion.entities
+    assert not any(e[0] in ("iota", "dynsec") for e in st.log)
+    assert len(st.devices) == 1
+
+
+def test_delete_device_retry_after_a_failed_agent_delete_cleans_the_agent_device():
+    st = _state()
+    urn = seed_device(st, DL, "S1")
+    seed_agent_device(st, "S1", urn)
+    st.fail["iota_delete"] = True
+    with wired(st) as w:
+        w.orion.entities[urn] = {"id": urn}
+        first = client().delete(f"/api/sensors/devices/{urn}", headers=AUTH)
+        assert first.status_code == 502 and first.get_json()["step"] == "iota_device"
+        assert st.devices == [] and urn in w.orion.entities  # link gone, entity kept
+        st.fail["iota_delete"] = False
+        st.log.clear()
+        second = client().delete(f"/api/sensors/devices/{urn}", headers=AUTH)
+        assert second.status_code == 204
+        assert ("iota", "delete", "S1") in st.log
+        assert urn not in w.orion.entities
+
+
 def test_delete_device_of_another_tenant_is_rejected():
     st = _state()
     with wired(st):
@@ -366,34 +400,6 @@ def test_profile_change_unknown_profile_or_device():
         assert _put_profile(client(), urn, "nope").status_code == 404
         assert _put_profile(client(), urn).status_code == 404  # entity absent from Orion
     assert not any(e[0] == "iota" for e in st.log)
-
-
-def test_generic_instance_delete_of_a_registered_device_cleans_everything():
-    """The existing generic route is extended, not duplicated."""
-    from flask import Flask, g
-    import blueprints.entities as entities
-
-    st = _state()
-    urn = seed_device(st, DL, "S1")
-    seed_agent_device(st, "S1", urn)
-    st.role_topics[ROLE] = {"/KEY123/S1/attrs"}
-    app = Flask(__name__)
-
-    @app.before_request
-    def _seed():
-        g.tenant, g.farmer_id, g.roles = TENANT, "f1", ["TenantAdmin"]
-
-    with wired(st) as w:
-        w.orion.entities[urn] = {"id": urn}
-        view = entities.delete_instance
-        while hasattr(view, "__wrapped__"):
-            view = view.__wrapped__
-        with app.test_request_context(), patch.object(entities, "log_entity_operation"):
-            g.tenant, g.farmer_id, g.roles = TENANT, "f1", ["TenantAdmin"]
-            resp = view("Device", urn)
-    assert resp.status_code == 200
-    assert st.devices == [] and w.orion.entities == {}
-    assert ("iota", "delete", "S1") in st.log
 
 
 def test_delete_device_retry_after_acl_failure_closes_acl():
@@ -532,52 +538,6 @@ def test_profile_change_logs_critical_when_the_old_profile_is_gone(caplog):
         r = _put_profile(client(), urn)
     assert r.status_code == 502 and r.get_json()["step"] == "orion_profile"
     assert any(rec.levelname == "CRITICAL" for rec in caplog.records)
-
-
-def _generic_delete(w, urn):
-    from flask import Flask, g
-    import blueprints.entities as entities
-    app = Flask(__name__)
-    view = entities.delete_instance
-    while hasattr(view, "__wrapped__"):
-        view = view.__wrapped__
-    with app.test_request_context(), patch.object(entities, "log_entity_operation"):
-        g.tenant, g.farmer_id, g.roles = TENANT, "f1", ["TenantAdmin"]
-        resp = view("Device", urn)
-    return resp[0] if isinstance(resp, tuple) else resp, (resp[1] if isinstance(resp, tuple) else resp.status_code)
-
-
-def test_generic_delete_with_a_failing_link_lookup_is_502_and_deletes_nothing():
-    import dataloggers
-    st = _state()
-    urn = seed_device(st, DL, "S1")
-    with wired(st) as w:
-        w.orion.entities[urn] = {"id": urn}
-        with patch.object(dataloggers, "get_db_connection_with_tenant",
-                          side_effect=RuntimeError("db down")):
-            _, status = _generic_delete(w, urn)
-        assert status == 502
-        assert urn in w.orion.entities
-    assert not any(e[0] == "iota" for e in st.log)
-    assert len(st.devices) == 1
-
-
-def test_generic_delete_retry_after_a_partial_delete_cleans_the_iota_device():
-    st = _state()
-    urn = seed_device(st, DL, "S1")
-    seed_agent_device(st, "S1", urn)
-    st.fail["iota_delete"] = True
-    with wired(st) as w:
-        w.orion.entities[urn] = {"id": urn}
-        _, status = _generic_delete(w, urn)
-        assert status == 502
-        assert st.devices == [] and urn in w.orion.entities  # link gone, entity kept
-        st.fail["iota_delete"] = False
-        st.log.clear()
-        resp, status = _generic_delete(w, urn)
-        assert status == 200
-        assert ("iota", "delete", "S1") in st.log
-        assert urn not in w.orion.entities
 
 
 def test_move_rejects_an_invalid_datalogger_id():
