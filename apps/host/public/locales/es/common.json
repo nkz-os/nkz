@@ -1547,6 +1547,7 @@
     "last_updated": "Última actualización: {{date}}"
   },
   "registration": {
+    "failed": "No se ha podido completar el registro",
     "unavailable": "El registro no está disponible en este momento. Inténtalo más tarde.",
     "processing": "Procesando registro...",
     "creating": "Creando cuenta y recursos...",

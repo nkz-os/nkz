@@ -1547,6 +1547,7 @@
     "view_terms": "View terms and conditions"
   },
   "registration": {
+    "failed": "The registration could not be completed",
     "unavailable": "Registration is not available right now. Please try again later.",
     "processing": "Processing registration...",
     "creating": "Creating account and resources...",

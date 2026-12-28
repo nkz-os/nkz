@@ -1574,6 +1574,7 @@
     "view_terms": "Veure els termes i condicions"
   },
   "registration": {
+    "failed": "No s'ha pogut completar el registre",
     "unavailable": "El registre no està disponible en aquest moment. Torna-ho a provar més tard.",
     "processing": "Processant el registre...",
     "creating": "Creant el compte i els recursos...",

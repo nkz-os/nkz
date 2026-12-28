@@ -1574,6 +1574,7 @@
     "view_terms": "Voir les conditions générales"
   },
   "registration": {
+    "failed": "L'inscription n'a pas pu être finalisée",
     "unavailable": "L'inscription n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "processing": "Traitement de l'inscription...",
     "creating": "Création du compte et des ressources...",
