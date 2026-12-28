@@ -1644,6 +1644,7 @@
     "latitude": "Latitud",
     "longitude": "Longitud",
     "location_hint": "Coordenadas GPS usadas como centro por defecto en el visor.",
+    "profile_update_failed": "No se ha podido actualizar el perfil",
     "profile_updated": "Perfil actualizado correctamente.",
     "save_changes": "Guardar Cambios",
     "profile": {

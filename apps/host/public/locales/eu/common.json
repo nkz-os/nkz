@@ -1645,6 +1645,7 @@
     "latitude": "Latitudea",
     "longitude": "Longitudea",
     "location_hint": "Ikuskatzailean lehenetsitako zentro gisa erabiltzen diren GPS koordenatuak.",
+    "profile_update_failed": "Ezin izan da profila eguneratu",
     "profile_updated": "Profila behar bezala eguneratu da.",
     "save_changes": "Gorde aldaketak",
     "profile": {

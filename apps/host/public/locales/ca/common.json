@@ -1671,6 +1671,7 @@
     "latitude": "Latitud",
     "longitude": "Longitud",
     "location_hint": "Coordenades GPS utilitzades com a centre per defecte al visor.",
+    "profile_update_failed": "No s'ha pogut actualitzar el perfil",
     "profile_updated": "Perfil actualitzat correctament.",
     "save_changes": "Desa els canvis",
     "profile": {

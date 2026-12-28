@@ -65,12 +65,8 @@ export async function uploadToMinIO(
     return response.url;
   } catch (error: any) {
     logger.error('Error uploading to MinIO:', error);
-    throw new Error(
-      error.response?.data?.error || 
-      error.message || 
-      'Failed to upload file to MinIO',
-      { cause: error }
-    );
+    // As it came: the caller words it from its status, never from its text.
+    throw error;
   }
 }
 
@@ -86,12 +82,8 @@ export async function deleteFromMinIO(
     await api.deleteAsset(assetId, assetType, extension);
   } catch (error: any) {
     logger.error('Error deleting from MinIO:', error);
-    throw new Error(
-      error.response?.data?.error || 
-      error.message || 
-      'Failed to delete file from MinIO',
-      { cause: error }
-    );
+    // As it came: the caller words it from its status, never from its text.
+    throw error;
   }
 }
 
@@ -108,12 +100,8 @@ export async function getAssetUrl(
     return response.url;
   } catch (error: any) {
     logger.error('Error getting asset URL:', error);
-    throw new Error(
-      error.response?.data?.error || 
-      error.message || 
-      'Failed to get asset URL',
-      { cause: error }
-    );
+    // As it came: the caller words it from its status, never from its text.
+    throw error;
   }
 }
 

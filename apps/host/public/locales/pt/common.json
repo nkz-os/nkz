@@ -1671,6 +1671,7 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "location_hint": "Coordenadas GPS usadas como centro predefinido no visualizador.",
+    "profile_update_failed": "Não foi possível atualizar o perfil",
     "profile_updated": "Perfil atualizado com sucesso.",
     "save_changes": "Guardar alterações",
     "profile": {

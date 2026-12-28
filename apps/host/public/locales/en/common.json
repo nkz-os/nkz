@@ -1644,6 +1644,7 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "location_hint": "GPS coordinates used as default center in the viewer.",
+    "profile_update_failed": "The profile could not be updated",
     "profile_updated": "Profile updated successfully.",
     "save_changes": "Save Changes",
     "profile": {

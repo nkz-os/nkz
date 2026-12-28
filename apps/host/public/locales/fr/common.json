@@ -1671,6 +1671,7 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "location_hint": "Coordonnées GPS utilisées comme centre par défaut dans la visionneuse.",
+    "profile_update_failed": "Le profil n'a pas pu être mis à jour",
     "profile_updated": "Profil mis à jour avec succès.",
     "save_changes": "Enregistrer les modifications",
     "profile": {
