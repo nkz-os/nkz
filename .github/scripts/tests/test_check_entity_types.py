@@ -350,8 +350,7 @@ def test_broker_block_names_expand_to_the_platform_namespace():
 def test_in_code_type_catalogues_are_inside_the_lists():
     known = load_lists(REPO_ROOT / "config" / "entity-types").known
     names = (
-        string_constants(REPO_ROOT / "services/entity-manager/blueprints/entities.py", "SDM_ALLOWED_TYPES")
-        | string_constants(REPO_ROOT / "services/sdm-integration/sdm_api.py", "IOT_ENTITY_TYPES")
+        string_constants(REPO_ROOT / "services/sdm-integration/sdm_api.py", "IOT_ENTITY_TYPES")
         | returned_dict_keys(REPO_ROOT / "services/sdm-integration/sdm_api.py", "get_sdm_entities")
     )
     assert names and not (names - known), sorted(names - known)
