@@ -68,6 +68,7 @@ if not common_path_found:
 from tenant_utils import normalize_tenant_id  # noqa: E402
 from hash_utils import api_key_digest  # noqa: E402
 from common.internal_auth import internal_service_headers  # noqa: E402
+from common.tenant_constants import TENANT_ADMIN_ASSIGNABLE_ROLES  # noqa: E402
 
 try:
     from keycloak_auth import (
@@ -6036,6 +6037,9 @@ def invite_user_to_tenant():  # noqa: C901
             return jsonify(
                 {"error": f"Invalid role. Must be one of: {', '.join(valid_roles)}"}
             ), 400  # noqa: E501
+
+        if role not in TENANT_ADMIN_ASSIGNABLE_ROLES and "PlatformAdmin" not in user_roles:
+            return jsonify({"error": "Insufficient permissions"}), 403
 
         # Check tenant limits
         conn = webhook_service.get_db_connection()
