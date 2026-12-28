@@ -4,11 +4,24 @@ export const EXTERNAL_ID_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 /** Canonical tenant id (common/tenant_utils.normalize_tenant_id): lowercase letters, digits, inner hyphens. */
 const TENANT_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** `urn:ngsi-ld:Device:<tenant>:<externalId>`: the shape the registration route writes. */
-export function isRegisteredDeviceUrn(urn: string): boolean {
+/** Entity types the sensors API registers (entity-manager `device_urn.DEVICE_TYPES`). */
+export const REGISTERED_TYPES: readonly string[] = ['Device', 'ManufacturingMachine'];
+
+/**
+ * `urn:ngsi-ld:<Device|ManufacturingMachine>:<tenant>:<externalId>`: the id the sensors API
+ * registers, always with the caller's tenant. With a canonical session `tenant`, only that
+ * tenant's ids count: entity-manager answers 404 for any other, and the fleet wizard's
+ * `<Type>:current:<ms>` ids must stay removable on the broker path. Without one (no token
+ * yet, a list or non-canonical claim) the rule before machines applies: a Device by its shape.
+ */
+export function isRegisteredDeviceUrn(urn: string, tenant?: unknown): boolean {
   const parts = urn.split(':');
-  return parts.length === 5 && parts[0] === 'urn' && parts[1] === 'ngsi-ld' && parts[2] === 'Device'
-    && TENANT_RE.test(parts[3]) && EXTERNAL_ID_RE.test(parts[4]);
+  if (parts.length !== 5 || parts[0] !== 'urn' || parts[1] !== 'ngsi-ld' || !REGISTERED_TYPES.includes(parts[2])
+    || !TENANT_RE.test(parts[3]) || !EXTERNAL_ID_RE.test(parts[4])) {
+    return false;
+  }
+  if (typeof tenant === 'string' && TENANT_RE.test(tenant)) return parts[3] === tenant;
+  return parts[2] === 'Device';
 }
 
 /** A usable externalId from a free-text name (accents folded, other characters to `_`). */

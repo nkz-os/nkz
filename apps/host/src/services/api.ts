@@ -781,9 +781,10 @@ class ApiService {
       await this.client.delete(`/api/entities/parcels/${encodeURIComponent(entityId)}`);
       return;
     }
-    // A Device registered through the sensors API also owns an IoT Agent device and a
-    // broker ACL entry; only that route cleans them up along with the entity.
-    if (entityType === 'Device' && isRegisteredDeviceUrn(entityId)) {
+    // A Device or machine registered through the sensors API also owns an IoT Agent device
+    // and a broker ACL entry; only that route cleans them up along with the entity. The type
+    // is read from the id, which is what the route and the gateway's guard look at.
+    if (isRegisteredDeviceUrn(entityId, _extractTenantId())) {
       await this.client.delete(`/api/sensors/devices/${encodeURIComponent(entityId)}`);
       return;
     }
