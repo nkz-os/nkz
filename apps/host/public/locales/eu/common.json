@@ -2104,7 +2104,12 @@
       "no_data": "Ez dago daturik aldi honetan",
       "load_error": "Ezin izan da historikoa irakurri",
       "extremes": "min. {{low}} · max. {{high}}",
-      "bad_range": "Aldi baliogabea"
+      "bad_range": "Aldi baliogabea",
+      "history_of": "Historikoa — {{name}}",
+      "attributes": "Atributuak:",
+      "loading": "Datuak kargatzen…",
+      "now_visible": "Uneko unea ikusgai",
+      "footer": "{{points}} puntu · agregazioa: {{aggregation}} · egin klik grafikoan une horretara joateko"
     },
     "sensor_age": {
       "legend": "Sentsoreak: kolorea azken datuaren antzinatasuna da. Ez du esaten sentsorea ondo dagoen.",
@@ -2403,7 +2408,31 @@
   },
   "save_changes_error": "Errorea aldaketak gordetzean",
   "parcelAgroStatus": {
-    "load_error": "Ezin izan da lursailaren egoera agronomikoa kargatu. Saiatu berriro geroago."
+    "load_error": "Ezin izan da lursailaren egoera agronomikoa kargatu. Saiatu berriro geroago.",
+    "title": "Baldintza agronomikoak",
+    "source_sensor": "Sentsorea",
+    "source_model": "Eredua",
+    "source_sensor_title": "Lursaileko sentsore baten datuak",
+    "source_model_title": "Eredu meteorologikoaren datuak",
+    "spraying_optimal": "Egokia ihinztatzeko",
+    "spraying_caution": "Kontuz: muga-baldintzak",
+    "spraying_not_suitable": "Ez da gomendatzen",
+    "workability_optimal": "Lurra lantzeko moduan",
+    "workability_too_wet": "Lurra hezeegi",
+    "workability_too_dry": "Lurra lehorregi",
+    "workability_caution": "Kontuz",
+    "irrigation_satisfied": "Ur-beharra beteta",
+    "irrigation_alert": "Alerta: zaindu",
+    "irrigation_deficit": "Ur-defizita",
+    "not_applicable": "Ez dagokio",
+    "unknown": "Daturik ez",
+    "no_data": "Datu klimatologikorik ez",
+    "water_balance_3d": "3 eguneko ur-balantzea: {{value}} mm",
+    "detailed": "Metrika xeheak",
+    "temperature": "Tenperatura:",
+    "humidity": "Hezetasuna:",
+    "water_balance": "Ur-balantzea:",
+    "updated": "Eguneratua: {{when}}"
   },
   "parcelModules": {
     "title": "Lursailaren zerbitzuak",

@@ -673,7 +673,7 @@ export function normalizeToAsset(entity: any): UnifiedAsset {
     name: hasName(entity) ? extractName(entity) : fallbackName(entity, assetTypeLabel(entity.type)),
     category: typeInfo.category,
     status: extractStatus(entity),
-    statusLabel: readEntityStatus(entity) || 'Desconocido',
+    statusLabel: readEntityStatus(entity) || undefined,
     lastSeen: entity.lastHeartbeat?.value 
       ? new Date(entity.lastHeartbeat.value) 
       : entity.dateModified?.value 

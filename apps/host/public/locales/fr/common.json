@@ -100,7 +100,31 @@
   "save_changes": "Enregistrer les Modifications",
   "saved_successfully": "Enregistré avec succès",
   "parcelAgroStatus": {
-    "load_error": "L'état agronomique de la parcelle n'a pas pu être chargé. Réessayez plus tard."
+    "load_error": "L'état agronomique de la parcelle n'a pas pu être chargé. Réessayez plus tard.",
+    "title": "Conditions agronomiques",
+    "source_sensor": "Capteur",
+    "source_model": "Modèle",
+    "source_sensor_title": "Données d'un capteur sur la parcelle",
+    "source_model_title": "Données de modèle météorologique",
+    "spraying_optimal": "Optimal pour pulvériser",
+    "spraying_caution": "Prudence : conditions limites",
+    "spraying_not_suitable": "Non recommandé",
+    "workability_optimal": "Sol ressuyé, praticable",
+    "workability_too_wet": "Sol trop humide",
+    "workability_too_dry": "Sol trop sec",
+    "workability_caution": "Prudence",
+    "irrigation_satisfied": "Besoins en eau couverts",
+    "irrigation_alert": "Alerte : à surveiller",
+    "irrigation_deficit": "Déficit hydrique",
+    "not_applicable": "Sans objet",
+    "unknown": "Pas de données",
+    "no_data": "Pas de données météorologiques",
+    "water_balance_3d": "Bilan hydrique 3 jours : {{value}} mm",
+    "detailed": "Mesures détaillées",
+    "temperature": "Température :",
+    "humidity": "Humidité :",
+    "water_balance": "Bilan hydrique :",
+    "updated": "Mis à jour : {{when}}"
   },
   "parcelModules": {
     "title": "Services de la parcelle",
@@ -2130,7 +2154,12 @@
       "no_data": "Aucune donnée sur cette période",
       "load_error": "L'historique n'a pas pu être lu",
       "extremes": "min. {{low}} · max. {{high}}",
-      "bad_range": "Période non valide"
+      "bad_range": "Période non valide",
+      "history_of": "Historique — {{name}}",
+      "attributes": "Attributs :",
+      "loading": "Chargement des données…",
+      "now_visible": "Moment actuel visible",
+      "footer": "{{points}} points · agrégation : {{aggregation}} · cliquez sur le graphique pour aller à ce moment"
     },
     "sensor_age": {
       "legend": "Capteurs : la couleur indique l'ancienneté de la dernière donnée, pas l'état du capteur.",

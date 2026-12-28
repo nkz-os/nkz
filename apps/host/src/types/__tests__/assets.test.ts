@@ -107,7 +107,7 @@ describe('Device status', () => {
   it('treats a non-string status as unknown without throwing', () => {
     const asset = normalizeToAsset(device({ status: { type: 'Property', value: { a: 1 } } }));
     expect(asset.status).toBe('unknown');
-    expect(asset.statusLabel).toBe('Desconocido');
+    expect(asset.statusLabel).toBeUndefined();
     expect(normalizeToAsset(device({ deviceState: 5, status: 'working' })).status).toBe('active');
   });
 });

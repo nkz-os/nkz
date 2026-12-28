@@ -2111,7 +2111,12 @@
       "no_data": "No data in this period",
       "load_error": "The history could not be read",
       "extremes": "min {{low}} · max {{high}}",
-      "bad_range": "Invalid period"
+      "bad_range": "Invalid period",
+      "history_of": "History — {{name}}",
+      "attributes": "Attributes:",
+      "loading": "Loading data…",
+      "now_visible": "Current time in view",
+      "footer": "{{points}} points · aggregation: {{aggregation}} · click the chart to jump to that moment"
     },
     "sensor_age": {
       "legend": "Sensors: the colour is the age of the last reading. It does not say whether the sensor is well.",
@@ -2403,7 +2408,31 @@
   "save_changes_error": "Error saving changes",
   "saved_successfully": "Saved successfully",
   "parcelAgroStatus": {
-    "load_error": "The agronomic status of this parcel could not be loaded. Try again later."
+    "load_error": "The agronomic status of this parcel could not be loaded. Try again later.",
+    "title": "Agronomic conditions",
+    "source_sensor": "Sensor",
+    "source_model": "Model",
+    "source_sensor_title": "Data from a sensor on the parcel",
+    "source_model_title": "Weather model data",
+    "spraying_optimal": "Good for spraying",
+    "spraying_caution": "Caution: borderline conditions",
+    "spraying_not_suitable": "Not recommended",
+    "workability_optimal": "Soil workable",
+    "workability_too_wet": "Soil too wet",
+    "workability_too_dry": "Soil too dry",
+    "workability_caution": "Caution",
+    "irrigation_satisfied": "Water needs met",
+    "irrigation_alert": "Alert: keep watch",
+    "irrigation_deficit": "Water deficit",
+    "not_applicable": "Not applicable",
+    "unknown": "No data",
+    "no_data": "No weather data",
+    "water_balance_3d": "3-day water balance: {{value}} mm",
+    "detailed": "Detailed metrics",
+    "temperature": "Temperature:",
+    "humidity": "Humidity:",
+    "water_balance": "Water balance:",
+    "updated": "Updated: {{when}}"
   },
   "parcelModules": {
     "title": "Parcel services",

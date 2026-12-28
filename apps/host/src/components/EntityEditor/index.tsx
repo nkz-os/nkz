@@ -195,7 +195,7 @@ export const EntityEditorModal: React.FC<EntityEditorProps> = ({ entityId, entit
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-nkz-surface rounded-2xl p-8 text-center">
             <Loader2 className="w-8 h-8 animate-spin text-nkz-info mx-auto mb-4" />
-            <p className="text-nkz-text-secondary">Cargando entidad...</p>
+            <p className="text-nkz-text-secondary">{t('loading')}</p>
           </div>
         </div>
       ) : fetchError ? (
