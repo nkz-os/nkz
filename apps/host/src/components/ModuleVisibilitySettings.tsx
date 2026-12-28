@@ -5,6 +5,7 @@ import { moduleDescription, moduleLabel, type I18nMap } from '@/utils/moduleI18n
 import api from '@/services/api';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { Button } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
 
 type VisibilityRules = Record<string, { hiddenRoles: string[] }>;
 
@@ -63,12 +64,7 @@ export const ModuleVisibilitySettings: React.FC = () => {
         setModules(marketplace);
         setRules(normalised);
       } catch (err: any) {
-        const msg =
-          err?.response?.data?.error ||
-          err?.response?.data?.message ||
-          err?.message ||
-          'Failed to load module visibility settings';
-        setError(msg);
+        setError(failureMessage(t, err, t('admin.module_visibility_load_error')));
       } finally {
         setLoading(false);
       }
@@ -108,12 +104,7 @@ export const ModuleVisibilitySettings: React.FC = () => {
       await api.put('/api/modules/visibility', { rules });
       setSuccess(t('settings.module_visibility.saved', { defaultValue: 'Module visibility updated successfully.' }));
     } catch (err: any) {
-      const msg =
-        err?.response?.data?.error ||
-        err?.response?.data?.message ||
-        err?.message ||
-        t('settings.module_visibility.save_error', { defaultValue: 'Failed to save module visibility.' });
-      setError(msg);
+      setError(failureMessage(t, err, t('settings.module_visibility.save_error'), { withStatedReason: true }));
     } finally {
       setSaving(false);
     }
