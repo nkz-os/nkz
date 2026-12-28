@@ -31,6 +31,7 @@ import { getIconDataUri } from '@/utils/mapIcons';
 import { rotationOf } from '@/utils/modelRotation';
 import type { SensorMark } from '@/hooks/useSensorMarks';
 import { getEntityCoordinates, getEntityGeometryType } from '@/utils/ngsiEntityCoordinates';
+import { labelStackIndex } from '@/utils/labelStack';
 import { MapSearchLupa } from '@/components/MapSearchLupa';
 import { EU_RECTANGLE, flyToForResult } from '@/utils/cameraFraming';
 import { applyInitialFraming } from '@/hooks/useInitialCameraFraming';
@@ -49,6 +50,8 @@ import { Button } from '@nekazari/ui-kit';
 /** The age of a sensor's newest reading. It does not say whether the sensor is well. */
 const SENSOR_COLORS: Record<SensorMark['band'], string> = { live: '#10B981', late: '#F59E0B', old: '#EF4444' };
 const SENSOR_LABEL_REACH_M = 2000;
+/** Height of a sensor label (name, reading and its age, with the background), to pile those of one point. */
+const SENSOR_LABEL_STEP_PX = 60;
 
 interface CesiumMapProps {
   title?: string;
@@ -989,6 +992,11 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
     const hr = heightRef.current || (enable3DTerrain
       ? Cesium.HeightReference.CLAMP_TO_GROUND
       : Cesium.HeightReference.NONE);
+    // Sensors at the same point: their labels pile up instead of covering each other.
+    const stack = labelStackIndex(sensors.flatMap((sensor) => {
+      const coordinates = sensorMarks.has(sensor.id) ? getEntityCoordinates(sensor) : null;
+      return coordinates ? [{ id: sensor.id, lng: coordinates[0], lat: coordinates[1] }] : [];
+    }));
     sensorMarks.forEach(({ band, text }, id) => {
       const entity = entityRefs.current.sensor.get(id);
       if (!entity) return;
@@ -999,7 +1007,8 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
       entity.label.style = Cesium.LabelStyle.FILL;
       entity.label.showBackground = true;
       entity.label.verticalOrigin = Cesium.VerticalOrigin.BOTTOM;
-      entity.label.pixelOffset = new Cesium.Cartesian2(0, entity.billboard ? -36 : -12);
+      entity.label.pixelOffset = new Cesium.Cartesian2(
+        0, (entity.billboard ? -36 : -12) - (stack.get(id) ?? 0) * SENSOR_LABEL_STEP_PX);
       entity.label.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, SENSOR_LABEL_REACH_M);
       entity.label.disableDepthTestDistance = Number.POSITIVE_INFINITY;
       entity.point = {
