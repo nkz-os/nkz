@@ -2241,6 +2241,7 @@
       "delete_incomplete": "Eliminades: {{deleted}}. Sense eliminar: {{failed}}.",
       "delete_not_allowed": "No tens permís per eliminar-les: un equip registrat només l'elimina un administrador o un tècnic instal·lador.",
       "load_error": "No s'han pogut carregar els actius",
+      "load_incomplete": "No s'han pogut carregar tots els actius.",
       "delete_error": "Error en eliminar entitats",
       "export_empty": "No hi ha assets per exportar",
       "extra_parcels_one": "+{{count}} parcel·la",

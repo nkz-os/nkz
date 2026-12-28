@@ -3,13 +3,13 @@
 // =============================================================================
 // Provides centralized state management for all assets in the platform.
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '@/utils/logger';
 import api from '@/services/api';
 import { isGatewayDevice } from '@/utils/deviceIds';
 import { parcelApi } from '@/services/parcelApi';
-import { failureMessage, failureReason, type FailureReason } from '@/utils/requestFailure';
+import { failureMessage, failureReason, isUnknownTenantAnswer, type FailureReason } from '@/utils/requestFailure';
 import { useToastContext } from '@/context/ToastContext';
 import {
   UnifiedAsset,
@@ -55,6 +55,8 @@ export interface UseAssetsReturn {
   isLoading: boolean;
   isRefreshing: boolean;
   error: string | null;
+  /** Some reads failed: the list holds what answered, plus the last good read of what did not. */
+  incomplete: boolean;
   
   // Counts by category/type
   countsByCategory: Record<AssetCategory, number>;
@@ -94,6 +96,45 @@ export interface UseAssetsReturn {
 // Hook Implementation
 // =============================================================================
 
+/**
+ * Every read the asset list is made of, in the order its results are merged
+ * (robots before machines: a robot machine comes with both). Each one throws
+ * when it cannot be read.
+ */
+const ASSET_SOURCES: Array<[string, () => Promise<any[]>]> = [
+  ['AgriParcel', () => parcelApi.listParcels()],
+  ['AutonomousMobileRobot', () => api.listRobots()],
+  ['AgriSensor', () => api.getSDMEntityInstances('AgriSensor')],
+  ['ManufacturingMachine', () => api.getSDMEntityInstances('ManufacturingMachine')],
+  ['LivestockAnimal', () => api.getSDMEntityInstances('LivestockAnimal')],
+  ['WeatherObserved', () => api.listWeatherStations()],
+  ['AgriCrop', () => api.getSDMEntityInstances('AgriCrop')],
+  ['AgriBuilding', () => api.getSDMEntityInstances('AgriBuilding')],
+  ['Device', () => api.getSDMEntityInstances('Device')],
+  ['WaterSource', () => api.getSDMEntityInstances('WaterSource')],
+  ['Well', () => api.getSDMEntityInstances('Well')],
+  ['OliveTree', () => api.getSDMEntityInstances('OliveTree')],
+  ['AgriTree', () => api.getSDMEntityInstances('AgriTree')],
+  ['FruitTree', () => api.getSDMEntityInstances('FruitTree')],
+  ['Vine', () => api.getSDMEntityInstances('Vine')],
+  ['AgriPlant', () => api.getSDMEntityInstances('AgriPlant')],
+  ['AgriEnergyTracker', () => api.getSDMEntityInstances('AgriEnergyTracker')],
+  ['PhotovoltaicInstallation', () => api.getSDMEntityInstances('PhotovoltaicInstallation')],
+  ['AgriSolarPark', () => api.getSDMEntityInstances('AgriSolarPark')],
+  ['AgriParcelZone', () => api.getSDMEntityInstances('AgriParcelZone')],
+  ['AgriSoil', () => api.getSDMEntityInstances('AgriSoil')],
+  ['AgriSoilExtended', () => api.getSDMEntityInstances('AgriSoilExtended')],
+  ['AgriFarm', () => api.getSDMEntityInstances('AgriFarm')],
+  ['AgriGreenhouse', () => api.getSDMEntityInstances('AgriGreenhouse')],
+  ['Building', () => api.getSDMEntityInstances('Building')],
+  ['Animal', () => api.getSDMEntityInstances('Animal')],
+  ['Tank', () => api.getSDMEntityInstances('Tank')],
+  ['StorageBatteryDevice', () => api.getSDMEntityInstances('StorageBatteryDevice')],
+  ['SolarTracker', () => api.getSDMEntityInstances('SolarTracker')],
+  ['PhotovoltaicDevice', () => api.getSDMEntityInstances('PhotovoltaicDevice')],
+  ['GreenEnergyGenerator', () => api.getSDMEntityInstances('GreenEnergyGenerator')],
+];
+
 export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
   const {
     autoFetch = true,
@@ -108,6 +149,9 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [incomplete, setIncomplete] = useState(false);
+  /** What each source gave the last time it answered. */
+  const lastGood = useRef(new Map<string, UnifiedAsset[]>());
   const [filters, setFiltersState] = useState<AssetFilters>({
     ...DEFAULT_FILTERS,
     ...initialFilters,
@@ -129,120 +173,65 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
     }
     setError(null);
     
-    try {
-      // Fetch all entity types in parallel
-      // Note: Using SDM (Orion-LD) for sensors to match /sensors page behavior
-      const results = await Promise.allSettled([
-        parcelApi.getParcels().catch(() => []),
-        api.getRobots().catch(() => []),
-        api.getSDMEntityInstances('AgriSensor').catch(() => []), // Changed from getSensors() to use SDM like /sensors page
-        // SDM entities, not the map projections: those use display types, drop the
-        // parcel relationships and leave out the robots.
-        api.getSDMEntityInstances('ManufacturingMachine').catch(() => []),
-        api.getSDMEntityInstances('LivestockAnimal').catch(() => []),
-        api.getWeatherStations().catch(() => []),
-        api.getSDMEntityInstances('AgriCrop').catch(() => []),
-        api.getSDMEntityInstances('AgriBuilding').catch(() => []),
-        api.getSDMEntityInstances('Device').catch(() => []),
-        api.getSDMEntityInstances('WaterSource').catch(() => []),
-        api.getSDMEntityInstances('Well').catch(() => []),
-        api.getSDMEntityInstances('OliveTree').catch(() => []),
-        api.getSDMEntityInstances('AgriTree').catch(() => []),
-        api.getSDMEntityInstances('FruitTree').catch(() => []),
-        api.getSDMEntityInstances('Vine').catch(() => []),
-        api.getSDMEntityInstances('AgriEnergyTracker').catch(() => []),
-        api.getSDMEntityInstances('PhotovoltaicInstallation').catch(() => []),
-        api.getSDMEntityInstances('AgriSolarPark').catch(() => []),
-        api.getSDMEntityInstances('AgriParcelZone').catch(() => []),
-        api.getSDMEntityInstances('AgriSoil').catch(() => []),
-        api.getSDMEntityInstances('AgriSoilExtended').catch(() => []),
-        api.getSDMEntityInstances('AgriFarm').catch(() => []),
-        api.getSDMEntityInstances('AgriGreenhouse').catch(() => []),
-        // Individual plants (trees, vines) created by the entity wizard or a file import
-        api.getSDMEntityInstances('AgriPlant').catch(() => []),
-        // Canonical Smart Data Models types offered by the entity wizard
-        api.getSDMEntityInstances('Building').catch(() => []),
-        api.getSDMEntityInstances('Animal').catch(() => []),
-        api.getSDMEntityInstances('Tank').catch(() => []),
-        api.getSDMEntityInstances('StorageBatteryDevice').catch(() => []),
-        // Official GreenEnergy types (the own energy types above stay until their data is recreated)
-        api.getSDMEntityInstances('SolarTracker').catch(() => []),
-        api.getSDMEntityInstances('PhotovoltaicDevice').catch(() => []),
-        api.getSDMEntityInstances('GreenEnergyGenerator').catch(() => []),
-      ]);
+    // Each read is judged on its own: a failed one is never an empty one.
+    const results = await Promise.allSettled(ASSET_SOURCES.map(([, read]) => read().catch((err: unknown) => {
+      // The broker holding nothing for the tenant yet is a real "none".
+      if (isUnknownTenantAnswer(err)) return [];
+      throw err;
+    })));
+    const failed = results.flatMap((result, index) => (result.status === 'rejected' ? [ASSET_SOURCES[index][0]] : []));
 
-      const [
-        parcelsRes, robotsRes, sensorsRes, machinesRes, livestockRes,
-        weatherRes, cropsRes, buildingsRes, devicesRes, waterSourcesRes,
-        wellsRes, oliveTreesRes, agriTreesRes, fruitTreesRes, vinesRes,
-        energyTrackersRes, pvInstallationsRes, solarParksRes, parcelZonesRes, soilsRes,
-        extendedSoilsRes, farmsRes, greenhousesRes, plantsRes,
-        sdmBuildingsRes, animalsRes, tanksRes, batteriesRes,
-        solarTrackersRes, pvDevicesRes, greenGeneratorsRes,
-      ] = results;
-      
-      // Normalize all entities
-      const allAssets: UnifiedAsset[] = [];
-      
-      const addEntities = (result: PromiseSettledResult<any[]>, type: string) => {
-        if (result.status === 'fulfilled' && Array.isArray(result.value)) {
-          result.value.forEach(entity => {
-            // A gateway is network equipment, not a sensor or a map asset.
-            if (isGatewayDevice({ ...entity, type: entity.type || type })) return;
-            // A robot machine comes with the robots and with the machines.
-            if (type === 'ManufacturingMachine' && allAssets.some(a => a.id === entity.id)) return;
-            try {
-              allAssets.push(normalizeToAsset({ ...entity, type: entity.type || type }));
-            } catch (e) {
-              logger.warn(`[useAssets] Failed to normalize ${type}:`, entity.id, e);
-            }
-          });
-        }
-      };
-      
-      // Add entities with their types
-      addEntities(parcelsRes, 'AgriParcel');
-      addEntities(robotsRes, 'AutonomousMobileRobot');
-      addEntities(sensorsRes, 'AgriSensor');
-      addEntities(machinesRes, 'ManufacturingMachine');
-      addEntities(livestockRes, 'LivestockAnimal');
-      addEntities(weatherRes, 'WeatherObserved');
-      addEntities(cropsRes, 'AgriCrop');
-      addEntities(buildingsRes, 'AgriBuilding');
-      addEntities(devicesRes, 'Device');
-      addEntities(waterSourcesRes, 'WaterSource');
-      addEntities(wellsRes, 'Well');
-      addEntities(oliveTreesRes, 'OliveTree');
-      addEntities(agriTreesRes, 'AgriTree');
-      addEntities(fruitTreesRes, 'FruitTree');
-      addEntities(vinesRes, 'Vine');
-      addEntities(plantsRes, 'AgriPlant');
-      addEntities(energyTrackersRes, 'AgriEnergyTracker');
-      addEntities(pvInstallationsRes, 'PhotovoltaicInstallation');
-      addEntities(solarParksRes, 'AgriSolarPark');
-      addEntities(parcelZonesRes, 'AgriParcelZone');
-      addEntities(soilsRes, 'AgriSoil');
-      addEntities(extendedSoilsRes, 'AgriSoilExtended');
-      addEntities(farmsRes, 'AgriFarm');
-      addEntities(greenhousesRes, 'AgriGreenhouse');
-      addEntities(sdmBuildingsRes, 'Building');
-      addEntities(animalsRes, 'Animal');
-      addEntities(tanksRes, 'Tank');
-      addEntities(batteriesRes, 'StorageBatteryDevice');
-      addEntities(solarTrackersRes, 'SolarTracker');
-      addEntities(pvDevicesRes, 'PhotovoltaicDevice');
-      addEntities(greenGeneratorsRes, 'GreenEnergyGenerator');
-
-      logger.log(`[useAssets] Loaded ${allAssets.length} assets`);
-      setAssets(allAssets);
-      
-    } catch (err: any) {
-      logger.error('[useAssets] Error fetching assets:', err);
-      setError(failureMessage(t, err, t('entities.assets.load_error')));
-    } finally {
+    if (failed.length === results.length) {
+      const reason = (results[0] as PromiseRejectedResult).reason;
+      logger.error('[useAssets] No asset read answered:', failureReason(reason));
+      if (lastGood.current.size > 0) {
+        // A refresh that got no answer says nothing about what was listed: it stays, marked as not current.
+        setIncomplete(true);
+      } else {
+        setIncomplete(false);
+        setError(failureMessage(t, reason, t('entities.assets.load_error')));
+      }
       setIsLoading(false);
       setIsRefreshing(false);
+      return;
     }
+
+    const allAssets: UnifiedAsset[] = [];
+    results.forEach((result, index) => {
+      const type = ASSET_SOURCES[index][0];
+      if (result.status === 'rejected') {
+        // Keep what the last good read of this source gave: a read that failed says nothing about it.
+        (lastGood.current.get(type) ?? []).forEach((asset) => {
+          if (!allAssets.some((a) => a.id === asset.id)) allAssets.push(asset);
+        });
+        return;
+      }
+      const fromSource: UnifiedAsset[] = [];
+      (Array.isArray(result.value) ? result.value : []).forEach((entity: any) => {
+        // A gateway is network equipment, not a sensor or a map asset.
+        if (isGatewayDevice({ ...entity, type: entity.type || type })) return;
+        try {
+          fromSource.push(normalizeToAsset({ ...entity, type: entity.type || type }));
+        } catch (e) {
+          logger.warn(`[useAssets] Failed to normalize ${type}:`, entity.id, e);
+        }
+      });
+      lastGood.current.set(type, fromSource);
+      fromSource.forEach((asset) => {
+        // A robot machine comes with the robots and with the machines.
+        if (type === 'ManufacturingMachine' && allAssets.some((a) => a.id === asset.id)) return;
+        allAssets.push(asset);
+      });
+    });
+
+    if (failed.length > 0) {
+      logger.error(`[useAssets] ${failed.length} of ${results.length} asset reads failed:`, failed.join(', '));
+    }
+    logger.log(`[useAssets] Loaded ${allAssets.length} assets`);
+    setAssets(allAssets);
+    setIncomplete(failed.length > 0);
+    setIsLoading(false);
+    setIsRefreshing(false);
   }, []);
   
   // Auto-fetch on mount
@@ -478,6 +467,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
     isLoading,
     isRefreshing,
     error,
+    incomplete,
     
     // Counts
     countsByCategory,

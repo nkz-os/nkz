@@ -28,10 +28,10 @@ const sdm: Record<string, unknown[]> = {
 
 const { api } = vi.hoisted(() => ({
   api: {
-    getRobots: vi.fn(),
+    listRobots: vi.fn(),
     getMachines: vi.fn(),
     getLivestock: vi.fn(),
-    getWeatherStations: vi.fn(),
+    listWeatherStations: vi.fn(),
     getSDMEntityInstances: vi.fn(),
     deleteSDMEntity: vi.fn(),
   },
@@ -39,7 +39,7 @@ const { api } = vi.hoisted(() => ({
 
 vi.mock('@/services/api', () => ({ default: api }));
 vi.mock('@/services/parcelApi', () => ({
-  parcelApi: { getParcels: vi.fn(async () => [{ id: PARCEL, type: 'AgriParcel', name: 'North field' }]) },
+  parcelApi: { listParcels: vi.fn(async () => [{ id: PARCEL, type: 'AgriParcel', name: 'North field' }]) },
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/context/ToastContext', () => ({ useToastContext: () => ({}) }));
@@ -51,14 +51,14 @@ import { AssetDeletionError, useAssets } from '../useAssets';
 
 describe('useAssets', () => {
   it('lists fleet and livestock as their SDM entities, once each, under their parcel', async () => {
-    api.getRobots.mockResolvedValue([robot]);
+    api.listRobots.mockResolvedValue([robot]);
     // Map-oriented projections: display types and no relationships.
     api.getMachines.mockResolvedValue([
       { id: robot.id, name: 'r1', type: 'Autonomous Robot' },
       { id: tractor.id, name: 'm1', type: 'Tractor' },
     ]);
     api.getLivestock.mockResolvedValue([{ id: animal.id, type: 'LivestockAnimal', name: 'a1' }]);
-    api.getWeatherStations.mockResolvedValue([]);
+    api.listWeatherStations.mockResolvedValue([]);
     api.getSDMEntityInstances.mockImplementation(async (type: string) => sdm[type] ?? []);
 
     const { result } = renderHook(() => useAssets());
@@ -75,9 +75,9 @@ describe('useAssets', () => {
 
   it('lists a robot machine once, though it comes with the robots and the machines', async () => {
     const rover = { id: 'urn:ngsi-ld:ManufacturingMachine:acme:rover', type: 'ManufacturingMachine', category: { type: 'Property', value: 'robot' } };
-    api.getRobots.mockResolvedValue([rover]);
+    api.listRobots.mockResolvedValue([rover]);
     api.getMachines.mockResolvedValue([]);
-    api.getWeatherStations.mockResolvedValue([]);
+    api.listWeatherStations.mockResolvedValue([]);
     api.getSDMEntityInstances.mockImplementation(async (type: string) => (type === 'ManufacturingMachine' ? [rover] : []));
 
     const { result } = renderHook(() => useAssets());
@@ -86,10 +86,10 @@ describe('useAssets', () => {
   });
 
   it('lists soil, zones, farms and greenhouses under their parcel', async () => {
-    api.getRobots.mockResolvedValue([]);
+    api.listRobots.mockResolvedValue([]);
     api.getMachines.mockResolvedValue([]);
     api.getLivestock.mockResolvedValue([]);
-    api.getWeatherStations.mockResolvedValue([]);
+    api.listWeatherStations.mockResolvedValue([]);
     api.getSDMEntityInstances.mockImplementation(async (type: string) => sdm[type] ?? []);
 
     const { result } = renderHook(() => useAssets());
@@ -101,10 +101,10 @@ describe('useAssets', () => {
   });
 
   it('lists individual plants (AgriPlant) as vegetation under their parcel, named by code', async () => {
-    api.getRobots.mockResolvedValue([]);
+    api.listRobots.mockResolvedValue([]);
     api.getMachines.mockResolvedValue([]);
     api.getLivestock.mockResolvedValue([]);
-    api.getWeatherStations.mockResolvedValue([]);
+    api.listWeatherStations.mockResolvedValue([]);
     const plant = {
       id: 'urn:ngsi-ld:AgriPlant:tenant-a:demo-parcel-001:T-1', type: 'AgriPlant',
       location: { type: 'GeoProperty', value: { type: 'Point', coordinates: [-1.6, 42.8] } },
@@ -142,10 +142,10 @@ describe('useAssets', () => {
     ];
 
     it('keeps gateways out of the assets and the counts, and everything else in', async () => {
-      api.getRobots.mockResolvedValue([]);
+      api.listRobots.mockResolvedValue([]);
       api.getMachines.mockResolvedValue([]);
       api.getLivestock.mockResolvedValue([]);
-      api.getWeatherStations.mockResolvedValue([]);
+      api.listWeatherStations.mockResolvedValue([]);
       api.getSDMEntityInstances.mockImplementation(async (type: string) =>
         type === 'Device' ? [...gateways, ...kept] : type === 'AgriSensor' ? [{ id: 'urn:ngsi-ld:AgriSensor:s1', type: 'AgriSensor' }] : []);
 
@@ -166,10 +166,10 @@ describe('useAssets deletion', () => {
   const refused = Object.assign(new Error('Request failed with status code 403'), { response: { status: 403, data: {} } });
 
   const loaded = async () => {
-    api.getRobots.mockResolvedValue([robot]);
+    api.listRobots.mockResolvedValue([robot]);
     api.getMachines.mockResolvedValue([]);
     api.getLivestock.mockResolvedValue([]);
-    api.getWeatherStations.mockResolvedValue([]);
+    api.listWeatherStations.mockResolvedValue([]);
     api.getSDMEntityInstances.mockImplementation(async (type: string) => sdm[type] ?? []);
     const hook = renderHook(() => useAssets());
     await waitFor(() => expect(hook.result.current.isLoading).toBe(false));

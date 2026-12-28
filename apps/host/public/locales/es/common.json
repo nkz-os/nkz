@@ -2214,6 +2214,7 @@
       "delete_incomplete": "Eliminadas: {{deleted}}. Sin eliminar: {{failed}}.",
       "delete_not_allowed": "No tienes permiso para eliminarlas: un equipo registrado solo lo elimina un administrador o un técnico instalador.",
       "load_error": "No se han podido cargar los activos",
+      "load_incomplete": "No se han podido cargar todos los activos.",
       "delete_error": "Error al eliminar entidades",
       "export_empty": "No hay assets para exportar",
       "extra_parcels_one": "+{{count}} parcela",

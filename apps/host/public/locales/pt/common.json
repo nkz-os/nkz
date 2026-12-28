@@ -2241,6 +2241,7 @@
       "delete_incomplete": "Eliminadas: {{deleted}}. Por eliminar: {{failed}}.",
       "delete_not_allowed": "Não tem permissão para as eliminar: um equipamento registado só pode ser eliminado por um administrador ou um técnico instalador.",
       "load_error": "Não foi possível carregar os ativos",
+      "load_incomplete": "Não foi possível carregar todos os ativos.",
       "delete_error": "Erro ao excluir entidades",
       "export_empty": "Não há recursos para exportar",
       "extra_parcels_one": "+{{count}} parcela",

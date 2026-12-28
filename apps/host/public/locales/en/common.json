@@ -2214,6 +2214,7 @@
       "delete_incomplete": "Deleted: {{deleted}}. Not deleted: {{failed}}.",
       "delete_not_allowed": "You are not allowed to delete them: a registered device can only be deleted by an administrator or an installer.",
       "load_error": "The assets could not be loaded",
+      "load_incomplete": "Not all the assets could be loaded.",
       "delete_error": "Error deleting entities",
       "export_empty": "There are no assets to export",
       "extra_parcels_one": "+{{count}} parcel",
