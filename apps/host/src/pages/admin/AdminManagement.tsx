@@ -359,6 +359,7 @@ export const AdminManagement: React.FC = () => {
   };
 
   const handleEditRoles = (user: UserRow) => {
+    userActions.clearMessages();
     setEditingUser(user);
     setShowEditModal(true);
   };
@@ -982,6 +983,7 @@ export const AdminManagement: React.FC = () => {
           availableRoles={PLATFORM_ADMIN_ROLES}
           isPlatformContext={true}
           loading={userActions.loading}
+          error={userActions.error}
           onSave={handleSaveRoles}
           onClose={() => {
             setShowEditModal(false);

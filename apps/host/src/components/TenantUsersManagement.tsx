@@ -116,6 +116,7 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
   };
 
   const handleEditRoles = (user: UserRow) => {
+    userActions.clearMessages();
     setEditingUser(user);
     setShowEditModal(true);
   };
@@ -158,13 +159,16 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
 
   if (!canManageUsers) return null;
 
+  // While the edit form is open it shows the failure itself: one place, not two.
+  const actionError = showEditModal ? null : userActions.error;
+
   return (
     <>
       <div className="bg-nkz-surface rounded-lg shadow-sm border border-nkz-border p-6">
-        {(usersError || usersSuccess || userActions.error || userActions.success) && (
+        {(usersError || usersSuccess || actionError || userActions.success) && (
           <div className={`mb-4 p-3 rounded-lg ${(usersSuccess || userActions.success) ? 'bg-nkz-success-soft border border-nkz-success/30' : 'bg-nkz-danger-soft border border-nkz-danger/30'}`}>
             <p className={`text-sm ${(usersSuccess || userActions.success) ? 'text-nkz-success-strong' : 'text-nkz-danger-strong'}`}>
-              {usersSuccess || userActions.success || usersError || userActions.error}
+              {usersSuccess || userActions.success || usersError || actionError}
             </p>
           </div>
         )}
@@ -332,6 +336,7 @@ export const TenantUsersManagement: React.FC<TenantUsersManagementProps> = ({ ca
           availableRoles={TENANT_ASSIGNABLE_ROLES}
           isPlatformContext={false}
           loading={userActions.loading}
+          error={userActions.error}
           onSave={handleSaveRoles}
           onClose={() => {
             setShowEditModal(false);
