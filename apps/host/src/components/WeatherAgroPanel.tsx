@@ -338,7 +338,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
       });
       setMunicipalities([]);
       // Show error to user
-      setError(`${t('weather.agro_panel.error')}: ${err.message}`);
+      setError(failureMessage(t, err, t('weather.agro_panel.search_error')));
     } finally {
       setSearchingMunicipalities(false);
     }

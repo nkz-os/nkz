@@ -9,7 +9,7 @@ import { logger } from '@/utils/logger';
 import api from '@/services/api';
 import { isGatewayDevice } from '@/utils/deviceIds';
 import { parcelApi } from '@/services/parcelApi';
-import { failureReason, type FailureReason } from '@/utils/requestFailure';
+import { failureMessage, failureReason, type FailureReason } from '@/utils/requestFailure';
 import { useToastContext } from '@/context/ToastContext';
 import {
   UnifiedAsset,
@@ -238,7 +238,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
       
     } catch (err: any) {
       logger.error('[useAssets] Error fetching assets:', err);
-      setError(err.message || 'Error al cargar los assets');
+      setError(failureMessage(t, err, t('entities.assets.load_error')));
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -393,7 +393,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
       // A deletion the server refused is the caller's to tell; the list itself loaded fine.
       if (err instanceof AssetDeletionError) throw err;
       logger.error('[useAssets] Error deleting assets:', err);
-      setError(err.message || 'Error al eliminar assets');
+      setError(failureMessage(t, err, t('entities.assets.delete_error')));
       throw err; // Re-throw so caller can handle it
     } finally {
       setIsRefreshing(false);
