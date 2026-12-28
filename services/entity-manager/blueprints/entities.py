@@ -25,31 +25,14 @@ from helpers.geometry import geometry_area_ha
 
 # Import shared helpers
 from helpers import (
-    ORION_URL, CONTEXT_URL, _extract_number,
-    get_limits_for_tenant, _count_all_entities, _count_entities_by_type, _count_robots, _count_sensors, _is_robot,
-    _check_entity_total_limit, _check_parcel_count_limit, _sum_parcel_area,
-    _count_parcels, _is_subparcel, _parent_parcel_id,
-    MAX_ROBOTS, MAX_SENSORS, MAX_AREA_HECTARES,
-    SENSOR_ENTITY_TYPES, PARCEL_ENTITY_TYPES,
+    ORION_URL, CONTEXT_URL,
+    _count_entities_by_type, _parent_parcel_id,
+    PARCEL_ENTITY_TYPES,
     ROBOT_ENTITY_TYPES, ROBOT_MACHINE_TYPE, ROBOT_MACHINE_CATEGORY,
     log_entity_operation
 )
 
 logger = logging.getLogger(__name__)
-
-# NGSI-LD Smart Data Model type allowlist
-# Only recognized FIWARE SDM types can be created via the wizard.
-# Custom/invented types are rejected with 422.
-SDM_ALLOWED_TYPES = {
-    'AgriParcel', 'AgriCrop', 'AgriBuilding', 'AgriSensor',
-    'AgriculturalRobot', 'Device', 'ManufacturingMachine', 'WeatherObserved', 'WeatherForecast',
-    'CarbonAssessment', 'CarbonStock', 'VegetationIndex',
-    'AgriParcelOperation', 'AgriParcelRecord',
-    'CropHealthObservation', 'SoilObservation',
-    'ManagementPractice', 'IrrigationOperation',
-    'Animal', 'LivestockFarm', 'Building', 'Farm',
-    'AgriGreenhouse',
-}
 
 entities_bp = Blueprint('entities', __name__)
 
@@ -290,139 +273,6 @@ def delete_entity_type(category, type_name):
 
     except Exception as e:
         logger.error(f"Error deleting entity type: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-
-def _build_ngsild_urn(entity_type: str, tenant: str, custom_id: str | None = None) -> str:
-    """Build NGSI-LD compliant URN: urn:ngsi-ld:<type>:<tenant>:<id>
-
-    Per ETSI NGSI-LD spec, entity IDs MUST be URNs in the format:
-    urn:ngsi-ld:<entity-type>:<remaining-parts>
-    """
-    _id = custom_id or str(uuid.uuid4())
-    _id = _id.replace(':', '-').replace(' ', '_')
-    return f"urn:ngsi-ld:{entity_type}:{tenant}:{_id}"
-
-
-# === Lines 857-970 from entity_management_api.py ===
-@entities_bp.route('/instances/<entity_type>', methods=['POST'])
-@require_auth
-def create_instance(entity_type):
-    """Create new instance of entity type"""
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'No data provided'}), 400
-
-        # NGSI-LD Smart Data Model type allowlist
-        if entity_type not in SDM_ALLOWED_TYPES:
-            return jsonify({
-                'error': f'Invalid entity type: {entity_type}',
-                'error_en': f'Entity type "{entity_type}" is not a recognized FIWARE Smart Data Model type.',
-                'allowed_types': sorted(SDM_ALLOWED_TYPES),
-            }), 422
-
-        # Add type and ID to entity — NGSI-LD URN format
-        entity_id = data.get('id')
-        if entity_id:
-            if not entity_id.startswith('urn:ngsi-ld:'):
-                entity_id = _build_ngsild_urn(entity_type, g.tenant, entity_id)
-        else:
-            entity_id = _build_ngsild_urn(entity_type, g.tenant)
-        entity_data = {
-            'id': entity_id,
-            'type': entity_type,
-            **data
-        }
-
-        # Enforcements por límites (por tipo)
-        tenant = g.tenant
-        # Cargar límites por tenant (override de env si existen en Orion)
-        limits = get_limits_for_tenant(tenant) or {}
-        max_robots = int(limits.get('maxRobots') or MAX_ROBOTS)
-        max_sensors = int(limits.get('maxSensors') or MAX_SENSORS)
-        max_area = float(limits.get('maxAreaHectares') or MAX_AREA_HECTARES)
-        max_parcels = limits.get('maxParcels')  # None = unlimited
-        max_entities_total = limits.get('maxEntitiesTotal')  # None = unlimited
-
-        # Aggregate entity cap (Task 6: max_entities_total counts ALL entity types)
-        if max_entities_total is not None:
-            total_count = _count_all_entities(tenant)
-            if not _check_entity_total_limit(total_count, max_entities_total):
-                return jsonify({
-                    'error': 'Entities total limit exceeded',
-                    'error_en': 'Entities total limit exceeded',
-                    'limit': int(max_entities_total),
-                    'current': total_count,
-                    'message': f'Tu plan permite un máximo de {max_entities_total} entidades. Actualiza a Pro para aumentar el límite.',
-                    'message_en': f'Your plan allows up to {max_entities_total} entities. Upgrade to Pro to increase the limit.',
-                }), 403
-
-        # Límite de robots: tipos legados y ManufacturingMachine con category robot
-        if _is_robot(entity_type, entity_data) and max_robots < 999999:
-            robots_total = _count_robots(tenant)
-            if robots_total >= max_robots:
-                return jsonify({'error': 'Robot limit exceeded', 'limit': max_robots, 'current': robots_total}), 403
-        # Límite de sensores - contar todos los tipos de sensores
-        if entity_type in SENSOR_ENTITY_TYPES and max_sensors < 999999:
-            sensors_total = _count_sensors(tenant)  # gateways do not use up the limit
-            if sensors_total >= max_sensors:
-                return jsonify({'error': 'Sensor limit exceeded', 'limit': max_sensors, 'current': sensors_total}), 403
-        # A subparcel lies inside a parcel the plan already covers: no count, no area.
-        is_subparcel = entity_type in PARCEL_ENTITY_TYPES and _is_subparcel(entity_data, tenant)
-
-        # Parcel count limit (Task 5: max_parcels limits number of parcels regardless of area)
-        if entity_type in PARCEL_ENTITY_TYPES and not is_subparcel and max_parcels is not None and int(max_parcels) >= 0:
-            parcels_total = 0
-            for ptype in PARCEL_ENTITY_TYPES:
-                count = _count_parcels(ptype, tenant)
-                if count is not None:
-                    parcels_total += count
-            if not _check_parcel_count_limit(parcels_total, max_parcels):
-                return jsonify({
-                    'error': 'Parcel count limit exceeded',
-                    'error_en': 'Parcel count limit exceeded',
-                    'limit': int(max_parcels),
-                    'current': parcels_total,
-                }), 403
-
-        # Límite de superficie (ha) para parcelas
-        if entity_type in PARCEL_ENTITY_TYPES and not is_subparcel and max_area < 1000000000:
-            new_area = _extract_number(entity_data.get('area'))
-            if new_area is None:
-                new_area = 0.0
-            current_area = _sum_parcel_area(entity_type, tenant)
-            if (current_area + new_area) > max_area:
-                return jsonify({
-                    'error': 'Parcel area limit exceeded',
-                    'limit_hectares': max_area,
-                    'current_hectares': current_area,
-                    'requested_hectares': new_area
-                }), 403
-
-        # Inject @context for NGSI-LD compliance
-        entity_data['@context'] = CONTEXT_URL
-
-        # Send to Orion-LD
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities"
-        headers = inject_fiware_headers({}, g.tenant, body=entity_data)
-
-        response = requests.post(orion_url, json=entity_data, headers=headers)
-        if response.status_code in [200, 201]:
-            # Log the operation
-            log_entity_operation('create', entity_id, entity_type, g.tenant, g.farmer_id,
-                               {'attributes': list(entity_data.keys())})
-
-            return jsonify({
-                'message': 'Entity instance created successfully',
-                'entity': entity_data,
-                'tenant': g.tenant
-            }), 201
-        else:
-            return jsonify({'error': 'Failed to create entity in Orion'}), 500
-
-    except Exception as e:
-        logger.error(f"Error creating instance: {e}")
         return jsonify({'error': 'Internal server error'}), 500
 
 
