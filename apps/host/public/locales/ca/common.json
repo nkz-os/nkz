@@ -758,6 +758,7 @@
       "change": "Canviar",
       "select_parcel": "Seleccionar parcel·la",
       "search": "Cercar",
+      "search_error": "No s'han pogut cercar municipis",
       "search_municipality_placeholder": "Cercar municipi...",
       "no_municipalities_found": "No s'han trobat municipis",
       "error": "Error",
@@ -1670,6 +1671,7 @@
     "latitude": "Latitud",
     "longitude": "Longitud",
     "location_hint": "Coordenades GPS utilitzades com a centre per defecte al visor.",
+    "profile_update_failed": "No s'ha pogut actualitzar el perfil",
     "profile_updated": "Perfil actualitzat correctament.",
     "save_changes": "Desa els canvis",
     "profile": {
@@ -1871,6 +1873,8 @@
     "no_roles": "Sense rols assignats"
   },
   "editor": {
+    "load_error": "No s'ha pogut carregar l'entitat",
+    "save_error": "No s'han pogut desar els canvis",
     "title": "Edita l'entitat",
     "unsaved_changes": "Canvis sense desar",
     "confirm_discard": "Vols descartar els canvis?",
@@ -2034,7 +2038,7 @@
     },
     "cadastral": {
       "not_found": "No s'ha trobat informació cadastral per a aquesta ubicació.",
-      "error": "Error al consultar el servei cadastral: {{errorMsg}}"
+      "error": "No s'ha pogut consultar el cadastre"
     },
     "parcel": {
       "new_parcel": "Nova Parcel·la",
@@ -2074,6 +2078,7 @@
       "clear_selection": "Neteja la selecció"
     },
     "telemetry": {
+      "load_error": "No s'ha pogut llegir la telemetria",
       "realtime": "Telemetria en Temps Real",
       "loading": "Carregant telemetria...",
       "no_data": "No hi ha dades de telemetria disponibles",
@@ -2082,6 +2087,7 @@
       "tab_realtime": "Temps Real",
       "tab_historical": "Històric",
       "last_reading": "Última dada: {{age}}",
+      "history_error": "No s'ha pogut llegir l'històric",
       "load_error": "No s'han pogut llegir les dades del sensor",
       "no_time": "Sense hora",
       "age_now": "ara",
@@ -2234,6 +2240,7 @@
       "delete_success": "{{count}} entitat(s) eliminada(es) correctament",
       "delete_incomplete": "Eliminades: {{deleted}}. Sense eliminar: {{failed}}.",
       "delete_not_allowed": "No tens permís per eliminar-les: un equip registrat només l'elimina un administrador o un tècnic instal·lador.",
+      "load_error": "No s'han pogut carregar els actius",
       "delete_error": "Error en eliminar entitats",
       "export_empty": "No hi ha assets per exportar",
       "extra_parcels_one": "+{{count}} parcel·la",

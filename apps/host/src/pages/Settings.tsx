@@ -20,6 +20,7 @@ import { Copy, Check, Edit2, Save, X } from 'lucide-react';
 import { useCookieConsent } from '@/context/CookieConsentContext';
 import { logger } from '@/utils/logger';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
 
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -96,7 +97,7 @@ export const Settings: React.FC = () => {
       setIsEditingName(false);
       setTimeout(() => window.location.reload(), 1500);
     } catch (err: any) {
-      const errorMessage = err?.response?.data?.error || err?.response?.data?.message || err?.message || t('settings.profile.name_error');
+      const errorMessage = failureMessage(t, err, t('settings.profile.name_error'), { withStatedReason: true });
       setNameError(errorMessage);
       if (import.meta.env.DEV) logger.error('Error updating user name:', err);
     } finally {

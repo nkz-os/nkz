@@ -758,6 +758,7 @@
       "change": "Changer",
       "select_parcel": "Sélectionner une parcelle",
       "search": "Rechercher",
+      "search_error": "Les communes n'ont pas pu être recherchées",
       "search_municipality_placeholder": "Rechercher une municipalité...",
       "no_municipalities_found": "Aucune municipalité trouvée",
       "error": "Erreur",
@@ -1670,6 +1671,7 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "location_hint": "Coordonnées GPS utilisées comme centre par défaut dans la visionneuse.",
+    "profile_update_failed": "Le profil n'a pas pu être mis à jour",
     "profile_updated": "Profil mis à jour avec succès.",
     "save_changes": "Enregistrer les modifications",
     "profile": {
@@ -1871,6 +1873,8 @@
     "no_roles": "Aucun rôle attribué"
   },
   "editor": {
+    "load_error": "L'entité n'a pas pu être chargée",
+    "save_error": "Les modifications n'ont pas pu être enregistrées",
     "title": "Modifier l'entité",
     "unsaved_changes": "Modifications non enregistrées",
     "confirm_discard": "Abandonner les modifications ?",
@@ -2034,7 +2038,7 @@
     },
     "cadastral": {
       "not_found": "Aucune information cadastrale trouvée pour cette localisation.",
-      "error": "Erreur du service cadastral : {{errorMsg}}"
+      "error": "Le cadastre n'a pas pu être consulté"
     },
     "parcel": {
       "new_parcel": "Nouvelle Parcelle",
@@ -2074,6 +2078,7 @@
       "clear_selection": "Effacer la sélection"
     },
     "telemetry": {
+      "load_error": "La télémétrie n'a pas pu être lue",
       "realtime": "Télémétrie en Temps Réel",
       "loading": "Chargement de la télémétrie...",
       "no_data": "Aucune donnée de télémétrie disponible",
@@ -2082,6 +2087,7 @@
       "tab_realtime": "Temps Réel",
       "tab_historical": "Historique",
       "last_reading": "Dernière donnée: {{age}}",
+      "history_error": "L'historique n'a pas pu être lu",
       "load_error": "Les données du capteur n'ont pas pu être lues",
       "no_time": "Sans heure",
       "age_now": "maintenant",
@@ -2234,6 +2240,7 @@
       "delete_success": "{{count}} entité(s) supprimée(s) avec succès",
       "delete_incomplete": "Supprimées : {{deleted}}. Non supprimées : {{failed}}.",
       "delete_not_allowed": "Vous n'avez pas l'autorisation de les supprimer : un équipement enregistré ne peut être supprimé que par un administrateur ou un installateur.",
+      "load_error": "Les actifs n'ont pas pu être chargés",
       "delete_error": "Erreur lors de la suppression des entités",
       "export_empty": "Aucune ressource à exporter",
       "extra_parcels_one": "+{{count}} parcelle",

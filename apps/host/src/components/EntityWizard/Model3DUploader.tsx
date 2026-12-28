@@ -3,6 +3,7 @@ import { Upload, X, Check, Loader2 } from 'lucide-react';
 import { uploadToMinIO, isValid3DModelFile, getMaxFileSizeMB, UploadProgress } from '@/utils/minioAssets';
 import { Button, Input } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { failureMessage } from '@/utils/requestFailure';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Model3DUploaderProps {
@@ -63,7 +64,7 @@ export const Model3DUploader: React.FC<Model3DUploaderProps> = ({
       });
       onUpload(url);
     } catch (err: any) {
-      setError(err.message || t('wizard.upload.model_failed'));
+      setError(failureMessage(t, err, t('wizard.upload.model_failed'), { withStatedReason: true }));
     } finally {
       setUploading(false);
       setUploadProgress(0);

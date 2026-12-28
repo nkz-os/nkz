@@ -24,6 +24,8 @@ import 'chartjs-adapter-date-fns';
 import { es } from 'date-fns/locale';
 import { TrendingUp, RefreshCw, Loader2, AlertCircle } from 'lucide-react';
 import { useTimeseries } from '@/hooks/useTimeseries';
+import { useI18n } from '@/context/I18nContext';
+import { failureText } from '@/utils/requestFailure';
 import { useViewer } from '@/context/ViewerContext';
 import { Button, Input } from '@nekazari/ui-kit';
 
@@ -92,6 +94,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   entityName,
 }) => {
   const { currentDate, setCurrentDate } = useViewer();
+  const { t } = useI18n();
   
   const [timeRangePreset, setTimeRangePreset] = useState<TimeRangePreset>('24h');
   const [customStart, setCustomStart] = useState<string>('');
@@ -367,7 +370,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       <div className="border border-red-200 rounded-lg p-4 bg-nkz-danger-soft/50">
         <div className="flex items-center gap-2 text-sm text-nkz-danger-strong">
           <AlertCircle className="w-4 h-4" />
-          <span>{error}</span>
+          <span>{failureText(t, t('viewer.telemetry.history_error'), error)}</span>
         </div>
       </div>
     );

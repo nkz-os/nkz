@@ -3,6 +3,7 @@ import { Button } from '@nekazari/ui-kit';
 import api from '@/services/api';
 import { useI18n } from '@/context/I18nContext';
 import type { PlantsPreview } from './submission/plants';
+import { statedReason } from '@/utils/requestFailure';
 
 type Format = 'gpx' | 'kml' | 'kmz' | 'geojson' | 'csv';
 
@@ -22,10 +23,8 @@ async function readAs(file: File, format: Format): Promise<string> {
 }
 
 /** Import plants from a GPX/KML/KMZ/GeoJSON/CSV file: preview, then confirm. */
-function serverMessage(e: unknown): string | null {
-  const msg = (e as { response?: { data?: { error?: unknown } } })?.response?.data?.error;
-  return typeof msg === 'string' && msg ? msg : null;
-}
+// Why the server refused the file (a row without coordinates…): only of a refusal, see statedReason.
+const serverMessage = statedReason;
 
 export function PlantFileImport({ parcelId, onImported }: { parcelId: string; onImported?: () => void }) {
   const { t } = useI18n();

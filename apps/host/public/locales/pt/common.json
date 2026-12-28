@@ -758,6 +758,7 @@
       "change": "Mudar",
       "select_parcel": "Selecionar parcela",
       "search": "Pesquisar",
+      "search_error": "Não foi possível pesquisar municípios",
       "search_municipality_placeholder": "Pesquisar município...",
       "no_municipalities_found": "Nenhum município encontrado",
       "error": "Erro",
@@ -1670,6 +1671,7 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "location_hint": "Coordenadas GPS usadas como centro predefinido no visualizador.",
+    "profile_update_failed": "Não foi possível atualizar o perfil",
     "profile_updated": "Perfil atualizado com sucesso.",
     "save_changes": "Guardar alterações",
     "profile": {
@@ -1871,6 +1873,8 @@
     "no_roles": "Sem funções atribuídas"
   },
   "editor": {
+    "load_error": "Não foi possível carregar a entidade",
+    "save_error": "Não foi possível guardar as alterações",
     "title": "Editar entidade",
     "unsaved_changes": "Alterações por guardar",
     "confirm_discard": "Descartar alterações?",
@@ -2034,7 +2038,7 @@
     },
     "cadastral": {
       "not_found": "Nenhuma informação cadastral encontrada para esta localização.",
-      "error": "Erro do serviço cadastral: {{errorMsg}}"
+      "error": "Não foi possível consultar o cadastro"
     },
     "parcel": {
       "new_parcel": "Nova Parcela",
@@ -2074,6 +2078,7 @@
       "clear_selection": "Limpar seleção"
     },
     "telemetry": {
+      "load_error": "Não foi possível ler a telemetria",
       "realtime": "Telemetria em Tempo Real",
       "loading": "A carregar telemetria...",
       "no_data": "Nenhum dado de telemetria disponível",
@@ -2082,6 +2087,7 @@
       "tab_realtime": "Tempo Real",
       "tab_historical": "Histórico",
       "last_reading": "Último dado: {{age}}",
+      "history_error": "Não foi possível ler o histórico",
       "load_error": "Não foi possível ler os dados do sensor",
       "no_time": "Sem hora",
       "age_now": "agora",
@@ -2234,6 +2240,7 @@
       "delete_success": "{{count}} entidade(s) excluída(s) com sucesso",
       "delete_incomplete": "Eliminadas: {{deleted}}. Por eliminar: {{failed}}.",
       "delete_not_allowed": "Não tem permissão para as eliminar: um equipamento registado só pode ser eliminado por um administrador ou um técnico instalador.",
+      "load_error": "Não foi possível carregar os ativos",
       "delete_error": "Erro ao excluir entidades",
       "export_empty": "Não há recursos para exportar",
       "extra_parcels_one": "+{{count}} parcela",

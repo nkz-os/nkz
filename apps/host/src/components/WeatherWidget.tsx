@@ -10,7 +10,7 @@ import api from '@/services/api';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
-import { isAccessAnswer } from '@/utils/requestFailure';
+import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { Button, Input } from '@nekazari/ui-kit';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -231,7 +231,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       if (isStale(request)) return;
       // Don't show error if it's just that there's no location configured
       if (err.response?.status !== 404) {
-      setError(err.message || t('weather.error_loading'));
+      setError(failureMessage(t, err, t('weather.error_loading')));
       } else {
         setError(null);
         setWeatherData(null);
@@ -555,7 +555,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     } catch (err: any) {
       logger.error('Error loading weather by municipality:', err);
       if (isStale(request)) return;
-      const errorMessage = err.response?.data?.detail || err.message || t('weather.error_loading');
+      const errorMessage = failureMessage(t, err, t('weather.error_loading'));
       setError(errorMessage);
       // Clear data on error
       setWeatherData(null);

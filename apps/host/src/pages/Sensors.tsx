@@ -37,6 +37,7 @@ import { formatDistanceToNow, parseISO } from 'date-fns';
 import { es, enUS, eu } from 'date-fns/locale';
 import { Button, Input } from '@nekazari/ui-kit';
 import { batteryPercent } from '@/utils/batteryLevel';
+import { failureMessage } from '@/utils/requestFailure';
 
 interface SensorEntity {
   id: string;
@@ -244,8 +245,10 @@ export const Sensors: React.FC = () => {
       setDeleteModal(null);
       loadSensors(); // Reload list
     } catch (err: any) {
-      toastError(err.response?.data?.error || err.message || 'Error al eliminar sensor(es)');
-      // Don't close modal on error so user can retry
+      logger.error('[Sensors] Deleting failed:', err);
+      toastError(failureMessage(t, err, t('sensors.delete_error')));
+      // The dialog stays open; passing the failure on is what takes it out of «deleting» so the user can retry.
+      throw err;
     }
   };
 

@@ -4,6 +4,8 @@ import { useI18n } from '@/context/I18nContext';
 import { Save, MapPin, Globe, Clock, Banknote } from 'lucide-react';
 import api from '@/services/api';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
+import { logger } from '@/utils/logger';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const TenantProfileEditor: React.FC = () => {
@@ -78,7 +80,8 @@ export const TenantProfileEditor: React.FC = () => {
       refreshTenantProfile();
       setMessage({ type: 'success', text: t('settings.profile_updated') });
     } catch (err: any) {
-      const errorMsg = err.response?.data?.error || t('common.error');
+      logger.error('[TenantProfileEditor] Saving failed:', err);
+      const errorMsg = failureMessage(t, err, t('settings.profile_update_failed'), { withStatedReason: true });
       setMessage({ type: 'error', text: errorMsg });
     } finally {
       setSaving(false);
