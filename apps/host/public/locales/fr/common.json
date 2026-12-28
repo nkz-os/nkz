@@ -2241,6 +2241,7 @@
       "delete_incomplete": "Supprimées : {{deleted}}. Non supprimées : {{failed}}.",
       "delete_not_allowed": "Vous n'avez pas l'autorisation de les supprimer : un équipement enregistré ne peut être supprimé que par un administrateur ou un installateur.",
       "load_error": "Les actifs n'ont pas pu être chargés",
+      "load_incomplete": "Tous les actifs n'ont pas pu être chargés.",
       "delete_error": "Erreur lors de la suppression des entités",
       "export_empty": "Aucune ressource à exporter",
       "extra_parcels_one": "+{{count}} parcelle",

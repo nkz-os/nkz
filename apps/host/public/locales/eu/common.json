@@ -2215,6 +2215,7 @@
       "delete_incomplete": "Ezabatuak: {{deleted}}. Ezabatu gabe: {{failed}}.",
       "delete_not_allowed": "Ez duzu horiek ezabatzeko baimenik: erregistratutako ekipo bat administratzaile batek edo teknikari instalatzaile batek bakarrik ezaba dezake.",
       "load_error": "Ezin izan dira aktiboak kargatu",
+      "load_incomplete": "Ezin izan dira aktibo guztiak kargatu.",
       "delete_error": "Errorea entitateak ezabatzean",
       "export_empty": "Ez dago esportatzeko asset-ik",
       "extra_parcels_one": "+{{count}} lursail",
