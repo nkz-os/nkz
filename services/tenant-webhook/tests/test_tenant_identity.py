@@ -462,6 +462,40 @@ class TestActivate:
             assert client.post("/webhook/activate", json=self.BODY).status_code == 409
         prov.assert_not_called()
 
+    @pytest.mark.parametrize("storage_ok, message, error_code", [
+        (False, "Failed to create tenant infrastructure", "PROVISION_FAILED"),
+        (True, "Failed to create user account", "IDENTITY_FAILED"),
+    ])
+    def test_a_failure_answers_a_fixed_body(self, client, webhook_module, caplog,
+                                            storage_ok, message, error_code):
+        detail = "internal-detail-7f3a"
+        svc = webhook_module.webhook_service
+        storage = webhook_module.TenantProvisioning(
+            "own-farm", storage_ok, "k", [] if storage_ok else [detail])
+        with patch.object(svc, "validate_activation_code",
+                          return_value={**self.PLAN, "tenant_id": "own-farm"}), \
+             patch.object(svc, "get_db_connection", return_value=MagicMock()), \
+             patch.object(webhook_module, "_resolve_activation_tenant",
+                          return_value=("own-farm", None)), \
+             patch.object(svc, "provision_tenant_core", return_value=storage), \
+             patch.object(svc, "create_keycloak_user",
+                          return_value={"success": False, "error": detail}) as kc, \
+             patch.object(svc, "mark_activation_code_used") as used, \
+             patch.object(webhook_module, "_email_post") as mail:
+            resp = client.post("/webhook/activate", json=self.BODY)
+        body = resp.get_json()
+        assert resp.status_code == 500, resp.data
+        assert set(body) == {"error", "error_code", "request_id"}
+        assert (body["error"], body["error_code"]) == (message, error_code)
+        assert detail not in resp.get_data(as_text=True)
+        assert kc.called is storage_ok
+        used.assert_not_called()
+        # the detail stays in the log, under the same id, and in the internal notice
+        assert any(body["request_id"] in r.getMessage() and detail in r.getMessage()
+                   for r in caplog.records)
+        assert mail.call_args.args[0] == "/send/activation-failure"
+        assert detail in mail.call_args.args[1]["error_reason"]
+
     @pytest.mark.parametrize("body", [None, {}, [], {"code": "x"}, {**BODY, "email": ["a"]},
                                       {**BODY, "password": ""}])
     def test_bad_requests_are_400(self, client, webhook_module, body):

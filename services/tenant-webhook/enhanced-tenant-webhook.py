@@ -5531,10 +5531,7 @@ def activate_tenant():  # noqa: C901
                 e,
                 "activate_tenant_infrastructure",
                 user_message="Failed to create tenant infrastructure",
-                extra={
-                    "reason": error_reason,
-                    "details": "El proceso de creación de recursos del tenant falló. Se ha notificado al administrador.",  # noqa: E501
-                },
+                error_code="PROVISION_FAILED",
             )
 
         api_key = provisioning.api_key
@@ -5629,13 +5626,12 @@ def activate_tenant():  # noqa: C901
             except Exception as email_err:
                 logger.error(f"Failed to send failure notification email: {email_err}")
 
-            return jsonify(
-                {
-                    "error": "Failed to create user account",
-                    "reason": error_reason,
-                    "details": "No se pudo crear el usuario en el sistema de autenticación. Se ha notificado al administrador.",  # noqa: E501
-                }
-            ), 500
+            return _internal_error(
+                RuntimeError(error_reason),
+                "activate_tenant_identity",
+                user_message="Failed to create user account",
+                error_code="IDENTITY_FAILED",
+            )
 
         # Create Grafana organization and dashboard for tenant
         grafana_success = False
