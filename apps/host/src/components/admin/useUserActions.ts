@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import api from '@/services/api';
 import { useConfirm } from '@/context/ConfirmContext';
+import { failureMessage } from '@/utils/requestFailure';
 
 interface UserActionsOptions {
   /** Which API base to use: /api/admin for PlatformAdmin, /api/tenant for TenantAdmin */
@@ -50,9 +51,7 @@ export function useUserActions({ apiBase }: UserActionsOptions): UserActions {
       setSuccess(`User ${userEmail} deleted successfully.`);
       return true;
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
-        || (err as Error).message
-        || 'Failed to delete user';
+      const msg = failureMessage(t, err, t('admin.user_delete_error'));
       setError(msg);
       return false;
     } finally {
@@ -77,9 +76,7 @@ export function useUserActions({ apiBase }: UserActionsOptions): UserActions {
       setSuccess(`Password reset. Temporary password: ${password}`);
       return password;
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
-        || (err as Error).message
-        || 'Failed to reset password';
+      const msg = failureMessage(t, err, t('admin.password_reset_error'));
       setError(msg);
       return null;
     } finally {
@@ -96,9 +93,7 @@ export function useUserActions({ apiBase }: UserActionsOptions): UserActions {
       setSuccess('Roles updated successfully.');
       return true;
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
-        || (err as Error).message
-        || 'Failed to update roles';
+      const msg = failureMessage(t, err, t('admin.roles_update_error'));
       setError(msg);
       return false;
     } finally {
