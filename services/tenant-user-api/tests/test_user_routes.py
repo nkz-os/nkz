@@ -1,0 +1,193 @@
+"""Which users the management routes act on (Keycloak mocked)."""
+
+import os
+import sys
+
+import pytest
+
+_TEST_DIR = os.path.dirname(os.path.abspath(__file__))
+_SVC_DIR = os.path.normpath(os.path.join(_TEST_DIR, ".."))
+_SERVICES_DIR = os.path.normpath(os.path.join(_SVC_DIR, ".."))
+for _p in [_SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")]:
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import tenant_user_api as api  # noqa: E402
+
+ROUTES = {
+    "reset": ("post", "/reset-password", None),
+    "roles": ("put", "/roles", {"roles": ["Farmer"]}),
+    "delete": ("delete", "", None),
+}
+
+
+class Resp:
+    def __init__(self, status=200, data=None):
+        self.status_code = status
+        self._data = data
+
+    def json(self):
+        return self._data
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+class Keycloak:
+    """One caller and one target, `u1`; records every write."""
+
+    def __init__(self, caller, attributes=None, direct=("Farmer",), effective=None,
+                 user_status=200, roles_status=200, user_id="u1"):
+        self.caller = caller
+        self.user = {"id": user_id, "attributes": attributes}
+        self.direct = list(direct)
+        self.effective = list(direct if effective is None else effective)
+        self.user_status, self.roles_status = user_status, roles_status
+        self.writes = []
+
+    @staticmethod
+    def _roles(names):
+        return [{"id": n, "name": n} for n in names]
+
+    def get(self, url, **_):
+        if url.endswith("/userinfo"):
+            return Resp(200, self.caller)
+        if url.endswith("/role-mappings/realm/composite"):
+            return Resp(self.roles_status, self._roles(self.effective))
+        if url.endswith("/role-mappings/realm"):
+            return Resp(200, self._roles(self.direct))
+        if "/roles/" in url:
+            return Resp(200, {"id": "r", "name": url.rsplit("/", 1)[1]})
+        if self.user_status is None:
+            raise ConnectionError("no answer")
+        return Resp(self.user_status, self.user)
+
+    def _write(self, method, url, json=None):
+        self.writes.append((method, url.split("/users/")[1],
+                            [r["name"] for r in json] if isinstance(json, list) else None))
+        return Resp(204)
+
+    def put(self, url, json=None, **_):
+        return self._write("PUT", url, json)
+
+    def post(self, url, json=None, **_):
+        return self._write("POST", url, json)
+
+    def delete(self, url, json=None, **_):
+        return self._write("DELETE", url, json)
+
+
+TENANT_ADMIN = {"sub": "a", "roles": ["TenantAdmin"], "tenant_id": "acme"}
+PLATFORM_ADMIN = {"sub": "p", "roles": ["PlatformAdmin"], "tenant_id": "acme"}
+PLATFORM_ADMIN_REALM = {"sub": "p", "realm_access": {"roles": ["PlatformAdmin"]},
+                        "tenant_id": "acme"}
+OWN = {"tenant_id": ["acme"]}
+
+
+@pytest.fixture
+def call(monkeypatch):
+    def _call(route, kc, user_id="u1", body=None):
+        for name in ("get", "put", "post", "delete"):
+            monkeypatch.setattr(api.requests, name, getattr(kc, name))
+        monkeypatch.setattr(api.keycloak, "get_admin_token", lambda: "t")
+        method, suffix, default = ROUTES[route]
+        return getattr(api.app.test_client(), method)(
+            f"/api/tenant/users/{user_id}{suffix}", json=body or default,
+            headers={"Authorization": "Bearer x"})
+    return _call
+
+
+every_route = pytest.mark.parametrize("route", sorted(ROUTES))
+
+
+@every_route
+@pytest.mark.parametrize("target", [
+    {"attributes": {"tenant_id": ["tenant-b"]}},
+    {"attributes": {"tenant": ["tenant-b"]}},
+    {"attributes": {"tenant_id": ["tenant-b"], "tenant": ["acme"]}},
+    {"attributes": {"tenant_id": ["acme", "tenant-b"]}},
+    {"attributes": {"tenant_id": ["!"]}},
+    {"attributes": {"tenant_id": []}},
+    {"attributes": {}},
+    {"attributes": None},
+    {"attributes": OWN, "direct": ["PlatformAdmin"]},
+    {"attributes": OWN, "direct": [], "effective": ["PlatformAdmin"]},
+], ids=["other", "other-legacy", "other-with-legacy-own", "two", "invalid", "empty", "none",
+        "no-attributes", "platform-admin", "platform-admin-by-group"])
+def test_a_tenant_admin_is_refused(call, route, target):
+    kc = Keycloak(TENANT_ADMIN, **target)
+    resp = call(route, kc)
+    assert resp.status_code == 403
+    assert resp.get_json() == {"error": "Insufficient permissions"}
+    assert kc.writes == []
+
+
+@every_route
+@pytest.mark.parametrize("attributes", [OWN, {"tenant": ["acme"]}, {"tenant_id": ["Acme"]}])
+def test_a_tenant_admin_manages_the_own_users(call, route, attributes):
+    kc = Keycloak(TENANT_ADMIN, attributes)
+    resp = call(route, kc)
+    assert resp.status_code == 200
+    assert kc.writes and all(w[1].split("/")[0] == "u1" for w in kc.writes)
+    assert ("temporaryPassword" in resp.get_json()) is (route == "reset")
+
+
+@every_route
+@pytest.mark.parametrize("caller", [PLATFORM_ADMIN, PLATFORM_ADMIN_REALM])
+@pytest.mark.parametrize("target", [
+    {"attributes": {"tenant_id": ["tenant-b"]}},
+    {"attributes": None},
+    {"attributes": OWN, "direct": ["PlatformAdmin"]},
+], ids=["other", "none", "platform-admin"])
+def test_a_platform_admin_manages_any_user(call, route, caller, target):
+    kc = Keycloak(caller, **target)
+    assert call(route, kc).status_code == 200
+    assert kc.writes
+
+
+@every_route
+@pytest.mark.parametrize("caller", [TENANT_ADMIN, PLATFORM_ADMIN])
+@pytest.mark.parametrize("failure, status", [
+    ({"user_status": 404}, 404),
+    ({"user_status": 500}, 502),
+    ({"user_status": None}, 502),
+    ({"user_id": "u2"}, 404),
+], ids=["missing", "error", "no-answer", "another-id"])
+def test_nothing_is_written_when_the_user_cannot_be_read(call, route, caller, failure, status):
+    kc = Keycloak(caller, OWN, **failure)
+    resp = call(route, kc)
+    assert resp.status_code == status
+    assert kc.writes == []
+
+
+@every_route
+def test_nothing_is_written_when_the_roles_cannot_be_read(call, route):
+    kc = Keycloak(TENANT_ADMIN, OWN, roles_status=500)
+    assert call(route, kc).status_code == 502
+    assert kc.writes == []
+
+
+@every_route
+def test_other_roles_do_not_manage_users(call, route):
+    kc = Keycloak({"sub": "f", "roles": ["Farmer"], "tenant_id": "acme"}, OWN)
+    assert call(route, kc).status_code == 403
+    assert kc.writes == []
+
+
+@pytest.mark.parametrize("asked, status, given", [
+    (["PlatformAdmin"], 400, []),
+    (["TenantAdmin"], 400, []),
+    (["PlatformAdmin", "Farmer"], 200, ["Farmer"]),
+])
+def test_a_tenant_admin_gives_only_the_assignable_roles(call, asked, status, given):
+    kc = Keycloak(TENANT_ADMIN, OWN)
+    assert call("roles", kc, body={"roles": asked}).status_code == status
+    assert [n for m, _, names in kc.writes if m == "POST" for n in names] == given
+
+
+def test_every_route_with_a_user_id_is_covered():
+    found = {(m, r.rule) for r in api.app.url_map.iter_rules() if "user_id" in r.arguments
+             for m in r.methods - {"HEAD", "OPTIONS"}}
+    assert found == {(m.upper(), "/api/tenant/users/<user_id>" + suffix)
+                     for m, suffix, _ in ROUTES.values()}
