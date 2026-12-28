@@ -1574,6 +1574,7 @@
     "view_terms": "Ver termos e condições"
   },
   "registration": {
+    "failed": "Não foi possível concluir o registo",
     "unavailable": "O registo não está disponível neste momento. Tente novamente mais tarde.",
     "processing": "A processar registo...",
     "creating": "A criar conta e recursos...",

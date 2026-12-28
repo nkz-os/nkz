@@ -1548,6 +1548,7 @@
     "view_terms": "Ikusi erabilera-baldintzak"
   },
   "registration": {
+    "failed": "Ezin izan da erregistroa osatu",
     "unavailable": "Erregistroa ez dago erabilgarri une honetan. Saiatu berriro geroago.",
     "processing": "Erregistroa prozesatzen...",
     "creating": "Kontua eta baliabideak sortzen...",

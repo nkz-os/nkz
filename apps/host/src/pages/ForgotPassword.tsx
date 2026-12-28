@@ -42,7 +42,7 @@ export const ForgotPassword: React.FC = () => {
           navigate('/login');
         }, 3000);
       } else {
-        setError(response.data.error || t('forgot_password.error'));
+        setError(t('forgot_password.error'));
       }
     } catch (err: any) {
       // Even if user doesn't exist, show success (security best practice)
@@ -52,7 +52,8 @@ export const ForgotPassword: React.FC = () => {
           navigate('/login');
         }, 3000);
       } else {
-        setError(err.response?.data?.error || t('forgot_password.error'));
+        // One fixed sentence whatever the answer: nothing here may tell whether an account exists.
+        setError(t('forgot_password.error'));
       }
     } finally {
       setLoading(false);

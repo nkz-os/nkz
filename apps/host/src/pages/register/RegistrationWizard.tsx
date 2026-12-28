@@ -10,6 +10,19 @@ import { StepSuccess } from './StepSuccess';
 import { Card } from '@nekazari/ui-kit';
 import axios from 'axios';
 import { getConfig } from '@/config/environment';
+import { failureReason, failureText } from '@/utils/requestFailure';
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/**
+ * What failed and, when it says nothing about an account, why. On these
+ * pages nobody is signed in: «not allowed» and «not found» would read as
+ * a statement about an account, so they show the plain sentence alone.
+ */
+function plainFailure(t: Translate, error: unknown, what: string): string {
+  const reason = failureReason(error);
+  return reason === 'not_allowed' || reason === 'not_found' ? what : failureText(t, what, reason);
+}
 
 export interface WizardFormData {
   email: string;
@@ -64,7 +77,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     otp: '',
   });
   const [error, setError] = useState('');
-  const [errorDetail, setErrorDetail] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
   const [success, setSuccess] = useState<ActivationResponse | null>(null);
@@ -72,7 +84,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   const updateField = useCallback((field: keyof WizardFormData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     setError('');
-    setErrorDetail('');
   }, []);
 
   const handleStep1Next = useCallback(() => {
@@ -95,7 +106,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   const handleActivationSubmit = async () => {
     setLoading(true);
     setError('');
-    setErrorDetail('');
     setLoadingMessage(t('activation.creating_tenant') || 'Creando cuenta...');
 
     try {
@@ -132,18 +142,18 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       }
     } catch (err: unknown) {
       const error = err as {
-        response?: { data?: { error?: string; reason?: string; error_code?: string } };
-        message?: string;
+        response?: { data?: { error?: string; error_code?: string } };
       };
-      const msg = error.response?.data?.error || error.message || t('activation.error_activating');
-      setError(msg);
-      setErrorDetail(error.response?.data?.reason || '');
+      // What the answer carries only tells the cases apart; it is never shown.
+      const said = error.response?.data?.error ?? '';
       if (error.response?.data?.error_code === 'TENANT_UNAVAILABLE') {
         setError(t('activation.tenant_unavailable'));
       } else if (error.response?.data?.error_code === 'DB_UNAVAILABLE') {
         setError(t('registration.unavailable'));
-      } else if (msg.includes('Invalid or expired')) {
+      } else if (said.includes('Invalid or expired')) {
         setError(t('activation.invalid_code'));
+      } else {
+        setError(plainFailure(t, err, t('activation.error_activating')));
       }
     } finally {
       setLoading(false);
@@ -154,7 +164,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   const handleOtpSubmit = async () => {
     setLoading(true);
     setError('');
-    setErrorDetail('');
     setLoadingMessage(t('registration.creating') || 'Creando cuenta...');
 
     try {
@@ -184,8 +193,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       }
     } catch (err: unknown) {
       const error = err as {
-        response?: { data?: { error?: string; error_code?: string }; status?: number };
-        message?: string;
+        response?: { data?: { error_code?: string }; status?: number };
       };
       const status = error.response?.status;
       if (status === 409 && error.response?.data?.error_code === 'TENANT_EXISTS') {
@@ -199,7 +207,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
       } else if (status === 403 || status === 503) {
         setError(t('registration.unavailable'));
       } else {
-        setError(error.response?.data?.error || error.message || 'Registration failed');
+        setError(plainFailure(t, err, t('registration.failed')));
       }
     } finally {
       setLoading(false);
@@ -211,7 +219,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
     if (step > 1) {
       setStep((prev) => (prev - 1) as WizardStep);
       setError('');
-      setErrorDetail('');
     }
   }, [step]);
 
@@ -244,9 +251,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
         {error && (
           <div className="mb-4 p-3 bg-nkz-danger-soft border border-nkz-danger rounded-nkz-md">
             <p className="text-nkz-sm font-medium text-nkz-danger-strong">{error}</p>
-            {errorDetail && (
-              <p className="text-nkz-xs text-nkz-text-secondary mt-1">{errorDetail}</p>
-            )}
           </div>
         )}
 
