@@ -1,9 +1,9 @@
 Flask==3.1.3
 requests==2.34.2
-python-dotenv==1.2.3
+python-dotenv==1.2.4
 gunicorn==22.0.0
 flask-cors
-PyJWT==2.14.0
+PyJWT==2.15.1
 # RS256 signature verification (validate_keycloak_token via PyJWKClient)
 # — without this PyJWT raises has_crypto errors and every authenticated
 # route 401s. CI installs requirements-test.txt first, which masks a missing
