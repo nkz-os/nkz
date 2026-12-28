@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { UserAssignModal } from '../UserAssignModal'
 
 const get = vi.fn()
-vi.mock('@/services/api', () => ({ default: { get: (...a: unknown[]) => get(...a), post: vi.fn() } }))
+const post = vi.fn()
+vi.mock('@/services/api', () => ({ default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }))
 vi.mock('@/context/I18nContext', () => ({
   useI18n: () => ({ t: (k: string, o?: { defaultValue?: string }) => o?.defaultValue ?? k }),
 }))
@@ -38,5 +39,29 @@ describe('UserAssignModal results', () => {
     fireEvent.click((await search()).closest('button')!)
     expect(await screen.findByText(/Farmer/)).toBeInTheDocument()
     expect(screen.queryByText('jon@example.com')).not.toBeInTheDocument()
+  })
+})
+
+describe('UserAssignModal failure', () => {
+  beforeEach(() => { get.mockReset().mockResolvedValue({ data: { users: USERS } }); post.mockReset() })
+
+  const assign = async () => {
+    fireEvent.click((await search()).closest('button')!)
+    fireEvent.click(await screen.findByText('Assign to Tenant'))
+  }
+  const answered = (status: number, error: string) =>
+    Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: { error } } })
+
+  it('shows the reason the server gives when it refuses the assignment', async () => {
+    post.mockRejectedValue(answered(409, 'The user already belongs to this tenant'))
+    await assign()
+    expect(await screen.findByText('admin.user_assign_error. The user already belongs to this tenant')).toBeInTheDocument()
+  })
+
+  it('does not show what a failing server says', async () => {
+    post.mockRejectedValue(answered(500, 'Keycloak admin API: 502 from realm nekazari'))
+    await assign()
+    expect(await screen.findByText('admin.user_assign_error. failure.unavailable')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/Keycloak|realm|status code/)
   })
 })
