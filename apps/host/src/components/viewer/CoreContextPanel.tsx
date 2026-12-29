@@ -10,6 +10,7 @@ import { useModules } from '@/context/ModuleContext';
 import { useI18n } from '@/context/I18nContext';
 import { moduleLabel } from '@/utils/moduleI18n';
 import { batteryPercent } from '@/utils/batteryLevel';
+import { failureText } from '@/utils/requestFailure';
 import { ParcelDetailsPanel } from '@/components/parcels/ParcelDetailsPanel';
 import { TimelineView } from '@/components/Timeline/TimelineView';
 import { useTelemetry } from '@/hooks/useTelemetry';
@@ -679,7 +680,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                 <div className="border border-nkz-danger/30 rounded-lg p-4 bg-nkz-danger-soft">
                     <div className="flex items-center gap-2 text-sm text-nkz-danger-strong">
                         <AlertCircle className="w-4 h-4" />
-                        <span>{telemetryError}</span>
+                        <span>{failureText(t, t('viewer.telemetry.load_error'), telemetryError)}</span>
                     </div>
                 </div>
             ) : latestTelemetry || (temperature !== null || humidity !== null || moisture !== null || battery !== null || pressure !== null) ? (

@@ -9,6 +9,7 @@ import { useState, useCallback } from 'react';
 import api from '@/services/api';
 import { UnifiedAsset } from '@/types/assets';
 import { logger } from '@/utils/logger';
+import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
 
 // =============================================================================
@@ -45,7 +46,7 @@ const RELATIONSHIP_MAP: Record<string, { attribute: string; dependentTypes: stri
 
 export const useEntityDependencies = () => {
   const [isChecking, setIsChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureReason | null>(null);
 
   /**
    * Check dependencies for a single entity
@@ -99,7 +100,7 @@ export const useEntityDependencies = () => {
       return dependencies;
     } catch (err: any) {
       logger.error('[useEntityDependencies] Error checking dependencies:', err);
-      setError(err.message || 'Error al verificar dependencias');
+      setError(failureReason(err));
       return [];
     } finally {
       setIsChecking(false);
@@ -126,7 +127,7 @@ export const useEntityDependencies = () => {
       return allDependencies;
     } catch (err: any) {
       logger.error('[useEntityDependencies] Error in batch check:', err);
-      setError(err.message || 'Error al verificar dependencias');
+      setError(failureReason(err));
       return [];
     } finally {
       setIsChecking(false);

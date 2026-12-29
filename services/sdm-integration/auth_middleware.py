@@ -109,13 +109,3 @@ def log_entity_operation(
     logger.info(
         f"[AUDIT] {operation} {entity_type or 'unknown'} {entity_id or 'N/A'} by {user} in tenant {tenant}"
     )
-
-
-def require_entity_ownership(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        # Check if user owns the entity (simplified implementation)
-        # In a real implementation, you would check against the database
-        return f(*args, **kwargs)
-
-    return decorated

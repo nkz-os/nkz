@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useI18n } from '@/context/I18nContext';
 import client from '@/services/api';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface TenantConfig {
@@ -103,7 +104,7 @@ export const TenantConfigForm: React.FC<TenantConfigFormProps> = ({ tenantId }) 
       setMaxSensors(ld?.effective?.maxSensors ?? ld.maxSensors ?? null);
       setMaxAreaHectares(ld?.effective?.maxAreaHectares ?? ld.maxAreaHectares ?? null);
     } catch (err: any) {
-      setError(err?.response?.data?.error || err.message || 'Failed to load tenant config');
+      setError(failureMessage(t, err, t('admin.tenant_config_load_error')));
     } finally {
       setLoading(false);
     }
@@ -138,7 +139,7 @@ export const TenantConfigForm: React.FC<TenantConfigFormProps> = ({ tenantId }) 
       setSuccess(t('admin.config_saved', { defaultValue: 'Configuration saved.' }));
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
-      setError(err?.response?.data?.error || err.message || 'Failed to save');
+      setError(failureMessage(t, err, t('admin.tenant_update_error'), { withStatedReason: true }));
     } finally {
       setSaving(false);
     }

@@ -488,11 +488,6 @@ class TestAdminRoutes:
 
 class TestEntityRoutes:
     AUTH = [
-        ("GET", "/instances/AgriParcel"),
-        ("POST", "/instances/AgriParcel"),
-        ("GET", "/instances/AgriParcel/test-id"),
-        ("PATCH", "/instances/AgriParcel/test-id"),
-        ("DELETE", "/instances/AgriParcel/test-id"),
         ("GET", "/api/entities/inventory"),
         ("GET", "/api/entities/parents"),
         ("GET", "/api/entities/test-id/timeseries-location"),
@@ -505,8 +500,6 @@ class TestEntityRoutes:
     @pytest.mark.parametrize(
         "method,path,expected_status",
         [
-            ("GET", "/instances/AgriParcel", 200),
-            ("GET", "/instances/AgriParcel/test-id", 200),
             ("GET", "/api/entities/inventory", 200),
             ("GET", "/api/entities/parents", 200),
             ("GET", "/api/entities/test-id/timeseries-location", 200),
@@ -518,51 +511,44 @@ class TestEntityRoutes:
         assert r.status_code == expected_status, f"{method} {path} got {r.status_code}"
         r.get_json()
 
-    @patch(
-        "entity_management_api.requests.post",
-        return_value=_make_response(201, {"id": "test-id"}),
-    )
-    def test_post_instance_ok(self, mock_post, client):
-        r = client.post(
-            "/instances/AgriParcel",
-            content_type="application/json",
-            data=json.dumps({"name": "test parcel"}),
-        )
-        assert r.status_code in (201, 200, 400, 500), (
-            f"POST instance got {r.status_code}"
-        )
-        r.get_json()
 
-    @patch("entity_management_api.requests.get", return_value=_make_response(200, {}))
-    @patch("entity_management_api.requests.patch", return_value=_make_response(200, {}))
-    def test_patch_instance_ok(self, mock_patch, mock_get, client):
-        r = client.patch(
-            "/instances/AgriParcel/test-id",
-            content_type="application/json",
-            data=json.dumps({"name": "updated"}),
-        )
-        assert r.status_code in (200, 500), f"PATCH instance got {r.status_code}"
-        r.get_json()
+class TestRemovedInstanceRoutes:
+    """The `/instances/` routes (create, list, read, edit, delete) had no caller and no way in from
+    outside the cluster: they are gone, so nothing answers them."""
 
+    REMOVED = [
+        ("POST", "/instances/AgriParcel", 404),
+        ("POST", "/instances/Device", 404),
+        ("GET", "/instances/AgriParcel", 404),
+        ("GET", "/instances/AgriParcel/test-id", 404),
+        ("PATCH", "/instances/AgriParcel/test-id", 404),
+        ("DELETE", "/instances/AgriParcel/test-id", 404),
+        ("DELETE", "/instances/Device/urn:ngsi-ld:Device:test-tenant:S1", 404),
+    ]
+
+    @pytest.mark.parametrize("method,path,status", REMOVED)
     @patch("entity_management_api.requests.get", return_value=_make_response(200, {}))
+    @patch("entity_management_api.requests.post", return_value=_make_response(201, {}))
     @patch("entity_management_api.requests.patch", return_value=_make_response(204, {}))
-    def test_patch_instance_rejects_null_shorthand(self, mock_patch, mock_get, client):
-        r = client.patch(
-            "/instances/AgriCrop/test-id",
-            content_type="application/json",
-            data=json.dumps({"refAgriParcel": "urn:ngsi-ld:null"}),
-        )
-        assert r.status_code == 400
-        assert r.get_json()["attributes"] == ["refAgriParcel"]
+    @patch("entity_management_api.requests.delete", return_value=_make_response(204, {}))
+    def test_nothing_answers(self, mock_del, mock_patch, mock_post, mock_get, client, anon_client, method, path, status):
+        for c in (client, anon_client):
+            assert c.open(path, method=method, json={"name": "x"}).status_code == status
+        mock_get.assert_not_called()
+        mock_post.assert_not_called()
         mock_patch.assert_not_called()
+        mock_del.assert_not_called()
 
-    @patch("entity_management_api.requests.get", return_value=_make_response(200, {}))
-    @patch(
-        "entity_management_api.requests.delete", return_value=_make_response(204, {})
-    )
-    def test_delete_instance_ok(self, mock_del, mock_get, client):
-        r = client.delete("/instances/AgriParcel/test-id")
-        assert r.status_code in (204, 200, 500), f"DELETE instance got {r.status_code}"
+    def test_no_rule_is_left(self):
+        rules = {(r.rule, m) for r in app.url_map.iter_rules() for m in r.methods}
+        assert not [rule for rule, _ in rules if rule.startswith("/instances")]
+
+    def test_entity_manager_itself_does_not_call_them(self):
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parent.parent
+        hits = [str(f.relative_to(root)) for f in root.rglob("*.py")
+                if "tests" not in f.parts and "/instances/" in f.read_text(encoding="utf-8")]
+        assert hits == []
 
 
 # ============================================================================

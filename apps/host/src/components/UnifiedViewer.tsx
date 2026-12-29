@@ -32,6 +32,7 @@ import { useViewerTimelineRange } from '@/hooks/useViewerTimelineRange';
 import { calculatePolygonAreaHectares } from '@/utils/geo';
 import { isRelatedToParcel } from '@/utils/entityRelations';
 import { logger } from '@/utils/logger';
+import { failureMessage } from '@/utils/requestFailure';
 import { useViewerProfile } from '@/context/ThemeContext';
 import { ThemeProvider } from '@nekazari/design-tokens';
 import { SidebarShell } from '@nekazari/viewer-kit';
@@ -364,8 +365,7 @@ const UnifiedViewerInner: React.FC = () => {
             }
         } catch (error: any) {
             logger.error('[UnifiedViewer] Error querying cadastral:', error);
-            const errorMsg = error.response?.data?.error || error.message || 'Error desconocido';
-            toast.error(t('viewer.cadastral.error', { errorMsg }));
+            toast.error(failureMessage(t, error, t('viewer.cadastral.error')));
         }
     }, [mapMode, setMapMode, t, toast, showNotification]);
 
@@ -453,8 +453,7 @@ const UnifiedViewerInner: React.FC = () => {
             handleCancelDrawing();
         } catch (error: any) {
             logger.error('[UnifiedViewer] Error creating parcel:', error);
-            const errorMessage = error.response?.data?.detail || error.response?.data?.error || error.message || t('parcel.save_error');
-            toast.error(errorMessage);
+            toast.error(failureMessage(t, error, t('parcel.save_error'), { withStatedReason: true }));
             throw error;
         }
     }, [drawnGeometry, drawnArea, cadastralData, loadAllEntities, handleCancelDrawing, t, toast]);

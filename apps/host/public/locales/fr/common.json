@@ -100,7 +100,31 @@
   "save_changes": "Enregistrer les Modifications",
   "saved_successfully": "Enregistré avec succès",
   "parcelAgroStatus": {
-    "load_error": "L'état agronomique de la parcelle n'a pas pu être chargé. Réessayez plus tard."
+    "load_error": "L'état agronomique de la parcelle n'a pas pu être chargé. Réessayez plus tard.",
+    "title": "Conditions agronomiques",
+    "source_sensor": "Capteur",
+    "source_model": "Modèle",
+    "source_sensor_title": "Données d'un capteur sur la parcelle",
+    "source_model_title": "Données de modèle météorologique",
+    "spraying_optimal": "Optimal pour pulvériser",
+    "spraying_caution": "Prudence : conditions limites",
+    "spraying_not_suitable": "Non recommandé",
+    "workability_optimal": "Sol ressuyé, praticable",
+    "workability_too_wet": "Sol trop humide",
+    "workability_too_dry": "Sol trop sec",
+    "workability_caution": "Prudence",
+    "irrigation_satisfied": "Besoins en eau couverts",
+    "irrigation_alert": "Alerte : à surveiller",
+    "irrigation_deficit": "Déficit hydrique",
+    "not_applicable": "Sans objet",
+    "unknown": "Pas de données",
+    "no_data": "Pas de données météorologiques",
+    "water_balance_3d": "Bilan hydrique 3 jours : {{value}} mm",
+    "detailed": "Mesures détaillées",
+    "temperature": "Température :",
+    "humidity": "Humidité :",
+    "water_balance": "Bilan hydrique :",
+    "updated": "Mis à jour : {{when}}"
   },
   "parcelModules": {
     "title": "Services de la parcelle",
@@ -190,6 +214,28 @@
     "confirm_delete_user": "Voulez-vous vraiment supprimer l'utilisateur « {{email}} » ?",
     "delete_user": "Supprimer l'utilisateur",
     "user_deleted": "Utilisateur supprimé avec succès",
+    "users_load_error": "Les utilisateurs n'ont pas pu être chargés",
+    "password_reset_error": "Le mot de passe n'a pas pu être réinitialisé",
+    "roles_update_error": "Les rôles n'ont pas pu être mis à jour",
+    "user_assign_error": "L'utilisateur n'a pas pu être assigné",
+    "tenant_config_load_error": "La configuration du tenant n'a pas pu être chargée",
+    "landing_update_error": "Le mode de la page d'accueil n'a pas pu être modifié",
+    "assets_public_load_error": "Les ressources publiques n'ont pas pu être chargées",
+    "assets_tenant_load_error": "Les ressources du tenant n'ont pas pu être chargées",
+    "asset_upload_error": "La ressource n'a pas pu être envoyée",
+    "asset_delete_error": "La ressource n'a pas pu être supprimée",
+    "module_visibility_load_error": "La visibilité des modules n'a pas pu être chargée",
+    "limits_load_error": "Les limites n'ont pas pu être chargées",
+    "audit_load_error": "Le journal d'audit n'a pas pu être chargé",
+    "inventory_load_error": "Les données du tenant n'ont pas pu être lues",
+    "suspend_error": "Le tenant n'a pas pu être suspendu",
+    "purge_error": "La purge ne s'est pas terminée",
+    "credentials_load_error": "Les identifiants n'ont pas pu être chargés",
+    "credentials_save_error": "Les identifiants de {{service}} n'ont pas pu être enregistrés",
+    "credential_save_error": "L'identifiant n'a pas pu être enregistré",
+    "credential_delete_error": "L'identifiant n'a pas pu être supprimé",
+    "credentials_incomplete": "Vérifiez les identifiants : un champ obligatoire manque ou n'est pas valide.",
+    "credential_name_taken": "Un identifiant portant ce nom existe déjà.",
     "user_delete_error": "Erreur lors de la suppression de l'utilisateur",
     "confirm_revoke_code": "Voulez-vous vraiment révoquer ce code d'activation ?",
     "revoke_code": "Révoquer le code",
@@ -222,7 +268,7 @@
     "confirm_restore": "Confirmer la restauration",
     "suspend_partial": "Tenant suspendu, mais un utilisateur ou un capteur n'a pas pu être fermé. Restaurez-le et suspendez-le à nouveau.",
     "restore_partial": "Tenant restauré, mais un utilisateur ou un capteur n'a pas pu être rouvert. Suspendez-le et restaurez-le à nouveau.",
-    "restore_failed": "Impossible de restaurer le tenant. Veuillez réessayer.",
+    "restore_failed": "Le tenant n'a pas pu être restauré",
     "reset_password": "Réinitialiser le mot de passe",
     "confirm_reset_password": "Réinitialiser le mot de passe de cet utilisateur ? Un mot de passe temporaire sera généré.",
     "tenant_column": "Tenant",
@@ -758,6 +804,7 @@
       "change": "Changer",
       "select_parcel": "Sélectionner une parcelle",
       "search": "Rechercher",
+      "search_error": "Les communes n'ont pas pu être recherchées",
       "search_municipality_placeholder": "Rechercher une municipalité...",
       "no_municipalities_found": "Aucune municipalité trouvée",
       "error": "Erreur",
@@ -1573,6 +1620,7 @@
     "view_terms": "Voir les conditions générales"
   },
   "registration": {
+    "failed": "L'inscription n'a pas pu être finalisée",
     "unavailable": "L'inscription n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "processing": "Traitement de l'inscription...",
     "creating": "Création du compte et des ressources...",
@@ -1670,6 +1718,7 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "location_hint": "Coordonnées GPS utilisées comme centre par défaut dans la visionneuse.",
+    "profile_update_failed": "Le profil n'a pas pu être mis à jour",
     "profile_updated": "Profil mis à jour avec succès.",
     "save_changes": "Enregistrer les modifications",
     "profile": {
@@ -1871,6 +1920,8 @@
     "no_roles": "Aucun rôle attribué"
   },
   "editor": {
+    "load_error": "L'entité n'a pas pu être chargée",
+    "save_error": "Les modifications n'ont pas pu être enregistrées",
     "title": "Modifier l'entité",
     "unsaved_changes": "Modifications non enregistrées",
     "confirm_discard": "Abandonner les modifications ?",
@@ -2034,7 +2085,7 @@
     },
     "cadastral": {
       "not_found": "Aucune information cadastrale trouvée pour cette localisation.",
-      "error": "Erreur du service cadastral : {{errorMsg}}"
+      "error": "Le cadastre n'a pas pu être consulté"
     },
     "parcel": {
       "new_parcel": "Nouvelle Parcelle",
@@ -2074,6 +2125,7 @@
       "clear_selection": "Effacer la sélection"
     },
     "telemetry": {
+      "load_error": "La télémétrie n'a pas pu être lue",
       "realtime": "Télémétrie en Temps Réel",
       "loading": "Chargement de la télémétrie...",
       "no_data": "Aucune donnée de télémétrie disponible",
@@ -2082,6 +2134,7 @@
       "tab_realtime": "Temps Réel",
       "tab_historical": "Historique",
       "last_reading": "Dernière donnée: {{age}}",
+      "history_error": "L'historique n'a pas pu être lu",
       "load_error": "Les données du capteur n'ont pas pu être lues",
       "no_time": "Sans heure",
       "age_now": "maintenant",
@@ -2101,7 +2154,14 @@
       "no_data": "Aucune donnée sur cette période",
       "load_error": "L'historique n'a pas pu être lu",
       "extremes": "min. {{low}} · max. {{high}}",
-      "bad_range": "Période non valide"
+      "bad_range": "Période non valide",
+      "history_of": "Historique — {{name}}",
+      "attributes": "Attributs :",
+      "loading": "Chargement des données…",
+      "now_visible": "Moment actuel visible",
+      "footer": "{{points}} points · agrégation : {{aggregation}} · cliquez sur le graphique pour aller à ce moment",
+      "axis_time": "Temps",
+      "axis_value": "Valeur"
     },
     "sensor_age": {
       "legend": "Capteurs : la couleur indique l'ancienneté de la dernière donnée, pas l'état du capteur.",
@@ -2234,6 +2294,8 @@
       "delete_success": "{{count}} entité(s) supprimée(s) avec succès",
       "delete_incomplete": "Supprimées : {{deleted}}. Non supprimées : {{failed}}.",
       "delete_not_allowed": "Vous n'avez pas l'autorisation de les supprimer : un équipement enregistré ne peut être supprimé que par un administrateur ou un installateur.",
+      "load_error": "Les actifs n'ont pas pu être chargés",
+      "load_incomplete": "Tous les actifs n'ont pas pu être chargés.",
       "delete_error": "Erreur lors de la suppression des entités",
       "export_empty": "Aucune ressource à exporter",
       "extra_parcels_one": "+{{count}} parcelle",

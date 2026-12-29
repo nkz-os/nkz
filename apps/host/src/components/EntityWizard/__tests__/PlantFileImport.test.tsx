@@ -60,10 +60,19 @@ describe('PlantFileImport', () => {
   });
 
   it('shows the server reason when the file is refused', async () => {
-    previewPlants.mockRejectedValue({ response: { data: { error: 'CSV needs a plantCode column' } } });
+    previewPlants.mockRejectedValue({ response: { status: 422, data: { error: 'CSV needs a plantCode column' } } });
     render(<PlantFileImport parcelId={PARCEL} />);
     upload('trees.csv', 'lat,lon\n');
     expect((await screen.findByRole('alert')).textContent).toContain('CSV needs a plantCode column');
+  });
+
+  it('does not show what a failing server says', async () => {
+    previewPlants.mockRejectedValue({ response: { status: 500, data: { error: 'KeyError: plantCode in entity-manager' } } });
+    render(<PlantFileImport parcelId={PARCEL} />);
+    upload('trees.csv', 'lat,lon\n');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('wizard.plants.preview_failed');
+    expect(alert.textContent).not.toMatch(/KeyError|entity-manager/);
   });
 
   it('a clean import finishes the wizard', async () => {

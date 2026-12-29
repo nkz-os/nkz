@@ -143,14 +143,6 @@ GRANT ALL PRIVILEGES ON SEQUENCE activation_codes_id_seq TO timescale;
 GRANT ALL PRIVILEGES ON TABLE farmer_activations TO timescale;
 GRANT ALL PRIVILEGES ON SEQUENCE farmer_activations_id_seq TO timescale;
 
--- Grant ALL PRIVILEGES to PUBLIC (allows any authenticated user to access)
--- This is a temporary measure to ensure tenant-webhook service works regardless of which user it uses
--- In production, you may want to restrict this to specific users only
-GRANT ALL PRIVILEGES ON TABLE activation_codes TO PUBLIC;
-GRANT ALL PRIVILEGES ON SEQUENCE activation_codes_id_seq TO PUBLIC;
-GRANT ALL PRIVILEGES ON TABLE farmer_activations TO PUBLIC;
-GRANT ALL PRIVILEGES ON SEQUENCE farmer_activations_id_seq TO PUBLIC;
-
 -- Grant permissions on all tables and sequences (for timescale user)
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO timescale;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO timescale;

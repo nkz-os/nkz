@@ -110,6 +110,32 @@ describe('Sensors page', () => {
     });
   });
 
+  describe('opening a sensor', () => {
+    const opened = `/entities?selectedEntity=${encodeURIComponent(urn('a'))}`;
+    beforeEach(() => { navigate.mockClear(); held = [device('a')]; });
+
+    it('opens it when the row is pressed anywhere', async () => {
+      await show('Probe a');
+      fireEvent.click(screen.getByText('Probe a'));
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith(opened);
+    });
+
+    it('opens it with Enter on the row', async () => {
+      await show('Probe a');
+      fireEvent.keyDown(screen.getByText('Probe a').closest('tr') as HTMLElement, { key: 'Enter' });
+      expect(navigate).toHaveBeenCalledWith(opened);
+    });
+
+    it('pressing delete does not open it, and the map button opens it once', async () => {
+      await show('Probe a');
+      fireEvent.click(rows()[0]);
+      expect(navigate).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTitle('sensors.view_on_map'));
+      expect(navigate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   async function confirmDeletion() {
     fireEvent.click(rows()[0]);
     const input = await screen.findByPlaceholderText('delete_dialog.confirm_word');
@@ -132,9 +158,14 @@ describe('Sensors page', () => {
   it('says why a sensor could not be deleted', async () => {
     held = [device('a')];
     await show('Probe a');
-    del.mockRejectedValue(Object.assign(new Error('status 502'), { response: { data: { error: 'IoT Agent unreachable' } } }));
+    del.mockRejectedValue(Object.assign(new Error('Request failed with status code 502'),
+      { response: { status: 502, data: { error: 'IoT Agent unreachable' } } }));
     await confirmDeletion();
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith('IoT Agent unreachable'));
+    // In the user's language; what the failing server says stays in the log.
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('sensors.delete_error. failure.unavailable'));
+    expect(toastError.mock.calls.flat().join(' ')).not.toMatch(/IoT Agent|status code/);
+    // The dialog is usable again: not left on «deleting».
+    await waitFor(() => expect(screen.queryByText('delete_dialog.deleting')).toBeNull());
     expect(screen.getByText('Probe a', { selector: 'td *' })).toBeTruthy();
   });
 

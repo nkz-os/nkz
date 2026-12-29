@@ -9,6 +9,7 @@ import { useTranslation } from '@nekazari/sdk';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
 import {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -55,7 +56,7 @@ interface AuditLogsResponse {
 
 export const AuditLogsPanel: React.FC = () => {
   // Only namespaces that exist under public/locales/{lang}/ — there is no admin.json
-  useTranslation('common');
+  const { t } = useTranslation('common');
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +101,7 @@ export const AuditLogsPanel: React.FC = () => {
       setPagination(data.pagination ?? { page: 1, per_page: 50, total: 0, pages: 0 });
       setTableExists(data._meta?.table_exists !== false);
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to load audit logs');
+      setError(failureMessage(t, err, t('admin.audit_load_error')));
       logger.error('Error loading audit logs:', err);
     } finally {
       setLoading(false);

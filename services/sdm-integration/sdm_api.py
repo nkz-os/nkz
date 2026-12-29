@@ -7,7 +7,6 @@ import os
 import sys
 import logging
 import hashlib
-import uuid
 from flask import Flask, request, jsonify, g
 from flask_cors import CORS
 import requests
@@ -17,7 +16,7 @@ from pymongo import MongoClient
 
 # Add common directory to path for imports
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'common'))
-from auth_middleware import require_auth, inject_fiware_headers, log_entity_operation, require_entity_ownership
+from auth_middleware import require_auth, inject_fiware_headers, log_entity_operation
 from api_errors import internal_error
 from entity_utils import generate_entity_id
 from common.csrf_guard import install_csrf_guard
@@ -25,7 +24,7 @@ from common.entity_type_guard import EntityTypeGuard
 from route_identifiers import install_identifier_check
 from ngsi_read_guard import valid_identifier
 from ngsi_write_guard import attribute_problem
-from parcel_guard import creates_parcel_id, creates_plant_id, declares_parcel, declares_plant, is_parcel_id
+from parcel_guard import creates_parcel_id, creates_plant_id, declares_parcel, declares_plant
 
 # Configure logging to stdout for kubernetes
 logging.basicConfig(
@@ -39,7 +38,7 @@ logger.setLevel(logging.DEBUG)
 app = Flask(__name__)
 # Direct ingress routes reach this app without the gateway's same-site check.
 install_csrf_guard(app, "sdm-integration")
-install_identifier_check(app, ("entity_id", "entity_type"))
+install_identifier_check(app, ("entity_type",))
 
 
 PLANT_CREATION_REFUSED = {
@@ -54,24 +53,16 @@ PARCEL_WRITE_REFUSED = {
 
 @app.before_request
 def refuse_parcel_writes():
-    """Parcels have one writer, entity-manager: the same rule as the gateway's."""
-    if request.method not in ("POST", "PUT", "PATCH", "DELETE") or not request.path.startswith("/sdm/entities/"):
+    """Parcels and plants are created only by entity-manager: the same rule as the gateway's."""
+    # Entities are only created here: there is no route to edit or delete one.
+    if request.method != "POST" or not request.path.startswith("/sdm/entities/"):
         return None
     args = request.view_args or {}
-    body = request.get_json(silent=True) if request.method != "DELETE" else None
-    refused = (
-        declares_parcel({"type": args.get("entity_type")})
-        or is_parcel_id(args.get("entity_id") or "")
-        or declares_parcel(body)
-        or (request.method == "POST" and creates_parcel_id(body))
-    )
-    if refused:
+    body = request.get_json(silent=True)
+    if declares_parcel({"type": args.get("entity_type")}) or declares_parcel(body) or creates_parcel_id(body):
         logger.warning("AgriParcel write refused: %s %s", request.method, request.path)
         return jsonify(PARCEL_WRITE_REFUSED), 403
-    # Plants are created only by entity-manager; editing and deleting them stays open.
-    if request.method == "POST" and (
-        declares_plant({"type": args.get("entity_type")}) or declares_plant(body) or creates_plant_id(body)
-    ):
+    if declares_plant({"type": args.get("entity_type")}) or declares_plant(body) or creates_plant_id(body):
         logger.warning("AgriPlant creation refused: %s", request.path)
         return jsonify(PLANT_CREATION_REFUSED), 403
     return None
@@ -1018,201 +1009,6 @@ def create_entity_instance(entity_type):
             _rollback_entity(created_id, g.tenant)
         return internal_error(e, 'sdm_create_entity')
 
-@app.route('/sdm/entities/<entity_type>/instances/<entity_id>', methods=['GET'])
-@require_auth
-@require_entity_ownership
-def get_sdm_entity_instance(entity_type, entity_id):
-    """Get specific SDM entity instance"""
-    try:
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}"
-        headers = {
-            'Accept': 'application/ld+json'
-        }
-        headers = inject_fiware_headers(headers, g.tenant)
-        
-        response = requests.get(orion_url, headers=headers)
-        if response.status_code == 200:
-            entity = response.json()
-            return jsonify({
-                'entity': entity,
-                'tenant': g.tenant
-            })
-        elif response.status_code == 404:
-            return jsonify({'error': 'Entity not found'}), 404
-        else:
-            return jsonify({'error': 'Failed to get entity from Orion'}), 500
-    
-    except Exception as e:
-        logger.error(f"Error getting SDM entity instance: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-@app.route('/sdm/entities/<entity_type>/instances/<entity_id>', methods=['PATCH'])
-@require_auth
-@require_entity_ownership
-def update_sdm_entity_instance(entity_type, entity_id):
-    """Update specific SDM entity instance attributes"""
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({'error': 'No data provided'}), 400
-        if not isinstance(data, dict):
-            return jsonify({'error': 'Invalid entity body'}), 400
-        rejection = _reject_attribute_shape(data)
-        if rejection:
-            return rejection
-
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}/attrs"
-        # Attribute fragment: no @context in the body -> application/json + Link.
-        headers = inject_fiware_headers({}, g.tenant, body=data)
-        
-        response = requests.patch(orion_url, json=data, headers=headers)
-        if response.status_code in [200, 204]:
-            # Log the operation
-            log_entity_operation('update', entity_id, entity_type, g.tenant, g.farmer_id, 
-                               {'updated_attributes': list(data.keys())})
-            
-            return jsonify({
-                'message': 'SDM entity updated successfully',
-                'entity_id': entity_id,
-                'updated_attributes': list(data.keys()),
-                'tenant': g.tenant
-            })
-        elif response.status_code == 404:
-            return jsonify({'error': 'Entity not found'}), 404
-        else:
-            return jsonify({'error': 'Failed to update entity in Orion'}), 500
-    
-    except Exception as e:
-        logger.error(f"Error updating SDM entity instance: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-@app.route('/sdm/entities/<entity_type>/instances/<entity_id>', methods=['DELETE'])
-@require_auth
-@require_entity_ownership
-def delete_sdm_entity_instance(entity_type, entity_id):
-    """Delete specific SDM entity instance"""
-    try:
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}"
-        headers = {}
-        headers = inject_fiware_headers(headers, g.tenant)
-        
-        response = requests.delete(orion_url, headers=headers)
-        if response.status_code in [200, 204]:
-            # Log the operation
-            log_entity_operation('delete', entity_id, entity_type, g.tenant, g.farmer_id)
-            
-            return jsonify({
-                'message': 'SDM entity deleted successfully',
-                'entity_id': entity_id,
-                'tenant': g.tenant
-            })
-        elif response.status_code == 404:
-            return jsonify({'error': 'Entity not found'}), 404
-        else:
-            return jsonify({'error': 'Failed to delete entity from Orion'}), 500
-    
-    except Exception as e:
-        logger.error(f"Error deleting SDM entity instance: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-@app.route('/sdm/entities/<entity_type>/batch', methods=['POST'])
-@require_auth
-def create_entity_batch(entity_type):
-    """
-    Batch create entities of <entity_type> from a simplified list of records.
-
-    Body: { "entities": [ { "name": str, "lat": float, "lng": float, ... }, ... ] }
-    Response 201: { "created": N, "errors": [], "entity_ids": [...] }
-    Response 207: { "created": N, "errors": [...], "entity_ids": [...] }
-
-    Skips IoT provisioning — intended for static assets (trees, crop elements,
-    structural assets) imported from GPS surveys or GeoJSON/CSV files.
-    Maximum 500 entities per request.
-    """
-    try:
-        data = request.get_json()
-        if not data or 'entities' not in data:
-            return jsonify({'error': 'Body must contain an "entities" array'}), 400
-
-        rejection = _reject_unaccepted_entity_type(entity_type)
-        if rejection:
-            return rejection
-
-        rows = data['entities']
-        if not isinstance(rows, list) or len(rows) == 0:
-            return jsonify({'error': '"entities" must be a non-empty array'}), 400
-
-        MAX_BATCH = 500
-        if len(rows) > MAX_BATCH:
-            return jsonify({'error': f'Maximum {MAX_BATCH} entities per batch request'}), 400
-
-        RESERVED = {'name', 'lat', 'lng', 'latitude', 'longitude', 'description', 'id'}
-
-        ngsi_entities = []
-        for i, row in enumerate(rows):
-            name = row.get('name') or f'{entity_type}_{i + 1}'
-            lat  = row.get('lat') or row.get('latitude')
-            lng  = row.get('lng') or row.get('longitude')
-
-            entity_id = f"urn:ngsi-ld:{entity_type}:{uuid.uuid4().hex[:16]}"
-
-            entity: dict = {
-                '@context': SOTA_CONTEXT,
-                'id': entity_id,
-                'type': entity_type,
-                'name': {'type': 'Property', 'value': name},
-            }
-
-            if row.get('description'):
-                entity['description'] = {'type': 'Property', 'value': row['description']}
-
-            if lat is not None and lng is not None:
-                entity['location'] = {
-                    'type': 'GeoProperty',
-                    'value': {'type': 'Point', 'coordinates': [float(lng), float(lat)]},
-                }
-
-            # Forward any extra columns as Properties
-            for k, v in row.items():
-                if k in RESERVED or v is None or v == '':
-                    continue
-                entity[k] = {'type': 'Property', 'value': v}
-
-            ngsi_entities.append(entity)
-
-        # Orion-LD batch create endpoint
-        batch_url = f"{ORION_URL}/ngsi-ld/v1/entityOperations/create"
-        headers = inject_fiware_headers({}, g.tenant, body=ngsi_entities)
-
-        response = requests.post(batch_url, json=ngsi_entities, headers=headers)
-
-        entity_ids = [e['id'] for e in ngsi_entities]
-
-        if response.status_code in [200, 201, 204]:
-            log_entity_operation(
-                'batch_create', entity_type, entity_type, g.tenant, g.farmer_id,
-                {'count': len(ngsi_entities)}
-            )
-            return jsonify({'created': len(ngsi_entities), 'errors': [], 'entity_ids': entity_ids}), 201
-
-        # 207 Multi-Status: Orion returns partial success
-        if response.status_code == 207:
-            result = response.json() if response.content else {}
-            success_ids = result.get('success', entity_ids)
-            errors = result.get('errors', [])
-            log_entity_operation(
-                'batch_create', entity_type, entity_type, g.tenant, g.farmer_id,
-                {'count': len(success_ids), 'errors': len(errors)}
-            )
-            return jsonify({'created': len(success_ids), 'errors': errors, 'entity_ids': success_ids}), 207
-
-        logger.error(f"Orion batch create failed {response.status_code}: {response.text[:300]}")
-        return jsonify({'error': 'Batch create failed', 'detail': response.text[:300]}), 500
-
-    except Exception as e:
-        logger.error(f"Error in batch create ({entity_type}): {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
 
 @app.route('/version', methods=['GET'])
 def version():
@@ -1229,85 +1025,3 @@ if __name__ == '__main__':
     
     logger.info(f"Starting SDM Integration API on port {port}")
     app.run(host='0.0.0.0', port=port, debug=debug)
-
-
-@app.route('/sdm/entities/<entity_id>/iot/regenerate-key', methods=['POST'])
-@require_auth
-@require_entity_ownership
-def regenerate_iot_key(entity_id):
-    """Regenerate IoT Agent API Key for a device"""
-    try:
-        # Get entity type from Orion to confirm it's an IoT device
-        orion_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}"
-        headers = inject_fiware_headers({'Accept': 'application/ld+json'}, g.tenant)
-        response = requests.get(orion_url, headers=headers)
-        
-        if response.status_code != 200:
-            return jsonify({'error': 'Entity not found'}), 404
-            
-        entity = response.json()
-        entity_type = entity['type']
-        
-        if entity_type not in IOT_ENTITY_TYPES:
-             return jsonify({'error': f'Entity type {entity_type} does not support IoT provisioning'}), 400
-             
-        # Extract name for device naming consistency
-        device_name = entity_id.split(':')[-1]
-        if 'name' in entity:
-             val = entity['name']
-             device_name = val['value'] if isinstance(val, dict) and 'value' in val else val
-
-        profile_id = _device_profile_id(entity)
-
-        if not profile_id:
-            return jsonify({
-                'error': 'Entity has no hasDeviceProfile. Cannot regenerate key without a valid DeviceProfile. '
-                         'Re-provision the sensor with a profile first.'
-            }), 400
-
-        # Re-provision with profile (generates a new key)
-        result = provision_iot_device(
-            entity_id=entity_id,
-            entity_type=entity_type,
-            tenant_id=g.tenant,
-            device_name=device_name,
-            profile_id=profile_id
-        )
-        
-        if result['provisioned']:
-            return jsonify({
-                'message': 'API Key regenerated successfully',
-                'api_key': result['api_key'],
-                'mqtt': result['mqtt']
-            })
-        else:
-            return jsonify({'error': result['error']}), 500
-            
-    except Exception as e:
-        logger.error(f"Error regenerating key for {entity_id}: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
-
-@app.route('/sdm/entities/<entity_id>/iot/details', methods=['GET'])
-@require_auth
-@require_entity_ownership
-def get_iot_details(entity_id):
-    """Get IoT connection details (excluding sensitive key)"""
-    try:
-        # Generate the topic structure deterministically based on ID
-        # Note: We can't show the full topic because we don't know the API Key 
-        # (it's hashed in IoTA). We show a placeholder.
-        
-        device_id = entity_id.split(':')[-1]
-        
-        return jsonify({
-            'endpoint': mqtt_endpoint_for_devices(),
-            'device_id': device_id,
-            'topics': {
-                'publish_data': f'/<API_KEY>/{device_id}/attrs',
-                'commands': f'/<API_KEY>/{device_id}/cmd'
-            },
-            'note': 'API Key is hidden. Regenerate if lost.'
-        })
-    except Exception as e:
-        logger.error(f"Error getting IoT details for {entity_id}: {e}")
-        return jsonify({'error': 'Internal server error'}), 500

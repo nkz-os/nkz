@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
+import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
 
 // =============================================================================
@@ -65,7 +66,8 @@ export interface UseTelemetryReturn {
   isLoadingStats: boolean;
   
   // Error states
-  error: string | null;
+  /** Why the last request failed; the screen words it. The response text stays in the log. */
+  error: FailureReason | null;
   
   // Connection state
   isConnected: boolean;
@@ -115,7 +117,7 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
   const [isLoadingHistorical, setIsLoadingHistorical] = useState(false);
   const [isLoadingStats, setIsLoadingStats] = useState(false);
   
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureReason | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -126,7 +128,7 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
   
   const refreshLatest = useCallback(async () => {
     if (!deviceId) {
-      setError('Device ID is required');
+      setError('unknown');
       return;
     }
 
@@ -163,7 +165,7 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
     } catch (err: any) {
       logger.error('[useTelemetry] Error fetching latest telemetry:', err);
       setIsConnected(false);
-      setError(err.response?.data?.error || err.message || 'Error loading telemetry');
+      setError(failureReason(err));
     } finally {
       setIsLoadingLatest(false);
     }
@@ -175,7 +177,7 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
   
   const fetchHistorical = useCallback(async (range?: { start_time?: string; end_time?: string; limit?: number }) => {
     if (!deviceId) {
-      setError('Device ID is required');
+      setError('unknown');
       return;
     }
 
@@ -198,7 +200,7 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
       }
     } catch (err: any) {
       logger.error('[useTelemetry] Error fetching historical telemetry:', err);
-      setError(err.response?.data?.error || err.message || 'Error loading historical telemetry');
+      setError(failureReason(err));
       setHistoricalTelemetry([]);
     } finally {
       setIsLoadingHistorical(false);
@@ -211,7 +213,7 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
   
   const fetchStats = useCallback(async (range?: { start_time?: string; end_time?: string }) => {
     if (!deviceId) {
-      setError('Device ID is required');
+      setError('unknown');
       return;
     }
 
@@ -228,7 +230,7 @@ export function useTelemetry(options: UseTelemetryOptions): UseTelemetryReturn {
       setStats(data || null);
     } catch (err: any) {
       logger.error('[useTelemetry] Error fetching telemetry stats:', err);
-      setError(err.response?.data?.error || err.message || 'Error loading statistics');
+      setError(failureReason(err));
       setStats(null);
     } finally {
       setIsLoadingStats(false);

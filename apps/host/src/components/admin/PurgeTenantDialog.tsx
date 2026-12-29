@@ -4,6 +4,8 @@ import { Loader2, Skull } from 'lucide-react';
 import client from '@/services/api';
 import { PurgeProgressBar } from './PurgeProgressBar';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
+import { logger } from '@/utils/logger';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface PhaseResult {
@@ -35,7 +37,8 @@ export const PurgeTenantDialog: React.FC<Props> = ({ tenantId, tenantName, onClo
         setLoading(true);
         await client.get(`/api/admin/tenants/${tenantId}/inventory`);
       } catch (e: any) {
-        setError(e?.response?.data?.error || e.message || 'Failed to load inventory');
+        logger.error('Error loading tenant inventory:', e);
+        setError(failureMessage(t, e, t('admin.inventory_load_error')));
       } finally {
         setLoading(false);
       }
@@ -58,7 +61,8 @@ export const PurgeTenantDialog: React.FC<Props> = ({ tenantId, tenantName, onClo
       setPhases(e?.response?.data?.phases || []);
       setRunning(false);
       setStep('done');
-      setError(e?.response?.data?.error || 'Purge failed');
+      logger.error('Error purging tenant:', e);
+      setError(failureMessage(t, e, t('admin.purge_error')));
     }
   };
 

@@ -17,6 +17,8 @@ interface UserEditModalProps {
   /** Whether this is a PlatformAdmin context (allows all roles) */
   isPlatformContext?: boolean;
   loading: boolean;
+  /** Why the last save failed, already worded for the user; shown next to the save button. */
+  error?: string | null;
   onSave: (userId: string, data: { firstName?: string; lastName?: string; roles: string[] }) => void;
   onClose: () => void;
 }
@@ -27,6 +29,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   allowNameEdit = false,
   isPlatformContext = false,
   loading,
+  error = null,
   onSave,
   onClose,
 }) => {
@@ -137,6 +140,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               )}
             </div>
           </div>
+
+          {error && (
+            <p role="alert" className="mt-4 text-sm text-nkz-danger-strong">{error}</p>
+          )}
 
           <div className="flex justify-end space-x-3 mt-6">
             <Button

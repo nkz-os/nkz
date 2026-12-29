@@ -80,10 +80,8 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
             }
         } catch (err: unknown) {
             logger.warn(`[ParcelModulesPanel] ${nextEnabled ? 'activate' : 'deactivate'} failed for ${moduleId}:`, err);
-            const message =
-                (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-                t('parcelModules.setupFailed', { module: moduleLabel });
-            toast.error(message);
+            // The body of the response stays in the log above.
+            toast.error(t('parcelModules.setupFailed', { module: moduleLabel }));
         } finally {
             await loadActivations();
             setBusyModuleId(null);

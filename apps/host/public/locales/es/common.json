@@ -229,6 +229,28 @@
     "confirm_delete_user": "¿Estás seguro de que deseas eliminar al usuario '{{email}}'?",
     "delete_user": "Eliminar usuario",
     "user_deleted": "Usuario eliminado con éxito",
+    "users_load_error": "No se han podido cargar los usuarios",
+    "password_reset_error": "No se ha podido restablecer la contraseña",
+    "roles_update_error": "No se han podido actualizar los roles",
+    "user_assign_error": "No se ha podido asignar el usuario",
+    "tenant_config_load_error": "No se ha podido cargar la configuración del tenant",
+    "landing_update_error": "No se ha podido cambiar el modo de la portada",
+    "assets_public_load_error": "No se han podido cargar los recursos públicos",
+    "assets_tenant_load_error": "No se han podido cargar los recursos del tenant",
+    "asset_upload_error": "No se ha podido subir el recurso",
+    "asset_delete_error": "No se ha podido eliminar el recurso",
+    "module_visibility_load_error": "No se ha podido cargar la visibilidad de los módulos",
+    "limits_load_error": "No se han podido cargar los límites",
+    "audit_load_error": "No se ha podido cargar el registro de auditoría",
+    "inventory_load_error": "No se han podido leer los datos del tenant",
+    "suspend_error": "No se ha podido suspender el tenant",
+    "purge_error": "La purga no ha terminado",
+    "credentials_load_error": "No se han podido cargar las credenciales",
+    "credentials_save_error": "No se han podido guardar las credenciales de {{service}}",
+    "credential_save_error": "No se ha podido guardar la credencial",
+    "credential_delete_error": "No se ha podido eliminar la credencial",
+    "credentials_incomplete": "Revisa las credenciales: falta un campo obligatorio o no es válido.",
+    "credential_name_taken": "Ya existe una credencial con ese nombre.",
     "user_delete_error": "Error al eliminar usuario",
     "confirm_revoke_code": "¿Estás seguro de que deseas revocar este código de activación?",
     "revoke_code": "Revocar código",
@@ -261,7 +283,7 @@
     "confirm_restore": "Confirmar recuperación",
     "suspend_partial": "Tenant suspendido, pero algún usuario o sensor no se pudo cerrar. Recupéralo y vuelve a suspenderlo.",
     "restore_partial": "Tenant recuperado, pero algún usuario o sensor no se pudo reabrir. Suspéndelo y vuelve a recuperarlo.",
-    "restore_failed": "No se pudo recuperar el tenant. Inténtalo de nuevo.",
+    "restore_failed": "No se ha podido recuperar el tenant",
     "reset_password": "Restablecer contraseña",
     "confirm_reset_password": "¿Restablecer la contraseña de este usuario? Se generará una contraseña temporal.",
     "tenant_column": "Tenant",
@@ -744,6 +766,7 @@
       "change": "Cambiar",
       "select_parcel": "Seleccionar parcela",
       "search": "Buscar",
+      "search_error": "No se han podido buscar municipios",
       "search_municipality_placeholder": "Buscar municipio...",
       "no_municipalities_found": "No se encontraron municipios",
       "error": "Error",
@@ -1546,6 +1569,7 @@
     "last_updated": "Última actualización: {{date}}"
   },
   "registration": {
+    "failed": "No se ha podido completar el registro",
     "unavailable": "El registro no está disponible en este momento. Inténtalo más tarde.",
     "processing": "Procesando registro...",
     "creating": "Creando cuenta y recursos...",
@@ -1643,6 +1667,7 @@
     "latitude": "Latitud",
     "longitude": "Longitud",
     "location_hint": "Coordenadas GPS usadas como centro por defecto en el visor.",
+    "profile_update_failed": "No se ha podido actualizar el perfil",
     "profile_updated": "Perfil actualizado correctamente.",
     "save_changes": "Guardar Cambios",
     "profile": {
@@ -1844,6 +1869,8 @@
     }
   },
   "editor": {
+    "load_error": "No se ha podido cargar la entidad",
+    "save_error": "No se han podido guardar los cambios",
     "title": "Editar entidad",
     "unsaved_changes": "Cambios sin guardar",
     "confirm_discard": "¿Descartar cambios?",
@@ -2015,7 +2042,7 @@
     },
     "cadastral": {
       "not_found": "No se encontró información catastral para esta ubicación.",
-      "error": "Error al consultar el servicio catastral: {{errorMsg}}"
+      "error": "No se ha podido consultar el catastro"
     },
     "parcel": {
       "new_parcel": "Nueva Parcela",
@@ -2055,6 +2082,7 @@
       "clear_selection": "Limpiar selección"
     },
     "telemetry": {
+      "load_error": "No se ha podido leer la telemetría",
       "realtime": "Telemetría en Tiempo Real",
       "loading": "Cargando telemetría...",
       "no_data": "No hay datos de telemetría disponibles",
@@ -2063,6 +2091,7 @@
       "tab_realtime": "Tiempo Real",
       "tab_historical": "Histórico",
       "last_reading": "Último dato: {{age}}",
+      "history_error": "No se ha podido leer el histórico",
       "load_error": "No se han podido leer los datos del sensor",
       "no_time": "Sin hora",
       "age_now": "ahora",
@@ -2082,7 +2111,14 @@
       "no_data": "Sin datos en este periodo",
       "load_error": "No se ha podido leer el histórico",
       "extremes": "mín. {{low}} · máx. {{high}}",
-      "bad_range": "Periodo no válido"
+      "bad_range": "Periodo no válido",
+      "history_of": "Histórico — {{name}}",
+      "attributes": "Atributos:",
+      "loading": "Cargando datos…",
+      "now_visible": "Momento actual visible",
+      "footer": "{{points}} puntos · agregación: {{aggregation}} · haz clic en el gráfico para saltar a ese momento",
+      "axis_time": "Tiempo",
+      "axis_value": "Valor"
     },
     "sensor_age": {
       "legend": "Sensores: color según la antigüedad del último dato. No indica si el sensor está bien.",
@@ -2207,6 +2243,8 @@
       "delete_success": "{{count}} entidad(es) eliminada(s) correctamente",
       "delete_incomplete": "Eliminadas: {{deleted}}. Sin eliminar: {{failed}}.",
       "delete_not_allowed": "No tienes permiso para eliminarlas: un equipo registrado solo lo elimina un administrador o un técnico instalador.",
+      "load_error": "No se han podido cargar los activos",
+      "load_incomplete": "No se han podido cargar todos los activos.",
       "delete_error": "Error al eliminar entidades",
       "export_empty": "No hay assets para exportar",
       "extra_parcels_one": "+{{count}} parcela",
@@ -2372,7 +2410,31 @@
   "save_changes_error": "Error al guardar los cambios",
   "saved_successfully": "Guardado correctamente",
   "parcelAgroStatus": {
-    "load_error": "No se pudo cargar el estado agronómico de la parcela. Inténtalo de nuevo más tarde."
+    "load_error": "No se pudo cargar el estado agronómico de la parcela. Inténtalo de nuevo más tarde.",
+    "title": "Condiciones agronómicas",
+    "source_sensor": "Sensor",
+    "source_model": "Modelo",
+    "source_sensor_title": "Datos de un sensor en la parcela",
+    "source_model_title": "Datos de modelo meteorológico",
+    "spraying_optimal": "Óptimo para pulverizar",
+    "spraying_caution": "Precaución: condiciones límite",
+    "spraying_not_suitable": "No recomendado",
+    "workability_optimal": "Suelo en buen tempero",
+    "workability_too_wet": "Suelo demasiado húmedo",
+    "workability_too_dry": "Suelo demasiado seco",
+    "workability_caution": "Precaución",
+    "irrigation_satisfied": "Riego satisfecho",
+    "irrigation_alert": "Alerta: vigilar",
+    "irrigation_deficit": "Déficit hídrico",
+    "not_applicable": "No aplica",
+    "unknown": "Sin datos",
+    "no_data": "Sin datos climatológicos",
+    "water_balance_3d": "Balance hídrico 3 días: {{value}} mm",
+    "detailed": "Métricas detalladas",
+    "temperature": "Temperatura:",
+    "humidity": "Humedad:",
+    "water_balance": "Balance hídrico:",
+    "updated": "Actualizado: {{when}}"
   },
   "parcelModules": {
     "title": "Servicios de la parcela",

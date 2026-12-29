@@ -15,6 +15,7 @@ import { useState, useEffect } from 'react';
 import api from '@/services/api';
 import { parcelApi } from '@/services/parcelApi';
 import { logger } from '@/utils/logger';
+import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -28,7 +29,7 @@ export interface HomeLocation {
 export const useTenantHomeLocation = () => {
   const [location, setLocation] = useState<HomeLocation | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureReason | null>(null);
 
   useEffect(() => {
     const loadHomeLocation = async () => {
@@ -92,7 +93,7 @@ export const useTenantHomeLocation = () => {
         setLoading(false);
       } catch (err: any) {
         logger.error('[useTenantHomeLocation] Error:', err);
-        setError(err.message || 'Error loading home location');
+        setError(failureReason(err));
         setLoading(false);
       }
     };

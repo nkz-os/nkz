@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { Cloud, Thermometer, Droplets, Wind, Loader2 } from 'lucide-react';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
+import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
 interface WeatherStationReading {
   id: string;
@@ -20,7 +21,7 @@ interface WeatherStationReading {
 export const WeatherStationsList: React.FC = () => {
   const [stations, setStations] = useState<WeatherStationReading[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureReason | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,7 +55,7 @@ export const WeatherStationsList: React.FC = () => {
         if (!cancelled) setStations(results);
       } catch (err: any) {
         logger.warn('Error loading weather stations:', err);
-        if (!cancelled) setError(err?.message || 'Error loading stations');
+        if (!cancelled) setError(failureReason(err));
       } finally {
         if (!cancelled) setLoading(false);
       }

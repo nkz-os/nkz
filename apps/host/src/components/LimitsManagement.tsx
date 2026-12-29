@@ -4,6 +4,7 @@ import { useI18n } from '@/context/I18nContext';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
 import { Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
 
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -51,7 +52,7 @@ export const LimitsManagement: React.FC = () => {
       });
       setMessage(null);
     } catch (e: any) {
-      setMessage('Error cargando límites: ' + (e.response?.data?.error || e.message));
+      setMessage(failureMessage(t, e, t('admin.limits_load_error')));
       logger.error('Error loading limits:', e);
     } finally {
       setLoading(false);

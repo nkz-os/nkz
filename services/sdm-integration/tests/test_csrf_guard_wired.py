@@ -41,7 +41,6 @@ def client():
         return wrapper
 
     mp.setattr(auth_middleware, "require_auth", fake_auth)
-    mp.setattr(auth_middleware, "require_entity_ownership", lambda f: f)
     import sdm_api
 
     test_client = sdm_api.app.test_client()

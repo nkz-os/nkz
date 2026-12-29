@@ -11,6 +11,7 @@ import { useConfirm } from '@/context/ConfirmContext';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage, failureReason } from '@/utils/requestFailure';
 import {
   Cloud,
   Save,
@@ -174,8 +175,9 @@ export const CopernicusCredentials: React.FC = () => {
       await loadConfig();
       await loadCredentialStatus();
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t('settings.copernicus.errors.save');
-      setError(msg);
+      // Only the kind of failure: the error object carries what was sent.
+      logger.error('Error saving Copernicus credentials:', failureReason(err));
+      setError(failureMessage(t, err, t('settings.copernicus.errors.save'), { whenInvalid: t('admin.credentials_incomplete') }));
     } finally {
       setSaving(false);
     }

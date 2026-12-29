@@ -68,6 +68,7 @@ if not common_path_found:
 from tenant_utils import normalize_tenant_id  # noqa: E402
 from hash_utils import api_key_digest  # noqa: E402
 from common.internal_auth import internal_service_headers  # noqa: E402
+from common.tenant_constants import TENANT_ADMIN_ASSIGNABLE_ROLES  # noqa: E402
 
 try:
     from keycloak_auth import (
@@ -4274,9 +4275,13 @@ def assign_user_to_tenant(tenant_id: str):
                 last_name=last_name,
             )
             if not result.get("success"):
-                return jsonify(
-                    {"error": result.get("error") or "Failed to create user"}
-                ), 502
+                return _internal_error(
+                    RuntimeError(result.get("error")),
+                    "assign_user_to_tenant.create",
+                    status=502,
+                    user_message="Failed to create user",
+                    error_code="IDENTITY_FAILED",
+                )
             user_id = result.get("user_id")
         else:
             user_id = keycloak_user.get("user_id")
@@ -4328,15 +4333,17 @@ def assign_user_to_tenant(tenant_id: str):
             user_obj["enabled"] = True
         put_resp = requests.put(update_url, json=user_obj, headers=headers, timeout=10)
         if put_resp.status_code not in (200, 204):
-            logger.error(
-                f"Failed to PUT tenant_id attribute on user {user_id}: "
-                f"{put_resp.status_code} {put_resp.text[:200]}"
+            return _internal_error(
+                RuntimeError(
+                    f"Failed to PUT tenant_id attribute on user {user_id}: "
+                    f"{put_resp.status_code} {put_resp.text[:200]}"
+                ),
+                "assign_user_to_tenant.update",
+                status=502,
+                user_message="Failed to update user tenant_id attribute",
+                error_code="IDENTITY_UPDATE_FAILED",
+                extra={"kc_status": put_resp.status_code},
             )
-            return jsonify({
-                "error": "Failed to update user tenant_id attribute",
-                "kc_status": put_resp.status_code,
-                "kc_body": put_resp.text[:200] if put_resp.text else None,
-            }), 502
         if reopened:
             _forget_suspended_account(previous, user_id)
 
@@ -5531,10 +5538,7 @@ def activate_tenant():  # noqa: C901
                 e,
                 "activate_tenant_infrastructure",
                 user_message="Failed to create tenant infrastructure",
-                extra={
-                    "reason": error_reason,
-                    "details": "El proceso de creación de recursos del tenant falló. Se ha notificado al administrador.",  # noqa: E501
-                },
+                error_code="PROVISION_FAILED",
             )
 
         api_key = provisioning.api_key
@@ -5629,13 +5633,12 @@ def activate_tenant():  # noqa: C901
             except Exception as email_err:
                 logger.error(f"Failed to send failure notification email: {email_err}")
 
-            return jsonify(
-                {
-                    "error": "Failed to create user account",
-                    "reason": error_reason,
-                    "details": "No se pudo crear el usuario en el sistema de autenticación. Se ha notificado al administrador.",  # noqa: E501
-                }
-            ), 500
+            return _internal_error(
+                RuntimeError(error_reason),
+                "activate_tenant_identity",
+                user_message="Failed to create user account",
+                error_code="IDENTITY_FAILED",
+            )
 
         # Create Grafana organization and dashboard for tenant
         grafana_success = False
@@ -5919,10 +5922,12 @@ def activate_vpn_service():
                 ), 200
 
             except ApiException as k8s_err:
-                logger.error(f"Kubernetes API error activating VPN: {k8s_err}")
-                return jsonify(
-                    {"error": f"Failed to create VPN configuration: {k8s_err.reason}"}
-                ), 500
+                return _internal_error(
+                    k8s_err,
+                    "activate_vpn_service.config",
+                    user_message="Failed to create VPN configuration",
+                    error_code="VPN_CONFIG_FAILED",
+                )
         else:
             # Fallback if Kubernetes client is not available
             logger.warning("Kubernetes client not available, VPN activation skipped")
@@ -6036,6 +6041,9 @@ def invite_user_to_tenant():  # noqa: C901
             return jsonify(
                 {"error": f"Invalid role. Must be one of: {', '.join(valid_roles)}"}
             ), 400  # noqa: E501
+
+        if role not in TENANT_ADMIN_ASSIGNABLE_ROLES and "PlatformAdmin" not in user_roles:
+            return jsonify({"error": "Insufficient permissions"}), 403
 
         # Check tenant limits
         conn = webhook_service.get_db_connection()
@@ -6394,9 +6402,12 @@ def accept_invitation():  # noqa: C901
         if not keycloak_result.get("success"):
             # No DB writes in this transaction yet; finally-block will close
             # the connection cleanly without needing a rollback.
-            return jsonify(
-                {"error": f"Failed to create Keycloak user: {keycloak_result.get('error')}"}
-            ), 500
+            return _internal_error(
+                RuntimeError(keycloak_result.get("error")),
+                "accept_invitation.identity",
+                user_message="Failed to create user account",
+                error_code="IDENTITY_FAILED",
+            )
         orphan_kc_user_id = keycloak_result.get("user_id")
 
         # Assign role best-effort. Failure here does not invalidate the

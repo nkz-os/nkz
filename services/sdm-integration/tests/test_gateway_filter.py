@@ -42,7 +42,6 @@ def sdm():
         return wrapper
 
     mp.setattr(auth_middleware, "require_auth", fake_auth)
-    mp.setattr(auth_middleware, "require_entity_ownership", lambda f: f)
     import sdm_api
 
     yield sdm_api

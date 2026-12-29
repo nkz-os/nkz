@@ -22,47 +22,48 @@ type Semaphore =
   | 'unknown'
   | 'no_data';
 
-const statusLabel = (type: 'spraying' | 'workability' | 'irrigation', value: Semaphore) => {
-  const map: Record<typeof type, Record<Semaphore, string>> = {
-    spraying: {
-      optimal: 'Óptimo para pulverizar',
-      caution: 'Precaución: condiciones límite',
-      not_suitable: 'No recomendado',
-      too_wet: 'No aplica',
-      too_dry: 'No aplica',
-      satisfied: 'No aplica',
-      alert: 'No aplica',
-      deficit: 'No aplica',
-      unknown: 'Sin datos',
-      no_data: 'Sin datos climatológicos',
-    },
-    workability: {
-      optimal: 'Suelo en buen tempero',
-      too_wet: 'Suelo demasiado húmedo',
-      too_dry: 'Suelo demasiado seco',
-      caution: 'Precaución',
-      not_suitable: 'No aplica',
-      satisfied: 'No aplica',
-      alert: 'No aplica',
-      deficit: 'No aplica',
-      unknown: 'Sin datos',
-      no_data: 'Sin datos climatológicos',
-    },
-    irrigation: {
-      satisfied: 'Riego satisfecho',
-      alert: 'Alerta: vigilar',
-      deficit: 'Déficit hídrico',
-      optimal: 'Riego satisfecho',
-      caution: 'Alerta: vigilar',
-      not_suitable: 'Déficit hídrico',
-      too_wet: 'Alerta: vigilar',
-      too_dry: 'Déficit hídrico',
-      unknown: 'Sin datos',
-      no_data: 'Sin datos climatológicos',
-    },
-  };
-  return map[type][value] || 'Sin datos';
+const NOT_APPLICABLE = 'not_applicable';
+/** Translation key (under `parcelAgroStatus.`) of each state of each indicator. */
+const STATUS_KEY: Record<'spraying' | 'workability' | 'irrigation', Record<Semaphore, string>> = {
+  spraying: {
+    optimal: 'spraying_optimal',
+    caution: 'spraying_caution',
+    not_suitable: 'spraying_not_suitable',
+    too_wet: NOT_APPLICABLE,
+    too_dry: NOT_APPLICABLE,
+    satisfied: NOT_APPLICABLE,
+    alert: NOT_APPLICABLE,
+    deficit: NOT_APPLICABLE,
+    unknown: 'unknown',
+    no_data: 'no_data',
+  },
+  workability: {
+    optimal: 'workability_optimal',
+    too_wet: 'workability_too_wet',
+    too_dry: 'workability_too_dry',
+    caution: 'workability_caution',
+    not_suitable: NOT_APPLICABLE,
+    satisfied: NOT_APPLICABLE,
+    alert: NOT_APPLICABLE,
+    deficit: NOT_APPLICABLE,
+    unknown: 'unknown',
+    no_data: 'no_data',
+  },
+  irrigation: {
+    satisfied: 'irrigation_satisfied',
+    alert: 'irrigation_alert',
+    deficit: 'irrigation_deficit',
+    optimal: 'irrigation_satisfied',
+    caution: 'irrigation_alert',
+    not_suitable: 'irrigation_deficit',
+    too_wet: 'irrigation_alert',
+    too_dry: 'irrigation_deficit',
+    unknown: 'unknown',
+    no_data: 'no_data',
+  },
 };
+const statusKey = (type: keyof typeof STATUS_KEY, value: Semaphore) =>
+  `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`;
 
 const badgeColor = (value: Semaphore) => {
   switch (value) {
@@ -83,7 +84,7 @@ const badgeColor = (value: Semaphore) => {
 };
 
 export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ parcelId }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<AgroStatusResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -159,21 +160,21 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-base font-bold text-nkz-text-primary flex items-center gap-2">
           <Sprout className="w-5 h-5 text-nkz-success-strong" />
-          Condiciones agronómicas
+          {t('parcelAgroStatus.title')}
         </h4>
         <div
           className="flex items-center gap-1 text-xs text-nkz-text-secondary bg-nkz-surface px-2 py-1 rounded-full"
-          title={source_confidence === 'SENSOR_REAL' ? 'Datos de sensor real' : 'Datos de modelo meteorológico'}
+          title={source_confidence === 'SENSOR_REAL' ? t('parcelAgroStatus.source_sensor_title') : t('parcelAgroStatus.source_model_title')}
         >
           {source_confidence === 'SENSOR_REAL' ? (
             <>
               <Radio className="w-3 h-3 text-nkz-info" />
-              <span>Sensor</span>
+              <span>{t('parcelAgroStatus.source_sensor')}</span>
             </>
           ) : (
             <>
               <Cloud className="w-3 h-3 text-nkz-muted" />
-              <span>Modelo</span>
+              <span>{t('parcelAgroStatus.source_model')}</span>
             </>
           )}
         </div>
@@ -182,16 +183,16 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
       {/* Expanded metrics grid */}
       <div className="grid grid-cols-1 gap-3 mb-4">
         {detailRow(
-          'Pulverización',
-          statusLabel('spraying', semaphores.spraying),
+          t('weather.agro_panel.spraying'),
+          t(statusKey('spraying', semaphores.spraying)),
           <Wind className="w-5 h-5" />,
           badgeColor(semaphores.spraying),
           metrics?.delta_t != null ? `ΔT: ${safeFixed(metrics.delta_t, 1)}°C` : undefined
         )}
 
         {detailRow(
-          'Tempero',
-          statusLabel('workability', semaphores.workability),
+          t('weather.agro_panel.workability'),
+          t(statusKey('workability', semaphores.workability)),
           <Droplets className="w-5 h-5" />,
           badgeColor(semaphores.workability),
           metrics?.moisture != null
@@ -204,12 +205,12 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
         )}
 
         {detailRow(
-          'Riego',
-          statusLabel('irrigation', semaphores.irrigation),
+          t('weather.agro_panel.irrigation'),
+          t(statusKey('irrigation', semaphores.irrigation)),
           <Thermometer className="w-5 h-5" />,
           badgeColor(semaphores.irrigation),
           metrics?.water_balance != null
-            ? `Balance hídrico 3 días: ${metrics.water_balance > 0 ? '+' : ''}${safeFixed(metrics.water_balance)} mm`
+            ? t('parcelAgroStatus.water_balance_3d', { value: `${metrics.water_balance > 0 ? '+' : ''}${safeFixed(metrics.water_balance)}` })
             : undefined
         )}
       </div>
@@ -217,29 +218,29 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
       {/* Detailed metrics section */}
       {(metrics?.temperature != null || metrics?.humidity != null || metrics?.delta_t != null || metrics?.water_balance != null) && (
         <div className="bg-nkz-surface rounded-lg p-3 border border-nkz-border">
-          <p className="text-xs font-semibold text-nkz-text-secondary mb-2">Métricas detalladas</p>
+          <p className="text-xs font-semibold text-nkz-text-secondary mb-2">{t('parcelAgroStatus.detailed')}</p>
           <div className="grid grid-cols-2 gap-2 text-xs">
             {metrics?.temperature != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">Temperatura:</span>
+                <span className="text-nkz-text-secondary">{t('parcelAgroStatus.temperature')}</span>
                 <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.temperature, 1)}°C</span>
               </div>
             )}
             {metrics?.humidity != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">Humedad:</span>
+                <span className="text-nkz-text-secondary">{t('parcelAgroStatus.humidity')}</span>
                 <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.humidity, 0)}%</span>
               </div>
             )}
             {metrics?.delta_t != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">Delta T:</span>
+                <span className="text-nkz-text-secondary">{t('weather.agro_panel.delta_t')}</span>
                 <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.delta_t, 1)}°C</span>
               </div>
             )}
             {metrics?.water_balance != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">Balance hídrico:</span>
+                <span className="text-nkz-text-secondary">{t('parcelAgroStatus.water_balance')}</span>
                 <span className={`font-semibold ${metrics.water_balance >= 0 ? 'text-nkz-success-strong' : 'text-nkz-danger-strong'}`}>
                   {metrics.water_balance > 0 ? '+' : ''}{safeFixed(metrics.water_balance)} mm
                 </span>
@@ -248,7 +249,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           </div>
           {status.timestamp && (
             <p className="text-xs text-nkz-muted mt-2 text-right">
-              Actualizado: {new Date(status.timestamp).toLocaleString('es-ES')}
+              {t('parcelAgroStatus.updated', { when: new Date(status.timestamp).toLocaleString(i18n?.language) })}
             </p>
           )}
         </div>

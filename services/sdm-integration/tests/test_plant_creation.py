@@ -1,4 +1,4 @@
-"""Plants are created only by entity-manager; editing and deleting them stays open."""
+"""Plants are created only by entity-manager."""
 
 import os
 import sys
@@ -25,13 +25,9 @@ def allowed(monkeypatch, sdm):
 
 @pytest.mark.parametrize("entity_type", ["AgriPlant", "nkz:AgriPlant"])
 def test_plant_creation_is_refused(client, broker, allowed, entity_type):
-    for route, body in (
-        (f"/sdm/entities/{entity_type}/instances", {"name": "x"}),
-        (f"/sdm/entities/{entity_type}/batch", {"entities": [{"name": "x", "lat": 1, "lng": 1}]}),
-    ):
-        resp = client.post(route, json=body)
-        assert resp.status_code == 403, route
-        assert resp.get_json() == REFUSED
+    resp = client.post(f"/sdm/entities/{entity_type}/instances", json={"name": "x"})
+    assert resp.status_code == 403
+    assert resp.get_json() == REFUSED
     assert broker == []
 
 
@@ -39,9 +35,3 @@ def test_plant_creation_is_refused(client, broker, allowed, entity_type):
 def test_a_plant_is_not_created_under_another_type(client, broker, allowed, body):
     assert client.post("/sdm/entities/Building/instances", json={"name": "x", **body}).status_code == 403
     assert broker == []
-
-
-def test_plants_are_still_edited_and_deleted(client, broker):
-    client.patch(f"/sdm/entities/AgriPlant/instances/{PLANT}", json={"n": {"type": "Property", "value": 1}})
-    client.delete(f"/sdm/entities/AgriPlant/instances/{PLANT}")
-    assert len(broker) >= 2

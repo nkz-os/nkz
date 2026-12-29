@@ -33,6 +33,7 @@ import { AuditLogsPanel } from '@/components/AuditLogsPanel';
 import { GlobalAssetManager } from '@/components/Admin/GlobalAssetManager';
 import { useNotification } from '@/hooks/useNotification';
 import { logger } from '@/utils/logger';
+import { failureMessage } from '@/utils/requestFailure';
 
 
 interface Tenant {
@@ -284,7 +285,7 @@ export const AdminManagement: React.FC = () => {
         const response = await client.get(`/api/admin/users?${params.toString()}`);
         if (cancelled) return;
         if (!response.data?.success) {
-          throw new Error(response.data?.error || 'Failed to load users');
+          throw new Error('The users request did not succeed');
         }
         const raw = (response.data.users || []) as Record<string, unknown>[];
         const mapped = raw.map(mapKeycloakUserToRow);
@@ -295,8 +296,7 @@ export const AdminManagement: React.FC = () => {
         setUserHasMore(Boolean(pag?.has_more));
       } catch (err: unknown) {
         if (!cancelled) {
-          const msg = err instanceof Error ? err.message : String(err);
-          setUsersError(msg);
+          setUsersError(failureMessage(t, err, t('admin.users_load_error')));
           setUsers([]);
           setUserHasMore(false);
         }
@@ -331,7 +331,7 @@ export const AdminManagement: React.FC = () => {
       }
       const response = await client.get(`/api/admin/users?${params.toString()}`);
       if (!response.data?.success) {
-        throw new Error(response.data?.error || 'Failed to load users');
+        throw new Error('The users request did not succeed');
       }
       const raw = (response.data.users || []) as Record<string, unknown>[];
       const mapped = raw.map(mapKeycloakUserToRow);
@@ -341,8 +341,7 @@ export const AdminManagement: React.FC = () => {
       usersNextFirstRef.current = start + mapped.length;
       setUserHasMore(Boolean(pag?.has_more));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setUsersError(msg);
+      setUsersError(failureMessage(t, err, t('admin.users_load_error')));
     } finally {
       setLoadingMoreUsers(false);
     }
@@ -360,6 +359,7 @@ export const AdminManagement: React.FC = () => {
   };
 
   const handleEditRoles = (user: UserRow) => {
+    userActions.clearMessages();
     setEditingUser(user);
     setShowEditModal(true);
   };
@@ -426,8 +426,7 @@ export const AdminManagement: React.FC = () => {
       setLandingMode(nextMode);
       setLandingMessage(`Landing mode updated to "${nextMode}". This affects new visits to "/".`);
     } catch (error: any) {
-      const detail = error?.response?.data?.error || 'Failed to update landing mode.';
-      setLandingMessage(String(detail));
+      setLandingMessage(failureMessage(t, error, t('admin.landing_update_error')));
     } finally {
       setLandingModeSaving(false);
     }
@@ -984,6 +983,7 @@ export const AdminManagement: React.FC = () => {
           availableRoles={PLATFORM_ADMIN_ROLES}
           isPlatformContext={true}
           loading={userActions.loading}
+          error={userActions.error}
           onSave={handleSaveRoles}
           onClose={() => {
             setShowEditModal(false);

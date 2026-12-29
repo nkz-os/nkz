@@ -112,4 +112,64 @@ describe('RegistrationWizard', () => {
       cleanup()
     }
   })
+
+  const activateWith = async (answer: () => Promise<unknown>) => {
+    post.mockImplementation((path: string) =>
+      path.endsWith('check-tenant') ? Promise.resolve({ data: { available: true } }) : answer())
+    accountStep('code')
+    await waitFor(() => expect(document.getElementById('reg-code')).toBeTruthy())
+    type('reg-code', 'NEKAAAABBBBCCCC')
+    submit()
+    await screen.findByText('accept-terms')
+    securityStep()
+    await waitFor(() => expect(calls('/webhook/activate')).toHaveLength(1))
+  }
+
+  const registerWith = async (answer: () => Promise<unknown>) => {
+    post.mockImplementation((path: string) => {
+      if (path.endsWith('check-tenant')) return Promise.resolve({ data: { available: true } })
+      if (path.endsWith('request-otp')) return Promise.resolve({ data: { success: true } })
+      return answer()
+    })
+    accountStep('otp')
+    fireEvent.click(await screen.findByText('registration.send_otp'))
+    await waitFor(() => expect(document.getElementById('reg-otp')).toBeTruthy())
+    type('reg-otp', '123456')
+    submit()
+    await screen.findByText('accept-terms')
+    securityStep()
+  }
+
+  it('shows none of what a failed activation answers', async () => {
+    await activateWith(() => fail(500, {
+      error: 'Failed to create account',
+      reason: 'Failed to create Keycloak user: 409 Conflict for realm nekazari',
+    }))
+    expect((await screen.findAllByText('activation.error_activating. failure.unavailable')).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/Keycloak|realm|Failed to create/)
+  })
+
+  it('still tells an invalid activation code apart', async () => {
+    await activateWith(() => fail(400, { error: 'Invalid or expired activation code' }))
+    expect((await screen.findAllByText('activation.invalid_code')).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/Invalid or expired/)
+  })
+
+  it.each([[401], [403], [404]])('says nothing about an account on a failed activation with %s', async (status) => {
+    await activateWith(() => fail(status, { error: 'User not found' }))
+    expect((await screen.findAllByText('activation.error_activating')).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/failure\.|not found/i)
+  })
+
+  it('words an unexpected failure of the registration without its text', async () => {
+    await registerWith(() => fail(500, { error: 'psycopg2.OperationalError: could not connect' }))
+    expect((await screen.findAllByText('registration.failed. failure.unavailable')).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/psycopg2|could not connect/)
+  })
+
+  it('says nothing about an account on a registration that answers 404', async () => {
+    await registerWith(() => fail(404, { error: 'Tenant not found' }))
+    expect((await screen.findAllByText('registration.failed')).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/failure\.|not found/i)
+  })
 })

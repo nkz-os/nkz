@@ -15,6 +15,7 @@ import { planEditorSave } from './saveOperations';
 import { announceEntitySaved, openEntityEditor } from './events';
 import type { EditorSaveOperation } from './saveOperations';
 import { logger } from '@/utils/logger';
+import { failureMessage, failureReason, failureText, type FailureReason } from '@/utils/requestFailure';
 import type { EntityEditorProps } from './types';
 import type { NGSAttribute } from '@/types/ngsi-ld';
 import { Button } from '@nekazari/ui-kit';
@@ -88,7 +89,8 @@ const EditorContent: React.FC<{ onClose: () => void; onSuccess?: () => void }> =
       onClose();
     } catch (err: any) {
       logger.error('[EntityEditor] Save failed:', err);
-      setSaveError(err.response?.data?.error || err.response?.data?.detail || err.message || 'Save failed');
+      // A change the server refuses comes with its reason (a parcel keeps its geometry…): the user needs it.
+      setSaveError(failureMessage(t, err, t('editor.save_error'), { withStatedReason: true }));
     } finally {
       setSaving(false);
     }
@@ -158,7 +160,8 @@ const EditorContent: React.FC<{ onClose: () => void; onSuccess?: () => void }> =
 export const EntityEditorModal: React.FC<EntityEditorProps> = ({ entityId, entityType, isOpen, onClose, onSuccess }) => {
   const [entity, setEntity] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [fetchError, setFetchError] = useState<string | null>(null);
+  const { t } = useI18n();
+  const [fetchError, setFetchError] = useState<FailureReason | null>(null);
 
   useEffect(() => {
     if (!isOpen || !entityId) return;
@@ -170,7 +173,8 @@ export const EntityEditorModal: React.FC<EntityEditorProps> = ({ entityId, entit
         const data = await api.getSDMEntityInstance(entityType, entityId);
         if (!cancelled) setEntity(data);
       } catch (err: any) {
-        if (!cancelled) setFetchError(err.response?.data?.detail || err.message || 'Failed to load entity');
+        logger.error('[EntityEditor] Load failed:', err);
+        if (!cancelled) setFetchError(failureReason(err));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -191,15 +195,14 @@ export const EntityEditorModal: React.FC<EntityEditorProps> = ({ entityId, entit
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-nkz-surface rounded-2xl p-8 text-center">
             <Loader2 className="w-8 h-8 animate-spin text-nkz-info mx-auto mb-4" />
-            <p className="text-nkz-text-secondary">Cargando entidad...</p>
+            <p className="text-nkz-text-secondary">{t('loading')}</p>
           </div>
         </div>
       ) : fetchError ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-nkz-surface rounded-2xl p-8 text-center max-w-md">
-            <p className="text-nkz-danger-strong font-medium mb-2">Error</p>
-            <p className="text-nkz-text-secondary text-sm">{fetchError}</p>
-            <Button onClick={onClose} className="mt-4 px-4 py-2 bg-nkz-surface-sunken text-nkz-text-primary rounded-lg text-sm">Cerrar</Button>
+            <p role="alert" className="text-nkz-danger-strong font-medium text-sm">{failureText(t, t('editor.load_error'), fetchError)}</p>
+            <Button onClick={onClose} className="mt-4 px-4 py-2 bg-nkz-surface-sunken text-nkz-text-primary rounded-lg text-sm">{t('close')}</Button>
           </div>
         </div>
       ) : (

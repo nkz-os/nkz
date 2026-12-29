@@ -134,6 +134,14 @@ describe('WeatherWidget wind tile', () => {
       render(<WeatherWidget municipalityCode="31201" municipalityName="Demo" />);
     };
 
+    it('words a failure in the user language, without the text of the response', async () => {
+      mockGetLatest.mockRejectedValue(Object.assign(new Error('Request failed with status code 500'),
+        { response: { status: 500, data: { detail: 'weather-api: relation telemetry_events does not exist' } } }));
+      render(<WeatherWidget municipalityCode="31201" municipalityName="Demo" />);
+      expect(await screen.findByText('weather.error_loading. failure.unavailable')).toBeTruthy();
+      expect(screen.queryByText(/weather-api|telemetry_events|status code/)).toBeNull();
+    });
+
     it('shows the observed speed converted from m/s to km/h', async () => {
       renderWith({ wind_speed_ms: 5, wind_direction_deg: 90 });
       const tile = await windTile();
