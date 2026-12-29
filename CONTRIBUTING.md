@@ -71,6 +71,8 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Where a service has a `requirements.in`, its `requirements.txt` is compiled: edit the `.in` file and run `services/compile-requirements.sh <service-name>` (needs uv 0.13.10); add `--upgrade` or `--upgrade-package <name>` to move versions.
+
 ## Platform rules (mandatory for core changes)
 
 - **FIWARE NGSI-LD**: Context Broker (Orion-LD) is the source of truth for digital twins. Do **not** bypass it with direct DB writes for twin data. Read **`docs/development/PLATFORM_CONVENTIONS.md`** before changing entity lifecycle, headers, or telemetry flows.

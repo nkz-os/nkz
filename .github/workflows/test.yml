@@ -121,6 +121,22 @@ jobs:
           PYTHONPATH=$GITHUB_WORKSPACE/services python -m pytest tests/ -v --tb=short
 
 
+  compiled-requirements:
+    name: Compiled Requirements
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Check compiled requirements
+        run: |
+          pip install uv==0.13.10
+          services/compile-requirements.sh --check
+
   service-smoke-tests:
     name: Service Smoke Tests
     timeout-minutes: 20
