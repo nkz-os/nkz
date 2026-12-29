@@ -1,4 +1,7 @@
 {
+  "version_check": {
+    "new_version": "Bertsio berri bat dago. Kargatu berriro orria eguneratzeko."
+  },
   "failure": {
     "offline": "Ez dago konexiorik zerbitzariarekin.",
     "timeout": "Zerbitzariak gehiegi behar izan du erantzuteko.",

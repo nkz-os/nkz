@@ -1,4 +1,7 @@
 {
+  "version_check": {
+    "new_version": "Hay una versión nueva. Recarga la página para actualizar."
+  },
   "failure": {
     "offline": "No hay conexión con el servidor.",
     "timeout": "El servidor ha tardado demasiado en responder.",

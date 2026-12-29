@@ -1,4 +1,7 @@
 {
+  "version_check": {
+    "new_version": "A new version is available. Reload the page to update."
+  },
   "failure": {
     "offline": "The server cannot be reached.",
     "timeout": "The server took too long to answer.",

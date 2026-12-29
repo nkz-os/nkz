@@ -27,16 +27,13 @@ function getColorStyle(color: string, selected: boolean) {
 }
 
 export function StepTypeSelection() {
-  const { entityType, setEntityType, goNext } = useWizard();
+  const { entityType, setEntityType } = useWizard();
   const { t } = useI18n();
   const [searchTerm, setSearchTerm] = useState('');
   const [activeMacro, setActiveMacro] = useState<keyof typeof MACRO_CATEGORIES | null>(null);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
 
-  const handleQuickCreate = (type: string) => {
-    setEntityType(type);
-    goNext();
-  };
+  const handleQuickCreate = (type: string) => setEntityType(type, { advance: true });
 
   const filteredTypes = useMemo(() => {
     return searchEntityTypes(searchTerm, activeMacro, type => t(`wizard.types.${type}`));

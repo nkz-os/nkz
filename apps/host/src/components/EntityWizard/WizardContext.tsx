@@ -105,7 +105,8 @@ interface WizardContextValue {
   setValidationError: (v: string | null) => void;
 
   // Actions
-  setEntityType: (type: string) => void;
+  /** `advance`: also leave the type step (a shortcut that picks the type for the user). */
+  setEntityType: (type: string, options?: { advance?: boolean }) => void;
   reset: () => void;
 }
 
@@ -156,7 +157,7 @@ export function WizardProvider({ children, initialEntityType }: WizardProviderPr
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
-  const setEntityType = useCallback((type: string) => {
+  const setEntityType = useCallback((type: string, options?: { advance?: boolean }) => {
     const meta = ENTITY_TYPE_METADATA[type];
     if (!meta) return;
 
@@ -168,7 +169,7 @@ export function WizardProvider({ children, initialEntityType }: WizardProviderPr
     if (nextCategory !== prevCategory) {
       // Category changed → fresh form data, back to type step
       setFormData(makeFormData(type, nextCategory));
-      setStepIndex(0);
+      setStepIndex(options?.advance ? 1 : 0);
     } else {
       // Same category → keep existing form data (user may have filled name etc.)
       // but update defaults that depend on entityType (e.g. default geometryType)
@@ -184,6 +185,8 @@ export function WizardProvider({ children, initialEntityType }: WizardProviderPr
         });
       }
     }
+    // Same category: the steps do not change, so the step after the type is the second one.
+    if (options?.advance && nextCategory === prevCategory) setStepIndex(1);
     setError(null);
     setValidationError(null);
   }, [formData?.macroCategory]);

@@ -1,4 +1,7 @@
 {
+  "version_check": {
+    "new_version": "Hi ha una versió nova. Recarrega la pàgina per actualitzar."
+  },
   "failure": {
     "offline": "No hi ha connexió amb el servidor.",
     "timeout": "El servidor ha trigat massa a respondre.",

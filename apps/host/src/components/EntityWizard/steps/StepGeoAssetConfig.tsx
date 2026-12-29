@@ -25,7 +25,7 @@ const IS_AGRI_PARCEL = (type: string) => type === 'AgriParcel';
 const IS_GREENHOUSE = (type: string) => type === 'AgriGreenhouse';
 
 export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: () => void } = {}) {
-  const { entityType, formData, updateFormData } = useWizard();
+  const { entityType, formData, updateFormData, error } = useWizard();
   const { t } = useI18n();
 
   const needsParcel = PARCEL_ASSOCIATION_TYPES.has(entityType ?? '');
@@ -55,6 +55,9 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
   const isAgriParcel = IS_AGRI_PARCEL(entityType ?? '');
   const isGreenhouse = IS_GREENHOUSE(entityType ?? '');
 
+  // The wizard refused to go on for lack of a name: say it next to the field too.
+  const nameMissing = !data.name.trim() && error === t('wizard.validation.name_required');
+
   return (
     <div className="space-y-4">
       <h3 className="text-lg font-semibold">{t('wizard.asset.title')}</h3>
@@ -68,7 +71,11 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
           onChange={(e: any) => updateFormData({ name: e.target.value })}
           className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500"
           placeholder={t('wizard.asset.name_placeholder')}
+          aria-invalid={nameMissing || undefined}
         />
+        {nameMissing && (
+          <p role="alert" className="mt-1 text-sm text-nkz-danger-strong">{t('wizard.validation.name_required')}</p>
+        )}
       </div>
 
       {/* Description */}
