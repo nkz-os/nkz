@@ -274,6 +274,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
               error={error}
               setError={setError}
               loading={loading}
+              isCodePath={verificationMethod === 'code'}
             />
           )}
           {step === 2 && (

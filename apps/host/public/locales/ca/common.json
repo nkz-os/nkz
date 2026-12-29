@@ -1640,7 +1640,7 @@
     "passwords_mismatch": "Les contrasenyes no coincideixen",
     "plan": "Plan:",
     "plan_limits": "Límits del teu pla",
-    "purchase_email": "Correu electrònic",
+    "purchase_email": "Correu on es va enviar el teu codi",
     "redirect_message": "Se't redirigirà automàticament al tauler en uns segons...",
     "robots": "Robots",
     "sensors": "Sensores",
@@ -1676,6 +1676,7 @@
     "view_terms": "Veure els termes i condicions"
   },
   "registration": {
+    "email": "Correu electrònic",
     "failed": "No s'ha pogut completar el registre",
     "unavailable": "El registre no està disponible en aquest moment. Torna-ho a provar més tard.",
     "processing": "Processant el registre...",

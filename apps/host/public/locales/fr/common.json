@@ -1640,7 +1640,7 @@
     "passwords_mismatch": "Les mots de passe ne correspondent pas",
     "plan": "Plan:",
     "plan_limits": "Limites de votre plan",
-    "purchase_email": "Adresse e-mail",
+    "purchase_email": "E-mail auquel votre code a été envoyé",
     "redirect_message": "Vous serez redirigé automatiquement vers le tableau de bord dans quelques secondes...",
     "robots": "Robots",
     "sensors": "Capteurs",
@@ -1676,6 +1676,7 @@
     "view_terms": "Voir les conditions générales"
   },
   "registration": {
+    "email": "Adresse e-mail",
     "failed": "L'inscription n'a pas pu être finalisée",
     "unavailable": "L'inscription n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "processing": "Traitement de l'inscription...",

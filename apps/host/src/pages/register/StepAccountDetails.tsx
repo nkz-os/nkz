@@ -15,6 +15,8 @@ interface StepAccountDetailsProps {
   error: string;
   setError: (msg: string) => void;
   loading: boolean;
+  /** Activating with a code: the address must be the one the code was sent to. */
+  isCodePath?: boolean;
 }
 
 export const StepAccountDetails: React.FC<StepAccountDetailsProps> = ({
@@ -24,6 +26,7 @@ export const StepAccountDetails: React.FC<StepAccountDetailsProps> = ({
   error: _error,
   setError,
   loading,
+  isCodePath = false,
 }) => {
   const { t } = useI18n();
   const config = getConfig();
@@ -120,7 +123,7 @@ export const StepAccountDetails: React.FC<StepAccountDetailsProps> = ({
       {/* Email */}
       <div>
         <label htmlFor="reg-email" className="block text-nkz-sm text-nkz-text-secondary font-medium mb-1">
-          {t('activation.purchase_email')}
+          {isCodePath ? t('activation.purchase_email') : t('registration.email')}
         </label>
         <Input
           id="reg-email"

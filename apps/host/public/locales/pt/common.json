@@ -1640,7 +1640,7 @@
     "passwords_mismatch": "As senhas não coincidem",
     "plan": "Plan:",
     "plan_limits": "Limites do seu plano",
-    "purchase_email": "Endereço de email",
+    "purchase_email": "Email para onde foi enviado o seu código",
     "redirect_message": "Será redirecionado automaticamente para o painel dentro de alguns segundos...",
     "robots": "Robots",
     "sensors": "Sensores",
@@ -1676,6 +1676,7 @@
     "view_terms": "Ver termos e condições"
   },
   "registration": {
+    "email": "Endereço de email",
     "failed": "Não foi possível concluir o registo",
     "unavailable": "O registo não está disponível neste momento. Tente novamente mais tarde.",
     "processing": "A processar registo...",

@@ -1558,7 +1558,7 @@
     "activate_account": "Activar tu Cuenta",
     "activation_code": "Código de Activación",
     "activation_code_placeholder": "NEK-XXXX-XXXX-XXXX",
-    "purchase_email": "Correo electrónico",
+    "purchase_email": "Correo al que se envió tu código",
     "email_placeholder": "tu@example.com",
     "farm_name": "Nombre de la Explotación",
     "farm_name_placeholder": "Mi Granja",
@@ -1625,6 +1625,7 @@
     "last_updated": "Última actualización: {{date}}"
   },
   "registration": {
+    "email": "Correo electrónico",
     "failed": "No se ha podido completar el registro",
     "unavailable": "El registro no está disponible en este momento. Inténtalo más tarde.",
     "processing": "Procesando registro...",
