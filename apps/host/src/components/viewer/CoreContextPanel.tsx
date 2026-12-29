@@ -564,13 +564,19 @@ interface EntityTelemetrySectionProps {
     entityData?: any;
 }
 
+/** How often the real-time section asks again: machines and sensors, and weather stations. */
+export const LIVE_POLL_MS = 5_000;
+export const STATION_POLL_MS = 60_000;
+
 const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
     entityId,
-    entityType: _entityType,
+    entityType,
     entityName: _entityName,
     entityData,
 }) => {
     const { t } = useI18n();
+    // A weather station reports every few minutes at best: asking the broker once a minute is enough.
+    const isStation = entityType === 'WeatherStation' || entityType === 'WeatherObserved';
     const {
         latestTelemetry,
         isLoadingLatest,
@@ -583,7 +589,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
         deviceId: entityId || '',
         autoFetch: !!entityId,
         enablePolling: !!entityId,
-        pollingInterval: 5000,
+        pollingInterval: isStation ? STATION_POLL_MS : LIVE_POLL_MS,
         maxDataPoints: 20,
     });
 
