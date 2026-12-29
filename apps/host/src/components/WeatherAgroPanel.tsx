@@ -751,7 +751,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           </div>
         ) : (
           <div className="text-center py-12">
-            <Sprout className="w-16 h-16 text-nkz-border mx-auto mb-4" />
+            <Sprout className="w-16 h-16 text-nkz-muted mx-auto mb-4" />
             <p className="text-nkz-text-secondary mb-4">{t('weather.agro_panel.no_data_available')}</p>
             <Button
               onClick={() => setShowMunicipalitySearch(true)}

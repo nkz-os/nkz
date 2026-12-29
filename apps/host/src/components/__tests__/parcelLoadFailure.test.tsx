@@ -34,7 +34,7 @@ vi.mock('@/services/parcelApi', () => ({
 }));
 
 vi.mock('@/context/I18nContext', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useI18n: () => ({ t: (key: string) => key, language: 'en' }),
 }));
 
 vi.mock('@/context/KeycloakAuthContext', () => ({

@@ -11,6 +11,7 @@ import { ParcelAlertsPanel } from './ParcelAlertsPanel';
 import type { Parcel } from '@/types';
 import api from '@/services/api';
 import { Button } from '@nekazari/ui-kit';
+import { useI18n } from '@/context/I18nContext';
 
 // Helper function to calculate polygon centroid
 const calculatePolygonCentroid = (coordinates: number[][][]): { lon: number; lat: number } | null => {
@@ -59,6 +60,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
     parcel,
     onClose,
 }) => {
+    const { t, language } = useI18n();
     const [locationInfo, setLocationInfo] = useState<LocationInfo | null>(null);
     const [loadingLocation, setLoadingLocation] = useState(false);
 
@@ -241,8 +243,8 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
             <div className="h-full flex items-center justify-center bg-nkz-bg-secondary rounded-lg border-2 border-dashed border-nkz-border">
                 <div className="text-center">
                     <MapPin className="w-12 h-12 text-nkz-muted mx-auto mb-3" />
-                    <p className="text-nkz-text-secondary font-medium">Selecciona una parcela</p>
-                    <p className="text-sm text-nkz-muted mt-1">Haz clic en una parcela del mapa para ver sus detalles</p>
+                    <p className="text-nkz-text-secondary font-medium">{t('parcelDetails.select_title')}</p>
+                    <p className="text-sm text-nkz-muted mt-1">{t('parcelDetails.select_hint')}</p>
                 </div>
             </div>
         );
@@ -256,7 +258,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                     <div className="flex-1">
                         <h3 className="text-lg font-bold text-nkz-text-primary flex items-center gap-2">
                             <MapPin className="w-5 h-5 text-nkz-success" />
-                            Información de la Parcela
+                            {t('parcelDetails.title')}
                         </h3>
                         {/* Nombre del usuario (grande, arriba) */}
                         <p className="text-base font-semibold text-nkz-text-primary mt-1">
@@ -292,32 +294,32 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                 <div className="bg-nkz-success-soft rounded-lg p-4 border border-nkz-success/30">
                     <h4 className="text-sm font-semibold text-nkz-success-strong mb-3 flex items-center gap-2">
                         <Building2 className="w-4 h-4" />
-                        Ubicación
+                        {t('parcelDetails.location')}
                     </h4>
                     {loadingLocation ? (
                         <div className="flex items-center gap-2 text-sm text-nkz-text-secondary">
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Cargando información de ubicación...</span>
+                            <span>{t('parcelDetails.loading_location')}</span>
                         </div>
                     ) : locationInfo ? (
                         <div className="space-y-2 text-sm">
                             {locationInfo.municipality && (
                                 <div>
-                                    <span className="text-nkz-text-secondary">Municipio:</span>
+                                    <span className="text-nkz-text-secondary">{t('parcelDetails.municipality')}</span>
                                     <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.municipality}</span>
                                 </div>
                             )}
                             {locationInfo.municipality && locationInfo.population && (
                                 <div>
-                                    <span className="text-nkz-text-secondary">Población:</span>
+                                    <span className="text-nkz-text-secondary">{t('parcelDetails.population')}</span>
                                     <span className="ml-2 font-semibold text-nkz-text-primary">
-                                        {locationInfo.population.toLocaleString('es-ES')} habitantes
+                                        {t('parcelDetails.inhabitants', { formatted: locationInfo.population.toLocaleString([language, 'es']) })}
                                     </span>
                                 </div>
                             )}
                             {locationInfo.coordinates && (
                                 <div>
-                                    <span className="text-nkz-text-secondary">Coordenadas del centro:</span>
+                                    <span className="text-nkz-text-secondary">{t('parcelDetails.centre_coordinates')}</span>
                                     <div className="mt-1">
                                         <span className="font-mono text-xs font-semibold text-nkz-text-primary block">
                                             Lat: {locationInfo.coordinates.lat.toFixed(6)}
@@ -330,7 +332,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                             )}
                             {locationInfo.elevation !== undefined && (
                                 <div>
-                                    <span className="text-nkz-text-secondary">Altitud:</span>
+                                    <span className="text-nkz-text-secondary">{t('parcelDetails.elevation')}</span>
                                     <span className="ml-2 font-semibold text-nkz-text-primary">
                                         {locationInfo.elevation.toFixed(0)} m
                                     </span>
@@ -338,26 +340,26 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                             )}
                             {locationInfo.province && (
                                 <div>
-                                    <span className="text-nkz-text-secondary">Provincia:</span>
+                                    <span className="text-nkz-text-secondary">{t('parcelDetails.province')}</span>
                                     <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.province}</span>
                                 </div>
                             )}
                             {locationInfo.autonomousCommunity && (
                                 <div>
-                                    <span className="text-nkz-text-secondary">Comunidad Autónoma:</span>
+                                    <span className="text-nkz-text-secondary">{t('parcelDetails.region')}</span>
                                     <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.autonomousCommunity}</span>
                                 </div>
                             )}
                             <div>
-                                <span className="text-nkz-text-secondary">País:</span>
+                                <span className="text-nkz-text-secondary">{t('parcelDetails.country')}</span>
                                 <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.country}</span>
                             </div>
                             {!locationInfo.coordinates && !locationInfo.municipality && !locationInfo.province && (
-                                <p className="text-nkz-text-secondary italic">No hay información de ubicación disponible</p>
+                                <p className="text-nkz-text-secondary italic">{t('parcelDetails.no_location')}</p>
                             )}
                         </div>
                     ) : (
-                        <p className="text-nkz-text-secondary italic">No hay información de ubicación disponible</p>
+                        <p className="text-nkz-text-secondary italic">{t('parcelDetails.no_location')}</p>
                     )}
                 </div>
 
@@ -365,33 +367,33 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                 <div className="bg-nkz-info-soft rounded-lg p-4 border border-nkz-info/30">
                     <h4 className="text-sm font-semibold text-nkz-info-strong mb-3 flex items-center gap-2">
                         <Ruler className="w-4 h-4" />
-                        Características
+                        {t('parcelDetails.features')}
                     </h4>
                     <div className="space-y-2 text-sm">
                         <div>
-                            <span className="text-nkz-text-secondary">Área:</span>
+                            <span className="text-nkz-text-secondary">{t('parcelDetails.area')}</span>
                             <span className="ml-2 font-semibold text-nkz-text-primary">
                                 {parcel.area ? `${parcel.area.toFixed(2)} ha` : 'N/A'}
                             </span>
                         </div>
                         {parcel.cropType && (
                             <div>
-                                <span className="text-nkz-text-secondary">Tipo de cultivo:</span>
+                                <span className="text-nkz-text-secondary">{t('parcelDetails.crop_type')}</span>
                                 <span className="ml-2 font-semibold text-nkz-text-primary">{parcel.cropType}</span>
                             </div>
                         )}
                         <div>
-                            <span className="text-nkz-text-secondary">Categoría:</span>
+                            <span className="text-nkz-text-secondary">{t('parcelDetails.category')}</span>
                             <span className={`ml-2 px-2 py-1 rounded-full text-xs font-semibold ${parcel.category === 'cadastral'
                                 ? 'bg-nkz-info-soft text-nkz-info-strong'
                                 : 'bg-nkz-success-soft text-nkz-success-strong'
                                 }`}>
-                                {parcel.category === 'cadastral' ? 'Catastral' : parcel.category === 'managementZone' ? 'Zona de Gestión' : 'Parcela'}
+                                {parcel.category === 'cadastral' ? t('parcelDetails.category_cadastral') : parcel.category === 'managementZone' ? t('parcelDetails.category_zone') : t('parcelDetails.category_parcel')}
                             </span>
                         </div>
                         {parcel.refParent && (
                             <div>
-                                <span className="text-nkz-text-secondary">Parcela padre:</span>
+                                <span className="text-nkz-text-secondary">{t('parcelDetails.parent_parcel')}</span>
                                 <span className="ml-2 font-mono text-xs text-nkz-text-primary break-all">{parcel.refParent}</span>
                             </div>
                         )}
@@ -403,7 +405,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                     <div className="bg-nkz-warning-soft rounded-lg p-4 border border-nkz-warning/30">
                         <h4 className="text-sm font-semibold text-nkz-warning-strong mb-2 flex items-center gap-2">
                             <FileText className="w-4 h-4" />
-                            Notas
+                            {t('parcelDetails.notes')}
                         </h4>
                         <p className="text-sm text-nkz-text-secondary">{parcel.notes}</p>
                     </div>
@@ -414,11 +416,11 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                     <div className="bg-nkz-bg-secondary rounded-lg p-4 border border-nkz-border">
                         <h4 className="text-sm font-semibold text-nkz-text-primary mb-2 flex items-center gap-2">
                             <Calendar className="w-4 h-4" />
-                            Información Adicional
+                            {t('parcelDetails.more_info')}
                         </h4>
                         <div className="space-y-1 text-xs text-nkz-text-secondary">
                             <div>
-                                <span className="font-medium">Granja:</span> {parcel.refFarm}
+                                <span className="font-medium">{t('parcelDetails.farm')}</span> {parcel.refFarm}
                             </div>
                         </div>
                     </div>

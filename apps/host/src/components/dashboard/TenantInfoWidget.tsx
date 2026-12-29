@@ -26,7 +26,11 @@ interface TenantInfoWidgetProps {
 
 export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onRetryWeather }) => {
     const { user, tenantName } = useAuth();
-    const { t } = useI18n();
+    const { t, language } = useI18n();
+    // Browsers without data for the page language (Basque, in Chrome) fall back to Spanish, not to the browser default.
+    const dateLocales = [language, 'es'];
+    // The role shown is the highest one the user knows by name, never an internal role id.
+    const knownRole = ['PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant', 'Farmer'].find((r) => user?.roles?.includes(r));
     const [time, setTime] = useState(new Date());
     const [forecast, _setForecast] = useState<ForecastDay[]>([]);
     const loading = weather.state === 'loading';
@@ -55,7 +59,7 @@ export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onR
                             {tenantName || user?.tenant || t('dashboard.tenant_info.tenant_label')}
                         </span>
                         <span className="flex items-center gap-1 bg-purple-50 text-purple-700 px-3 py-1 rounded-full text-sm font-medium">
-                            {user?.roles?.[0] || t('dashboard.tenant_info.role_label_user')}
+                            {knownRole ? t(`dashboard.tenant_info.role.${knownRole}`) : t('dashboard.tenant_info.role_label_user')}
                         </span>
                     </div>
                 </div>
@@ -65,11 +69,11 @@ export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onR
                     {/* Time */}
                     <div className="text-right hidden md:block">
                         <div className="text-3xl font-bold text-nkz-text-primary font-mono">
-                            {time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {time.toLocaleTimeString(dateLocales, { hour: '2-digit', minute: '2-digit' })}
                         </div>
                         <div className="text-nkz-muted flex items-center justify-end gap-1">
                             <Clock className="w-4 h-4" />
-                            {time.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+                            {time.toLocaleDateString(dateLocales, { weekday: 'long', day: 'numeric', month: 'long' })}
                         </div>
                     </div>
 

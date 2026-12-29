@@ -86,7 +86,7 @@ describe('Sensors page', () => {
 
   describe('with more sensors than a page', () => {
     beforeEach(() => { held = Array.from({ length: 30 }, (_, i) => device(`s${i}`)); });
-    const next = () => fireEvent.click(screen.getByText('Siguiente', { selector: '.sr-only' }).closest('button')!);
+    const next = () => fireEvent.click(screen.getByText('sensors.pagination.next', { selector: '.sr-only' }).closest('button')!);
 
     it('pages through them all', async () => {
       await show('Probe s0');
@@ -94,7 +94,7 @@ describe('Sensors page', () => {
       next();
       expect(rows()).toHaveLength(5);
       expect(screen.getByText('Probe s29')).toBeTruthy();
-      expect(screen.getByText('Siguiente', { selector: '.sr-only' }).closest('button')!.disabled).toBe(true);
+      expect(screen.getByText('sensors.pagination.next', { selector: '.sr-only' }).closest('button')!.disabled).toBe(true);
     });
 
     it('finds one of another page, by its name or its id, from any page', async () => {

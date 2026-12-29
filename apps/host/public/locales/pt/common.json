@@ -505,6 +505,12 @@
     "tenant_info": {
       "tenant_label": "Nekazari Tenant",
       "role_label_user": "User",
+      "role": {
+        "PlatformAdmin": "Administrador da plataforma",
+        "TenantAdmin": "Administrador",
+        "TechnicalConsultant": "Consultor técnico",
+        "Farmer": "Agricultor"
+      },
       "wind_unit": "km/h"
     },
     "weather": {
@@ -703,10 +709,16 @@
   "offline": "Offline",
   "unknown": "Desconhecido",
   "sensors": {
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Seguinte",
+      "showing": "A mostrar {{from}} a {{to}} de {{total}} resultados",
+      "page": "Página {{page}}"
+    },
     "load_error": "Não foi possível ler os sensores.",
     "empty_title": "Sem sensores registados",
     "no_sensors_registered": "Sem sensores registados",
-    "empty_subtitle": "Utilize o assistente para registar um sensor IoT. Será provisionado automaticamente no IoT Agent com credenciais MQTT.",
+    "empty_subtitle": "Use o assistente para registar o seu primeiro sensor.",
     "unnamed": "Sem nome",
     "no_data": "Sem dados",
     "never": "Nunca",
@@ -771,7 +783,7 @@
     "sensor_location": "Localização dos sensores",
     "station_id": "Estação (opcional)",
     "station_id_placeholder": "Ex.: Estacao_Principal",
-    "subtitle": "Administra tus sensores agrícolas",
+    "subtitle": "Estado de ligação e monitorização de dispositivos",
     "online": "Online",
     "intermittent": "Intermitente",
     "offline": "Offline",
@@ -1529,6 +1541,33 @@
     "if_persists": "Se o problema persistir, contacte o",
     "support": "suporte técnico"
   },
+  "parcelDetails": {
+    "select_title": "Selecione uma parcela",
+    "select_hint": "Clique numa parcela do mapa para ver os detalhes",
+    "title": "Informação da parcela",
+    "location": "Localização",
+    "loading_location": "A carregar a localização...",
+    "municipality": "Município:",
+    "population": "População:",
+    "inhabitants": "{{formatted}} habitantes",
+    "centre_coordinates": "Coordenadas do centro:",
+    "elevation": "Altitude:",
+    "province": "Província:",
+    "region": "Região:",
+    "country": "País:",
+    "no_location": "Não há informação de localização disponível",
+    "features": "Características",
+    "area": "Área:",
+    "crop_type": "Tipo de cultura:",
+    "category": "Categoria:",
+    "category_cadastral": "Cadastral",
+    "category_zone": "Zona de gestão",
+    "category_parcel": "Parcela",
+    "parent_parcel": "Parcela principal:",
+    "notes": "Notas",
+    "more_info": "Informação adicional",
+    "farm": "Exploração:"
+  },
   "layout": {
     "administrator": "Administrador",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1601,7 +1640,7 @@
     "passwords_mismatch": "As senhas não coincidem",
     "plan": "Plan:",
     "plan_limits": "Limites do seu plano",
-    "purchase_email": "E-mail de compra",
+    "purchase_email": "Endereço de email",
     "redirect_message": "Será redirecionado automaticamente para o painel dentro de alguns segundos...",
     "robots": "Robots",
     "sensors": "Sensores",

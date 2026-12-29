@@ -4,8 +4,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const { apiGet } = vi.hoisted(() => ({ apiGet: vi.fn(() => Promise.resolve({ data: { observations: [{}] } })) }));
 vi.mock('@/services/api', () => ({ default: { get: apiGet } }));
-vi.mock('@/context/KeycloakAuthContext', () => ({ useAuth: () => ({ user: { name: 'Ane' }, tenantName: 'demo-coop' }) }));
-vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+const session = vi.hoisted(() => ({ roles: undefined as string[] | undefined, language: 'en' }));
+vi.mock('@/context/KeycloakAuthContext', () => ({ useAuth: () => ({ user: { name: 'Ane', roles: session.roles }, tenantName: 'demo-coop' }) }));
+vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key, language: session.language }) }));
 
 import { TenantInfoWidget } from '../TenantInfoWidget';
 import type { CurrentConditions } from '@/components/WeatherWidget';
@@ -48,3 +49,28 @@ describe('TenantInfoWidget weather', () => {
   });
 });
 
+describe('TenantInfoWidget greeting', () => {
+  const ready = conditions({ tempC: 20, windKmh: 5 });
+
+  it('names the role the user knows, never an internal role id', () => {
+    session.roles = ['default-roles-acme', 'offline_access', 'Farmer'];
+    const { unmount } = render(<TenantInfoWidget weather={ready} onRetryWeather={vi.fn()} />);
+    expect(screen.getByText('dashboard.tenant_info.role.Farmer')).toBeTruthy();
+    expect(screen.queryByText('default-roles-acme')).toBeNull();
+    unmount();
+    session.roles = ['default-roles-acme'];
+    render(<TenantInfoWidget weather={ready} onRetryWeather={vi.fn()} />);
+    expect(screen.getByText('dashboard.tenant_info.role_label_user')).toBeTruthy();
+    expect(screen.queryByText('default-roles-acme')).toBeNull();
+    session.roles = undefined;
+  });
+
+  it('writes the date in the page language', () => {
+    session.language = 'fr';
+    const { unmount } = render(<TenantInfoWidget weather={ready} onRetryWeather={vi.fn()} />);
+    const french = new Date().toLocaleDateString('fr', { weekday: 'long', day: 'numeric', month: 'long' });
+    expect(screen.getByText(french)).toBeTruthy();
+    unmount();
+    session.language = 'en';
+  });
+});

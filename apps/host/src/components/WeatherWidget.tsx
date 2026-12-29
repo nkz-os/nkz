@@ -841,7 +841,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           </div>
         ) : (
           <div className="text-center py-12">
-            <Cloud className="w-16 h-16 text-nkz-border mx-auto mb-4" />
+            <Cloud className="w-16 h-16 text-nkz-muted mx-auto mb-4" />
             <p className="text-nkz-text-secondary mb-4">{t('weather.no_data')}</p>
             <Button
               onClick={() => setShowParcelSearch(true)}

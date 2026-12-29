@@ -103,7 +103,7 @@ export function StepTypeSelection() {
       </div>
 
       {/* Macro category filters */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {(Object.entries(MACRO_CATEGORIES) as [keyof typeof MACRO_CATEGORIES, typeof MACRO_CATEGORIES[keyof typeof MACRO_CATEGORIES]][]).map(([key, macro]) => {
           const Icon = macro.icon;
           const isActive = activeMacro === key;
