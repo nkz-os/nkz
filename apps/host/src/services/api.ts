@@ -950,16 +950,31 @@ class ApiService {
       String(w?.id ?? '').endsWith('-daily');
     const payload = entities.filter((w: any) => !isClosedDay(w));
 
+    // The broker answers either with wrapped attributes ({ type, value }) or
+    // with plain ones; every consumer gets a text name and numeric readings,
+    // or the default when the attribute holds anything else.
+    const plain = (attr: any): unknown =>
+      attr !== null && typeof attr === 'object' && 'value' in attr ? attr.value : attr;
+    const text = (attr: any, fallback: string): string => {
+      const value = plain(attr);
+      return typeof value === 'string' && value.trim() !== '' ? value : fallback;
+    };
+    const reading = (attr: any, fallback: number): number => {
+      const value = plain(attr);
+      const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+      return typeof n === 'number' && Number.isFinite(n) && n !== 0 ? n : fallback;
+    };
+
     return payload.map((w: any) => ({
       id: w.id,
       type: 'WeatherStation',
-      name: w.name || 'Weather Station',
-      location: w.location, // options=keyValues returns direct GeoJSON
+      name: text(w.name, 'Weather Station'),
+      location: w.location,
       readings: {
-        temperature: w.temperature || 0,
-        humidity: w.humidity || 0,
-        pressure: w.pressure || 1013,
-        windSpeed: w.windSpeed || 0
+        temperature: reading(w.temperature, 0),
+        humidity: reading(w.humidity, 0),
+        pressure: reading(w.pressure, 1013),
+        windSpeed: reading(w.windSpeed, 0)
       },
       lastUpdate: w.modifiedAt || new Date().toISOString(),
       ...pickVisual(w),

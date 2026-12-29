@@ -1283,7 +1283,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
         if (!coordinates) return;
         const [lon, lat] = coordinates;
 
-        const stationName = typeof station.name === 'string' ? station.name : station.name.value;
+        const stationName = station.name;
 
         const entityOptions: any = {
           id: `weather-${station.id}`,

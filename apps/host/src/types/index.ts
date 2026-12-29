@@ -183,10 +183,8 @@ export interface LivestockAnimal extends EntityVisualAttributes {
 export interface WeatherStation extends EntityVisualAttributes {
   id: string;
   type: string;
-  name: {
-    type: 'Property';
-    value: string;
-  };
+  /** Plain text: the station list unwraps it. */
+  name: string;
   location?: {
     type: 'GeoProperty';
     value: {
@@ -194,17 +192,12 @@ export interface WeatherStation extends EntityVisualAttributes {
       coordinates: [number, number];
     };
   };
-  temperature?: {
-    type: 'Property';
-    value: number;
-  };
-  humidity?: {
-    type: 'Property';
-    value: number;
-  };
-  windSpeed?: {
-    type: 'Property';
-    value: number;
+  /** Latest readings as plain numbers. */
+  readings?: {
+    temperature?: number;
+    humidity?: number;
+    pressure?: number;
+    windSpeed?: number;
   };
   external_id?: string;
   model3d?: string;
