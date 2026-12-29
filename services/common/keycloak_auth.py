@@ -19,7 +19,6 @@ from typing import Optional, Dict, Any
 
 import jwt
 from jwt import PyJWKClient
-import requests
 from flask import request, jsonify, g
 
 logger = logging.getLogger(__name__)
@@ -62,6 +61,9 @@ else:
 
 # Cache for JWKs client
 _jwks_client = None
+
+# Longest token that is parsed
+MAX_TOKEN_LENGTH = 8190
 
 
 class KeycloakAuthError(Exception):
@@ -115,10 +117,12 @@ def validate_keycloak_token(token: str) -> Optional[Dict[str, Any]]:
     """
     if not token:
         raise TokenValidationError("Token is empty")
+    if len(token) > MAX_TOKEN_LENGTH:
+        logger.warning("Rejected token of %d characters", len(token))
+        raise TokenValidationError("Token is too long")
     
     try:
-        # Get signing key using PyJWK
-        # Try with /auth prefix first, fallback to without /auth if needed
+        # Get signing key using PyJWK. The client caches and refreshes the key set.
         try:
             jwks_client = get_jwks_client()
             signing_key = jwks_client.get_signing_key_from_jwt(token)
@@ -127,16 +131,6 @@ def validate_keycloak_token(token: str) -> Optional[Dict[str, Any]]:
             logger.error(f"JWKS_URL: {JWKS_URL}")
             logger.error(f"KEYCLOAK_URL: {KEYCLOAK_URL}")
             logger.error(f"KEYCLOAK_PUBLIC_URL: {KEYCLOAK_PUBLIC_URL}")
-            # Try to get JWKS directly as fallback
-            try:
-                import requests
-                jwks_response = requests.get(JWKS_URL, timeout=10)
-                if jwks_response.status_code == 200:
-                    logger.info(f"Direct JWKS fetch successful, but PyJWKClient failed")
-                else:
-                    logger.error(f"Direct JWKS fetch failed: {jwks_response.status_code} - {jwks_response.text[:200]}")
-            except Exception as direct_error:
-                logger.error(f"Direct JWKS fetch also failed: {direct_error}")
             raise TokenValidationError(f"Failed to get signing key: {jwks_error}")
 
         # Expected issuers whitelist
