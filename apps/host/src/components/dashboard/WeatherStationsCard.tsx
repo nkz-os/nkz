@@ -46,13 +46,8 @@ export const WeatherStationsCard: React.FC<WeatherStationsCardProps> = ({ weathe
                   </div>
                   <div>
                     <h4 className="font-semibold text-nkz-text-primary">
-                      {station.name?.value || station.id}
+                      {station.name || station.id}
                     </h4>
-                    {station.temperature && (
-                      <p className="text-sm text-nkz-muted">
-                        {station.temperature.value}°C
-                      </p>
-                    )}
                   </div>
                 </div>
               </div>
