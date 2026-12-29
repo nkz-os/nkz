@@ -1,4 +1,7 @@
 {
+  "version_check": {
+    "new_version": "Une nouvelle version est disponible. Rechargez la page pour mettre à jour."
+  },
   "failure": {
     "offline": "Le serveur est injoignable.",
     "timeout": "Le serveur a mis trop de temps à répondre.",

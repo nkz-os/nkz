@@ -15,6 +15,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import i18n from 'i18next';
 import { useToastContext } from '@/context/ToastContext';
 import { logger } from '@/utils/logger';
 
@@ -65,7 +66,7 @@ export function useVersionCheck() {
         );
 
         info(
-          '🔄 Nueva versión disponible. Recarga la página para actualizar.',
+          i18n.t('version_check.new_version', { ns: 'common' }),
           0 // never auto-dismiss
         );
       }

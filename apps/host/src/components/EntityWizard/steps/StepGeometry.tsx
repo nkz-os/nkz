@@ -16,7 +16,7 @@ import { useI18n } from '@/context/I18nContext';
 
 // Types whose official schema takes one Point or Polygon: no stamp, array or line
 // placement (those produce a MultiPoint or several entities).
-export const SINGLE_PLACEMENT_TYPES: readonly string[] = ['PhotovoltaicDevice'];
+export const SINGLE_PLACEMENT_TYPES: readonly string[] = ['PhotovoltaicDevice', 'AgriParcel'];
 
 // ─── Props — placementState lives in shell (UI state, not form payload) ───────
 
@@ -174,8 +174,8 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
       {/* Normal geometry editor */}
       {placementState.mode !== 'stamp' && placementState.mode !== 'array' && placementState.mode !== 'line' && (
         <>
-          {/* Geometry type selector (assets only) */}
-          {isAsset && (
+          {/* Geometry type selector (assets only; a parcel is always an area) */}
+          {isAsset && entityType !== 'AgriParcel' && (
             <div>
               <label className="block text-sm font-medium text-nkz-text-primary mb-2">{t('wizard.geometry.geometry_type')}</label>
               <div className="grid grid-cols-4 gap-2">
