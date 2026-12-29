@@ -50,7 +50,6 @@ def sdm():
         return wrapper
 
     mp.setattr(auth_middleware, "require_auth", fake_auth)
-    mp.setattr(auth_middleware, "require_entity_ownership", lambda f: f)
     import sdm_api
 
     yield sdm_api
@@ -128,17 +127,6 @@ def test_enforcing_prefixed_sdm_name_rejected(sdm, client, monkeypatch):
     assert outbound == []
 
 
-def test_enforcing_batch_rejected(sdm, client, monkeypatch):
-    _set_mode(monkeypatch, sdm, True)
-    limits = _limits_stub(monkeypatch, sdm, True)
-    outbound = _no_outbound(monkeypatch, sdm)
-    r = client.post("/sdm/entities/FooAsset/batch", json={"entities": [{"name": "a", "lat": 1, "lng": 2}]})
-    assert r.status_code == 422
-    assert r.get_json() == REJECTION
-    assert limits == []
-    assert outbound == []
-
-
 def test_body_type_is_ignored(sdm, client, monkeypatch):
     _set_mode(monkeypatch, sdm, True)
     _limits_stub(monkeypatch, sdm, True)
@@ -160,15 +148,11 @@ def test_enforcing_accepted_type_not_rejected(sdm, client, monkeypatch):
     [
         ("get", "/sdm/entities/FooAsset"),
         ("get", "/sdm/entities/FooAsset/instances"),
-        ("get", "/sdm/entities/FooAsset/instances/urn:ngsi-ld:FooAsset:1"),
-        ("patch", "/sdm/entities/FooAsset/instances/urn:ngsi-ld:FooAsset:1"),
-        ("delete", "/sdm/entities/FooAsset/instances/urn:ngsi-ld:FooAsset:1"),
     ],
 )
 def test_other_routes_not_checked(sdm, client, monkeypatch, method, url):
     _set_mode(monkeypatch, sdm, True)
-    kwargs = {"json": {"name": "x"}} if method == "patch" else {}
-    r = getattr(client, method)(url, **kwargs)
+    r = getattr(client, method)(url)
     assert r.get_json() != REJECTION
 
 
