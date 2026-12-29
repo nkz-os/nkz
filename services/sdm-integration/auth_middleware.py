@@ -68,6 +68,7 @@ def require_auth(f):
             g.tenant = extract_tenant_id(payload) or "master"
             g.user_id = payload.get("sub")
             g.farmer_id = payload.get("sub")  # For compatibility
+            g.user_roles = frozenset((payload.get("realm_access") or {}).get("roles") or ())
         except TokenValidationError:
             return jsonify({"message": "Token is invalid!"}), 401
         except Exception as e:

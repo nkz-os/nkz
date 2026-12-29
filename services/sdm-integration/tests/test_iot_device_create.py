@@ -249,3 +249,12 @@ def test_provision_with_an_entity_type_outside_the_whitelist_is_an_error_result(
             "urn:ngsi-ld:Sensor:t1", "Sensor", "test-tenant", "s1", profile_id="1")
     assert result["provisioned"] is False and "Sensor" in result["error"]
     post.assert_not_called()
+
+
+def test_a_timeout_never_deletes_an_id_sent_by_the_client(sdm, env):
+    client, post, delete, prov = env
+    post.side_effect = sdm.requests.exceptions.Timeout("slow")
+    r = client.post(URL, json=_body(id="urn:ngsi-ld:Device:older"))
+    assert r.status_code >= 500
+    delete.assert_not_called()
+    prov.assert_not_called()
