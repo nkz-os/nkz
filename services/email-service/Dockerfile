@@ -10,7 +10,8 @@ RUN apt-get update && apt-get install -y \
 
 # Copiar requirements y instalar dependencias Python
 COPY services/email-service/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
+    && pip check
 
 # Copiar código de la aplicación
 COPY services/email-service/email_service.py .
