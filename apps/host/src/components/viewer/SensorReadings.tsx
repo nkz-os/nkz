@@ -35,6 +35,7 @@ export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => 
       {failed && <p role="alert" className="text-sm text-nkz-danger-strong">{t('viewer.telemetry.load_error')}</p>}
       {readings === null && !failed && <Spinner />}
       {readings?.length === 0 && <p className="text-sm text-nkz-text-secondary">{t('viewer.telemetry.no_data')}</p>}
+      {charted.length > 1 && <p className="text-xs text-nkz-text-secondary">{t('viewer.telemetry.pick_magnitude')}</p>}
       <div className="grid grid-cols-2 gap-2">
         {readings?.map((r) => (
           <div key={r.channel} className="min-w-0 break-words" title={r.observedAt ? new Date(r.observedAt).toLocaleString(language) : undefined}>

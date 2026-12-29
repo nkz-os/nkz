@@ -1633,7 +1633,7 @@
     "finalizing": "Finalizing setup...",
     "registering": "Registering...",
     "otp_title": "Verify your email address",
-    "otp_message": "We have sent a 6-digit code to",
+    "otp_message": "We will send a 6-digit code to",
     "otp_instruction": "Enter it below to create your account.",
     "otp_label": "Verification code",
     "verifying": "Verifying...",
@@ -1669,7 +1669,7 @@
     "create_account": "Create Account",
     "account_created": "Account created successfully. You can now log in.",
     "email_exists": "This email is already registered",
-    "redirect_login": "You will be redirected in {{seconds}} seconds...",
+    "redirect_login": "Taking you to sign-in in {{seconds}} s…",
     "go_to_login": "Go to Login"
   },
   "auth": {
@@ -2126,6 +2126,15 @@
     "sensor": {
       "iot_sensor": "IoT Sensor",
       "generic_sensor": "Generic Sensor",
+      "state": {
+        "ok": "OK",
+        "active": "Active",
+        "online": "Online",
+        "working": "Working",
+        "offline": "Offline",
+        "inactive": "Inactive",
+        "error": "Error"
+      },
       "location": "Location",
       "properties": "Properties"
     },
@@ -2156,6 +2165,7 @@
       "tab_realtime": "Real-time",
       "tab_historical": "Historical",
       "last_reading": "Last reading: {{age}}",
+      "pick_magnitude": "Select a magnitude to see its chart",
       "history_error": "The history could not be read",
       "load_error": "The sensor data could not be read",
       "no_time": "No time",

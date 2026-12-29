@@ -1684,7 +1684,7 @@
     "finalizing": "Finalisation de la configuration...",
     "registering": "Inscription en cours...",
     "otp_title": "Vérifiez votre adresse e-mail",
-    "otp_message": "Nous avons envoyé un code à 6 chiffres à",
+    "otp_message": "Nous enverrons un code à 6 chiffres à",
     "otp_instruction": "Saisissez-le ci-dessous pour créer votre compte.",
     "otp_label": "Code de vérification",
     "verifying": "Vérification...",
@@ -1720,7 +1720,7 @@
     "create_account": "Créer le compte",
     "account_created": "Compte créé avec succès. Vous pouvez maintenant vous connecter.",
     "email_exists": "Cet e-mail est déjà enregistré",
-    "redirect_login": "Vous serez redirigé dans {{seconds}} secondes...",
+    "redirect_login": "Redirection vers la connexion dans {{seconds}} s…",
     "go_to_login": "Aller à la connexion"
   },
   "auth": {
@@ -2169,6 +2169,15 @@
     "sensor": {
       "iot_sensor": "Capteur IoT",
       "generic_sensor": "Capteur Générique",
+      "state": {
+        "ok": "Correct",
+        "active": "Actif",
+        "online": "En ligne",
+        "working": "En marche",
+        "offline": "Hors ligne",
+        "inactive": "Inactif",
+        "error": "Erreur"
+      },
       "location": "Emplacement",
       "properties": "Propriétés"
     },
@@ -2199,6 +2208,7 @@
       "tab_realtime": "Temps Réel",
       "tab_historical": "Historique",
       "last_reading": "Dernière donnée: {{age}}",
+      "pick_magnitude": "Choisissez une grandeur pour voir son graphique",
       "history_error": "L'historique n'a pas pu être lu",
       "load_error": "Les données du capteur n'ont pas pu être lues",
       "no_time": "Sans heure",
