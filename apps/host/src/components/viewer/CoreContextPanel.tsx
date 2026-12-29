@@ -208,7 +208,8 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
     const getAllAttributes = useMemo(() => {
         if (!entityData) return [];
 
-        const systemFields = ['id', 'type', '@context', '@id'];
+        // `readings` is the station's latest values: the telemetry section below shows them, with their units.
+        const systemFields = ['id', 'type', '@context', '@id', 'readings'];
         const attributes: Array<{ key: string; value: any; label: string; observedAt?: string }> = [];
 
         Object.keys(entityData).forEach(key => {
@@ -512,6 +513,8 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                                 entityId={selectedEntityId}
                                 entityType={selectedEntityType}
                                 entityName={entityData?.name}
+                                // A station carries its latest readings itself: they are shown even when no telemetry answers for it.
+                                entityData={selectedEntityType === 'WeatherStation' ? entityData : undefined}
                             />
                         )}
 
@@ -637,7 +640,8 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
     })();
 
     const hasEntityData = temperature !== null || humidity !== null || moisture !== null || battery !== null || pressure !== null;
-    const displayTimestamp = latestTelemetry?.observed_at || entityObservedAt;
+    const displayTimestamp = latestTelemetry?.observed_at || entityObservedAt
+        || (typeof entityData?.readings?.observedAt === 'string' ? entityData.readings.observedAt : null);
 
     return (
         <div className="space-y-2">
