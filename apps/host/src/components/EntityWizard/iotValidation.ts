@@ -67,11 +67,15 @@ export function parsePointCoordinates(latText: string, lonText: string): PointPa
   return { status: 'ok', point: { type: 'Point', coordinates: [lon, lat] } };
 }
 
-/** i18n key of the geometry-step problem, or null. A `Device` needs a Point; other types are unchanged. */
+/** i18n key of the geometry-step problem, or null. A `Device` needs a Point and a parcel its outline; other types are unchanged. */
 export function validateGeometryStep(
   entityType: string | null,
   geometry: Geometry | null | undefined,
 ): string | null {
+  // The server only stores a parcel with a Polygon or MultiPolygon: say so here, not after the last step.
+  if (entityType === 'AgriParcel' && geometry?.type !== 'Polygon' && geometry?.type !== 'MultiPolygon') {
+    return 'wizard.validation.outline_required';
+  }
   if (entityType === 'Device' && geometry?.type !== 'Point') {
     return 'wizard.validation.point_required';
   }
