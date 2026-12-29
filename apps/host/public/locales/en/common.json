@@ -1477,6 +1477,9 @@
     }
   },
   "error_pages": {
+    "page_load_title": "This page could not be loaded",
+    "page_load_message": "The platform may have been updated while you had it open, or the connection may have failed. Reload to continue.",
+    "page_load_reload": "Reload the page",
     "not_found_title": "Page not found",
     "not_found_message": "Sorry, the page you are looking for does not exist or has been moved.",
     "go_back": "Go back",

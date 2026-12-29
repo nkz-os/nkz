@@ -1528,6 +1528,9 @@
     }
   },
   "error_pages": {
+    "page_load_title": "Não foi possível carregar esta página",
+    "page_load_message": "A plataforma pode ter sido atualizada enquanto a tinha aberta, ou a ligação pode ter falhado. Recarregue para continuar.",
+    "page_load_reload": "Recarregar a página",
     "not_found_title": "Página não encontrada",
     "not_found_message": "Lamentamos, a página que procura não existe ou foi movida.",
     "go_back": "Voltar atrás",

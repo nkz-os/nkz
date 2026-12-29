@@ -1528,6 +1528,9 @@
     }
   },
   "error_pages": {
+    "page_load_title": "Cette page n'a pas pu être chargée",
+    "page_load_message": "La plateforme a peut-être été mise à jour pendant que vous l'aviez ouverte, ou la connexion a échoué. Rechargez pour continuer.",
+    "page_load_reload": "Recharger la page",
     "not_found_title": "Page introuvable",
     "not_found_message": "Désolé, la page que vous cherchez n'existe pas ou a été déplacée.",
     "go_back": "Revenir en arrière",

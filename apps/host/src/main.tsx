@@ -11,6 +11,7 @@ import './index.css';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { initHostI18n } from './i18n/init';
 import { logger } from '@/utils/logger';
+import { isOwnChunkFailure, reloadOnceForStaleChunk } from '@/utils/staleChunk';
 
 
 // =============================================================================
@@ -28,6 +29,13 @@ window.onerror = (message, source, lineno, colno, error) => {
 window.onunhandledrejection = (event) => {
   logger.error('[NKZ] Unhandled rejection:', event.reason);
 };
+
+// A page of the host whose file is gone (a release while the tab was open) or did not arrive:
+// reload once. If it already reloaded, the error goes on to the boundary, which shows the notice.
+window.addEventListener('vite:preloadError', (event) => {
+  const failure = (event as Event & { payload?: unknown }).payload;
+  if (isOwnChunkFailure(failure) && reloadOnceForStaleChunk()) event.preventDefault();
+});
 
 // =============================================================================
 // Application Bootstrap
