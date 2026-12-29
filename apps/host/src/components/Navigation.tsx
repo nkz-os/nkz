@@ -296,8 +296,8 @@ export const Navigation: React.FC = () => {
                 {/* Admin Badge */}
                 {isAdmin && (
                   <div className="flex items-center px-2 py-1 bg-nkz-info-soft rounded-md">
-                    <Shield className="w-4 h-4 text-nkz-info mr-1" />
-                    <span className="text-xs text-nkz-info font-medium hidden xl:inline">
+                    <Shield className="w-4 h-4 text-nkz-info-strong mr-1" />
+                    <span className="text-xs text-nkz-info-strong font-medium hidden xl:inline">
                       {t('navigation.admin_badge', { defaultValue: 'Admin' })}
                     </span>
                   </div>
