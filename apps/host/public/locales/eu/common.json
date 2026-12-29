@@ -1528,7 +1528,7 @@
   },
   "layout": {
     "administrator": "Administratzailea",
-    "copyright": "© 2024 Nekazari Agricultural Platform",
+    "copyright": "© {{year}} Nekazari Agricultural Platform",
     "logout": "Itxi saioa",
     "user": "Erabiltzailea",
     "cookie_settings": "Cookieen ezarpenak"

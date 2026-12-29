@@ -1578,7 +1578,7 @@
   },
   "layout": {
     "administrator": "Administrador",
-    "copyright": "© 2024 Nekazari Agricultural Platform",
+    "copyright": "© {{year}} Nekazari Agricultural Platform",
     "logout": "Tanca la sessió",
     "user": "Usuari",
     "cookie_settings": "Configuració de galetes"

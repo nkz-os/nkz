@@ -63,7 +63,7 @@ export const Layout: React.FC<LayoutProps> = ({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="border-t border-nkz-border pt-4 flex justify-between items-center">
               <div className="text-sm text-nkz-muted">
-                {t('layout.copyright')}
+                {t('layout.copyright', { year: new Date().getFullYear() })}
               </div>
               <div className="flex items-center space-x-4">
                 <div className="flex items-center text-sm text-nkz-muted">

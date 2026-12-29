@@ -1527,7 +1527,7 @@
   },
   "layout": {
     "administrator": "Administrator",
-    "copyright": "© 2024 Nekazari Agricultural Platform",
+    "copyright": "© {{year}} Nekazari Agricultural Platform",
     "logout": "Log Out",
     "user": "User",
     "cookie_settings": "Cookie settings"
