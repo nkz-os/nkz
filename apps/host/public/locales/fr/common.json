@@ -510,7 +510,10 @@
     "weather": {
       "title": "Stations Météorologiques",
       "no_stations": "Aucune station enregistrée",
-      "add_station": "Ajouter une Station"
+      "add_station": "Ajouter une Station",
+      "loading_stations": "Chargement des stations...",
+      "stations_registered_one": "{{count}} station enregistrée",
+      "stations_registered_other": "{{count}} stations enregistrées"
     }
   },
   "landing": {
@@ -1512,6 +1515,20 @@
       }
     }
   },
+  "error_pages": {
+    "not_found_title": "Page introuvable",
+    "not_found_message": "Désolé, la page que vous cherchez n'existe pas ou a été déplacée.",
+    "go_back": "Revenir en arrière",
+    "go_to_panel": "Aller au Tableau de bord",
+    "useful_links": "Liens utiles :",
+    "server_title": "Erreur du serveur",
+    "server_message": "Un problème est survenu sur le serveur. Nous travaillons à le résoudre.",
+    "server_retry_later": "Veuillez réessayer dans quelques instants.",
+    "show_details": "Voir les détails de l'erreur",
+    "detail_message": "Message :",
+    "if_persists": "Si le problème persiste, contactez le",
+    "support": "support technique"
+  },
   "layout": {
     "administrator": "Administrateur",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1679,7 +1696,15 @@
     "login_error_retry_again": "Erreur de connexion. Veuillez réessayer.",
     "retry_login_button": "Réessayer la connexion",
     "forgot_password_link": "Mot de passe oublié ?",
-    "create_free_account": "Créer un compte gratuit"
+    "create_free_account": "Créer un compte gratuit",
+    "verifying": "Vérification de l'authentification...",
+    "loading_user": "Chargement des informations de l'utilisateur...",
+    "tenant_required_title": "Compte sans exploitation attribuée",
+    "tenant_required_message": "Votre utilisateur n'est encore rattaché à aucune exploitation. Contactez votre administrateur.",
+    "logout_and_retry": "Se déconnecter et réessayer",
+    "access_denied_message": "Vous n'avez pas les autorisations nécessaires pour accéder à cette page.",
+    "required_roles": "Rôles requis : {{roles}}",
+    "your_roles": "Vos rôles : {{roles}}"
   },
   "quota": {
     "parcel_count_exceeded": "Limite de parcelles atteinte",

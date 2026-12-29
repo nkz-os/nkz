@@ -7,9 +7,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { Home, ArrowLeft } from 'lucide-react';
 import { Button } from '@nekazari/ui-kit';
+import { useI18n } from '@/context/I18nContext';
 
 export const NotFound: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useI18n();
 
   return (
     <Layout hideBreadcrumb>
@@ -23,46 +25,46 @@ export const NotFound: React.FC = () => {
           </div>
 
           {/* Error Message */}
-          <h2 className="text-3xl font-bold text-gray-900 mb-4">
-            Página no encontrada
+          <h2 className="text-3xl font-bold text-nkz-text-primary mb-4">
+            {t('error_pages.not_found_title')}
           </h2>
-          <p className="text-lg text-gray-600 mb-8">
-            Lo sentimos, la página que buscas no existe o ha sido movida.
+          <p className="text-lg text-nkz-text-secondary mb-8">
+            {t('error_pages.not_found_message')}
           </p>
 
           {/* Actions */}
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button
               onClick={() => navigate(-1)}
-              className="inline-flex items-center px-6 py-3 bg-nkz-bg-secondary text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
+              className="inline-flex items-center px-6 py-3 bg-nkz-bg-secondary text-nkz-text-secondary rounded-lg hover:bg-nkz-surface-sunken transition-colors"
             >
               <ArrowLeft className="w-5 h-5 mr-2" />
-              Volver atrás
+              {t('error_pages.go_back')}
             </Button>
             <Link
               to="/dashboard"
               className="inline-flex items-center px-6 py-3 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition-colors"
             >
               <Home className="w-5 h-5 mr-2" />
-              Ir al Dashboard
+              {t('error_pages.go_to_panel')}
             </Link>
           </div>
 
           {/* Quick Links */}
           <div className="mt-12 pt-8 border-t border-nkz-border">
-            <p className="text-sm text-nkz-muted mb-4">Enlaces útiles:</p>
+            <p className="text-sm text-nkz-muted mb-4">{t('error_pages.useful_links')}</p>
             <div className="flex flex-wrap gap-4 justify-center">
               <Link to="/dashboard" className="text-nkz-success-strong hover:text-nkz-success-strong text-sm">
-                Dashboard
+                {t('dashboard.title')}
               </Link>
               <Link to="/entities" className="text-nkz-success-strong hover:text-nkz-success-strong text-sm">
-                Entidades
+                {t('navigation.entities')}
               </Link>
               <Link to="/risks" className="text-nkz-success-strong hover:text-nkz-success-strong text-sm">
-                Alertas
+                {t('navigation.alerts')}
               </Link>
               <Link to="/settings" className="text-nkz-success-strong hover:text-nkz-success-strong text-sm">
-                Configuración
+                {t('navigation.settings')}
               </Link>
             </div>
           </div>

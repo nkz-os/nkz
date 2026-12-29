@@ -460,7 +460,10 @@
     "weather": {
       "title": "Meteorologiako Estazioak",
       "no_stations": "Ez dago estaziorik erregistratuta",
-      "add_station": "Estazioa gehitu"
+      "add_station": "Estazioa gehitu",
+      "loading_stations": "Estazioak kargatzen...",
+      "stations_registered_one": "Estazio {{count}} erregistratuta",
+      "stations_registered_other": "{{count}} estazio erregistratuta"
     }
   },
   "landing": {
@@ -1462,6 +1465,20 @@
       }
     }
   },
+  "error_pages": {
+    "not_found_title": "Ez da orria aurkitu",
+    "not_found_message": "Barkatu, bilatzen ari zaren orria ez da existitzen edo lekuz aldatu da.",
+    "go_back": "Itzuli atzera",
+    "go_to_panel": "Joan Panelera",
+    "useful_links": "Esteka erabilgarriak:",
+    "server_title": "Zerbitzariaren errorea",
+    "server_message": "Zerbait gaizki joan da zerbitzarian. Konpontzen ari gara.",
+    "server_retry_later": "Saiatu berriro une batzuk barru, mesedez.",
+    "show_details": "Ikusi errorearen xehetasunak",
+    "detail_message": "Mezua:",
+    "if_persists": "Arazoak jarraitzen badu, jarri harremanetan honekin:",
+    "support": "laguntza teknikoa"
+  },
   "layout": {
     "administrator": "Administratzailea",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1629,7 +1646,15 @@
     "login_error_retry_again": "Errorea saioa hastean. Saiatu berriro.",
     "retry_login_button": "Saiatu berriro saioa hasten",
     "forgot_password_link": "Pasahitza ahaztu duzu?",
-    "create_free_account": "Sortu doako kontua"
+    "create_free_account": "Sortu doako kontua",
+    "verifying": "Autentifikazioa egiaztatzen...",
+    "loading_user": "Erabiltzailearen informazioa kargatzen...",
+    "tenant_required_title": "Kontuak ez du ustiategirik esleituta",
+    "tenant_required_message": "Zure erabiltzailea ez dago oraindik ustiategi bati esleituta. Jarri harremanetan zure administratzailearekin.",
+    "logout_and_retry": "Itxi saioa eta saiatu berriro",
+    "access_denied_message": "Ez duzu orri honetara sartzeko behar diren baimenik.",
+    "required_roles": "Beharrezko rolak: {{roles}}",
+    "your_roles": "Zure rolak: {{roles}}"
   },
   "quota": {
     "parcel_count_exceeded": "Lurzati-muga gainditu da",

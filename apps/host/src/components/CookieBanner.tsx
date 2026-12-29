@@ -75,7 +75,7 @@ export const CookieBanner: React.FC = () => {
     <>
       {dismissOverlay}
       <div
-        className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-nkz-border bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900 ${
+        className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-nkz-border bg-nkz-surface shadow-lg ${
           hasAnswered && preferencesOpen ? 'max-h-[90vh] overflow-y-auto' : ''
         }`}
         role="dialog"
@@ -89,11 +89,11 @@ export const CookieBanner: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <h3
                   id="nkz-cookie-title"
-                  className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-1"
+                  className="text-sm font-semibold text-nkz-text-primary mb-1"
                 >
                   {t('cookies.title')}
                 </h3>
-                <p className="text-sm text-gray-600 dark:text-nkz-muted">
+                <p className="text-sm text-nkz-text-secondary">
                   {t('cookies.message')}
                 </p>
                 <p className="text-xs text-nkz-muted dark:text-nkz-muted mt-2">
@@ -118,13 +118,13 @@ export const CookieBanner: React.FC = () => {
             </div>
 
             {showConfigure && (
-              <div className="rounded-lg border border-nkz-border dark:border-gray-700 p-4 bg-nkz-bg-secondary dark:bg-gray-800/50 space-y-4">
+              <div className="rounded-lg border border-nkz-border p-4 bg-nkz-bg-secondary space-y-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                    <p className="text-sm font-medium text-nkz-text-primary">
                       {t('cookies.category_necessary_title')}
                     </p>
-                    <p className="text-xs text-gray-600 dark:text-nkz-muted mt-1">
+                    <p className="text-xs text-nkz-text-secondary mt-1">
                       {t('cookies.category_necessary_desc')}
                     </p>
                   </div>
@@ -132,18 +132,18 @@ export const CookieBanner: React.FC = () => {
                     {t('cookies.always_active')}
                   </span>
                 </div>
-                <div className="flex items-start justify-between gap-4 border-t border-nkz-border dark:border-gray-600 pt-4">
+                <div className="flex items-start justify-between gap-4 border-t border-nkz-border pt-4">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                    <p className="text-sm font-medium text-nkz-text-primary">
                       {t('cookies.category_analytics_title')}
                     </p>
-                    <p className="text-xs text-gray-600 dark:text-nkz-muted mt-1">
+                    <p className="text-xs text-nkz-text-secondary mt-1">
                       {t('cookies.category_analytics_desc')}
                     </p>
                   </div>
                   <Input
                     type="checkbox"
-                    className="mt-1 h-5 w-5 shrink-0 rounded border-nkz-border text-nkz-success focus:ring-green-500 dark:border-gray-600 dark:bg-gray-700"
+                    className="mt-1 h-5 w-5 shrink-0 rounded border-nkz-border text-nkz-success focus:ring-green-500"
                     checked={draftAnalytics}
                     onChange={(e: any) => setDraftAnalytics(e.target.checked)}
                     aria-label={t('cookies.category_analytics_title')}
