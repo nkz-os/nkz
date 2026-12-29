@@ -45,6 +45,7 @@ def sdm():
         def wrapper(*a, **k):
             g.tenant = "tenant-a"
             g.farmer_id = "user-1"
+            g.user_roles = frozenset({"TechnicalConsultant"})
             return f(*a, **k)
 
         return wrapper
