@@ -1478,6 +1478,9 @@
     }
   },
   "error_pages": {
+    "page_load_title": "Ezin izan da orri hau kargatu",
+    "page_load_message": "Baliteke plataforma eguneratu izana irekita zenuen bitartean, edo konexioak huts egin izana. Kargatu berriro jarraitzeko.",
+    "page_load_reload": "Kargatu orria berriro",
     "not_found_title": "Ez da orria aurkitu",
     "not_found_message": "Barkatu, bilatzen ari zaren orria ez da existitzen edo lekuz aldatu da.",
     "go_back": "Itzuli atzera",
