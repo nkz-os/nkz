@@ -167,6 +167,16 @@ describe('RegistrationWizard', () => {
     expect(document.body.textContent).not.toMatch(/psycopg2|could not connect/)
   })
 
+  it('asks for the address the code was sent to only when activating a code', () => {
+    render(<MemoryRouter><RegistrationWizard defaultMethod="code" /></MemoryRouter>)
+    expect(screen.getByLabelText('activation.purchase_email')).toBeTruthy()
+    expect(screen.queryByLabelText('registration.email')).toBeNull()
+    cleanup()
+    render(<MemoryRouter><RegistrationWizard defaultMethod="otp" /></MemoryRouter>)
+    expect(screen.getByLabelText('registration.email')).toBeTruthy()
+    expect(screen.queryByLabelText('activation.purchase_email')).toBeNull()
+  })
+
   it('says nothing about an account on a registration that answers 404', async () => {
     await registerWith(() => fail(404, { error: 'Tenant not found' }))
     expect((await screen.findAllByText('registration.failed')).length).toBeGreaterThan(0)

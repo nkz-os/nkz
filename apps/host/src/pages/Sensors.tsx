@@ -276,7 +276,7 @@ export const Sensors: React.FC = () => {
           {canEdit && (
             <Button
               onClick={() => setShowWizard(true)}
-              className="px-4 py-2.5 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition flex items-center gap-2 shadow-lg shadow-teal-600/20 font-medium"
+              className="px-4 py-2.5 bg-nkz-accent-base text-nkz-text-on-accent rounded-xl hover:bg-nkz-accent-strong transition flex items-center gap-2 shadow-lg font-medium"
             >
               <Plus className="w-5 h-5" />
               {t('sensors.new_sensor')}
@@ -398,7 +398,7 @@ export const Sensors: React.FC = () => {
                     {canEdit && (
                       <Button
                         onClick={() => setShowWizard(true)}
-                        className="mt-4 px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition text-sm font-medium inline-flex items-center gap-2"
+                        className="mt-4 px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition text-sm font-medium inline-flex items-center gap-2"
                       >
                         <Plus className="w-4 h-4" />
                         {t('sensors.new_sensor')}
@@ -541,20 +541,20 @@ export const Sensors: React.FC = () => {
               disabled={currentPage === 0}
               className="relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-nkz-text-secondary bg-nkz-surface hover:bg-nkz-bg-secondary disabled:opacity-50"
             >
-              Anterior
+              {t('sensors.pagination.previous')}
             </Button>
             <Button
               onClick={() => setPage(currentPage + 1)}
               disabled={(currentPage + 1) * pageSize >= found.length}
               className="ml-3 relative inline-flex items-center px-4 py-2 border border-nkz-border text-sm font-medium rounded-md text-nkz-text-secondary bg-nkz-surface hover:bg-nkz-bg-secondary disabled:opacity-50"
             >
-              Siguiente
+              {t('sensors.pagination.next')}
             </Button>
           </div>
           <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
             <div>
               <p className="text-sm text-nkz-text-secondary">
-                Mostrando <span className="font-medium">{found.length === 0 ? 0 : currentPage * pageSize + 1}</span> a <span className="font-medium">{Math.min((currentPage + 1) * pageSize, found.length)}</span> de <span className="font-medium">{found.length}</span> resultados
+                {t('sensors.pagination.showing', { from: found.length === 0 ? 0 : currentPage * pageSize + 1, to: Math.min((currentPage + 1) * pageSize, found.length), total: found.length })}
               </p>
             </div>
             <div>
@@ -564,19 +564,19 @@ export const Sensors: React.FC = () => {
                   disabled={currentPage === 0}
                   className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-nkz-border bg-nkz-surface text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
                 >
-                  <span className="sr-only">Anterior</span>
+                  <span className="sr-only">{t('sensors.pagination.previous')}</span>
                   <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                 </Button>
                 {/* Simplified page numbers - just show current */}
                 <span className="relative inline-flex items-center px-4 py-2 border border-nkz-border bg-nkz-surface text-sm font-medium text-nkz-text-secondary">
-                  Página {currentPage + 1}
+                  {t('sensors.pagination.page', { page: currentPage + 1 })}
                 </span>
                 <Button
                   onClick={() => setPage(currentPage + 1)}
                   disabled={(currentPage + 1) * pageSize >= found.length}
                   className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-nkz-border bg-nkz-surface text-sm font-medium text-nkz-muted hover:bg-nkz-bg-secondary disabled:opacity-50"
                 >
-                  <span className="sr-only">Siguiente</span>
+                  <span className="sr-only">{t('sensors.pagination.next')}</span>
                   <ChevronRight className="h-5 w-5" aria-hidden="true" />
                 </Button>
               </nav>

@@ -454,6 +454,12 @@
     "tenant_info": {
       "tenant_label": "Nekazari Tenant",
       "role_label_user": "User",
+      "role": {
+        "PlatformAdmin": "Platform administrator",
+        "TenantAdmin": "Administrator",
+        "TechnicalConsultant": "Technical consultant",
+        "Farmer": "Farmer"
+      },
       "wind_unit": "km/h"
     },
     "weather": {
@@ -652,6 +658,12 @@
   "offline": "Offline",
   "unknown": "Unknown",
   "sensors": {
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "showing": "Showing {{from}} to {{to}} of {{total}} results",
+      "page": "Page {{page}}"
+    },
     "load_error": "The sensors could not be read.",
     "title": "IoT Sensors",
     "subtitle": "Connection status and device monitoring",
@@ -668,7 +680,7 @@
     "devices": "devices",
     "empty_title": "No sensors registered",
     "no_sensors_registered": "No sensors registered",
-    "empty_subtitle": "Use the wizard to register an IoT sensor. It will be automatically provisioned on the IoT Agent with MQTT credentials.",
+    "empty_subtitle": "Use the wizard to register your first sensor.",
     "unnamed": "Unnamed",
     "no_data": "No data",
     "never": "Never",
@@ -1478,6 +1490,33 @@
     "if_persists": "If the problem persists, contact",
     "support": "technical support"
   },
+  "parcelDetails": {
+    "select_title": "Select a parcel",
+    "select_hint": "Click a parcel on the map to see its details",
+    "title": "Parcel information",
+    "location": "Location",
+    "loading_location": "Loading location...",
+    "municipality": "Municipality:",
+    "population": "Population:",
+    "inhabitants": "{{formatted}} inhabitants",
+    "centre_coordinates": "Centre coordinates:",
+    "elevation": "Elevation:",
+    "province": "Province:",
+    "region": "Region:",
+    "country": "Country:",
+    "no_location": "No location information available",
+    "features": "Features",
+    "area": "Area:",
+    "crop_type": "Crop type:",
+    "category": "Category:",
+    "category_cadastral": "Cadastral",
+    "category_zone": "Management zone",
+    "category_parcel": "Parcel",
+    "parent_parcel": "Parent parcel:",
+    "notes": "Notes",
+    "more_info": "More information",
+    "farm": "Farm:"
+  },
   "layout": {
     "administrator": "Administrator",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1550,7 +1589,7 @@
     "passwords_mismatch": "Passwords do not match",
     "plan": "Plan:",
     "plan_limits": "Your Plan Limits",
-    "purchase_email": "Purchase Email",
+    "purchase_email": "Email your code was sent to",
     "redirect_message": "You will be automatically redirected to the dashboard in a few seconds...",
     "robots": "Robots",
     "sensors": "Sensors",
@@ -1586,6 +1625,7 @@
     "view_terms": "View terms and conditions"
   },
   "registration": {
+    "email": "Email address",
     "failed": "The registration could not be completed",
     "unavailable": "Registration is not available right now. Please try again later.",
     "processing": "Processing registration...",

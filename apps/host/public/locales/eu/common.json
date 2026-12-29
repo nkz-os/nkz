@@ -455,6 +455,12 @@
     "tenant_info": {
       "tenant_label": "Nekazari Tenant",
       "role_label_user": "Erabiltzailea",
+      "role": {
+        "PlatformAdmin": "Plataformaren administratzailea",
+        "TenantAdmin": "Administratzailea",
+        "TechnicalConsultant": "Aholkulari teknikoa",
+        "Farmer": "Nekazaria"
+      },
       "wind_unit": "km/h"
     },
     "weather": {
@@ -653,10 +659,16 @@
   "offline": "Lineaz kanpo",
   "unknown": "Ezezaguna",
   "sensors": {
+    "pagination": {
+      "previous": "Aurrekoa",
+      "next": "Hurrengoa",
+      "showing": "{{total}} emaitzatik {{from}}-{{to}} erakusten",
+      "page": "{{page}}. orria"
+    },
     "load_error": "Ezin izan dira sentsoreak irakurri.",
     "empty_title": "Ez dago sentsorerik erregistratuta",
     "no_sensors_registered": "Ez dago sentsorerik erregistratuta",
-    "empty_subtitle": "Erabili morroia IoT sentsore bat erregistratzeko. IoT Agent-ean automatikoki hornituko da MQTT kredentzialekin.",
+    "empty_subtitle": "Erabili morroia zure lehen sentsorea erregistratzeko.",
     "unnamed": "Izenik gabe",
     "no_data": "Daturik gabe",
     "never": "Inoiz ez",
@@ -721,7 +733,7 @@
     "sensor_location": "Sentsoreen kokapena",
     "station_id": "Estazioa (hautazkoa)",
     "station_id_placeholder": "Adib.: Estacion_Principal",
-    "subtitle": "Administra tus sensores agrícolas",
+    "subtitle": "Gailuen konexio-egoera eta monitorizazioa",
     "online": "Linean",
     "intermittent": "Tartekakoa",
     "offline": "Lineaz kanpo",
@@ -737,9 +749,9 @@
   "weather": {
     "page_title": "Meteorologia-informazioa",
     "page_subtitle": "AEMETen datu meteorologikoak zure ustiategiarentzat",
-    "widget_title": "Widget meteorológico",
+    "widget_title": "Informazio meteorologikoa",
     "widget_subtitle_current": "Uneko kokalekua",
-    "widget_subtitle_select": "Selecciona un municipio",
+    "widget_subtitle_select": "Hautatu udalerri bat",
     "widget_subtitle_municipality": "{{municipality}}",
     "search_municipality": "Bilatu udalerria",
     "change_municipality": "Aldatu",
@@ -753,7 +765,7 @@
     "pressure": "Presioa",
     "forecast_3_days": "3 eguneko iragarpena",
     "search_municipality_button": "Buscar",
-    "no_data": "Sin datos disponibles",
+    "no_data": "Ez dago datu meteorologikorik eskuragarri",
     "loading": "Kargatzen...",
     "forecast_5_days": "5 eguneko iragarpena",
     "precipitation_probability": "Prezipitazio-probabilitatea",
@@ -1479,6 +1491,33 @@
     "if_persists": "Arazoak jarraitzen badu, jarri harremanetan honekin:",
     "support": "laguntza teknikoa"
   },
+  "parcelDetails": {
+    "select_title": "Hautatu lursail bat",
+    "select_hint": "Egin klik mapako lursail batean xehetasunak ikusteko",
+    "title": "Lursailaren informazioa",
+    "location": "Kokapena",
+    "loading_location": "Kokapena kargatzen...",
+    "municipality": "Udalerria:",
+    "population": "Biztanleria:",
+    "inhabitants": "{{formatted}} biztanle",
+    "centre_coordinates": "Erdiguneko koordenatuak:",
+    "elevation": "Altitudea:",
+    "province": "Probintzia:",
+    "region": "Autonomia-erkidegoa:",
+    "country": "Herrialdea:",
+    "no_location": "Ez dago kokapenari buruzko informaziorik",
+    "features": "Ezaugarriak",
+    "area": "Azalera:",
+    "crop_type": "Labore mota:",
+    "category": "Kategoria:",
+    "category_cadastral": "Katastrala",
+    "category_zone": "Kudeaketa-eremua",
+    "category_parcel": "Lursaila",
+    "parent_parcel": "Lursail gurasoa:",
+    "notes": "Oharrak",
+    "more_info": "Informazio gehigarria",
+    "farm": "Ustiategia:"
+  },
   "layout": {
     "administrator": "Administratzailea",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1551,7 +1590,7 @@
     "passwords_mismatch": "Pasahitzak ez datoz bat",
     "plan": "Plan:",
     "plan_limits": "Zure planaren mugak",
-    "purchase_email": "Erosketako posta elektronikoa",
+    "purchase_email": "Kodea bidali zitzaizun posta elektronikoa",
     "redirect_message": "Segundo gutxi barru automatikoki panelera birbideratuko zaituzte...",
     "robots": "Robots",
     "sensors": "Sentsoreak",
@@ -1587,6 +1626,7 @@
     "view_terms": "Ikusi erabilera-baldintzak"
   },
   "registration": {
+    "email": "Posta elektronikoa",
     "failed": "Ezin izan da erregistroa osatu",
     "unavailable": "Erregistroa ez dago erabilgarri une honetan. Saiatu berriro geroago.",
     "processing": "Erregistroa prozesatzen...",

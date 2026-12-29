@@ -505,6 +505,12 @@
     "tenant_info": {
       "tenant_label": "Nekazari Tenant",
       "role_label_user": "User",
+      "role": {
+        "PlatformAdmin": "Administrador de plataforma",
+        "TenantAdmin": "Administrador",
+        "TechnicalConsultant": "Consultor tècnic",
+        "Farmer": "Agricultor"
+      },
       "wind_unit": "km/h"
     },
     "weather": {
@@ -703,10 +709,16 @@
   "offline": "Desconnectat",
   "unknown": "Desconegut",
   "sensors": {
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Següent",
+      "showing": "Mostrant {{from}} a {{to}} de {{total}} resultats",
+      "page": "Pàgina {{page}}"
+    },
     "load_error": "No s'han pogut llegir els sensors.",
     "empty_title": "No hi ha sensors registrats",
     "no_sensors_registered": "No hi ha sensors registrats",
-    "empty_subtitle": "Utilitza l'assistent per registrar un sensor IoT. S'aprovisionarà automàticament a l'IoT Agent amb credencials MQTT.",
+    "empty_subtitle": "Fes servir l'assistent per donar d'alta el teu primer sensor.",
     "unnamed": "Sense nom",
     "no_data": "Sense dades",
     "never": "Mai",
@@ -771,7 +783,7 @@
     "sensor_location": "Ubicació dels sensors",
     "station_id": "Estación (opcional)",
     "station_id_placeholder": "Ex.: Estacion_Principal",
-    "subtitle": "Administra tus sensores agrícolas",
+    "subtitle": "Estat de connexió i monitoratge de dispositius",
     "online": "En línia",
     "intermittent": "Intermitent",
     "offline": "Desconnectat",
@@ -1529,6 +1541,33 @@
     "if_persists": "Si el problema persisteix, contacta amb el",
     "support": "suport tècnic"
   },
+  "parcelDetails": {
+    "select_title": "Selecciona una parcel·la",
+    "select_hint": "Fes clic en una parcel·la del mapa per veure'n els detalls",
+    "title": "Informació de la parcel·la",
+    "location": "Ubicació",
+    "loading_location": "Carregant la ubicació...",
+    "municipality": "Municipi:",
+    "population": "Població:",
+    "inhabitants": "{{formatted}} habitants",
+    "centre_coordinates": "Coordenades del centre:",
+    "elevation": "Altitud:",
+    "province": "Província:",
+    "region": "Comunitat autònoma:",
+    "country": "País:",
+    "no_location": "No hi ha informació d'ubicació disponible",
+    "features": "Característiques",
+    "area": "Àrea:",
+    "crop_type": "Tipus de cultiu:",
+    "category": "Categoria:",
+    "category_cadastral": "Cadastral",
+    "category_zone": "Zona de gestió",
+    "category_parcel": "Parcel·la",
+    "parent_parcel": "Parcel·la mare:",
+    "notes": "Notes",
+    "more_info": "Informació addicional",
+    "farm": "Explotació:"
+  },
   "layout": {
     "administrator": "Administrador",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1601,7 +1640,7 @@
     "passwords_mismatch": "Les contrasenyes no coincideixen",
     "plan": "Plan:",
     "plan_limits": "Límits del teu pla",
-    "purchase_email": "Correu electrònic de compra",
+    "purchase_email": "Correu on es va enviar el teu codi",
     "redirect_message": "Se't redirigirà automàticament al tauler en uns segons...",
     "robots": "Robots",
     "sensors": "Sensores",
@@ -1637,6 +1676,7 @@
     "view_terms": "Veure els termes i condicions"
   },
   "registration": {
+    "email": "Correu electrònic",
     "failed": "No s'ha pogut completar el registre",
     "unavailable": "El registre no està disponible en aquest moment. Torna-ho a provar més tard.",
     "processing": "Processant el registre...",

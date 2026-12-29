@@ -454,6 +454,12 @@
     "tenant_info": {
       "tenant_label": "Nekazari Tenant",
       "role_label_user": "User",
+      "role": {
+        "PlatformAdmin": "Administrador de plataforma",
+        "TenantAdmin": "Administrador",
+        "TechnicalConsultant": "Consultor técnico",
+        "Farmer": "Agricultor"
+      },
       "wind_unit": "km/h"
     },
     "weather": {
@@ -652,6 +658,12 @@
   "offline": "Desconectado",
   "unknown": "Desconocido",
   "sensors": {
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "showing": "Mostrando {{from}} a {{to}} de {{total}} resultados",
+      "page": "Página {{page}}"
+    },
     "load_error": "No se han podido leer los sensores.",
     "title": "Sensores IoT",
     "subtitle": "Estado de conexión y monitorización de dispositivos",
@@ -668,7 +680,7 @@
     "devices": "dispositivos",
     "empty_title": "No hay sensores registrados",
     "no_sensors_registered": "No hay sensores registrados",
-    "empty_subtitle": "Usa el asistente para registrar un sensor IoT. Se aprovisionará automáticamente en el IoT Agent con credenciales MQTT.",
+    "empty_subtitle": "Usa el asistente para dar de alta tu primer sensor.",
     "unnamed": "Sin nombre",
     "no_data": "Sin datos",
     "never": "Nunca",
@@ -1478,6 +1490,33 @@
     "if_persists": "Si el problema persiste, contacta con",
     "support": "soporte técnico"
   },
+  "parcelDetails": {
+    "select_title": "Selecciona una parcela",
+    "select_hint": "Haz clic en una parcela del mapa para ver sus detalles",
+    "title": "Información de la parcela",
+    "location": "Ubicación",
+    "loading_location": "Cargando la ubicación...",
+    "municipality": "Municipio:",
+    "population": "Población:",
+    "inhabitants": "{{formatted}} habitantes",
+    "centre_coordinates": "Coordenadas del centro:",
+    "elevation": "Altitud:",
+    "province": "Provincia:",
+    "region": "Comunidad autónoma:",
+    "country": "País:",
+    "no_location": "No hay información de ubicación disponible",
+    "features": "Características",
+    "area": "Área:",
+    "crop_type": "Tipo de cultivo:",
+    "category": "Categoría:",
+    "category_cadastral": "Catastral",
+    "category_zone": "Zona de gestión",
+    "category_parcel": "Parcela",
+    "parent_parcel": "Parcela padre:",
+    "notes": "Notas",
+    "more_info": "Información adicional",
+    "farm": "Explotación:"
+  },
   "layout": {
     "copyright": "© 2024 Nekazari Agricultural Platform",
     "logout": "Cerrar Sesión",
@@ -1519,7 +1558,7 @@
     "activate_account": "Activar tu Cuenta",
     "activation_code": "Código de Activación",
     "activation_code_placeholder": "NEK-XXXX-XXXX-XXXX",
-    "purchase_email": "Email de Compra",
+    "purchase_email": "Correo al que se envió tu código",
     "email_placeholder": "tu@example.com",
     "farm_name": "Nombre de la Explotación",
     "farm_name_placeholder": "Mi Granja",
@@ -1586,6 +1625,7 @@
     "last_updated": "Última actualización: {{date}}"
   },
   "registration": {
+    "email": "Correo electrónico",
     "failed": "No se ha podido completar el registro",
     "unavailable": "El registro no está disponible en este momento. Inténtalo más tarde.",
     "processing": "Procesando registro...",
