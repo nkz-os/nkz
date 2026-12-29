@@ -9,6 +9,7 @@ import logging
 import sys
 import time
 from flask import Flask, Response, g, request, jsonify, make_response
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_cors import cross_origin
 import jwt
@@ -1437,6 +1438,10 @@ def inject_fiware_headers(headers, tenant=None):
     return _canonical(headers, tenant=tenant, has_context_in_body=has_context_in_body)
 
 
+# The body of a session request is one token (MAX_TOKEN_LENGTH in keycloak_auth) in JSON.
+_SESSION_MAX_BODY = 16 * 1024
+
+
 @app.route("/api/auth/session", methods=["POST", "OPTIONS"])
 def create_session():
     """Set httpOnly cookie with JWT token (BFF session endpoint)"""
@@ -1444,8 +1449,12 @@ def create_session():
         resp = make_response("", 204)
         return set_cors_headers(resp)
 
-    data = request.get_json(silent=True)
-    if not data or not data.get("token"):
+    request.max_content_length = _SESSION_MAX_BODY
+    try:
+        data = request.get_json(silent=True)
+    except RequestEntityTooLarge:
+        return jsonify({"error": "Payload too large"}), 413
+    if not isinstance(data, dict) or not data.get("token"):
         return jsonify({"error": "Missing token in request body"}), 400
 
     token = data["token"]
