@@ -33,26 +33,15 @@ export const WeatherStationsList: React.FC = () => {
       try {
         const stationsData = await api.getWeatherStations();
 
-        const results: WeatherStationReading[] = stationsData
-          .map((ws: any) => ({
-            id: ws.id || '',
-            name: ws.name || ws.id?.split(':')?.pop() || 'Estación',
-            temperature: ws.readings?.temperature
-              ? parseFloat(ws.readings.temperature)
-              : undefined,
-            humidity: ws.readings?.humidity
-              ? parseFloat(ws.readings.humidity)
-              : undefined,
-            windSpeed: ws.readings?.windSpeed
-              ? parseFloat(ws.readings.windSpeed)
-              : undefined,
-            lastObserved: ws.readings?.observedAt
-              ? new Date(ws.readings.observedAt).toISOString()
-              : undefined,
-          }))
-          .filter((s: WeatherStationReading) =>
-            s.temperature != null || s.humidity != null
-          );
+        // A station without a reading is still a station: it shows a dash, never a made-up value.
+        const results: WeatherStationReading[] = stationsData.map((ws) => ({
+          id: ws.id || '',
+          name: ws.name || ws.id?.split(':')?.pop() || '',
+          temperature: ws.readings?.temperature,
+          humidity: ws.readings?.humidity,
+          windSpeed: ws.readings?.windSpeed,
+          lastObserved: ws.readings?.observedAt,
+        }));
 
         if (!cancelled) setStations(results);
       } catch (err: any) {
@@ -101,37 +90,31 @@ export const WeatherStationsList: React.FC = () => {
                 {s.name}
               </p>
               <div className="space-y-1.5">
-                {s.temperature != null && (
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-nkz-muted flex items-center gap-1">
-                      <Thermometer className="w-3.5 h-3.5 text-orange-500" />
-                      {t('weather.temperature')}
-                    </span>
-                    <span className="font-medium text-nkz-text-primary">{s.temperature.toFixed(1)}°C</span>
-                  </div>
-                )}
-                {s.humidity != null && (
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-nkz-muted flex items-center gap-1">
-                      <Droplets className="w-3.5 h-3.5 text-blue-500" />
-                      {t('weather.humidity')}
-                    </span>
-                    <span className="font-medium text-nkz-text-primary">{s.humidity.toFixed(0)}%</span>
-                  </div>
-                )}
-                {s.windSpeed != null && (
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-nkz-muted flex items-center gap-1">
-                      <Wind className="w-3.5 h-3.5 text-nkz-muted" />
-                      {t('weather.wind')}
-                    </span>
-                    <span className="font-medium text-nkz-text-primary">{(s.windSpeed * 3.6).toFixed(1)} km/h</span>
-                  </div>
-                )}
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-nkz-muted flex items-center gap-1">
+                    <Thermometer className="w-3.5 h-3.5 text-orange-500" />
+                    {t('weather.temperature')}
+                  </span>
+                  <span className="font-medium text-nkz-text-primary">{s.temperature === undefined ? '—' : `${s.temperature.toFixed(1)}°C`}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-nkz-muted flex items-center gap-1">
+                    <Droplets className="w-3.5 h-3.5 text-blue-500" />
+                    {t('weather.humidity')}
+                  </span>
+                  <span className="font-medium text-nkz-text-primary">{s.humidity === undefined ? '—' : `${s.humidity.toFixed(0)}%`}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-nkz-muted flex items-center gap-1">
+                    <Wind className="w-3.5 h-3.5 text-nkz-muted" />
+                    {t('weather.wind')}
+                  </span>
+                  <span className="font-medium text-nkz-text-primary">{s.windSpeed === undefined ? '—' : `${(s.windSpeed * 3.6).toFixed(1)} km/h`}</span>
+                </div>
               </div>
               {s.lastObserved && (
                 <p className="text-xs text-nkz-muted mt-2">
-                  {new Date(s.lastObserved).toLocaleString(language, {
+                  {new Date(s.lastObserved).toLocaleString([language, 'es'], {
                     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
                   })}
                 </p>
