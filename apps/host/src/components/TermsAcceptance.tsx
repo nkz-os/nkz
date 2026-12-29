@@ -85,7 +85,7 @@ export const TermsAcceptance: React.FC<TermsAcceptanceProps> = ({
           required={required}
         />
         <div className="flex-1">
-          <label htmlFor="terms-acceptance" className="text-sm text-gray-700 cursor-pointer">
+          <label htmlFor="terms-acceptance" className="text-sm text-nkz-text-secondary cursor-pointer">
             {t('terms.accept')}
           </label>
           {termsContent && (
@@ -101,7 +101,7 @@ export const TermsAcceptance: React.FC<TermsAcceptanceProps> = ({
           <Button
             type="button"
             onClick={() => setShowTerms(!showTerms)}
-            className="w-full px-4 py-2 bg-nkz-bg-secondary hover:bg-nkz-bg-secondary transition-colors flex items-center justify-between text-sm font-medium text-gray-700"
+            className="w-full px-4 py-2 bg-nkz-bg-secondary hover:bg-nkz-surface-sunken transition-colors flex items-center justify-between text-sm font-medium text-nkz-text-secondary"
           >
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4" />
@@ -114,9 +114,9 @@ export const TermsAcceptance: React.FC<TermsAcceptanceProps> = ({
             )}
           </Button>
           {showTerms && (
-            <div className="p-4 bg-white max-h-64 overflow-y-auto">
+            <div className="p-4 bg-nkz-surface max-h-64 overflow-y-auto">
               <div
-                className="text-sm text-gray-700 prose prose-sm max-w-none"
+                className="text-sm text-nkz-text-secondary prose prose-sm max-w-none"
                 dangerouslySetInnerHTML={{ __html: sanitizeTermsHtml(termsContent.content) }}
               />
             </div>

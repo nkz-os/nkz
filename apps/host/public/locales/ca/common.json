@@ -510,7 +510,10 @@
     "weather": {
       "title": "Estacions Meteorològiques",
       "no_stations": "No hi ha estacions registrades",
-      "add_station": "Afegir Estació"
+      "add_station": "Afegir Estació",
+      "loading_stations": "Carregant estacions...",
+      "stations_registered_one": "{{count}} estació registrada",
+      "stations_registered_other": "{{count}} estacions registrades"
     }
   },
   "landing": {
@@ -1512,6 +1515,20 @@
       }
     }
   },
+  "error_pages": {
+    "not_found_title": "Pàgina no trobada",
+    "not_found_message": "Ho sentim, la pàgina que cerques no existeix o s'ha mogut.",
+    "go_back": "Torna enrere",
+    "go_to_panel": "Ves al Tauler",
+    "useful_links": "Enllaços útils:",
+    "server_title": "Error del servidor",
+    "server_message": "Alguna cosa ha anat malament al servidor. Estem treballant per solucionar-ho.",
+    "server_retry_later": "Torna-ho a provar d'aquí a uns moments.",
+    "show_details": "Mostra els detalls de l'error",
+    "detail_message": "Missatge:",
+    "if_persists": "Si el problema persisteix, contacta amb el",
+    "support": "suport tècnic"
+  },
   "layout": {
     "administrator": "Administrador",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1679,7 +1696,15 @@
     "login_error_retry_again": "Error en iniciar la sessió. Torna-ho a provar.",
     "retry_login_button": "Torna a provar l'inici de sessió",
     "forgot_password_link": "Has oblidat la contrasenya?",
-    "create_free_account": "Crea un compte gratuït"
+    "create_free_account": "Crea un compte gratuït",
+    "verifying": "Verificant l'autenticació...",
+    "loading_user": "Carregant la informació de l'usuari...",
+    "tenant_required_title": "Compte sense explotació assignada",
+    "tenant_required_message": "El teu usuari encara no està assignat a cap explotació. Contacta amb el teu administrador.",
+    "logout_and_retry": "Tanca la sessió i torna-ho a provar",
+    "access_denied_message": "No tens els permisos necessaris per accedir a aquesta pàgina.",
+    "required_roles": "Rols necessaris: {{roles}}",
+    "your_roles": "Els teus rols: {{roles}}"
   },
   "quota": {
     "parcel_count_exceeded": "S'ha assolit el límit de parcel·les",

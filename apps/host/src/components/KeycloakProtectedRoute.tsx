@@ -4,6 +4,7 @@ import { useAuth } from '../context/KeycloakAuthContext';
 import { logger } from '@/utils/logger';
 import { getConfig } from '@/config/environment';
 import { Button } from '@nekazari/ui-kit';
+import { useI18n } from '@/context/I18nContext';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface ProtectedRouteProps {
@@ -19,6 +20,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 }) => {
   const { isAuthenticated, isLoading, user, login, logout } = useAuth();
   const location = useLocation();
+  const { t } = useI18n();
   const [loadingTimeout, setLoadingTimeout] = React.useState(false);
 
   // Si estamos en medio del callback (hash con code/error), no redirigir; dejar que init procese
@@ -70,7 +72,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-green-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Cargando...</p>
+          <p className="text-nkz-text-secondary">{t('common.loading')}</p>
         </div>
       </div>
     );
@@ -83,7 +85,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-green-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Verificando autenticación...</p>
+          <p className="text-nkz-text-secondary">{t('auth.verifying')}</p>
         </div>
       </div>
     );
@@ -108,7 +110,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         <div className="min-h-screen flex items-center justify-center">
           <div className="text-center">
             <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-green-600 mx-auto mb-4"></div>
-            <p className="text-gray-600">Cargando información de usuario...</p>
+            <p className="text-nkz-text-secondary">{t('auth.loading_user')}</p>
           </div>
         </div>
       );
@@ -119,12 +121,12 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       logger.debug('[ProtectedRoute] Tenant required but user has no tenant. Location:', location.pathname, 'User:', user);
       return (
         <div className="min-h-screen flex items-center justify-center bg-nkz-bg-secondary">
-          <div className="text-center max-w-md mx-auto p-8 bg-white rounded-lg shadow-lg">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">
-              Tenant Required
+          <div className="text-center max-w-md mx-auto p-8 bg-nkz-surface rounded-lg shadow-lg">
+            <h2 className="text-2xl font-bold text-nkz-text-primary mb-4">
+              {t('auth.tenant_required_title')}
             </h2>
-            <p className="text-gray-600 mb-6">
-              You need to be assigned to a tenant to access this resource. Please contact your administrator.
+            <p className="text-nkz-text-secondary mb-6">
+              {t('auth.tenant_required_message')}
             </p>
             <Button
               onClick={() => {
@@ -133,7 +135,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
               }}
               className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition"
             >
-              Cerrar Sesión y Reintentar
+              {t('auth.logout_and_retry')}
             </Button>
           </div>
         </div>
@@ -150,17 +152,17 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       return (
         <div className="min-h-screen flex items-center justify-center">
           <div className="text-center">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">
-              Access Denied
+            <h2 className="text-2xl font-bold text-nkz-text-primary mb-4">
+              {t('admin.access_denied')}
             </h2>
-            <p className="text-gray-600">
-              You don't have the required permissions to access this resource.
+            <p className="text-nkz-text-secondary">
+              {t('auth.access_denied_message')}
             </p>
             <p className="text-sm text-nkz-muted mt-2">
-              Required roles: {requiredRoles.join(', ')}
+              {t('auth.required_roles', { roles: requiredRoles.join(', ') })}
             </p>
             <p className="text-xs text-nkz-muted mt-2">
-              Your roles: {userRoles.join(', ')}
+              {t('auth.your_roles', { roles: userRoles.join(', ') })}
             </p>
           </div>
         </div>

@@ -459,7 +459,10 @@
     "weather": {
       "title": "Estaciones Meteorológicas",
       "no_stations": "No hay estaciones registradas",
-      "add_station": "Añadir Estación"
+      "add_station": "Añadir Estación",
+      "loading_stations": "Cargando estaciones...",
+      "stations_registered_one": "{{count}} estación registrada",
+      "stations_registered_other": "{{count}} estaciones registradas"
     }
   },
   "landing": {
@@ -1461,6 +1464,20 @@
       }
     }
   },
+  "error_pages": {
+    "not_found_title": "Página no encontrada",
+    "not_found_message": "Lo sentimos, la página que buscas no existe o ha sido movida.",
+    "go_back": "Volver atrás",
+    "go_to_panel": "Ir al Panel",
+    "useful_links": "Enlaces útiles:",
+    "server_title": "Error del servidor",
+    "server_message": "Algo ha salido mal en el servidor. Estamos trabajando para solucionarlo.",
+    "server_retry_later": "Por favor, inténtalo de nuevo en unos momentos.",
+    "show_details": "Ver detalles del error",
+    "detail_message": "Mensaje:",
+    "if_persists": "Si el problema persiste, contacta con",
+    "support": "soporte técnico"
+  },
   "layout": {
     "copyright": "© 2024 Nekazari Agricultural Platform",
     "logout": "Cerrar Sesión",
@@ -1628,7 +1645,15 @@
     "login_error_retry_again": "Error al iniciar sesión. Inténtalo de nuevo.",
     "retry_login_button": "Reintentar inicio de sesión",
     "forgot_password_link": "¿Olvidaste tu contraseña?",
-    "create_free_account": "Crear cuenta gratuita"
+    "create_free_account": "Crear cuenta gratuita",
+    "verifying": "Verificando autenticación...",
+    "loading_user": "Cargando información de usuario...",
+    "tenant_required_title": "Cuenta sin explotación asignada",
+    "tenant_required_message": "Tu usuario aún no está asignado a ninguna explotación. Contacta con tu administrador.",
+    "logout_and_retry": "Cerrar sesión y reintentar",
+    "access_denied_message": "No tienes los permisos necesarios para acceder a esta página.",
+    "required_roles": "Roles necesarios: {{roles}}",
+    "your_roles": "Tus roles: {{roles}}"
   },
   "quota": {
     "parcel_count_exceeded": "Límite de parcelas alcanzado",

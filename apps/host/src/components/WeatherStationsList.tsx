@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { Cloud, Thermometer, Droplets, Wind, Loader2 } from 'lucide-react';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
+import { useI18n } from '@/context/I18nContext';
 import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
 interface WeatherStationReading {
@@ -19,6 +20,7 @@ interface WeatherStationReading {
 }
 
 export const WeatherStationsList: React.FC = () => {
+  const { t, language } = useI18n();
   const [stations, setStations] = useState<WeatherStationReading[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<FailureReason | null>(null);
@@ -66,9 +68,9 @@ export const WeatherStationsList: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl shadow-lg p-6 text-center">
+      <div className="bg-nkz-surface rounded-2xl shadow-lg p-6 text-center">
         <Loader2 className="w-6 h-6 animate-spin text-sky-600 mx-auto" />
-        <p className="text-sm text-nkz-muted mt-2">Cargando estaciones...</p>
+        <p className="text-sm text-nkz-muted mt-2">{t('dashboard.weather.loading_stations')}</p>
       </div>
     );
   }
@@ -78,14 +80,14 @@ export const WeatherStationsList: React.FC = () => {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+    <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       <div className="bg-gradient-to-r from-sky-500 to-sky-600 px-6 py-4">
         <h2 className="text-lg font-bold text-white flex items-center gap-2">
           <Cloud className="w-5 h-5" />
-          Estaciones Meteorológicas
+          {t('dashboard.weather.title')}
         </h2>
         <p className="text-xs text-sky-100 mt-1">
-          {stations.length} {stations.length === 1 ? 'estación registrada' : 'estaciones registradas'}
+          {t('dashboard.weather.stations_registered', { count: stations.length })}
         </p>
       </div>
       <div className="p-4">
@@ -93,9 +95,9 @@ export const WeatherStationsList: React.FC = () => {
           {stations.map((s) => (
             <div
               key={s.id}
-              className="bg-nkz-bg-secondary rounded-xl p-4 border border-gray-100 hover:border-sky-200 transition"
+              className="bg-nkz-bg-secondary rounded-xl p-4 border border-nkz-border hover:border-nkz-info transition"
             >
-              <p className="text-sm font-semibold text-gray-800 truncate mb-3">
+              <p className="text-sm font-semibold text-nkz-text-primary truncate mb-3">
                 {s.name}
               </p>
               <div className="space-y-1.5">
@@ -103,33 +105,33 @@ export const WeatherStationsList: React.FC = () => {
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-nkz-muted flex items-center gap-1">
                       <Thermometer className="w-3.5 h-3.5 text-orange-500" />
-                      Temp
+                      {t('weather.temperature')}
                     </span>
-                    <span className="font-medium">{s.temperature.toFixed(1)}°C</span>
+                    <span className="font-medium text-nkz-text-primary">{s.temperature.toFixed(1)}°C</span>
                   </div>
                 )}
                 {s.humidity != null && (
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-nkz-muted flex items-center gap-1">
                       <Droplets className="w-3.5 h-3.5 text-blue-500" />
-                      Hum
+                      {t('weather.humidity')}
                     </span>
-                    <span className="font-medium">{s.humidity.toFixed(0)}%</span>
+                    <span className="font-medium text-nkz-text-primary">{s.humidity.toFixed(0)}%</span>
                   </div>
                 )}
                 {s.windSpeed != null && (
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-nkz-muted flex items-center gap-1">
                       <Wind className="w-3.5 h-3.5 text-nkz-muted" />
-                      Viento
+                      {t('weather.wind')}
                     </span>
-                    <span className="font-medium">{(s.windSpeed * 3.6).toFixed(1)} km/h</span>
+                    <span className="font-medium text-nkz-text-primary">{(s.windSpeed * 3.6).toFixed(1)} km/h</span>
                   </div>
                 )}
               </div>
               {s.lastObserved && (
                 <p className="text-xs text-nkz-muted mt-2">
-                  {new Date(s.lastObserved).toLocaleString('es-ES', {
+                  {new Date(s.lastObserved).toLocaleString(language, {
                     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
                   })}
                 </p>

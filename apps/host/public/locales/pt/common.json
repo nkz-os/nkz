@@ -510,7 +510,10 @@
     "weather": {
       "title": "Estações Meteorológicas",
       "no_stations": "Nenhuma estação registada",
-      "add_station": "Adicionar Estação"
+      "add_station": "Adicionar Estação",
+      "loading_stations": "A carregar estações...",
+      "stations_registered_one": "{{count}} estação registada",
+      "stations_registered_other": "{{count}} estações registadas"
     }
   },
   "landing": {
@@ -1512,6 +1515,20 @@
       }
     }
   },
+  "error_pages": {
+    "not_found_title": "Página não encontrada",
+    "not_found_message": "Lamentamos, a página que procura não existe ou foi movida.",
+    "go_back": "Voltar atrás",
+    "go_to_panel": "Ir para o Painel",
+    "useful_links": "Ligações úteis:",
+    "server_title": "Erro do servidor",
+    "server_message": "Algo correu mal no servidor. Estamos a trabalhar para o resolver.",
+    "server_retry_later": "Tente novamente dentro de alguns momentos.",
+    "show_details": "Ver detalhes do erro",
+    "detail_message": "Mensagem:",
+    "if_persists": "Se o problema persistir, contacte o",
+    "support": "suporte técnico"
+  },
   "layout": {
     "administrator": "Administrador",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1679,7 +1696,15 @@
     "login_error_retry_again": "Erro ao iniciar sessão. Tente novamente.",
     "retry_login_button": "Tentar iniciar sessão novamente",
     "forgot_password_link": "Esqueceu-se da palavra-passe?",
-    "create_free_account": "Criar conta gratuita"
+    "create_free_account": "Criar conta gratuita",
+    "verifying": "A verificar a autenticação...",
+    "loading_user": "A carregar a informação do utilizador...",
+    "tenant_required_title": "Conta sem exploração atribuída",
+    "tenant_required_message": "O seu utilizador ainda não está atribuído a nenhuma exploração. Contacte o seu administrador.",
+    "logout_and_retry": "Terminar sessão e tentar novamente",
+    "access_denied_message": "Não tem as permissões necessárias para aceder a esta página.",
+    "required_roles": "Funções necessárias: {{roles}}",
+    "your_roles": "As suas funções: {{roles}}"
   },
   "quota": {
     "parcel_count_exceeded": "Limite de parcelas atingido",

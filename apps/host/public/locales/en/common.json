@@ -459,7 +459,10 @@
     "weather": {
       "title": "Weather Stations",
       "no_stations": "No stations registered",
-      "add_station": "Add Station"
+      "add_station": "Add Station",
+      "loading_stations": "Loading stations...",
+      "stations_registered_one": "{{count}} station registered",
+      "stations_registered_other": "{{count}} stations registered"
     }
   },
   "landing": {
@@ -1461,6 +1464,20 @@
       }
     }
   },
+  "error_pages": {
+    "not_found_title": "Page not found",
+    "not_found_message": "Sorry, the page you are looking for does not exist or has been moved.",
+    "go_back": "Go back",
+    "go_to_panel": "Go to the Dashboard",
+    "useful_links": "Useful links:",
+    "server_title": "Server error",
+    "server_message": "Something went wrong on the server. We are working to fix it.",
+    "server_retry_later": "Please try again in a few moments.",
+    "show_details": "Show error details",
+    "detail_message": "Message:",
+    "if_persists": "If the problem persists, contact",
+    "support": "technical support"
+  },
   "layout": {
     "administrator": "Administrator",
     "copyright": "© 2024 Nekazari Agricultural Platform",
@@ -1628,7 +1645,15 @@
     "login_error_retry_again": "Login failed. Try again.",
     "retry_login_button": "Retry login",
     "forgot_password_link": "Forgot your password?",
-    "create_free_account": "Create a free account"
+    "create_free_account": "Create a free account",
+    "verifying": "Checking your session...",
+    "loading_user": "Loading user information...",
+    "tenant_required_title": "No farm assigned to this account",
+    "tenant_required_message": "Your user is not assigned to any farm yet. Please contact your administrator.",
+    "logout_and_retry": "Sign out and try again",
+    "access_denied_message": "You don't have the permissions needed to open this page.",
+    "required_roles": "Required roles: {{roles}}",
+    "your_roles": "Your roles: {{roles}}"
   },
   "quota": {
     "parcel_count_exceeded": "Parcel limit reached",
