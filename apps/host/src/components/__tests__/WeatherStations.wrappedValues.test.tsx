@@ -76,6 +76,23 @@ describe('weather stations: wrapped and plain answers', () => {
     expect(station.readings).toMatchObject({ temperature: 21.4, humidity: 63, windSpeed: 2.5 });
   });
 
+  it('falls back to the defaults when an attribute holds neither text nor a number', async () => {
+    serve({
+      id: ID,
+      type: 'WeatherObserved',
+      name: { type: 'LanguageProperty', languageMap: { en: 'North station' } },
+      temperature: { type: 'Property', value: { unit: 'CEL' } },
+      humidity: { type: 'Property', value: null },
+      windSpeed: { type: 'Property', value: '2.5' },
+    });
+    const [station] = await api.listWeatherStations();
+    expect(station.name).toBe('Weather Station');
+    expect(station.readings).toEqual({ temperature: 0, humidity: 0, pressure: 1013, windSpeed: 2.5 });
+    render(<WeatherStationsList />);
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
+    expect(screen.queryByText(/object/i)).not.toBeInTheDocument();
+  });
+
   it('keeps the location as it arrives', async () => {
     serve(WRAPPED);
     const [station] = await api.listWeatherStations();
