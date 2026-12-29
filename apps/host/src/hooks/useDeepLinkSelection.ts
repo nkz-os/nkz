@@ -14,6 +14,7 @@ const typeOf = (entity: LinkedEntity) => (entity._type === 'machine' ? 'Manufact
 export function useDeepLinkSelection(selected: LinkedEntity | null | undefined, mapReady: boolean, select: Select) {
   const wanted = useRef(new URLSearchParams(window.location.search).get('selectedEntity'));
 
+  const onArrival = useRef(selected?.id);
   const touched = useRef(false);
 
   useEffect(() => {
@@ -27,6 +28,8 @@ export function useDeepLinkSelection(selected: LinkedEntity | null | undefined, 
   useEffect(() => {
     if (!wanted.current || !selected) return;
     const linked = selected.id === wanted.current;
+    // What was selected on arrival is of an earlier visit, not a choice made meanwhile.
+    if (!linked && selected.id === onArrival.current) return;
     if (linked && !mapReady) return;
     wanted.current = null; // done, or the user picked something else meanwhile
     if (linked) select(selected.id, typeOf(selected), { cameraFrame: !touched.current });

@@ -36,6 +36,13 @@ describe('useDeepLinkSelection', () => {
     expect(select).not.toHaveBeenCalled();
   });
 
+  it('does not take the selection of an earlier visit for a choice made meanwhile', () => {
+    const { rerender } = run({ selected: { ...D1, id: 'earlier' }, ready: true });
+    expect(select).not.toHaveBeenCalled();
+    rerender({ selected: D1, ready: true });
+    expect(select).toHaveBeenCalledExactlyOnceWith(D1.id, 'Device', { cameraFrame: true });
+  });
+
   it('does not move again when the list is refreshed', () => {
     const { rerender } = run({ selected: D1, ready: true });
     rerender({ selected: undefined, ready: true });

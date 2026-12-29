@@ -10,6 +10,7 @@ import { useConfirm } from '@/context/ConfirmContext';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage, failureReason } from '@/utils/requestFailure';
 import {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -98,8 +99,8 @@ export const ExternalApiCredentials: React.FC = () => {
       });
       setCredentials(response.data.credentials || []);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Error cargando credenciales');
-      logger.error('Error loading credentials:', err);
+      setError(failureMessage(t, err, t('admin.credentials_load_error')));
+      logger.error('Error loading credentials:', failureReason(err));
     } finally {
       setLoading(false);
     }
@@ -181,8 +182,10 @@ export const ExternalApiCredentials: React.FC = () => {
       await loadCredentials();
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Error guardando credencial');
-      logger.error('Error saving credential:', err);
+      setError(failureMessage(t, err, t('admin.credential_save_error'), {
+        whenInvalid: t('admin.credentials_incomplete'), whenConflict: t('admin.credential_name_taken'),
+      }));
+      logger.error('Error saving credential:', failureReason(err));
     }
   };
 
@@ -210,8 +213,8 @@ export const ExternalApiCredentials: React.FC = () => {
       await loadCredentials();
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Error eliminando credencial');
-      logger.error('Error deleting credential:', err);
+      setError(failureMessage(t, err, t('admin.credential_delete_error')));
+      logger.error('Error deleting credential:', failureReason(err));
     }
   };
 

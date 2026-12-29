@@ -42,7 +42,7 @@ export const ForgotPassword: React.FC = () => {
           navigate('/login');
         }, 3000);
       } else {
-        setError(response.data.error || t('forgot_password.error'));
+        setError(t('forgot_password.error'));
       }
     } catch (err: any) {
       // Even if user doesn't exist, show success (security best practice)
@@ -52,7 +52,8 @@ export const ForgotPassword: React.FC = () => {
           navigate('/login');
         }, 3000);
       } else {
-        setError(err.response?.data?.error || t('forgot_password.error'));
+        // One fixed sentence whatever the answer: nothing here may tell whether an account exists.
+        setError(t('forgot_password.error'));
       }
     } finally {
       setLoading(false);
@@ -61,11 +62,11 @@ export const ForgotPassword: React.FC = () => {
 
   if (success) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-nkz-accent-soft/30 to-nkz-accent-soft/10 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-lg shadow-xl p-8 text-center">
+      <div className="min-h-screen bg-nkz-bg-secondary bg-gradient-to-br from-nkz-accent-soft/30 to-nkz-accent-soft/10 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-nkz-surface rounded-lg shadow-xl p-8 text-center">
           <CheckCircle className="mx-auto h-16 w-16 text-nkz-success mb-4" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">{t('forgot_password.email_sent')}</h1>
-          <p className="text-gray-600 mb-6">
+          <h1 className="text-2xl font-bold text-nkz-text-primary mb-2">{t('forgot_password.email_sent')}</h1>
+          <p className="text-nkz-text-secondary mb-6">
             {t('forgot_password.email_sent_message')}
           </p>
           <p className="text-sm text-nkz-muted mb-6">
@@ -83,26 +84,26 @@ export const ForgotPassword: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-nkz-accent-soft/30 to-nkz-accent-soft/10 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-lg shadow-xl p-8">
+    <div className="min-h-screen bg-nkz-bg-secondary bg-gradient-to-br from-nkz-accent-soft/30 to-nkz-accent-soft/10 flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-nkz-surface rounded-lg shadow-xl p-8">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-nkz-accent-base rounded-full mb-4">
             <Mail className="w-8 h-8 text-nkz-text-on-accent" />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">{t('forgot_password.title')}</h1>
-          <p className="text-gray-600 mt-2">{t('forgot_password.subtitle')}</p>
+          <h1 className="text-3xl font-bold text-nkz-text-primary">{t('forgot_password.title')}</h1>
+          <p className="text-nkz-text-secondary mt-2">{t('forgot_password.subtitle')}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {error && (
-            <div className="bg-nkz-danger-soft border border-red-200 rounded-lg p-4 flex items-start">
+            <div className="bg-nkz-danger-soft border border-nkz-danger rounded-lg p-4 flex items-start">
               <AlertCircle className="h-5 w-5 text-nkz-danger-strong mr-3 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-800">{error}</p>
+              <p className="text-sm text-nkz-danger-strong">{error}</p>
             </div>
           )}
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="email" className="block text-sm font-medium text-nkz-text-secondary mb-2">
               {t('forgot_password.email')}
             </label>
             <Input
@@ -141,7 +142,7 @@ export const ForgotPassword: React.FC = () => {
           <div className="text-center">
             <Link
               to="/login"
-              className="inline-flex items-center text-sm text-gray-600 hover:text-gray-900 transition"
+              className="inline-flex items-center text-sm text-nkz-text-secondary hover:text-nkz-text-primary transition"
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
               {t('forgot_password.back_to_login')}

@@ -3,6 +3,7 @@ import { X, Search, Loader2, Mail } from 'lucide-react';
 import { useI18n } from '@/context/I18nContext';
 import client from '@/services/api';
 import { Button, Input, ListRow } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface UserResult {
@@ -99,9 +100,7 @@ export const UserAssignModal: React.FC<UserAssignModalProps> = ({
         onAssigned();
       }, 800);
     } catch (err: any) {
-      setError(
-        err?.response?.data?.error || err.message || 'Failed to assign user'
-      );
+      setError(failureMessage(t, err, t('admin.user_assign_error'), { withStatedReason: true }));
     } finally {
       setAssigning(false);
     }

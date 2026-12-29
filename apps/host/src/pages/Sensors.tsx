@@ -37,6 +37,7 @@ import { formatDistanceToNow, parseISO } from 'date-fns';
 import { es, enUS, eu } from 'date-fns/locale';
 import { Button, Input } from '@nekazari/ui-kit';
 import { batteryPercent } from '@/utils/batteryLevel';
+import { failureMessage } from '@/utils/requestFailure';
 
 interface SensorEntity {
   id: string;
@@ -244,8 +245,10 @@ export const Sensors: React.FC = () => {
       setDeleteModal(null);
       loadSensors(); // Reload list
     } catch (err: any) {
-      toastError(err.response?.data?.error || err.message || 'Error al eliminar sensor(es)');
-      // Don't close modal on error so user can retry
+      logger.error('[Sensors] Deleting failed:', err);
+      toastError(failureMessage(t, err, t('sensors.delete_error')));
+      // The dialog stays open; passing the failure on is what takes it out of «deleting» so the user can retry.
+      throw err;
     }
   };
 
@@ -418,8 +421,18 @@ export const Sensors: React.FC = () => {
                     }
                     const dynamicAttrs = getDynamicAttrs(sensor);
 
+                    // The whole row opens the sensor; its buttons keep their own action.
+                    const openSensor = () => navigate(`/entities?selectedEntity=${encodeURIComponent(sensor.id)}`);
                     return (
-                      <tr key={sensor.id} className="hover:bg-nkz-bg-secondary transition group">
+                      <tr
+                        key={sensor.id}
+                        className="hover:bg-nkz-bg-secondary transition group cursor-pointer"
+                        tabIndex={0}
+                        onClick={openSensor}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && event.target === event.currentTarget) openSensor();
+                        }}
+                      >
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <div className="p-2 bg-teal-50 text-teal-600 rounded-lg group-hover:bg-teal-100 transition">
@@ -493,9 +506,9 @@ export const Sensors: React.FC = () => {
                           )}
                         </td>
                         <td className="px-6 py-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-2" onClick={(event) => event.stopPropagation()}>
                             <Button variant="ghost"
-                              onClick={() => navigate(`/entities?selectedEntity=${encodeURIComponent(sensor.id)}`)}
+                              onClick={openSensor}
                               className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-800 transition px-3 py-1.5 rounded-lg hover:bg-teal-50"
                               title={t('sensors.view_on_map')}
                             >

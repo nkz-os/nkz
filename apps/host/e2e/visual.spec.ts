@@ -301,21 +301,23 @@ function tenantProfileSelectsMask(page: Page) {
 // SECOND KNOWN NON-DETERMINISTIC REGION, MASKED DELIBERATELY: the error alert
 // above admin's "All Platform Users" table. The local stack has no backing data
 // for /api/admin/users, so the gateway answers with a 50x, and AdminManagement
-// renders axios's own message verbatim: "Request failed with status code 50x".
-// *Which* 50x (502/503/504) depends on how far the upstream got that run, so
-// the alert's text is not stable between runs even though the failure is.
+// says the users could not be loaded, followed by a reason worded from the
+// status. *Which* 50x (502/503/504) depends on how far the upstream got that
+// run, and 504 reads as a timeout while the others read as unavailable, so the
+// alert's text is not stable between runs even though the failure is.
 // Masked rather than pinned: the rest of the screen (header, tabs, table, empty
 // state) stays pixel-exact, and a mask — unlike a status-code assertion — does
 // not couple the baseline to which upstream happens to be down.
 //
 // The alert has no role, test id or other stable hook (and gets none here: no
 // app code is touched for a test), and its utility classes are shared with
-// other danger banners. It is selected by the fixed, non-varying prefix of
-// axios's message; the status digits are deliberately not part of the match.
+// other danger banners. It is selected by the fixed English sentence that opens
+// it (`admin.users_load_error`); the reason after it is deliberately not part
+// of the match.
 // Zero matches (a stack that does return users) masks nothing and fails the
 // comparison normally, which is the right outcome.
 function adminUsersErrorMask(page: Page) {
-  return page.getByText(/^Request failed with status code\b/);
+  return page.getByText(/^The users could not be loaded\b/);
 }
 
 // THIRD KNOWN NON-DETERMINISTIC REGION, MASKED DELIBERATELY: the two "last

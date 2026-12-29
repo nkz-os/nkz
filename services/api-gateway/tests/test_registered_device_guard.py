@@ -19,6 +19,7 @@ DOUBLE = "urn%253Angsi-ld%253ADevice%253Aacme%253AS1"
 
 @pytest.mark.parametrize("entity_id", [
     DEVICE, "urn:ngsi-ld:Device:demo-coop:air-02", "urn:ngsi-ld:Device:t1:a.b_c-9", ENCODED, DOUBLE,
+    "urn:ngsi-ld:ManufacturingMachine:acme:T1",
 ])
 def test_registered_shapes(entity_id):
     assert is_registered_device_id(entity_id) is True
@@ -27,7 +28,7 @@ def test_registered_shapes(entity_id):
 @pytest.mark.parametrize("entity_id", [
     "urn:ngsi-ld:Device:S1", "urn:ngsi-ld:Device:acme:sub:S1", "urn:ngsi-ld:Device:Acme:S1",
     "urn:ngsi-ld:Device:acme:", "urn:ngsi-ld:Device:acme:" + "x" * 65, "urn:ngsi-ld:Device:acme:a b",
-    "urn:ngsi-ld:ManufacturingMachine:acme:T1", "urn:ngsi-ld:AgriCrop:acme:c1", "urn:ngsi-ld:DeviceX:acme:S1", "",
+    "urn:ngsi-ld:ManufacturingMachine:acme:sub:T1", "urn:ngsi-ld:AgriCrop:acme:c1", "urn:ngsi-ld:DeviceX:acme:S1", "",
 ])
 def test_other_ids(entity_id):
     assert is_registered_device_id(entity_id) is False
@@ -95,7 +96,8 @@ def test_attribute_edits_of_a_registered_device_are_forwarded(client, calls, met
 
 
 @pytest.mark.parametrize("entity_id", [
-    "urn:ngsi-ld:Device:acme:sub:S1", "urn:ngsi-ld:ManufacturingMachine:acme:T1", "urn:ngsi-ld:AgriCrop:acme:c1",
+    "urn:ngsi-ld:Device:acme:sub:S1", "urn:ngsi-ld:ManufacturingMachine:current:1766800000000",
+    "urn:ngsi-ld:AgriCrop:acme:c1",
 ])
 def test_other_entities_are_still_deleted_directly(client, calls, entity_id):
     resp = _send(client, "delete", f"/ngsi-ld/v1/entities/{entity_id}")

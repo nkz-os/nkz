@@ -4,6 +4,8 @@ import { Loader2, AlertTriangle } from 'lucide-react';
 import client from '@/services/api';
 import { useToastContext } from '@/context/ToastContext';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
+import { logger } from '@/utils/logger';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface InventoryData {
@@ -41,7 +43,8 @@ export const SuspendTenantDialog: React.FC<SuspendTenantDialogProps> = ({
         const { data } = await client.get(`/api/admin/tenants/${tenantId}/inventory`);
         setInventory(data);
       } catch (e: any) {
-        setError(e?.response?.data?.error || e.message || 'Failed to load inventory');
+        logger.error('Error loading tenant inventory:', e);
+        setError(failureMessage(t, e, t('admin.inventory_load_error')));
       } finally {
         setLoading(false);
       }
@@ -60,7 +63,8 @@ export const SuspendTenantDialog: React.FC<SuspendTenantDialogProps> = ({
       }
       onSuspended();
     } catch (e: any) {
-      setError(e?.response?.data?.error || e.message || 'Suspension failed');
+      logger.error('Error suspending tenant:', e);
+      setError(failureMessage(t, e, t('admin.suspend_error'), { withStatedReason: 'conflict' }));
     } finally {
       setSuspending(false);
     }

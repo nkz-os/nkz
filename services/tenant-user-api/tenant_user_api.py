@@ -17,6 +17,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from typing import Dict, Any, Optional, List
 from functools import wraps
+from common.tenant_constants import TENANT_ADMIN_ASSIGNABLE_ROLES
 from common.tenant_utils import normalize_tenant_id
 from common.api_errors import internal_error
 
@@ -39,8 +40,6 @@ KEYCLOAK_CLIENT_SECRET = os.getenv('KEYCLOAK_CLIENT_SECRET', '')
 POSTGRES_URL = os.getenv('POSTGRES_URL', '')
 INTERNAL_SERVICE_SECRET = os.getenv('INTERNAL_SERVICE_SECRET', '')
 
-# Roles that TenantAdmin can assign
-TENANT_ADMIN_ASSIGNABLE_ROLES = ['Farmer', 'TechnicalConsultant']
 # Roles that only PlatformAdmin can assign
 PLATFORM_ONLY_ROLES = ['PlatformAdmin', 'TenantAdmin', 'GestorCUE']
 
@@ -416,6 +415,54 @@ def _fetch_user_roles(user_id: str, admin_token: str) -> List[str]:
     return [r['name'] for r in data if isinstance(r, dict) and r.get('name')]
 
 
+def _caller_is_platform_admin(user_info: Dict[str, Any]) -> bool:
+    """Same places, same order, as validate_tenant_admin reads the roles from."""
+    roles = user_info.get('roles') or (user_info.get('realm_access') or {}).get('roles')
+    return 'PlatformAdmin' in (roles or [])
+
+
+def _belongs_to(user: Dict[str, Any], tenant: str) -> bool:
+    """tenant_id is authoritative; legacy tenant only when it is absent."""
+    attrs = user.get('attributes') or {}
+    owners = attrs.get('tenant_id') or attrs.get('tenant') or []
+    try:
+        return {normalize_tenant_id(o) for o in owners} == {tenant}
+    except ValueError:
+        return False
+
+
+def _refuse_target(user_info: Dict[str, Any], tenant: str, user_id: str, admin_token: str):
+    """The response that stops a change to user_id, or None when it may go on.
+
+    Every route that changes a user by id calls this before its first write. A
+    TenantAdmin manages the users of its tenant, never a PlatformAdmin. A user
+    that cannot be read is not changed.
+    """
+    try:
+        resp = requests.get(
+            f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}",
+            headers={'Authorization': f'Bearer {admin_token}'},
+            timeout=10
+        )
+        if resp.status_code == 404:
+            return jsonify({'error': 'User not found'}), 404
+        if resp.status_code != 200:
+            raise KeycloakLookupError(f"user lookup returned {resp.status_code}")
+        user = resp.json()
+        if user.get('id') != user_id:
+            return jsonify({'error': 'User not found'}), 404
+        if _caller_is_platform_admin(user_info):
+            return None
+        if (_belongs_to(user, tenant)
+                and 'PlatformAdmin' not in _fetch_user_roles(user_id, admin_token)):
+            return None
+    except Exception as e:
+        logger.error("Could not read user %s: %s", user_id, e)
+        return jsonify({'error': 'Keycloak lookup failed'}), 502
+    logger.warning("Refused a change to user %s by %s", user_id, user_info.get('sub'))
+    return jsonify({'error': 'Insufficient permissions'}), 403
+
+
 @app.route('/internal/tenants/<tenant>/users', methods=['GET'])
 def internal_list_users_by_role(tenant: str):
     """Internal: users of a tenant holding any of ?roles=A,B (service-to-service)."""
@@ -615,6 +662,10 @@ def update_user_roles(user_info: Dict[str, Any], tenant: str, user_id: str):
         if not admin_token:
             return jsonify({'error': 'Failed to get admin token'}), 500
         
+        refused = _refuse_target(user_info, tenant, user_id, admin_token)
+        if refused:
+            return refused
+
         # Get current roles
         current_roles_url = f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}/role-mappings/realm"
         current_response = requests.get(
@@ -677,26 +728,11 @@ def delete_user(user_info: Dict[str, Any], tenant: str, user_id: str):
         if not admin_token:
             return jsonify({'error': 'Failed to get admin token'}), 500
         
-        # Verify user belongs to the same tenant
-        user_url = f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}"
-        user_response = requests.get(
-            user_url,
-            headers={'Authorization': f'Bearer {admin_token}'},
-            timeout=10
-        )
-        
-        if user_response.status_code != 200:
-            return jsonify({'error': 'User not found'}), 404
-        
-        user_data = user_response.json()
-        attrs = user_data.get('attributes', {})
-        user_tenant = (attrs.get('tenant_id', [''])[0] if attrs.get('tenant_id') else '') or (attrs.get('tenant', [''])[0] if attrs.get('tenant') else '')
+        refused = _refuse_target(user_info, tenant, user_id, admin_token)
+        if refused:
+            return refused
 
-        # PlatformAdmin can delete any user, TenantAdmin only from their tenant
-        is_platform_admin = 'PlatformAdmin' in user_info.get('roles', [])
-        if not is_platform_admin and user_tenant != tenant:
-            return jsonify({'error': 'Cannot delete users from other tenants'}), 403
-        
+        user_url = f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}"
         # Delete user
         requests.delete(
             user_url,
@@ -720,6 +756,10 @@ def reset_password(user_info: Dict[str, Any], tenant: str, user_id: str):
         if not admin_token:
             return jsonify({'error': 'Failed to get admin token'}), 500
         
+        refused = _refuse_target(user_info, tenant, user_id, admin_token)
+        if refused:
+            return refused
+
         # Generate temporary password
         temp_password = secrets.token_urlsafe(12)
         

@@ -4,7 +4,8 @@
 // Provides global state for the unified viewer, enabling coordination between
 // map layers, entity selection, timeline, and module panels.
 
-import React, { createContext, useContext, useState, useCallback, ReactNode, useMemo, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, ReactNode, useMemo, useEffect, useRef } from 'react';
+import { useInRouterContext, useLocation } from 'react-router-dom';
 import { logger } from '@/utils/logger';
 import type { PhotoTag } from '@/utils/fieldPhotos';
 
@@ -204,10 +205,30 @@ interface ViewerProviderProps {
 // Default layers to show
 const DEFAULT_LAYERS: Set<LayerType> = new Set(['parcels', 'robots', 'sensors']);
 
+/** The link of each arrival: a navigation adds a history entry, a selection made on the page does not. */
+const RouteLinkReader: React.FC<{ apply: (search: string) => void }> = ({ apply }) => {
+    const location = useLocation();
+    useEffect(() => {
+        apply(location.search);
+        // Once per history entry, not on every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.key, apply]);
+    return null;
+};
+
+/** Outside a router there is only the address the page was opened with. */
+const MountLinkReader: React.FC<{ apply: (search: string) => void }> = ({ apply }) => {
+    useEffect(() => { apply(window.location.search); }, [apply]);
+    return null;
+};
+
 export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
+    const inRouter = useInRouterContext();
     // Entity selection
     const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
     const [selectedEntityType, setSelectedEntityType] = useState<string | null>(null);
+    const selectedIdRef = useRef(selectedEntityId);
+    selectedIdRef.current = selectedEntityId;
     const [entityListCameraNonce, setEntityListCameraNonce] = useState(0);
 
     // Temporal state - default to 90 days ago for satellite data availability
@@ -250,23 +271,23 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
     // ==========================================================================
     // URL Deep Link Support (Round-trip Navigation from Module Pages)
     // ==========================================================================
-    // Reads ?selectedEntity=xxx&activeLayers=vegetation,zoning from URL on mount
-    // This enables round-trip navigation from module pages to the viewer.
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
+    // Applies ?selectedEntity=xxx&activeLayers=vegetation,zoning. Called once per arrival (see
+    // RouteLinkReader): this state outlives a page when the next one shares it, so reading the
+    // address only when it is mounted loses the link of every navigation without a reload.
+    const applyLink = useCallback((search: string) => {
+        const searchParams = new URLSearchParams(search);
 
-        const searchParams = new URLSearchParams(window.location.search);
-        
-        // Read selectedEntity param
         const selectedEntity = searchParams.get('selectedEntity');
         if (selectedEntity) {
             logger.log('[ViewerContext] Deep link: selecting entity', selectedEntity);
+            // The type of an earlier selection is not this entity's: the viewer names it once loaded.
+            if (selectedIdRef.current !== selectedEntity) setSelectedEntityType(null);
             setSelectedEntityId(selectedEntity);
             // Auto-open right panel when entity is selected via URL
             setIsRightPanelOpen(true);
         }
 
-        // Read activeLayers param (comma-separated list)
+        // activeLayers param (comma-separated list)
         const activeLayersParam = searchParams.get('activeLayers');
         if (activeLayersParam) {
             const layersToActivate = activeLayersParam.split(',').map(l => l.trim()) as LayerType[];
@@ -287,13 +308,7 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
             });
         }
 
-        // Clean up URL params after reading (optional - prevents re-triggering on refresh)
-        // Uncomment if you want to clear the URL after applying:
-        // const url = new URL(window.location.href);
-        // url.searchParams.delete('selectedEntity');
-        // url.searchParams.delete('activeLayers');
-        // window.history.replaceState({}, '', url.toString());
-    }, []); // Run only on mount
+    }, []);
 
     // Entity selection handlers
     const selectEntity = useCallback((id: string | null, type?: string | null, options?: EntitySelectionOptions) => {
@@ -668,6 +683,7 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
 
     return (
         <ViewerContext.Provider value={value}>
+            {inRouter ? <RouteLinkReader apply={applyLink} /> : <MountLinkReader apply={applyLink} />}
             {children}
         </ViewerContext.Provider>
     );

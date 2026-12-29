@@ -164,6 +164,28 @@
     "confirm_delete_user": "Ziur zaude '{{email}}' erabiltzailea ezabatu nahi duzula?",
     "delete_user": "Ezabatu erabiltzailea",
     "user_deleted": "Erabiltzailea behar bezala ezabatu da",
+    "users_load_error": "Ezin izan dira erabiltzaileak kargatu",
+    "password_reset_error": "Ezin izan da pasahitza berrezarri",
+    "roles_update_error": "Ezin izan dira rolak eguneratu",
+    "user_assign_error": "Ezin izan da erabiltzailea esleitu",
+    "tenant_config_load_error": "Ezin izan da tenantaren konfigurazioa kargatu",
+    "landing_update_error": "Ezin izan da hasierako orriaren modua aldatu",
+    "assets_public_load_error": "Ezin izan dira baliabide publikoak kargatu",
+    "assets_tenant_load_error": "Ezin izan dira tenantaren baliabideak kargatu",
+    "asset_upload_error": "Ezin izan da baliabidea igo",
+    "asset_delete_error": "Ezin izan da baliabidea ezabatu",
+    "module_visibility_load_error": "Ezin izan da moduluen ikusgaitasuna kargatu",
+    "limits_load_error": "Ezin izan dira mugak kargatu",
+    "audit_load_error": "Ezin izan da auditoria-erregistroa kargatu",
+    "inventory_load_error": "Ezin izan dira tenantaren datuak irakurri",
+    "suspend_error": "Ezin izan da tenanta eten",
+    "purge_error": "Purga ez da amaitu",
+    "credentials_load_error": "Ezin izan dira kredentzialak kargatu",
+    "credentials_save_error": "Ezin izan dira {{service}} zerbitzuaren kredentzialak gorde",
+    "credential_save_error": "Ezin izan da kredentziala gorde",
+    "credential_delete_error": "Ezin izan da kredentziala ezabatu",
+    "credentials_incomplete": "Berrikusi kredentzialak: nahitaezko eremu bat falta da edo ez da baliozkoa.",
+    "credential_name_taken": "Badago izen hori duen kredentzial bat.",
     "user_delete_error": "Errorea erabiltzailea ezabatzean",
     "confirm_revoke_code": "Ziur zaude aktibazio-kode hau indargabetu nahi duzula?",
     "revoke_code": "Indargabetu kodea",
@@ -196,7 +218,7 @@
     "confirm_restore": "Berretsi berreskuratzea",
     "suspend_partial": "Tenanta eten da, baina erabiltzaile edo sentsoreren bat ezin izan da itxi. Berreskuratu eta eten berriro.",
     "restore_partial": "Tenanta berreskuratu da, baina erabiltzaile edo sentsoreren bat ezin izan da berriro ireki. Eten eta berreskuratu berriro.",
-    "restore_failed": "Ezin izan da tenanta berreskuratu. Saiatu berriro.",
+    "restore_failed": "Ezin izan da tenanta berreskuratu",
     "reset_password": "Berrezarri pasahitza",
     "confirm_reset_password": "Erabiltzaile honen pasahitza berrezarri nahi duzu? Behin-behineko pasahitz bat sortuko da.",
     "tenant_column": "Tenanta",
@@ -745,6 +767,7 @@
       "change": "Aldatu",
       "select_parcel": "Hautatu partzela",
       "search": "Bilatu",
+      "search_error": "Ezin izan dira udalerriak bilatu",
       "search_municipality_placeholder": "Bilatu udalerria...",
       "no_municipalities_found": "Ez da udaleririk aurkitu",
       "error": "Errorea",
@@ -1547,6 +1570,7 @@
     "view_terms": "Ikusi erabilera-baldintzak"
   },
   "registration": {
+    "failed": "Ezin izan da erregistroa osatu",
     "unavailable": "Erregistroa ez dago erabilgarri une honetan. Saiatu berriro geroago.",
     "processing": "Erregistroa prozesatzen...",
     "creating": "Kontua eta baliabideak sortzen...",
@@ -1644,6 +1668,7 @@
     "latitude": "Latitudea",
     "longitude": "Longitudea",
     "location_hint": "Ikuskatzailean lehenetsitako zentro gisa erabiltzen diren GPS koordenatuak.",
+    "profile_update_failed": "Ezin izan da profila eguneratu",
     "profile_updated": "Profila behar bezala eguneratu da.",
     "save_changes": "Gorde aldaketak",
     "profile": {
@@ -1845,6 +1870,8 @@
     "no_roles": "Rolik esleitu gabe"
   },
   "editor": {
+    "load_error": "Ezin izan da entitatea kargatu",
+    "save_error": "Ezin izan dira aldaketak gorde",
     "title": "Editatu entitatea",
     "unsaved_changes": "Gorde gabeko aldaketak",
     "confirm_discard": "Aldaketak baztertu nahi dituzu?",
@@ -2008,7 +2035,7 @@
     },
     "cadastral": {
       "not_found": "Ez da katastrala informatzioa aurkitu kokaleku honetan.",
-      "error": "Katastrala zerbitzuaren errorea: {{errorMsg}}"
+      "error": "Ezin izan da katastroa kontsultatu"
     },
     "parcel": {
       "new_parcel": "Lursail Berria",
@@ -2048,6 +2075,7 @@
       "clear_selection": "Hautapena garbitu"
     },
     "telemetry": {
+      "load_error": "Ezin izan da telemetria irakurri",
       "realtime": "Denbora Errealeko Telemetria",
       "loading": "Telemetria kargatzen...",
       "no_data": "Ez dago telemetria daturarik disponible",
@@ -2056,6 +2084,7 @@
       "tab_realtime": "Denbora Erreala",
       "tab_historical": "Historikoa",
       "last_reading": "Azken datua: {{age}}",
+      "history_error": "Ezin izan da historikoa irakurri",
       "load_error": "Ezin izan dira sentsorearen datuak irakurri",
       "no_time": "Ordurik gabe",
       "age_now": "orain",
@@ -2075,7 +2104,14 @@
       "no_data": "Ez dago daturik aldi honetan",
       "load_error": "Ezin izan da historikoa irakurri",
       "extremes": "min. {{low}} · max. {{high}}",
-      "bad_range": "Aldi baliogabea"
+      "bad_range": "Aldi baliogabea",
+      "history_of": "Historikoa — {{name}}",
+      "attributes": "Atributuak:",
+      "loading": "Datuak kargatzen…",
+      "now_visible": "Uneko unea ikusgai",
+      "footer": "{{points}} puntu · agregazioa: {{aggregation}} · egin klik grafikoan une horretara joateko",
+      "axis_time": "Denbora",
+      "axis_value": "Balioa"
     },
     "sensor_age": {
       "legend": "Sentsoreak: kolorea azken datuaren antzinatasuna da. Ez du esaten sentsorea ondo dagoen.",
@@ -2208,6 +2244,8 @@
       "delete_success": "{{count}} entitate ondo ezabatu d(ir)a",
       "delete_incomplete": "Ezabatuak: {{deleted}}. Ezabatu gabe: {{failed}}.",
       "delete_not_allowed": "Ez duzu horiek ezabatzeko baimenik: erregistratutako ekipo bat administratzaile batek edo teknikari instalatzaile batek bakarrik ezaba dezake.",
+      "load_error": "Ezin izan dira aktiboak kargatu",
+      "load_incomplete": "Ezin izan dira aktibo guztiak kargatu.",
       "delete_error": "Errorea entitateak ezabatzean",
       "export_empty": "Ez dago esportatzeko asset-ik",
       "extra_parcels_one": "+{{count}} lursail",
@@ -2372,7 +2410,31 @@
   },
   "save_changes_error": "Errorea aldaketak gordetzean",
   "parcelAgroStatus": {
-    "load_error": "Ezin izan da lursailaren egoera agronomikoa kargatu. Saiatu berriro geroago."
+    "load_error": "Ezin izan da lursailaren egoera agronomikoa kargatu. Saiatu berriro geroago.",
+    "title": "Baldintza agronomikoak",
+    "source_sensor": "Sentsorea",
+    "source_model": "Eredua",
+    "source_sensor_title": "Lursaileko sentsore baten datuak",
+    "source_model_title": "Eredu meteorologikoaren datuak",
+    "spraying_optimal": "Egokia ihinztatzeko",
+    "spraying_caution": "Kontuz: muga-baldintzak",
+    "spraying_not_suitable": "Ez da gomendatzen",
+    "workability_optimal": "Lurra lantzeko moduan",
+    "workability_too_wet": "Lurra hezeegi",
+    "workability_too_dry": "Lurra lehorregi",
+    "workability_caution": "Kontuz",
+    "irrigation_satisfied": "Ur-beharra beteta",
+    "irrigation_alert": "Alerta: zaindu",
+    "irrigation_deficit": "Ur-defizita",
+    "not_applicable": "Ez dagokio",
+    "unknown": "Daturik ez",
+    "no_data": "Datu klimatologikorik ez",
+    "water_balance_3d": "3 eguneko ur-balantzea: {{value}} mm",
+    "detailed": "Metrika xeheak",
+    "temperature": "Tenperatura:",
+    "humidity": "Hezetasuna:",
+    "water_balance": "Ur-balantzea:",
+    "updated": "Eguneratua: {{when}}"
   },
   "parcelModules": {
     "title": "Lursailaren zerbitzuak",

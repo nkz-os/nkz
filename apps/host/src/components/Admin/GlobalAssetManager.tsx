@@ -5,6 +5,7 @@ import { useAuth } from '@/context/KeycloakAuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import api from '@/services/api';
 import { Button, Input } from '@nekazari/ui-kit';
+import { failureMessage } from '@/utils/requestFailure';
 
 interface Asset {
     key: string;
@@ -82,8 +83,7 @@ export const GlobalAssetManager: React.FC = () => {
             const list = (response.data.assets || []).map(normalizePublicAsset);
             setAssets(list);
         } catch (err: unknown) {
-            const e = err as { response?: { data?: { error?: string } } };
-            setError(e.response?.data?.error || 'Failed to load public assets.');
+            setError(failureMessage(t, err, t('admin.assets_public_load_error')));
         } finally {
             setLoading(false);
         }
@@ -97,8 +97,7 @@ export const GlobalAssetManager: React.FC = () => {
             const list = (response.data.assets || []).map(normalizeTenantAsset);
             setTenantAssets(list);
         } catch (err: unknown) {
-            const e = err as { response?: { data?: { error?: string } } };
-            setError(e.response?.data?.error || 'Failed to load tenant assets.');
+            setError(failureMessage(t, err, t('admin.assets_tenant_load_error')));
         } finally {
             setTenantLoading(false);
         }
@@ -174,8 +173,7 @@ export const GlobalAssetManager: React.FC = () => {
                 loadTenantAssets();
             }
         } catch (err: unknown) {
-            const e = err as { response?: { data?: { error?: string } } };
-            setError(e.response?.data?.error || 'Failed to upload asset.');
+            setError(failureMessage(t, err, t('admin.asset_upload_error'), { withStatedReason: true }));
         } finally {
             setUploading(false);
         }
@@ -195,8 +193,7 @@ export const GlobalAssetManager: React.FC = () => {
             setSuccess('Asset deleted successfully.');
             loadPublicAssets();
         } catch (err: unknown) {
-            const e = err as { response?: { data?: { error?: string } } };
-            setError(e.response?.data?.error || 'Failed to delete asset.');
+            setError(failureMessage(t, err, t('admin.asset_delete_error')));
         }
     };
 
@@ -217,8 +214,7 @@ export const GlobalAssetManager: React.FC = () => {
             setSuccess('Tenant asset deleted successfully.');
             loadTenantAssets();
         } catch (err: unknown) {
-            const e = err as { response?: { data?: { error?: string } } };
-            setError(e.response?.data?.error || 'Failed to delete asset.');
+            setError(failureMessage(t, err, t('admin.asset_delete_error')));
         }
     };
 

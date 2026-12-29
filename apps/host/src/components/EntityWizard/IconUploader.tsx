@@ -3,6 +3,7 @@ import { Upload, X, Image as ImageIcon, Check, Loader2 } from 'lucide-react';
 import { uploadToMinIO, isValidIconFile, getMaxFileSizeMB, UploadProgress } from '@/utils/minioAssets';
 import { Button, Input } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { failureMessage } from '@/utils/requestFailure';
 
 interface IconUploaderProps {
   currentIconUrl?: string;
@@ -65,7 +66,7 @@ export const IconUploader: React.FC<IconUploaderProps> = ({
       onUpload(url);
       setPreview(url);
     } catch (err: any) {
-      setError(err.message || t('wizard.upload.icon_failed'));
+      setError(failureMessage(t, err, t('wizard.upload.icon_failed'), { withStatedReason: true }));
       setPreview(null);
     } finally {
       setUploading(false);

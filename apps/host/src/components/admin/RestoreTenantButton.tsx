@@ -4,6 +4,8 @@ import { RotateCcw, Loader2 } from 'lucide-react';
 import client from '@/services/api';
 import { Button } from '@nekazari/ui-kit';
 import { useToastContext } from '@/context/ToastContext';
+import { failureMessage } from '@/utils/requestFailure';
+import { logger } from '@/utils/logger';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Props {
@@ -26,7 +28,8 @@ export const RestoreTenantButton: React.FC<Props> = ({ tenantId, onRestored }) =
       }
       onRestored();
     } catch (e: any) {
-      toast.error(e?.response?.data?.error || t('admin.restore_failed'));
+      logger.error('Error restoring tenant:', e);
+      toast.error(failureMessage(t, e, t('admin.restore_failed'), { withStatedReason: 'conflict' }));
     } finally {
       setRestoring(false);
       setConfirming(false);

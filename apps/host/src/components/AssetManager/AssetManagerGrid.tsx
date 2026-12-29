@@ -90,6 +90,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
     isLoading,
     isRefreshing,
     error,
+    incomplete,
     filters,
     setFilters,
     resetFilters,
@@ -458,6 +459,17 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
 
       {/* Content */}
       <div className="flex-1 overflow-hidden flex flex-col">
+        {/* Some reads failed: what is listed is not everything */}
+        {!isLoading && !error && incomplete && (
+          <div role="alert" className="flex items-center gap-2 px-4 py-2 bg-nkz-warning-soft text-sm text-nkz-warning-strong border-b border-nkz-border">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span className="flex-1">{t('entities.assets.load_incomplete')}</span>
+            <Button variant="ghost" onClick={() => refresh()} className="text-sm underline">
+              {t('entities.assets.retry')}
+            </Button>
+          </div>
+        )}
+
         {/* Loading State */}
         {isLoading && (
           <div className="flex items-center justify-center h-full">
@@ -597,7 +609,8 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
         {/* Grid View */}
         {!isLoading && !error && filteredAssets.length > 0 && viewMode === 'grid' && (
           <div className="h-full overflow-auto p-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {/* Two columns: the grid lives in the viewer's side panel, whose width does not follow the window. */}
+            <div className="grid grid-cols-2 gap-3">
               {filteredAssets.map(asset => (
                 <AssetGridCard
                   key={asset.id}
@@ -732,7 +745,7 @@ const AssetGridCard: React.FC<AssetGridCardProps> = ({
                 'bg-slate-300'
           }`} />
         <span className="text-xs text-nkz-text-muted capitalize">
-          {asset.statusLabel || asset.status}
+          {asset.statusLabel || t(`entities.status.${asset.status}`, { defaultValue: asset.status })}
         </span>
       </div>
     </div>

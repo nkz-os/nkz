@@ -184,7 +184,23 @@ describe('EntityEditorModal parcel save', () => {
     fireEvent.change(field('editor.field.name'), { target: { value: 'North' } });
     fireEvent.click(screen.getByText('common.save'));
 
-    expect(await screen.findByText('A parcel keeps its geometry; location cannot be removed')).toBeTruthy();
+    expect(await screen.findByText('editor.save_error. A parcel keeps its geometry; location cannot be removed')).toBeTruthy();
+  });
+
+  it('does not show what a failing server says', async () => {
+    parcelApi.updateParcelAttributes.mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 500'), {
+        response: { status: 500, data: { error: 'psycopg2.OperationalError: connection to db-core refused' } },
+      }),
+    );
+    openEditor({ id: PARCEL, type: 'AgriParcel', name: { type: 'Property', value: 'North field' } });
+
+    await waitFor(() => expect(field('editor.field.name').value).toBe('North field'));
+    fireEvent.change(field('editor.field.name'), { target: { value: 'North' } });
+    fireEvent.click(screen.getByText('common.save'));
+
+    expect(await screen.findByText('editor.save_error. failure.unavailable')).toBeTruthy();
+    expect(screen.queryByText(/psycopg2|db-core|status code/)).toBeNull();
   });
 });
 

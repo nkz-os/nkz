@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '@/services/api';
 import { logger } from '@/utils/logger';
+import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
 
 // =============================================================================
@@ -60,7 +61,8 @@ export interface UseTimeseriesReturn {
   isLoadingStats: boolean;
   
   // Error state
-  error: string | null;
+  /** Why the last request failed; the screen words it. The response text stays in the log. */
+  error: FailureReason | null;
   
   // Actions
   fetchData: (options?: Partial<UseTimeseriesOptions>) => Promise<void>;
@@ -140,7 +142,7 @@ export function useTimeseries(options: UseTimeseriesOptions): UseTimeseriesRetur
   
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingStats, setIsLoadingStats] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FailureReason | null>(null);
 
   // ==========================================================================
   // Fetch Data
@@ -148,13 +150,13 @@ export function useTimeseries(options: UseTimeseriesOptions): UseTimeseriesRetur
   
   const fetchData = useCallback(async (overrideOptions?: Partial<UseTimeseriesOptions>) => {
     if (!entityId) {
-      setError('Entity ID is required');
+      setError('unknown');
       return;
     }
 
     const effectiveTimeRange = overrideOptions?.timeRange || timeRange;
     if (!effectiveTimeRange) {
-      setError('Time range is required');
+      setError('unknown');
       return;
     }
 
@@ -214,7 +216,7 @@ export function useTimeseries(options: UseTimeseriesOptions): UseTimeseriesRetur
       }
     } catch (err: any) {
       logger.error('[useTimeseries] Error fetching data:', err);
-      setError(err.response?.data?.error || err.message || 'Failed to fetch timeseries data');
+      setError(failureReason(err));
       setData([]);
     } finally {
       setIsLoading(false);
@@ -227,13 +229,13 @@ export function useTimeseries(options: UseTimeseriesOptions): UseTimeseriesRetur
   
   const fetchStats = useCallback(async (statsTimeRange?: { start_time: string; end_time?: string }) => {
     if (!entityId) {
-      setError('Entity ID is required');
+      setError('unknown');
       return;
     }
 
     const effectiveTimeRange = statsTimeRange || timeRange;
     if (!effectiveTimeRange) {
-      setError('Time range is required');
+      setError('unknown');
       return;
     }
 
@@ -250,7 +252,7 @@ export function useTimeseries(options: UseTimeseriesOptions): UseTimeseriesRetur
       setStats(response.stats || null);
     } catch (err: any) {
       logger.error('[useTimeseries] Error fetching stats:', err);
-      setError(err.response?.data?.error || err.message || 'Failed to fetch statistics');
+      setError(failureReason(err));
       setStats(null);
     } finally {
       setIsLoadingStats(false);

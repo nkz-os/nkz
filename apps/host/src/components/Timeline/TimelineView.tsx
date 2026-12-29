@@ -21,9 +21,11 @@ import {
 import { Line } from 'react-chartjs-2';
 import annotationPlugin from 'chartjs-plugin-annotation';
 import 'chartjs-adapter-date-fns';
-import { es } from 'date-fns/locale';
+import { ca, enGB, es, eu, fr, pt } from 'date-fns/locale';
 import { TrendingUp, RefreshCw, Loader2, AlertCircle } from 'lucide-react';
 import { useTimeseries } from '@/hooks/useTimeseries';
+import { useI18n } from '@/context/I18nContext';
+import { failureText } from '@/utils/requestFailure';
 import { useViewer } from '@/context/ViewerContext';
 import { Button, Input } from '@nekazari/ui-kit';
 
@@ -86,12 +88,17 @@ function calculatePresetTimeRange(preset: TimeRangePreset): { start_time: string
 // Component
 // =============================================================================
 
+/** Dates on the axis follow the language of the page. */
+const DATE_LOCALES: Record<string, typeof es> = { ca, en: enGB, es, eu, fr, pt };
+
 export const TimelineView: React.FC<TimelineViewProps> = ({
   entityId,
   entityType: _entityType,
   entityName,
 }) => {
   const { currentDate, setCurrentDate } = useViewer();
+  const { t, language } = useI18n();
+  const dateLocale = DATE_LOCALES[language] ?? enGB;
   
   const [timeRangePreset, setTimeRangePreset] = useState<TimeRangePreset>('24h');
   const [customStart, setCustomStart] = useState<string>('');
@@ -311,12 +318,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           },
           adapters: {
             date: {
-              locale: es,
+              locale: dateLocale,
             },
           },
           title: {
             display: true,
-            text: 'Tiempo',
+            text: t('viewer.chart.axis_time'),
           },
           grid: {
             color: 'rgba(148, 163, 184, 0.1)',
@@ -325,7 +332,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         y: {
           title: {
             display: true,
-            text: 'Valor',
+            text: t('viewer.chart.axis_value'),
           },
           grid: {
             color: 'rgba(148, 163, 184, 0.1)',
@@ -333,7 +340,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         },
       },
     };
-  }, [currentDate, chartData, timeRangePreset, setCurrentDate, isCurrentTimeInRange]);
+  }, [currentDate, chartData, timeRangePreset, setCurrentDate, isCurrentTimeInRange, dateLocale, t]);
 
   // Handle preset change
   const handlePresetChange = useCallback((preset: TimeRangePreset) => {
@@ -367,7 +374,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       <div className="border border-red-200 rounded-lg p-4 bg-nkz-danger-soft/50">
         <div className="flex items-center gap-2 text-sm text-nkz-danger-strong">
           <AlertCircle className="w-4 h-4" />
-          <span>{error}</span>
+          <span>{failureText(t, t('viewer.telemetry.history_error'), error)}</span>
         </div>
       </div>
     );
@@ -379,15 +386,15 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <TrendingUp className="w-5 h-5 text-nkz-info" />
-          <h3 className="text-lg font-semibold text-slate-800">
-            Histórico - {entityName || entityId}
+          <h3 className="text-lg font-semibold text-nkz-text-primary">
+            {t('viewer.chart.history_of', { name: entityName || entityId })}
           </h3>
         </div>
         <Button variant="ghost"
           onClick={() => fetchData()}
           disabled={isLoading}
-          className="p-2 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors"
-          title="Actualizar"
+          className="p-2 rounded hover:bg-nkz-surface-sunken text-nkz-text-muted hover:text-nkz-text-primary transition-colors"
+          title={t('common.refresh')}
         >
           {isLoading ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -403,41 +410,41 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           onClick={() => handlePresetChange('24h')}
           className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
             timeRangePreset === '24h'
-              ? 'bg-blue-600 text-white'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              ? 'bg-nkz-accent-base text-nkz-text-on-accent'
+              : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
           }`}
         >
-          Últimas 24h
+          {t('viewer.chart.range_24h')}
         </Button>
         <Button variant="ghost"
           onClick={() => handlePresetChange('7d')}
           className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
             timeRangePreset === '7d'
-              ? 'bg-blue-600 text-white'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              ? 'bg-nkz-accent-base text-nkz-text-on-accent'
+              : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
           }`}
         >
-          Semana
+          {t('viewer.chart.range_7d')}
         </Button>
         <Button variant="ghost"
           onClick={() => handlePresetChange('30d')}
           className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
             timeRangePreset === '30d'
-              ? 'bg-blue-600 text-white'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              ? 'bg-nkz-accent-base text-nkz-text-on-accent'
+              : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
           }`}
         >
-          Mes
+          {t('viewer.chart.range_30d')}
         </Button>
         <Button variant="ghost"
           onClick={() => handlePresetChange('custom')}
           className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
             timeRangePreset === 'custom'
-              ? 'bg-blue-600 text-white'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              ? 'bg-nkz-accent-base text-nkz-text-on-accent'
+              : 'bg-nkz-surface-sunken text-nkz-text-secondary hover:bg-nkz-border'
           }`}
         >
-          Personalizado
+          {t('viewer.chart.range_custom')}
         </Button>
       </div>
 
@@ -445,29 +452,29 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       {timeRangePreset === 'custom' && (
         <div className="flex gap-2 items-center">
           <div className="flex-1">
-            <label className="text-xs text-slate-600 mb-1 block">Desde</label>
+            <label className="text-xs text-nkz-text-secondary mb-1 block">{t('viewer.chart.from')}</label>
             <Input
               type="datetime-local"
               value={customStart}
               onChange={(e: any) => setCustomStart(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
+              className="w-full px-3 py-1.5 text-sm border border-nkz-border rounded-lg"
             />
           </div>
           <div className="flex-1">
-            <label className="text-xs text-slate-600 mb-1 block">Hasta</label>
+            <label className="text-xs text-nkz-text-secondary mb-1 block">{t('viewer.chart.to')}</label>
             <Input
               type="datetime-local"
               value={customEnd}
               onChange={(e: any) => setCustomEnd(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
+              className="w-full px-3 py-1.5 text-sm border border-nkz-border rounded-lg"
             />
           </div>
           <Button
             onClick={handleApplyCustomRange}
             disabled={!customStart || isLoading}
-            className="px-4 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-1.5 bg-nkz-accent-base text-nkz-text-on-accent text-sm rounded-lg hover:bg-nkz-accent-strong disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Aplicar
+            {t('viewer.chart.apply')}
           </Button>
         </div>
       )}
@@ -475,14 +482,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       {/* Attribute Selection */}
       {availableAttributes.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          <span className="text-xs text-slate-600 self-center">Atributos:</span>
+          <span className="text-xs text-nkz-text-secondary self-center">{t('viewer.chart.attributes')}</span>
           {availableAttributes.map(attr => (
             <label
               key={attr}
               className={`px-3 py-1.5 text-sm rounded-lg cursor-pointer transition-colors ${
                 selectedAttributes.includes(attr)
-                  ? 'bg-nkz-info-soft text-nkz-info border border-blue-300'
-                  : 'bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200'
+                  ? 'bg-nkz-info-soft text-nkz-info-strong border border-nkz-info'
+                  : 'bg-nkz-surface-sunken text-nkz-text-secondary border border-nkz-border hover:bg-nkz-border'
               }`}
             >
               <Input
@@ -498,16 +505,16 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       )}
 
       {/* Chart */}
-      <div className="border border-slate-200 rounded-lg p-4 bg-gradient-to-br from-white to-slate-50/50 shadow-sm" style={{ height: '350px' }}>
+      <div className="border border-nkz-border rounded-lg p-4 bg-nkz-surface shadow-sm" style={{ height: '350px' }}>
         {isLoading && data.length === 0 ? (
           <div className="flex items-center justify-center h-full">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-            <span className="ml-2 text-slate-600">Cargando datos...</span>
+            <Loader2 className="w-6 h-6 animate-spin text-nkz-info" />
+            <span className="ml-2 text-nkz-text-secondary">{t('viewer.chart.loading')}</span>
           </div>
         ) : data.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-slate-500">
-            <TrendingUp className="w-12 h-12 text-slate-300 mb-2" />
-            <p className="text-sm">No hay datos disponibles para el rango seleccionado</p>
+          <div className="flex flex-col items-center justify-center h-full text-nkz-text-muted">
+            <TrendingUp className="w-12 h-12 text-nkz-border mb-2" />
+            <p className="text-sm">{t('viewer.chart.no_data')}</p>
           </div>
         ) : (
           <div className="relative h-full">
@@ -519,7 +526,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             {/* Current time indicator info */}
             {isCurrentTimeInRange && (
               <div className="absolute top-2 right-2 px-2 py-1 bg-nkz-danger/90 text-white text-xs rounded shadow-sm animate-pulse">
-                Tiempo actual visible
+                {t('viewer.chart.now_visible')}
               </div>
             )}
           </div>
@@ -527,12 +534,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       </div>
 
       {/* Info */}
-      <div className="text-xs text-slate-500 text-center">
+      <div className="text-xs text-nkz-text-muted text-center">
         {data.length > 0 && (
-          <>
-            {data.length} puntos de datos • Agregación: {aggregation} • 
-            Haz clic en el gráfico para saltar a ese momento
-          </>
+          t('viewer.chart.footer', { points: data.length, aggregation })
         )}
       </div>
     </div>

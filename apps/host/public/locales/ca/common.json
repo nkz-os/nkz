@@ -100,7 +100,31 @@
   "save_changes": "Desar Canvis",
   "saved_successfully": "Desat correctament",
   "parcelAgroStatus": {
-    "load_error": "No s'ha pogut carregar l'estat agronòmic de la parcel·la. Torna-ho a provar més tard."
+    "load_error": "No s'ha pogut carregar l'estat agronòmic de la parcel·la. Torna-ho a provar més tard.",
+    "title": "Condicions agronòmiques",
+    "source_sensor": "Sensor",
+    "source_model": "Model",
+    "source_sensor_title": "Dades d'un sensor a la parcel·la",
+    "source_model_title": "Dades de model meteorològic",
+    "spraying_optimal": "Òptim per polvoritzar",
+    "spraying_caution": "Precaució: condicions límit",
+    "spraying_not_suitable": "No recomanat",
+    "workability_optimal": "Sòl en bona saó",
+    "workability_too_wet": "Sòl massa humit",
+    "workability_too_dry": "Sòl massa sec",
+    "workability_caution": "Precaució",
+    "irrigation_satisfied": "Reg satisfet",
+    "irrigation_alert": "Alerta: vigilar",
+    "irrigation_deficit": "Dèficit hídric",
+    "not_applicable": "No aplica",
+    "unknown": "Sense dades",
+    "no_data": "Sense dades climatològiques",
+    "water_balance_3d": "Balanç hídric 3 dies: {{value}} mm",
+    "detailed": "Mètriques detallades",
+    "temperature": "Temperatura:",
+    "humidity": "Humitat:",
+    "water_balance": "Balanç hídric:",
+    "updated": "Actualitzat: {{when}}"
   },
   "parcelModules": {
     "title": "Serveis de la parcel·la",
@@ -190,6 +214,28 @@
     "confirm_delete_user": "Segur que vols suprimir l'usuari '{{email}}'?",
     "delete_user": "Suprimeix l'usuari",
     "user_deleted": "Usuari suprimit correctament",
+    "users_load_error": "No s'han pogut carregar els usuaris",
+    "password_reset_error": "No s'ha pogut restablir la contrasenya",
+    "roles_update_error": "No s'han pogut actualitzar els rols",
+    "user_assign_error": "No s'ha pogut assignar l'usuari",
+    "tenant_config_load_error": "No s'ha pogut carregar la configuració del tenant",
+    "landing_update_error": "No s'ha pogut canviar el mode de la portada",
+    "assets_public_load_error": "No s'han pogut carregar els recursos públics",
+    "assets_tenant_load_error": "No s'han pogut carregar els recursos del tenant",
+    "asset_upload_error": "No s'ha pogut pujar el recurs",
+    "asset_delete_error": "No s'ha pogut eliminar el recurs",
+    "module_visibility_load_error": "No s'ha pogut carregar la visibilitat dels mòduls",
+    "limits_load_error": "No s'han pogut carregar els límits",
+    "audit_load_error": "No s'ha pogut carregar el registre d'auditoria",
+    "inventory_load_error": "No s'han pogut llegir les dades del tenant",
+    "suspend_error": "No s'ha pogut suspendre el tenant",
+    "purge_error": "La purga no ha acabat",
+    "credentials_load_error": "No s'han pogut carregar les credencials",
+    "credentials_save_error": "No s'han pogut desar les credencials de {{service}}",
+    "credential_save_error": "No s'ha pogut desar la credencial",
+    "credential_delete_error": "No s'ha pogut eliminar la credencial",
+    "credentials_incomplete": "Revisa les credencials: falta un camp obligatori o no és vàlid.",
+    "credential_name_taken": "Ja existeix una credencial amb aquest nom.",
     "user_delete_error": "Error en suprimir l'usuari",
     "confirm_revoke_code": "Segur que vols revocar aquest codi d'activació?",
     "revoke_code": "Revoca el codi",
@@ -222,7 +268,7 @@
     "confirm_restore": "Confirma la recuperació",
     "suspend_partial": "Tenant suspès, però algun usuari o sensor no s'ha pogut tancar. Recupera'l i torna'l a suspendre.",
     "restore_partial": "Tenant recuperat, però algun usuari o sensor no s'ha pogut reobrir. Suspèn-lo i torna'l a recuperar.",
-    "restore_failed": "No s'ha pogut recuperar el tenant. Torna-ho a provar.",
+    "restore_failed": "No s'ha pogut recuperar el tenant",
     "reset_password": "Restableix la contrasenya",
     "confirm_reset_password": "Vols restablir la contrasenya d'aquest usuari? Es generarà una contrasenya temporal.",
     "tenant_column": "Tenant",
@@ -758,6 +804,7 @@
       "change": "Canviar",
       "select_parcel": "Seleccionar parcel·la",
       "search": "Cercar",
+      "search_error": "No s'han pogut cercar municipis",
       "search_municipality_placeholder": "Cercar municipi...",
       "no_municipalities_found": "No s'han trobat municipis",
       "error": "Error",
@@ -1573,6 +1620,7 @@
     "view_terms": "Veure els termes i condicions"
   },
   "registration": {
+    "failed": "No s'ha pogut completar el registre",
     "unavailable": "El registre no està disponible en aquest moment. Torna-ho a provar més tard.",
     "processing": "Processant el registre...",
     "creating": "Creant el compte i els recursos...",
@@ -1670,6 +1718,7 @@
     "latitude": "Latitud",
     "longitude": "Longitud",
     "location_hint": "Coordenades GPS utilitzades com a centre per defecte al visor.",
+    "profile_update_failed": "No s'ha pogut actualitzar el perfil",
     "profile_updated": "Perfil actualitzat correctament.",
     "save_changes": "Desa els canvis",
     "profile": {
@@ -1871,6 +1920,8 @@
     "no_roles": "Sense rols assignats"
   },
   "editor": {
+    "load_error": "No s'ha pogut carregar l'entitat",
+    "save_error": "No s'han pogut desar els canvis",
     "title": "Edita l'entitat",
     "unsaved_changes": "Canvis sense desar",
     "confirm_discard": "Vols descartar els canvis?",
@@ -2034,7 +2085,7 @@
     },
     "cadastral": {
       "not_found": "No s'ha trobat informació cadastral per a aquesta ubicació.",
-      "error": "Error al consultar el servei cadastral: {{errorMsg}}"
+      "error": "No s'ha pogut consultar el cadastre"
     },
     "parcel": {
       "new_parcel": "Nova Parcel·la",
@@ -2074,6 +2125,7 @@
       "clear_selection": "Neteja la selecció"
     },
     "telemetry": {
+      "load_error": "No s'ha pogut llegir la telemetria",
       "realtime": "Telemetria en Temps Real",
       "loading": "Carregant telemetria...",
       "no_data": "No hi ha dades de telemetria disponibles",
@@ -2082,6 +2134,7 @@
       "tab_realtime": "Temps Real",
       "tab_historical": "Històric",
       "last_reading": "Última dada: {{age}}",
+      "history_error": "No s'ha pogut llegir l'històric",
       "load_error": "No s'han pogut llegir les dades del sensor",
       "no_time": "Sense hora",
       "age_now": "ara",
@@ -2101,7 +2154,14 @@
       "no_data": "Sense dades en aquest període",
       "load_error": "No s'ha pogut llegir l'històric",
       "extremes": "mín. {{low}} · màx. {{high}}",
-      "bad_range": "Període no vàlid"
+      "bad_range": "Període no vàlid",
+      "history_of": "Històric — {{name}}",
+      "attributes": "Atributs:",
+      "loading": "Carregant dades…",
+      "now_visible": "Moment actual visible",
+      "footer": "{{points}} punts · agregació: {{aggregation}} · fes clic al gràfic per saltar a aquell moment",
+      "axis_time": "Temps",
+      "axis_value": "Valor"
     },
     "sensor_age": {
       "legend": "Sensors: color segons l'antiguitat de l'última dada. No indica si el sensor està bé.",
@@ -2234,6 +2294,8 @@
       "delete_success": "{{count}} entitat(s) eliminada(es) correctament",
       "delete_incomplete": "Eliminades: {{deleted}}. Sense eliminar: {{failed}}.",
       "delete_not_allowed": "No tens permís per eliminar-les: un equip registrat només l'elimina un administrador o un tècnic instal·lador.",
+      "load_error": "No s'han pogut carregar els actius",
+      "load_incomplete": "No s'han pogut carregar tots els actius.",
       "delete_error": "Error en eliminar entitats",
       "export_empty": "No hi ha assets per exportar",
       "extra_parcels_one": "+{{count}} parcel·la",

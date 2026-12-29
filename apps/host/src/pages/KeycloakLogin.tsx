@@ -82,15 +82,15 @@ const KeycloakLogin: React.FC = () => {
   }, [isAuthenticated, isLoading]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-green-100">
-      <div className="bg-white rounded-xl shadow-xl p-8 text-center max-w-lg w-full mx-4">
+    <div className="min-h-screen flex items-center justify-center bg-nkz-bg-secondary bg-gradient-to-br from-nkz-accent-soft/30 to-nkz-accent-soft/10">
+      <div className="bg-nkz-surface rounded-xl shadow-xl p-8 text-center max-w-lg w-full mx-4">
         <div className="inline-flex items-center justify-center w-16 h-16 bg-green-600 rounded-full mb-4">
           <Lock className="w-8 h-8 text-white" />
         </div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">
+        <h1 className="text-2xl font-bold text-nkz-text-primary mb-2">
           {sessionExpired ? t('auth.session_expired_title') : t('auth.connecting_to_keycloak')}
         </h1>
-        <p className="text-gray-600 mb-6">{status}</p>
+        <p className="text-nkz-text-secondary mb-6">{status}</p>
         <div className="flex items-center justify-center mb-6">
           <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-600"></div>
         </div>
@@ -112,14 +112,14 @@ const KeycloakLogin: React.FC = () => {
           </Button>
           <Link
             to="/forgot-password"
-            className="text-sm text-gray-600 hover:text-gray-900 transition underline"
+            className="text-sm text-nkz-text-secondary hover:text-nkz-text-primary transition underline"
           >
             {t('auth.forgot_password_link')}
           </Link>
           <div className="border-t border-nkz-border pt-3 mt-2 w-full">
             <Link
               to="/register"
-              className="w-full block px-6 py-3 bg-white border-2 border-green-600 text-nkz-success-strong rounded-lg hover:bg-nkz-success-soft transition font-medium text-center"
+              className="w-full block px-6 py-3 bg-nkz-surface border-2 border-nkz-success text-nkz-success-strong rounded-lg hover:bg-nkz-success-soft transition font-medium text-center"
             >
               {t('auth.create_free_account')}
             </Link>

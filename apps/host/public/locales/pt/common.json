@@ -100,7 +100,31 @@
   "save_changes": "Salvar Alterações",
   "saved_successfully": "Salvo com sucesso",
   "parcelAgroStatus": {
-    "load_error": "Não foi possível carregar o estado agronómico da parcela. Tente novamente mais tarde."
+    "load_error": "Não foi possível carregar o estado agronómico da parcela. Tente novamente mais tarde.",
+    "title": "Condições agronómicas",
+    "source_sensor": "Sensor",
+    "source_model": "Modelo",
+    "source_sensor_title": "Dados de um sensor na parcela",
+    "source_model_title": "Dados de modelo meteorológico",
+    "spraying_optimal": "Ótimo para pulverizar",
+    "spraying_caution": "Precaução: condições limite",
+    "spraying_not_suitable": "Não recomendado",
+    "workability_optimal": "Solo em boa sazão",
+    "workability_too_wet": "Solo demasiado húmido",
+    "workability_too_dry": "Solo demasiado seco",
+    "workability_caution": "Precaução",
+    "irrigation_satisfied": "Rega satisfeita",
+    "irrigation_alert": "Alerta: vigiar",
+    "irrigation_deficit": "Défice hídrico",
+    "not_applicable": "Não aplicável",
+    "unknown": "Sem dados",
+    "no_data": "Sem dados climatológicos",
+    "water_balance_3d": "Balanço hídrico 3 dias: {{value}} mm",
+    "detailed": "Métricas detalhadas",
+    "temperature": "Temperatura:",
+    "humidity": "Humidade:",
+    "water_balance": "Balanço hídrico:",
+    "updated": "Atualizado: {{when}}"
   },
   "parcelModules": {
     "title": "Serviços da parcela",
@@ -190,6 +214,28 @@
     "confirm_delete_user": "Tem a certeza de que pretende eliminar o utilizador '{{email}}'?",
     "delete_user": "Eliminar utilizador",
     "user_deleted": "Utilizador eliminado com sucesso",
+    "users_load_error": "Não foi possível carregar os utilizadores",
+    "password_reset_error": "Não foi possível repor a palavra-passe",
+    "roles_update_error": "Não foi possível atualizar as funções",
+    "user_assign_error": "Não foi possível atribuir o utilizador",
+    "tenant_config_load_error": "Não foi possível carregar a configuração do tenant",
+    "landing_update_error": "Não foi possível alterar o modo da página inicial",
+    "assets_public_load_error": "Não foi possível carregar os recursos públicos",
+    "assets_tenant_load_error": "Não foi possível carregar os recursos do tenant",
+    "asset_upload_error": "Não foi possível enviar o recurso",
+    "asset_delete_error": "Não foi possível eliminar o recurso",
+    "module_visibility_load_error": "Não foi possível carregar a visibilidade dos módulos",
+    "limits_load_error": "Não foi possível carregar os limites",
+    "audit_load_error": "Não foi possível carregar o registo de auditoria",
+    "inventory_load_error": "Não foi possível ler os dados do tenant",
+    "suspend_error": "Não foi possível suspender o tenant",
+    "purge_error": "A purga não terminou",
+    "credentials_load_error": "Não foi possível carregar as credenciais",
+    "credentials_save_error": "Não foi possível guardar as credenciais de {{service}}",
+    "credential_save_error": "Não foi possível guardar a credencial",
+    "credential_delete_error": "Não foi possível eliminar a credencial",
+    "credentials_incomplete": "Reveja as credenciais: falta um campo obrigatório ou não é válido.",
+    "credential_name_taken": "Já existe uma credencial com esse nome.",
     "user_delete_error": "Erro ao eliminar utilizador",
     "confirm_revoke_code": "Tem a certeza de que pretende revogar este código de ativação?",
     "revoke_code": "Revogar código",
@@ -222,7 +268,7 @@
     "confirm_restore": "Confirmar recuperação",
     "suspend_partial": "Tenant suspenso, mas não foi possível fechar algum utilizador ou sensor. Recupere-o e suspenda-o novamente.",
     "restore_partial": "Tenant recuperado, mas não foi possível reabrir algum utilizador ou sensor. Suspenda-o e recupere-o novamente.",
-    "restore_failed": "Não foi possível recuperar o tenant. Tente novamente.",
+    "restore_failed": "Não foi possível recuperar o tenant",
     "reset_password": "Repor palavra-passe",
     "confirm_reset_password": "Repor a palavra-passe deste utilizador? Será gerada uma palavra-passe temporária.",
     "tenant_column": "Tenant",
@@ -758,6 +804,7 @@
       "change": "Mudar",
       "select_parcel": "Selecionar parcela",
       "search": "Pesquisar",
+      "search_error": "Não foi possível pesquisar municípios",
       "search_municipality_placeholder": "Pesquisar município...",
       "no_municipalities_found": "Nenhum município encontrado",
       "error": "Erro",
@@ -1573,6 +1620,7 @@
     "view_terms": "Ver termos e condições"
   },
   "registration": {
+    "failed": "Não foi possível concluir o registo",
     "unavailable": "O registo não está disponível neste momento. Tente novamente mais tarde.",
     "processing": "A processar registo...",
     "creating": "A criar conta e recursos...",
@@ -1670,6 +1718,7 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "location_hint": "Coordenadas GPS usadas como centro predefinido no visualizador.",
+    "profile_update_failed": "Não foi possível atualizar o perfil",
     "profile_updated": "Perfil atualizado com sucesso.",
     "save_changes": "Guardar alterações",
     "profile": {
@@ -1871,6 +1920,8 @@
     "no_roles": "Sem funções atribuídas"
   },
   "editor": {
+    "load_error": "Não foi possível carregar a entidade",
+    "save_error": "Não foi possível guardar as alterações",
     "title": "Editar entidade",
     "unsaved_changes": "Alterações por guardar",
     "confirm_discard": "Descartar alterações?",
@@ -2034,7 +2085,7 @@
     },
     "cadastral": {
       "not_found": "Nenhuma informação cadastral encontrada para esta localização.",
-      "error": "Erro do serviço cadastral: {{errorMsg}}"
+      "error": "Não foi possível consultar o cadastro"
     },
     "parcel": {
       "new_parcel": "Nova Parcela",
@@ -2074,6 +2125,7 @@
       "clear_selection": "Limpar seleção"
     },
     "telemetry": {
+      "load_error": "Não foi possível ler a telemetria",
       "realtime": "Telemetria em Tempo Real",
       "loading": "A carregar telemetria...",
       "no_data": "Nenhum dado de telemetria disponível",
@@ -2082,6 +2134,7 @@
       "tab_realtime": "Tempo Real",
       "tab_historical": "Histórico",
       "last_reading": "Último dado: {{age}}",
+      "history_error": "Não foi possível ler o histórico",
       "load_error": "Não foi possível ler os dados do sensor",
       "no_time": "Sem hora",
       "age_now": "agora",
@@ -2101,7 +2154,14 @@
       "no_data": "Sem dados neste período",
       "load_error": "Não foi possível ler o histórico",
       "extremes": "mín. {{low}} · máx. {{high}}",
-      "bad_range": "Período inválido"
+      "bad_range": "Período inválido",
+      "history_of": "Histórico — {{name}}",
+      "attributes": "Atributos:",
+      "loading": "A carregar dados…",
+      "now_visible": "Momento atual visível",
+      "footer": "{{points}} pontos · agregação: {{aggregation}} · clique no gráfico para saltar para esse momento",
+      "axis_time": "Tempo",
+      "axis_value": "Valor"
     },
     "sensor_age": {
       "legend": "Sensores: cor segundo a antiguidade do último dado. Não indica se o sensor está bem.",
@@ -2234,6 +2294,8 @@
       "delete_success": "{{count}} entidade(s) excluída(s) com sucesso",
       "delete_incomplete": "Eliminadas: {{deleted}}. Por eliminar: {{failed}}.",
       "delete_not_allowed": "Não tem permissão para as eliminar: um equipamento registado só pode ser eliminado por um administrador ou um técnico instalador.",
+      "load_error": "Não foi possível carregar os ativos",
+      "load_incomplete": "Não foi possível carregar todos os ativos.",
       "delete_error": "Erro ao excluir entidades",
       "export_empty": "Não há recursos para exportar",
       "extra_parcels_one": "+{{count}} parcela",

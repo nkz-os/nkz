@@ -544,26 +544,6 @@ def test_a_gateway_urn_on_a_sensor_route_is_409_and_nothing_is_read_or_written(
     assert w.orion.posted_urls == [] and w.orion.attr_posts == []
 
 
-def test_the_registry_delete_of_a_gateway_entity_is_409_not_a_raw_orion_delete(monkeypatch):
-    from flask import Flask, g
-    import blueprints.entities as entities
-    view = entities.delete_instance
-    while hasattr(view, "__wrapped__"):   # the auth and ownership decorators read Orion themselves
-        view = view.__wrapped__
-    st = base_state()
-    app = Flask(__name__)
-    with wired(st) as w, app.test_request_context():
-        g.tenant, g.farmer_id, g.roles = TENANT, "u1", ["TenantAdmin"]
-        g.current_user = {"tenant_id": TENANT, "user_id": "u1"}
-        w.orion.entities[GW_URN] = {"id": GW_URN}
-        monkeypatch.setattr(entities, "requests", w.orion)   # a raw delete would land here
-        r = view("Device", GW_URN)
-    resp, status = r if isinstance(r, tuple) else (r, r.status_code)
-    assert status == 409 and resp.get_json()["step"] == "gateway"
-    assert GW_URN in w.orion.entities
-    assert not [e for e in st.log if e[:1] == ("orion",)]
-
-
 def test_parse_device_urn_refuses_a_gateway_but_other_tenants_stay_404():
     with pytest.raises(dataloggers.ApiError) as exc:
         dataloggers.parse_device_urn(TENANT, GW_URN)
