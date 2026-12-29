@@ -76,7 +76,7 @@ describe('weather stations: wrapped and plain answers', () => {
     expect(station.readings).toMatchObject({ temperature: 21.4, humidity: 63, windSpeed: 2.5 });
   });
 
-  it('falls back to the defaults when an attribute holds neither text nor a number', async () => {
+  it('leaves out a reading whose attribute holds neither text nor a number', async () => {
     serve({
       id: ID,
       type: 'WeatherObserved',
@@ -87,9 +87,10 @@ describe('weather stations: wrapped and plain answers', () => {
     });
     const [station] = await api.listWeatherStations();
     expect(station.name).toBe('Weather Station');
-    expect(station.readings).toEqual({ temperature: 0, humidity: 0, pressure: 1013, windSpeed: 2.5 });
+    expect(station.readings).toEqual({ temperature: undefined, humidity: undefined, pressure: undefined, windSpeed: 2.5, observedAt: undefined });
     render(<WeatherStationsList />);
-    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.getByText('9.0 km/h')).toBeInTheDocument());
+    expect(screen.getAllByText('—')).toHaveLength(2);
     expect(screen.queryByText(/object/i)).not.toBeInTheDocument();
   });
 
@@ -116,5 +117,64 @@ describe('weather stations: wrapped and plain answers', () => {
     render(<WeatherStationsCard weatherStations={stations} canManageDevices={false} onOpenWizard={() => undefined} />);
     expect(screen.getByText('North station')).toBeInTheDocument();
     expect(screen.queryByText(ID)).not.toBeInTheDocument();
+  });
+});
+
+describe('weather stations: no reading is ever made up', () => {
+  beforeEach(() => {
+    get.mockReset();
+    clearApiCache();
+  });
+
+  it('hands out only the readings the station carries, and a zero as a value', async () => {
+    serve({ id: ID, type: 'WeatherObserved', name: 'North station', temperature: { type: 'Property', value: 0 }, windSpeed: 0 });
+    const [station] = await api.listWeatherStations();
+    expect(station.readings).toEqual({ temperature: 0, humidity: undefined, pressure: undefined, windSpeed: 0, observedAt: undefined });
+  });
+
+  it('reads humidity and pressure under their standard names too', async () => {
+    serve({
+      id: ID, type: 'WeatherObserved', name: 'North station',
+      relativeHumidity: { type: 'Property', value: 58 }, atmosphericPressure: { type: 'Property', value: 1002.5 },
+    });
+    const [station] = await api.listWeatherStations();
+    expect(station.readings).toMatchObject({ humidity: 58, pressure: 1002.5 });
+    expect(station.readings?.temperature).toBeUndefined();
+  });
+
+  it('says when the readings were taken: their newest time, else the time of the observation', async () => {
+    serve({
+      ...WRAPPED,
+      humidity: { type: 'Property', value: 63, observedAt: '2026-06-15T10:05:00Z' },
+      dateObserved: { type: 'Property', value: '2026-06-14T00:00:00Z' },
+    });
+    expect((await api.listWeatherStations())[0].readings?.observedAt).toBe('2026-06-15T10:05:00Z');
+    clearApiCache();
+    serve({ ...PLAIN, dateObserved: { type: 'Property', value: { '@type': 'DateTime', '@value': '2026-06-14T08:00:00Z' } } });
+    expect((await api.listWeatherStations())[0].readings?.observedAt).toBe('2026-06-14T08:00:00Z');
+    clearApiCache();
+    serve({ ...PLAIN, dateObserved: 'not a date' });
+    expect((await api.listWeatherStations())[0].readings?.observedAt).toBeUndefined();
+  });
+
+  it('the list keeps a station without readings and shows a dash for each, never a number', async () => {
+    serve({ id: ID, type: 'WeatherObserved', name: 'North station' });
+    render(<WeatherStationsList />);
+    await waitFor(() => expect(screen.getByText('North station')).toBeInTheDocument());
+    expect(screen.getAllByText('—')).toHaveLength(3);
+    expect(screen.queryByText(/°C|%|km\/h/)).not.toBeInTheDocument();
+  });
+
+  it('the list shows zero degrees and calm wind as values, and the time of the reading', async () => {
+    serve({
+      id: ID, type: 'WeatherObserved', name: 'North station',
+      temperature: { type: 'Property', value: 0, observedAt: '2026-06-15T09:51:00Z' }, windSpeed: 0,
+    });
+    render(<WeatherStationsList />);
+    await waitFor(() => expect(screen.getByText('0.0°C')).toBeInTheDocument());
+    expect(screen.getByText('0.0 km/h')).toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(1);
+    const when = new Date('2026-06-15T09:51:00Z').toLocaleString(['en', 'es'], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    expect(screen.getByText(when)).toBeInTheDocument();
   });
 });

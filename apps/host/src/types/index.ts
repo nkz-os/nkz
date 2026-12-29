@@ -192,12 +192,14 @@ export interface WeatherStation extends EntityVisualAttributes {
       coordinates: [number, number];
     };
   };
-  /** Latest readings as plain numbers. */
+  /** Latest readings as plain numbers; one the station does not carry is absent. */
   readings?: {
     temperature?: number;
     humidity?: number;
     pressure?: number;
     windSpeed?: number;
+    /** When they were taken, if the station says so. */
+    observedAt?: string;
   };
   external_id?: string;
   model3d?: string;
