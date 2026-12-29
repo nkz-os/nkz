@@ -77,7 +77,9 @@ export function StepSummary({ placementState }: StepSummaryProps = {}) {
           {formData.geometry && (
             <div>
               <span className="text-nkz-muted">{t('wizard.summary.geometry')}</span>
-              <span className="ml-2 text-nkz-text-primary">{formData.geometry.type}</span>
+              <span className="ml-2 text-nkz-text-primary">
+                {entityType === 'AgriParcel' ? t('wizard.summary.outline_drawn') : formData.geometry.type}
+              </span>
             </div>
           )}
         </div>
