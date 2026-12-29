@@ -2116,7 +2116,9 @@
       "attributes": "Attributes:",
       "loading": "Loading data…",
       "now_visible": "Current time in view",
-      "footer": "{{points}} points · aggregation: {{aggregation}} · click the chart to jump to that moment"
+      "footer": "{{points}} points · aggregation: {{aggregation}} · click the chart to jump to that moment",
+      "axis_time": "Time",
+      "axis_value": "Value"
     },
     "sensor_age": {
       "legend": "Sensors: the colour is the age of the last reading. It does not say whether the sensor is well.",

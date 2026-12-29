@@ -2159,7 +2159,9 @@
       "attributes": "Attributs :",
       "loading": "Chargement des données…",
       "now_visible": "Moment actuel visible",
-      "footer": "{{points}} points · agrégation : {{aggregation}} · cliquez sur le graphique pour aller à ce moment"
+      "footer": "{{points}} points · agrégation : {{aggregation}} · cliquez sur le graphique pour aller à ce moment",
+      "axis_time": "Temps",
+      "axis_value": "Valeur"
     },
     "sensor_age": {
       "legend": "Capteurs : la couleur indique l'ancienneté de la dernière donnée, pas l'état du capteur.",
