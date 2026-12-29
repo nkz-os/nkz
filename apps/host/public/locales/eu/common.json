@@ -350,7 +350,7 @@
     "load_failed": "Ezin izan dira datu hauek kargatu",
     "refresh_failed": "Ezin izan dira datu hauek eguneratu",
     "weather_load_failed": "Ezin izan da eguraldia kargatu",
-    "configure_parcel_weather": "Gutxienez parcela bat konfiguratu nekazaritzako eguraldia ikusteko",
+    "configure_parcel_weather": "Konfiguratu gutxienez lursail bat nekazaritzako eguraldia ikusteko",
     "five_day_forecast": "5 eguneko iragarpena",
     "risk_summary": "Arrisku aktiboak",
     "expiration_date": "Iraungitze-data: {{date}}",
@@ -360,7 +360,7 @@
     "alert_expires_info": "ℹ️ Zure plana {{days}} egunetan iraungiko da. Laster berritzea gomendatzen da.",
     "alert_expires_soft": "ℹ️ Zure plana {{days}} egunetan iraungiko da.",
     "renew_subscription": "Berritu",
-    "registered_parcels": "Erregistratutako parcelak",
+    "registered_parcels": "Erregistratutako lursailak",
     "monitoring": "Baserritik monitorizazioa",
     "area": "{{current}} / {{limit}} ha",
     "area_label": "{{area}} ha",
@@ -370,11 +370,11 @@
     "total_robots": "Robot guztira",
     "active_count": "{{count}} aktibo",
     "registered_entities": "Erregistratutako entitateak",
-    "entities_summary": "{{parcels}} parcela · {{sensors}} sentsore · {{robots}} robot",
+    "entities_summary": "{{parcels}} lursail · {{sensors}} sentsore · {{robots}} robot",
     "updated_at": "Eguneratua {{time}}",
     "view_all_entities": "Entitate guztiak ikusi",
-    "no_parcels": "Ez dago parcelarik erregistratuta",
-    "add_parcel": "Gehitu parcela",
+    "no_parcels": "Ez dago lursailik erregistratuta",
+    "add_parcel": "Gehitu lursaila",
     "crop_not_specified": "Laborantza zehaztu gabe",
     "environmental_sensors": "Ingurumen-sentsoreak",
     "machines": {
@@ -2103,7 +2103,7 @@
       "theme_dark": "Iluna"
     },
     "focus": {
-      "enter": "Parcela enfokatu",
+      "enter": "Lursaila enfokatu",
       "exit": "Irten fokotik"
     },
     "cadastral": {
