@@ -67,6 +67,12 @@ interface KeycloakAuthProviderProps {
   children: ReactNode;
 }
 
+/** Pages anyone opens without a session: no silent session check on them, and no "session expired" when it is refused. */
+export const PUBLIC_ROUTES = ['/', '/login', '/activate', '/register', '/forgot-password'];
+
+/** Whether a path is one of them, with or without a trailing slash. */
+export const isPublicPath = (pathname: string): boolean => PUBLIC_ROUTES.includes(pathname.replace(/\/+$/, '') || '/');
+
 export const AuthProvider: React.FC<KeycloakAuthProviderProps> = ({ children }) => {
   const [keycloak, setKeycloak] = useState<Keycloak | null>(null);
   const [user, setUser] = useState<KeycloakUser | null>(null);
@@ -794,11 +800,11 @@ export const AuthProvider: React.FC<KeycloakAuthProviderProps> = ({ children }) 
       }
 
       // Si hay error, manejar el error (solo una vez para evitar bucles)
-      // PERO: si estamos en una ruta pública (/, /login, /activate, /forgot-password), 
+      // PERO: si estamos en una ruta pública (PUBLIC_ROUTES),
       // NO procesar el error automáticamente - dejar que el usuario haga clic en Login
       if (hasError) {
         const errorHash = window.location.hash + window.location.search;
-        const isPublicRoute = ['/', '/login', '/activate', '/forgot-password'].includes(window.location.pathname);
+        const isPublicRoute = isPublicPath(window.location.pathname);
 
         // Verificar si ya procesamos este error
         if (errorProcessedRef.current === errorHash) {
@@ -836,7 +842,7 @@ export const AuthProvider: React.FC<KeycloakAuthProviderProps> = ({ children }) 
     // CRÍTICO: En rutas públicas, NO inicializar Keycloak automáticamente
     // Esto evita navegación automática con prompt=none
     const isPublicRoute = typeof window !== 'undefined' &&
-      ['/', '/login', '/activate', '/forgot-password'].includes(window.location.pathname);
+      isPublicPath(window.location.pathname);
 
     // CRÍTICO: Si ya estamos autenticados (por ejemplo, después de procesar callback),
     // NO hacer nada más - evitar interferencias
