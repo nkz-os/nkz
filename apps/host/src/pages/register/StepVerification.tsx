@@ -207,12 +207,14 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
       {/* OTP Section */}
       {verificationMethod === 'otp' && (
         <div className="space-y-3">
-          <div className="bg-nkz-surface-sunken rounded-nkz-md p-3 text-center">
-            <p className="text-nkz-sm text-nkz-text-secondary">
-              {t('registration.otp_message') || 'We will send a 6-digit code to'}{' '}
-              <strong className="text-nkz-text-primary">{formData.email}</strong>
-            </p>
-          </div>
+          {!otpSent && (
+            <div className="bg-nkz-surface-sunken rounded-nkz-md p-3 text-center">
+              <p className="text-nkz-sm text-nkz-text-secondary">
+                {t('registration.otp_message') || 'We will send a 6-digit code to'}{' '}
+                <strong className="text-nkz-text-primary">{formData.email}</strong>
+              </p>
+            </div>
+          )}
 
           {!otpSent ? (
             <Button

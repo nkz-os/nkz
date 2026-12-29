@@ -1634,7 +1634,7 @@
     "finalizing": "Konfigurazioa amaitzen...",
     "registering": "Erregistratzen...",
     "otp_title": "Egiaztatu zure helbide elektronikoa",
-    "otp_message": "6 digituko kodea bidali dugu helbide honetara:",
+    "otp_message": "6 digituko kodea bidaliko dugu helbide honetara:",
     "otp_instruction": "Sartu hemen behean, zure kontua sortzeko.",
     "otp_label": "Egiaztapen-kodea",
     "verifying": "Egiaztatzen...",
@@ -1670,7 +1670,7 @@
     "create_account": "Sortu kontua",
     "account_created": "Kontua ondo sortu da. Jada saioa hasi dezakezu.",
     "email_exists": "Email hori jadanik erregistratuta dago",
-    "redirect_login": "{{seconds}} segundo barru birbideratuko zaitugu...",
+    "redirect_login": "Saio-hasierara eramango zaitugu {{seconds}} s barru…",
     "go_to_login": "Joan saio-hasierara"
   },
   "auth": {
@@ -2119,6 +2119,15 @@
     "sensor": {
       "iot_sensor": "IoT Sensorea",
       "generic_sensor": "Sensorea Generikoa",
+      "state": {
+        "ok": "Ondo",
+        "active": "Aktibo",
+        "online": "Konektatuta",
+        "working": "Martxan",
+        "offline": "Konexiorik gabe",
+        "inactive": "Inaktibo",
+        "error": "Errorea"
+      },
       "location": "Kokapena",
       "properties": "Propietateak"
     },
@@ -2149,6 +2158,7 @@
       "tab_realtime": "Denbora Erreala",
       "tab_historical": "Historikoa",
       "last_reading": "Azken datua: {{age}}",
+      "pick_magnitude": "Sakatu magnitude bat haren grafikoa ikusteko",
       "history_error": "Ezin izan da historikoa irakurri",
       "load_error": "Ezin izan dira sentsorearen datuak irakurri",
       "no_time": "Ordurik gabe",

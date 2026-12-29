@@ -1684,7 +1684,7 @@
     "finalizing": "Finalitzant la configuració...",
     "registering": "Registrant...",
     "otp_title": "Verifica el teu correu electrònic",
-    "otp_message": "Hem enviat un codi de 6 dígits a",
+    "otp_message": "T'enviarem un codi de 6 dígits a",
     "otp_instruction": "Introdueix-lo a continuació per crear el teu compte.",
     "otp_label": "Codi de verificació",
     "verifying": "Verificant...",
@@ -1720,7 +1720,7 @@
     "create_account": "Crea el compte",
     "account_created": "Compte creat correctament. Ja pots iniciar la sessió.",
     "email_exists": "Aquest correu electrònic ja està registrat",
-    "redirect_login": "Se't redirigirà en {{seconds}} segons...",
+    "redirect_login": "Et portem a l'inici de sessió en {{seconds}} s…",
     "go_to_login": "Vés a l'inici de sessió"
   },
   "auth": {
@@ -2169,6 +2169,15 @@
     "sensor": {
       "iot_sensor": "Sensor IoT",
       "generic_sensor": "Sensor Genèric",
+      "state": {
+        "ok": "Correcte",
+        "active": "Actiu",
+        "online": "En línia",
+        "working": "Funcionant",
+        "offline": "Sense connexió",
+        "inactive": "Inactiu",
+        "error": "Error"
+      },
       "location": "Ubicació",
       "properties": "Propietats"
     },
@@ -2199,6 +2208,7 @@
       "tab_realtime": "Temps Real",
       "tab_historical": "Històric",
       "last_reading": "Última dada: {{age}}",
+      "pick_magnitude": "Prem una magnitud per veure'n el gràfic",
       "history_error": "No s'ha pogut llegir l'històric",
       "load_error": "No s'han pogut llegir les dades del sensor",
       "no_time": "Sense hora",

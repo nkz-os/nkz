@@ -14,6 +14,7 @@ import { failureText } from '@/utils/requestFailure';
 import { ParcelDetailsPanel } from '@/components/parcels/ParcelDetailsPanel';
 import { TimelineView } from '@/components/Timeline/TimelineView';
 import { useTelemetry } from '@/hooks/useTelemetry';
+import { magnitudeName } from '@/utils/deviceMeasurement';
 import { controlledPropertyText, readEntityStatus } from '@/types/assets';
 import { Button } from '@nekazari/ui-kit';
 import {
@@ -91,7 +92,8 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
     }, [entityData]);
 
     // Extract sensor specific info
-    const sensorType = controlledPropertyText(entityData) ||
+    const measured = controlledPropertyText(entityData);
+    const sensorType = (measured && measured.split(', ').map((channel) => magnitudeName(t, channel)).join(', ')) ||
         (entityData['https://smartdatamodels.org/name']?.value ? t('viewer.sensor.iot_sensor') : t('viewer.sensor.generic_sensor'));
 
     const sensorName = entityData.name?.value ||
@@ -101,6 +103,8 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
     const location = entityData.location?.value || entityData.location;
 
     const sensorStatus = readEntityStatus(entityData);
+    // A state the platform knows is named in the page language; any other is shown as it arrives.
+    const stateName = (state: string) => { const key = `viewer.sensor.state.${state}`; const name = t(key); return name === key ? state : name; };
 
     const formatCoordinate = (coord: any) => {
         if (typeof coord === 'number') return coord.toFixed(6);
@@ -119,12 +123,11 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
                         {sensorName}
                     </h3>
                     <p className="text-sm text-nkz-text-muted">{sensorType}</p>
-                    <p className="text-xs text-nkz-text-muted font-mono truncate mt-1">{entityData.id}</p>
                     {sensorStatus && (
                         <span className={`inline-flex items-center px-2.5 py-1 mt-1 rounded-full text-xs font-medium ${['active', 'online', 'working'].includes(sensorStatus)
                             ? 'bg-nkz-success-soft text-nkz-success-strong'
                             : sensorStatus === 'error' ? 'bg-nkz-danger-soft text-nkz-danger-strong' : 'bg-nkz-surface-sunken text-nkz-text-secondary'}`}>
-                            {sensorStatus}
+                            {stateName(sensorStatus)}
                         </span>
                     )}
                 </div>
