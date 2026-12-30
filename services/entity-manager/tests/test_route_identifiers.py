@@ -150,10 +150,11 @@ def test_other_parents_are_refused(orion, parent):
 
 def test_child_zones_are_asked_with_parameters(orion):
     client, get, _ = orion
+    get.side_effect = [_resp(200, {"type": "AgriParcel"}), _resp(200, [])]
     with patch.object(entities.requests, "delete", MagicMock(return_value=_resp(204))):
         client.delete("/entities/parcels/da36ccd2-85d2-4c76-b552-c5c835a987c1", headers={"Authorization": "Bearer t"},
                       environ_base={"HTTP_COOKIE": "nkz_token=t"})
-    call = get.call_args_list[0]
+    call = get.call_args_list[1]
     assert call.args[0].endswith("/ngsi-ld/v1/entities")
     assert call.kwargs["params"] == {
         "type": "AgriParcel", "limit": 100, "options": "keyValues",

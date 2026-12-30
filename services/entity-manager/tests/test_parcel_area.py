@@ -104,7 +104,10 @@ def orion():
         "post": MagicMock(return_value=_resp(201)),
         "patch": MagicMock(return_value=_resp(204)),
     }
-    with patch.object(entities.requests, "post", calls["post"]), \
+    stored = _resp(200)
+    stored.json.return_value = {"id": PARCEL, "type": "AgriParcel"}
+    with patch.object(entities.requests, "get", MagicMock(return_value=stored)), \
+            patch.object(entities.requests, "post", calls["post"]), \
             patch.object(entities.requests, "patch", calls["patch"]), \
             patch.object(entities, "inject_fiware_headers", lambda h, *a, **kw: dict(h)):
         yield calls
