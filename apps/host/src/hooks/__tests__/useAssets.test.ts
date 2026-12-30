@@ -26,7 +26,8 @@ const sdm: Record<string, unknown[]> = {
   ...Object.fromEntries(land.map(entity => [entity.type, [entity]])),
 };
 
-const { api } = vi.hoisted(() => ({
+const { api, deleteParcel } = vi.hoisted(() => ({
+  deleteParcel: vi.fn(),
   api: {
     listRobots: vi.fn(),
     getMachines: vi.fn(),
@@ -39,7 +40,10 @@ const { api } = vi.hoisted(() => ({
 
 vi.mock('@/services/api', () => ({ default: api }));
 vi.mock('@/services/parcelApi', () => ({
-  parcelApi: { listParcels: vi.fn(async () => [{ id: PARCEL, type: 'AgriParcel', name: 'North field' }]) },
+  parcelApi: {
+    listParcels: vi.fn(async () => [{ id: PARCEL, type: 'AgriParcel', name: 'North field' }]),
+    deleteParcel,
+  },
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/context/ToastContext', () => ({ useToastContext: () => ({}) }));
@@ -205,5 +209,28 @@ describe('useAssets deletion', () => {
 
     expect(api.deleteSDMEntity).toHaveBeenCalledTimes(2);
     expect(result.current.selectedAssets.size).toBe(0);
+  });
+
+  it('deletes a parcel through the parcel route and every other land asset through the route of its type', async () => {
+    api.deleteSDMEntity.mockReset();
+    api.deleteSDMEntity.mockResolvedValue(undefined);
+    deleteParcel.mockReset();
+    deleteParcel.mockResolvedValue(undefined);
+    const { result } = await loaded();
+    const farm = land.find(entity => entity.type === 'AgriFarm')!;
+    const zone = land.find(entity => entity.type === 'AgriParcelZone')!;
+    const listed = result.current.assets.map(x => x.id);
+    expect(listed).toEqual(expect.arrayContaining([farm.id, zone.id, PARCEL]));
+
+    await act(async () => { await result.current.deleteAssets([farm.id, zone.id]); });
+
+    expect(api.deleteSDMEntity.mock.calls).toEqual([['AgriFarm', farm.id], ['AgriParcelZone', zone.id]]);
+    expect(deleteParcel).not.toHaveBeenCalled();
+
+    api.deleteSDMEntity.mockClear();
+    await act(async () => { await result.current.deleteAssets([PARCEL]); });
+
+    expect(deleteParcel.mock.calls).toEqual([[PARCEL]]);
+    expect(api.deleteSDMEntity).not.toHaveBeenCalled();
   });
 });

@@ -354,7 +354,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
         if (!asset) return;
         
         // Call appropriate delete API based on type
-        if (asset.type === 'AgriParcel' || asset.category === 'parcels') {
+        if (asset.type === 'AgriParcel') {
           await parcelApi.deleteParcel(id);
         } else {
           await api.deleteSDMEntity(asset.type, id);
