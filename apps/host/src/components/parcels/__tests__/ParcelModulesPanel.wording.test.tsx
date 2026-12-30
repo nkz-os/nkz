@@ -37,6 +37,15 @@ describe('ParcelModulesPanel wording', () => {
     await screen.findByRole('switch');
   });
 
+  it('puts the collapse button inside the heading, with no heading inside a button', async () => {
+    vi.mocked(parcelApi.getParcelModules).mockResolvedValue([]);
+    const { container } = render(<ParcelModulesPanel parcelId={PARCEL} />);
+    await screen.findByRole('switch');
+    const heading = screen.getByRole('heading', { name: 'parcelModules.title' });
+    expect(heading.querySelector('button[aria-expanded="true"]')).not.toBeNull();
+    expect(container.querySelector('button h1, button h2, button h3, button h4, button h5, button h6')).toBeNull();
+  });
+
   it('says an active service once to who can change it: the switch, no badge', async () => {
     vi.mocked(parcelApi.getParcelModules).mockResolvedValue(rows(true));
     render(<ParcelModulesPanel parcelId={PARCEL} />);

@@ -110,21 +110,22 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
 
     return (
         <div className="bg-nkz-surface rounded-lg border border-nkz-border">
-            <ListRow
-                className="p-4 rounded-lg"
-                aria-expanded={!collapsed}
-                onClick={() => setCollapsed((c) => !c)}
-                trailing={collapsed ? (
-                    <ChevronDown className="w-4 h-4 text-nkz-text-secondary" />
-                ) : (
-                    <ChevronUp className="w-4 h-4 text-nkz-text-secondary" />
-                )}
-            >
-                <h4 className="text-sm font-semibold text-nkz-text-primary flex items-center gap-2">
-                    <Layers className="w-4 h-4" />
+            {/* The heading holds the button, not the other way round: a button takes no heading inside. */}
+            <h4 className="text-sm font-semibold text-nkz-text-primary">
+                <ListRow
+                    className="p-4 rounded-lg font-semibold"
+                    aria-expanded={!collapsed}
+                    onClick={() => setCollapsed((c) => !c)}
+                    leading={<Layers className="w-4 h-4" />}
+                    trailing={collapsed ? (
+                        <ChevronDown className="w-4 h-4 text-nkz-text-secondary" />
+                    ) : (
+                        <ChevronUp className="w-4 h-4 text-nkz-text-secondary" />
+                    )}
+                >
                     {t('parcelModules.title')}
-                </h4>
-            </ListRow>
+                </ListRow>
+            </h4>
 
             {!collapsed && (
                 <div className="px-4 pb-4">
