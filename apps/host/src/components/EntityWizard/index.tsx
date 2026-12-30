@@ -8,6 +8,7 @@
  *   - Submission is delegated to pure handlers in submission/
  */
 
+import { wizardPrimaryAction } from './primaryAction';
 import { useReducer, useState, useEffect, useCallback } from 'react';
 import {
   X, ArrowRight, ArrowLeft, Check, Loader2,
@@ -193,6 +194,8 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
     goNext();
   };
 
+  const primaryAction = wizardPrimaryAction(isLastStep, entityType);
+
   const handleSubmit = async () => {
     setLoading(true);
     setError(null);
@@ -317,7 +320,7 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
               {t('wizard.back')}
             </Button>
 
-            {isLastStep ? (
+            {primaryAction === 'create' ? (
               <Button
                 variant="primary"
                 size="md"
@@ -332,7 +335,7 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
                 variant="primary"
                 size="md"
                 onClick={handleNext}
-                disabled={loading}
+                disabled={loading || primaryAction === 'choose-type'}
                 trailingIcon={<ArrowRight className="w-4 h-4" />}
               >
                 {t('wizard.next')}
