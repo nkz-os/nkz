@@ -187,6 +187,7 @@ async def process_entities(
     tenant_id: Optional[str],
     fallback_observed_at: Optional[datetime] = None,
     ack: Optional[InboxAck] = None,
+    late: bool = False,
 ) -> None:
     """
     Process notified NGSI-LD entities and persist them to TimescaleDB.
@@ -220,6 +221,12 @@ async def process_entities(
     nothing written and nothing recorded, so the consumer can move the row to the late
     queue and that queue's consumer still writes the reading.
 
+    `late` (the late queue's consumer): the reading already passed the throttle/delta filter
+    when it was processed live, so the filter is not applied again (against the live last
+    values it would drop the reading); no reliabilityStatus is written to Orion from it
+    (its quality_flag is stored); the delta-filter last values and the replay state stay
+    those of the live readings. Its dedup key is still checked and marked.
+
     NOTE: Does NOT write back to Orion (data comes from Orion subscription)
     """
     if not entities:
@@ -239,7 +246,7 @@ async def process_entities(
 
     for entity in entities:
         try:
-            item = await _prepare_entity(entity, tenant_id, fallback_observed_at)
+            item = await _prepare_entity(entity, tenant_id, fallback_observed_at, late=late)
         except TransientProcessingError:
             raise
         except Exception as e:
@@ -272,8 +279,10 @@ async def process_entities(
     logger.info(
         f"Persisted {len(inserted)}/{len(events)} events for tenant={tenant_id}"
     )
-    # Replay records only for events really inserted (never dead-lettered ones).
-    await _record_replay_state(inserted)
+    # Replay records only for events really inserted (never dead-lettered ones), and
+    # never from a late reading: the record is the live readings' last one.
+    if not late:
+        await _record_replay_state(inserted)
     # Dedup and delta-filter state for every event the sink took (inserted or
     # dead-lettered, both final); never before, so a failed attempt can be retried.
     await _after_write(prepared)
@@ -377,10 +386,13 @@ async def _prepare_entity(
     entity: Dict[str, Any],
     tenant_id: Optional[str],
     fallback_observed_at: Optional[datetime] = None,
+    late: bool = False,
 ) -> Optional[_PreparedEvent]:
-    """Build the event of one entity, or None when it is skipped. Writes no state.
+    """Build the event of one entity, or None when it is skipped. Writes no state, except
+    the reliabilityStatus of a live non-DM reading in Orion.
 
     `fallback_observed_at`: instant used when the entity carries none (see process_entities).
+    `late`: a reading from the late queue (see process_entities).
     """
     entity_id = entity.get("id", "")
     entity_type = entity.get("type", "")
@@ -513,14 +525,15 @@ async def _prepare_entity(
             # reliabilityStatus is written for non-DM entities only: a write on the Device
             # of a DM would re-trigger the entity-manager subscription, which rebuilds
             # every channel of that Device (echo). A DM reading keeps its quality_flag.
-            if not is_dm and quality_flag in ("out_of_bounds", "nan"):
+            # Never from a late reading: an old value must not set the current status.
+            if not is_dm and not late and quality_flag in ("out_of_bounds", "nan"):
                 status = "error" if quality_flag == "out_of_bounds" else "degraded"
                 await _health_checker.update_reliability_status(
                     health_target, tenant_id, status
                 )
 
-    # Check if should persist (throttle + delta)
-    if not _profile_service.should_persist(profile, device_id, measurements):
+    # Check if should persist (throttle + delta); a late reading already passed it live.
+    if not late and not _profile_service.should_persist(profile, device_id, measurements):
         logger.debug(f"Skipping persistence for {device_id} (throttle/delta)")
         return None
 
@@ -581,7 +594,8 @@ async def _prepare_entity(
         quality_flag=quality_flag,
     )
     return _PreparedEvent(
-        event=event, device_id=device_id, measurements=measurements, filtered=filtered
+        event=event, device_id=device_id, measurements=measurements, filtered=filtered,
+        track_delta=not late,  # a late reading leaves the live last values as they are
     )
 
 

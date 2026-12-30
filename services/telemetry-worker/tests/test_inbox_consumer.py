@@ -296,7 +296,7 @@ def _real_handler(monkeypatch, prepare):
 
 
 def test_real_handler_permanent_prepare_error_is_buried(monkeypatch):
-    async def prepare(entity, tenant_id, fallback_observed_at=None):
+    async def prepare(entity, tenant_id, fallback_observed_at=None, late=False):
         raise ValueError("bad reading")
 
     inbox = FakeInbox([[row(1, "E")], [row(2, "E", minute=1)]])
@@ -307,7 +307,7 @@ def test_real_handler_permanent_prepare_error_is_buried(monkeypatch):
 
 
 def test_real_handler_filtered_entity_is_acked(monkeypatch):
-    async def prepare(entity, tenant_id, fallback_observed_at=None):
+    async def prepare(entity, tenant_id, fallback_observed_at=None, late=False):
         return None  # throttled / delta-filtered / duplicate
 
     inbox = FakeInbox([[row(1, "E")]])
@@ -342,7 +342,7 @@ def test_real_handler_late_entity_is_deferred_with_no_dedup_or_delta_state(monke
         async def write(self, event, ack=None):
             raise CompressedChunkError("insert into a compressed chunk", ("c1",))
 
-    async def prepare(entity, tenant_id, fallback_observed_at=None):
+    async def prepare(entity, tenant_id, fallback_observed_at=None, late=False):
         event = TelemetryEvent(tenant_id, T0, "dev-1", entity["id"], "DeviceMeasurement",
                                {"measurements": {"v": 1}})
         return nh._PreparedEvent(event=event, device_id="dev-1", measurements={"v": 1}, filtered={"v": 1})

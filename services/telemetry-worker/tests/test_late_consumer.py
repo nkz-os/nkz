@@ -1,0 +1,406 @@
+"""The late queue's consumer: one week per window, decompressed only inside its budget.
+
+Fakes for the store, the chunk operations, the load gate and the clock; the real database runs in
+test_late_consumer_pg.py.
+"""
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from prometheus_client import REGISTRY
+
+from telemetry_worker import late_consumer as lc
+from telemetry_worker.inbox import InboxRow
+from telemetry_worker.notification_handler import TransientProcessingError
+
+UTC = timezone.utc
+W0 = datetime(2026, 10, 1, tzinfo=UTC)
+W1 = W0 + timedelta(days=7)
+EV = "_timescaledb_internal._hyper_3_1_chunk"
+ME = "_timescaledb_internal._hyper_9_2_chunk"
+
+
+def at(hh, mm, ss=0, day=30):
+    return datetime(2026, 12, day, hh, mm, ss, tzinfo=UTC)
+
+
+def row(n, entity, minute=0, attempts=0):
+    return InboxRow(id=n, tenant_id="acme", entity_id=entity, entity_type="DeviceMeasurement",
+                    observed_at=W0 + timedelta(days=1, minutes=minute), payload={"n": n}, attempts=attempts)
+
+
+class Clock:
+    def __init__(self, now):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += timedelta(seconds=seconds)
+
+
+class Inbox:
+    queue = "telemetry_late"
+
+    def __init__(self, rows):
+        self.rows = list(rows)
+        self.calls = []
+
+    async def first_ready_observed_at(self):
+        return min((r.observed_at for r in self.rows), default=None)
+
+    async def ready_between(self, start, end, limit):
+        return sorted((r for r in self.rows if start <= r.observed_at < end),
+                      key=lambda r: (r.tenant_id, r.entity_id, r.observed_at, r.id))[:limit]
+
+    async def postpone_week(self, rows, until, reason, max_attempts):
+        self.calls.append(("postpone", sorted(r.id for r in rows), until, reason, max_attempts))
+        self.rows = [r for r in self.rows if r.id not in {x.id for x in rows}]
+        return len(rows), 0
+
+    async def ack(self, ids):
+        self.calls.append(("ack", sorted(ids)))
+
+    async def bury(self, r, error):
+        self.calls.append(("bury", r.id, error))
+
+    async def stats(self):
+        return len(self.rows), 12.0
+
+
+class Ops:
+    """Chunk operations; each takes `took[op]` seconds of the fake clock and returns `results`."""
+
+    def __init__(self, clock, chunks=((EV, True), (ME, True)), results=None, took=None):
+        self.clock = clock
+        self.chunks = [lc.Chunk(name, compressed) for name, compressed in chunks]
+        self.results = results or {}
+        self.took = took or {}
+        self.calls = []
+
+    async def week_of(self, instant):
+        self.calls.append(("week_of", instant))
+        return W0, W1
+
+    async def chunks_between(self, start, end):
+        return list(self.chunks)
+
+    async def _op(self, op, chunk, seconds):
+        self.calls.append((op, chunk, seconds))
+        self.clock.advance(self.took.get((op, chunk), 1))
+        return self.results.get((op, chunk), "ok")
+
+    async def decompress(self, chunk, seconds):
+        return await self._op("decompress", chunk, seconds)
+
+    async def compress(self, chunk, seconds):
+        return await self._op("compress", chunk, seconds)
+
+    async def vacuum_if_dead(self, chunk, seconds):
+        self.calls.append(("vacuum", chunk, seconds))
+        return 0
+
+    def ops(self):
+        return [c[:2] for c in self.calls if c[0] != "week_of"]
+
+
+class Gate:
+    def __init__(self, open_=True):
+        self.open_ = open_
+        self.checks = 0
+
+    async def check(self):
+        self.checks += 1
+        return self.open_, "open" if self.open_ else "live queue not empty"
+
+
+class Process:
+    """Records each row written (and its ack); raises per row number; may take clock time."""
+
+    def __init__(self, clock=None, raises=None, took=0):
+        self.clock, self.raises, self.took = clock, raises or {}, took
+        self.written, self.acks = [], []
+
+    async def __call__(self, entities, tenant_id, fallback_observed_at=None, ack=None):
+        if self.clock is not None:
+            self.clock.advance(self.took)
+        exc = self.raises.get(entities[0]["n"])
+        if exc is not None:
+            raise exc
+        self.written.append(entities[0]["n"])
+        self.acks.append(ack)
+
+
+def make(rows, now, gate=None, process=None, **ops_kw):
+    clock = Clock(now)
+    inbox, ops = Inbox(rows), Ops(clock, **ops_kw)
+    proc = process(clock) if callable(process) and not isinstance(process, Process) else (process or Process())
+    c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=gate or Gate(), process=proc, clock=clock)
+    return c, inbox, ops, proc, clock
+
+
+def once(c):
+    return asyncio.run(c.run_once())
+
+
+# --- when a week may start ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("now", [at(10, 15, 59), at(10, 26), at(10, 39), at(10, 0)])
+def test_outside_the_start_minutes_nothing_is_touched(now):
+    c, inbox, ops, proc, _ = make([row(1, "E")], now)
+    assert once(c) == 0
+    assert ops.calls == [] and inbox.calls == [] and proc.written == []
+
+
+def test_a_closed_load_gate_starts_nothing_and_is_checked_again_in_the_next_pass():
+    gate = Gate(open_=False)
+    c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16), gate=gate)
+    assert once(c) == 0
+    gate.open_ = True
+    clock.advance(30)
+    assert once(c) == 1
+    assert gate.checks == 2 and proc.written == [1]
+
+
+def test_a_blackout_window_starts_nothing():
+    clock = Clock(at(10, 16))
+    inbox, ops = Inbox([row(1, "E")]), Ops(clock)
+    c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=Gate(), process=Process(), clock=clock,
+                             blackouts=(("10:10", "10:20"),))
+    assert once(c) == 0 and ops.calls == []
+
+
+def test_the_default_blackouts_are_the_backup_windows_and_parse_from_text():
+    assert lc.parse_blackouts("04:45-05:15,10:45-11:15,16:45-17:15") == lc.DEFAULT_BLACKOUTS
+    with pytest.raises(ValueError):
+        lc.parse_blackouts("04:45")
+
+
+def test_no_ready_row_touches_no_chunk():
+    c, inbox, ops, proc, _ = make([], at(10, 16))
+    assert once(c) == 0 and ops.calls == []
+
+
+# --- one week, in order ----------------------------------------------------------------
+
+
+def test_a_week_is_decompressed_written_and_compressed_again_in_that_order():
+    c, inbox, ops, proc, _ = make([row(1, "E"), row(2, "F"), row(3, "E", minute=1)], at(10, 16))
+    assert once(c) == 3
+    assert ops.ops() == [("decompress", EV), ("decompress", ME), ("compress", EV), ("compress", ME)]
+    assert [s for op, _, s in ops.calls[1:3]] == [lc.DECOMPRESS_CAP_SECONDS] * 2
+    assert [s for op, _, s in ops.calls[3:]] == [lc.COMPRESS_CAP_SECONDS] * 2
+    assert proc.written == [1, 3, 2]  # by entity, then instant
+    assert {a.queue for a in proc.acks} == {"telemetry_late"} and sorted(a.row_id for a in proc.acks) == [1, 2, 3]
+    assert inbox.calls == [("ack", [1, 2, 3])]
+
+
+def test_only_the_compressed_chunks_of_the_week_are_decompressed():
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16), chunks=((EV, False), (ME, True)))
+    assert once(c) == 1
+    assert ops.ops() == [("decompress", ME), ("compress", ME)]
+
+
+def test_one_week_per_window_and_the_next_one_in_the_next_window():
+    c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16))
+    assert once(c) == 1
+    inbox.rows = [row(2, "F")]
+    clock.now = at(10, 20)
+    assert once(c) == 0  # same window: nothing more
+    clock.now = at(11, 16)
+    assert once(c) == 1
+    assert proc.written == [1, 2]
+
+
+# --- failures: the week waits for the next window, one failed window for each row --------
+
+
+def test_a_lock_that_does_not_come_writes_nothing_and_the_week_waits():
+    c, inbox, ops, proc, _ = make([row(1, "E"), row(2, "F")], at(10, 16), results={("decompress", EV): "lock_timeout"})
+    assert once(c) == 0
+    assert proc.written == [] and ops.ops() == [("decompress", EV)]
+    assert inbox.calls == [("postpone", [1, 2], at(11, 16), f"lock timeout on {EV}", lc.MAX_LATE_ATTEMPTS)]
+
+
+def test_a_cut_decompression_is_vacuumed_and_the_chunk_already_decompressed_compressed_again():
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16), results={("decompress", ME): "cut"})
+    assert once(c) == 0
+    assert ops.ops() == [("decompress", EV), ("decompress", ME), ("vacuum", ME), ("compress", EV)]
+    assert proc.written == []
+    assert inbox.calls == [("postpone", [1], at(11, 16), f"decompression cut on {ME}", lc.MAX_LATE_ATTEMPTS)]
+
+
+def test_the_second_decompression_does_not_start_when_it_no_longer_fits():
+    # Started at :25; the first took 3 min: 12 min left < 5 + 2 + 2 x 3.
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 25), took={("decompress", EV): 180})
+    assert once(c) == 0
+    assert ops.ops() == [("decompress", EV), ("compress", EV)]
+    assert inbox.calls == [("postpone", [1], at(11, 16), "window budget used up before decompressing " + ME,
+                            lc.MAX_LATE_ATTEMPTS)]
+
+
+def test_a_one_chunk_week_still_starts_late_in_the_start_minutes():
+    # :25:30 with one compressed chunk: 14.5 min left >= 5 + 2 + 3, so it starts.
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 25, 30), chunks=((EV, True),))
+    assert once(c) == 1
+
+
+def test_rows_stop_at_the_recompression_reserve_and_the_rest_waits():
+    # Each row takes 60 s: from :16 + 2 x 1 s of decompression, the write budget (2 min) ends after two rows.
+    c, inbox, ops, proc, _ = make([row(n, f"E{n}") for n in range(1, 6)], at(10, 16),
+                                  process=lambda clock: Process(clock, took=60))
+    assert once(c) == 2
+    assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
+    assert inbox.calls[-1] == ("postpone", [3, 4, 5], at(11, 16), "window budget used up while writing",
+                               lc.MAX_LATE_ATTEMPTS)
+
+
+def test_a_transient_row_waits_with_its_entity_later_rows_and_other_entities_go_on():
+    proc = Process(raises={1: TransientProcessingError("pg down")})
+    c, inbox, ops, _, _ = make([row(1, "E"), row(2, "E", minute=1), row(3, "F")], at(10, 16), process=proc)
+    assert once(c) == 1
+    assert proc.written == [3]
+    assert ("postpone", [1, 2], at(11, 16), "pg down", lc.MAX_LATE_ATTEMPTS) in inbox.calls
+    assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
+
+
+def test_a_permanent_row_failure_is_buried_and_the_entity_goes_on():
+    proc = Process(raises={1: ValueError("bad payload")})
+    c, inbox, ops, _, _ = make([row(1, "E"), row(2, "E", minute=1)], at(10, 16), process=proc)
+    assert once(c) == 1
+    assert proc.written == [2]
+    assert ("bury", 1, "ValueError('bad payload')") in inbox.calls
+
+
+def test_a_failed_recompression_is_tried_first_in_the_next_window():
+    c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16), results={("compress", ME): "cut"})
+    assert once(c) == 1
+    ops.results = {}
+    clock.now = at(11, 16)
+    assert once(c) == 0  # no rows left; the pending chunk is compressed first
+    assert ops.ops()[-1] == ("compress", ME)
+
+
+# --- what it publishes ----------------------------------------------------------------
+
+
+def test_the_late_consumer_never_publishes_the_live_consumer_series():
+    """TelemetryInboxNoConsumer is max(consumer_active) and TelemetryInboxBacklog is
+    max(inbox_oldest_age_seconds), over every queue: a late consumer feeding them would hide a
+    dead live consumer or fire on rows waiting for their window."""
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16))
+    c._set_active(True)
+    asyncio.run(c._refresh_stats())
+    q = {"queue": "telemetry_late"}
+    assert REGISTRY.get_sample_value("consumer_active", q) is None
+    assert REGISTRY.get_sample_value("inbox_depth", q) is None
+    assert REGISTRY.get_sample_value("inbox_oldest_age_seconds", q) is None
+    assert REGISTRY.get_sample_value("late_consumer_active", q) == 1.0
+    assert REGISTRY.get_sample_value("late_queue_depth", q) == 1.0
+    assert REGISTRY.get_sample_value("late_queue_oldest_age_seconds", q) == 12.0
+    c._set_active(False)
+    assert REGISTRY.get_sample_value("late_consumer_active", q) == 0.0
+
+
+def test_the_chunk_operation_series_exist_at_zero_from_the_start():
+    make([], at(10, 16))
+    for op, result in (("decompress", "ok"), ("decompress", "lock_timeout"), ("decompress", "cut"),
+                       ("compress", "ok"), ("vacuum", "ok")):
+        assert REGISTRY.get_sample_value("late_chunk_operations_total", {"operation": op, "result": result}) is not None
+
+
+# --- the chunk operations: explicit timeouts, lock first ----------------------------------
+
+
+class Conn:
+    def __init__(self, fail=None):
+        self.calls = []
+        self.fail = fail or {}
+
+    def transaction(self):
+        conn = self
+
+        class Tx:
+            async def __aenter__(self):
+                conn.calls.append(("BEGIN", None))
+
+            async def __aexit__(self, exc_type, exc, tb):
+                conn.calls.append(("ROLLBACK" if exc_type else "COMMIT", None))
+                return False
+        return Tx()
+
+    async def execute(self, sql, *args, timeout=None):
+        self.calls.append((sql, timeout))
+        for key, err in self.fail.items():
+            if sql.startswith(key):
+                raise err
+
+    async def fetchval(self, sql, *args, timeout=None):
+        self.calls.append((sql, timeout))
+        return 0
+
+
+class Pool:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def acquire(self):
+        conn = self.conn
+
+        class Acq:
+            async def __aenter__(self):
+                return conn
+
+            async def __aexit__(self, *a):
+                return False
+        return Acq()
+
+
+def test_decompression_takes_the_lock_first_and_every_long_call_has_its_own_client_timeout():
+    """The pool's command_timeout (30 s) would cut a 40 s decompression and leave its whole heap dead. Every
+    long call carries a client timeout above its server statement_timeout."""
+    conn = Conn()
+    assert asyncio.run(lc.ChunkOps(Pool(conn)).decompress(EV, 300)) == "ok"
+    sqls = [s for s, _ in conn.calls]
+    assert sqls[0] == "BEGIN" and sqls[-1] == "COMMIT"
+    lock = sqls.index(f"LOCK TABLE {EV} IN ACCESS EXCLUSIVE MODE")
+    assert sqls[lock - 1] == f"SET LOCAL lock_timeout = '{lc.LOCK_TIMEOUT_SECONDS}s'"
+    dec = next(i for i, s in enumerate(sqls) if s.startswith("SELECT decompress_chunk"))
+    assert "SET LOCAL statement_timeout = '300s'" in sqls[lock:dec]
+    assert conn.calls[dec][1] == 300 + lc.CLIENT_MARGIN_SECONDS
+    assert conn.calls[lock][1] == lc.LOCK_TIMEOUT_SECONDS + lc.CLIENT_MARGIN_SECONDS
+    assert all(t is not None and t > 30 for s, t in conn.calls if s not in ("BEGIN", "COMMIT"))
+
+
+def test_compression_and_vacuum_have_their_own_client_timeouts():
+    conn = Conn()
+    assert asyncio.run(lc.ChunkOps(Pool(conn)).compress(EV, 180)) == "ok"
+    comp = next(c for c in conn.calls if c[0].startswith("SELECT compress_chunk"))
+    assert comp[1] == 180 + lc.CLIENT_MARGIN_SECONDS
+    conn2 = Conn()
+    asyncio.run(lc.ChunkOps(Pool(conn2))._vacuum(EV, 120))
+    vac = next(c for c in conn2.calls if c[0].startswith("VACUUM"))
+    assert vac[1] == 120 + lc.CLIENT_MARGIN_SECONDS
+
+
+@pytest.mark.parametrize("err, result", [
+    (lambda: __import__("asyncpg").exceptions.LockNotAvailableError("canceling statement due to lock timeout"), "lock_timeout"),
+    (lambda: __import__("asyncpg").exceptions.QueryCanceledError("canceling statement due to statement timeout"), "cut"),
+    (lambda: asyncio.TimeoutError(), "cut"),
+    (lambda: RuntimeError("other"), "error"),
+])
+def test_a_failed_decompression_is_named_by_its_cause(err, result):
+    fail_on = "LOCK TABLE" if result == "lock_timeout" else "SELECT decompress_chunk"
+    conn = Conn(fail={fail_on: err()})
+    assert asyncio.run(lc.ChunkOps(Pool(conn)).decompress(EV, 300)) == result
+    assert conn.calls[-1][0] == "ROLLBACK"
+
+
+def test_by_default_rows_are_written_through_the_handler_in_late_mode():
+    from telemetry_worker.notification_handler import process_entities
+
+    c = lc.LateQueueConsumer(Inbox([]), lock_pool=None, ops=None, gate=Gate())
+    assert c._process.func is process_entities and c._process.keywords == {"late": True}

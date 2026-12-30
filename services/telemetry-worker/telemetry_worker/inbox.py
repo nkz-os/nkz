@@ -133,6 +133,9 @@ class NotificationInbox:
     def __init__(self, pool: asyncpg.Pool, queue: str = "telemetry"):
         self._pool = pool
         self._queue = queue
+        # Exported at 0 from the start: increase() over a series that first appears at 1
+        # is 0, so the first dead row after a start would not reach the dead-letter alert.
+        INBOX_DEAD.labels(queue=queue)
 
     @property
     def queue(self) -> str:
@@ -388,6 +391,60 @@ class NotificationInbox:
                     self._queue, since, entity_id,
                 )
         return len(rows)
+
+    # --- the late queue's consumer (one week at a time, see late_consumer) -------------
+
+    async def first_ready_observed_at(self) -> Optional[datetime]:
+        """Instant of the ready row waiting longest (then the oldest reading); None if none.
+
+        A week that failed waits for the next window (postpone_week), so the weeks that were
+        ready before it come first: weeks take turns and none holds the others back.
+        """
+        return await self._pool.fetchval(
+            "SELECT observed_at FROM notification_inbox WHERE queue = $1 AND available_at <= now() "
+            "ORDER BY available_at, observed_at, id LIMIT 1",
+            self._queue,
+        )
+
+    async def ready_between(self, start: datetime, end: datetime, limit: int) -> List[InboxRow]:
+        """Ready rows observed in [start, end), by entity and then instant (writing order)."""
+        records = await self._pool.fetch(
+            "SELECT id, tenant_id, entity_id, entity_type, observed_at, payload, attempts "
+            "FROM notification_inbox WHERE queue = $1 AND available_at <= now() "
+            "AND observed_at >= $2 AND observed_at < $3 "
+            "ORDER BY tenant_id, entity_id, observed_at, id LIMIT $4",
+            self._queue, start, end, limit,
+        )
+        return [_row(rec) for rec in records]
+
+    async def postpone_week(
+        self, rows: List[InboxRow], until: datetime, reason: str, max_attempts: int
+    ) -> Tuple[int, int]:
+        """One failed window for each row: attempts+1, wait until `until`, keep the reason.
+
+        Rows that reach `max_attempts` go to the dead table with `late: <reason>`. A row never
+        tried is never counted, so it never dies. Returns (postponed, buried); rows no longer
+        in the queue count for neither.
+        """
+        if not rows:
+            return 0, 0
+        buried = 0
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                counted = await conn.fetch(
+                    "UPDATE notification_inbox SET attempts = attempts + 1, available_at = $3, last_error = $4 "
+                    "WHERE queue = $1 AND id = ANY($2::bigint[]) RETURNING id, attempts",
+                    self._queue, [r.id for r in rows], until, reason,
+                )
+                for rec in counted:
+                    if rec["attempts"] >= max_attempts and await self._bury(conn, rec["id"], f"late: {reason}"):
+                        buried += 1
+        postponed = len(counted) - buried
+        if postponed:
+            INBOX_RETRIED.labels(queue=self._queue).inc(postponed)
+        if buried:
+            INBOX_DEAD.labels(queue=self._queue).inc(buried)
+        return postponed, buried
 
     async def stats(self) -> Tuple[int, float]:
         """(depth, age in seconds of the oldest row) over ALL rows of the queue, backed-off ones included; (0, 0.0) if empty."""
