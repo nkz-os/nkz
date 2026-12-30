@@ -6,7 +6,6 @@ import { PartnerLogos } from '@/components/partners/PartnerLogos';
 
 import { HeroTopBar } from './blocks/HeroTopBar';
 import { HeroSection } from './blocks/HeroSection';
-import { ProofBand } from './blocks/ProofBand';
 import { ProductAnchor } from './blocks/ProductAnchor';
 import { OpenCoreSection } from './blocks/OpenCoreSection';
 import { EcosystemModules } from './blocks/EcosystemModules';
@@ -34,7 +33,7 @@ export const CommercialLanding: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-nkz-canvas">
       <CookieBanner />
 
       <HeroTopBar
@@ -49,9 +48,6 @@ export const CommercialLanding: React.FC = () => {
       {/* Block 2: Hero */}
       <HeroSection />
 
-      {/* Block 3: Proof band */}
-      <ProofBand />
-
       {/* Block 4: Product anchor */}
       <ProductAnchor />
 
@@ -64,8 +60,10 @@ export const CommercialLanding: React.FC = () => {
       {/* Block 7: Open standards */}
       <OpenStandards />
 
-      {/* Block 8: Pricing */}
-      <PricingCards />
+      {/* Block 8: Pricing. The plans keep their own fixed light colours, so they sit on a light band in both themes. */}
+      <div className="bg-[#FAFAF7] text-[#0E1A14]">
+        <PricingCards />
+      </div>
 
       {/* Block 9: Partners */}
       <PartnerLogos />

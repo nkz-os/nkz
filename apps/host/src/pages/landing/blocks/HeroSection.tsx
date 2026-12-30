@@ -31,14 +31,11 @@ export const HeroSection: React.FC = () => {
         }}
       />
       <div className="relative z-[2] max-w-[1200px] mx-auto px-8 w-full">
-        <p className="font-mono-landing text-[13px] tracking-[0.15em] uppercase text-white/70 mb-4">
-          {t('landing_v2.eyebrow_open_core')}
-        </p>
         <h1
-          className="text-white font-semibold mb-6 max-w-[14ch]"
+          className="text-white font-semibold mb-6 max-w-[20ch]"
           style={{
             fontFamily: "'Inter', sans-serif",
-            fontSize: 'clamp(2.5rem, 6vw, 5.5rem)',
+            fontSize: 'clamp(2.25rem, 4.6vw, 4.25rem)',
             lineHeight: 1.05,
             letterSpacing: '-0.03em',
           }}
@@ -59,7 +56,7 @@ export const HeroSection: React.FC = () => {
         <div className="flex flex-col sm:flex-row items-start gap-4">
           <Button
             onClick={() => navigate('/register')}
-            className="inline-flex items-center px-7 py-3.5 bg-[#1F4D38] text-white font-semibold rounded-lg hover:bg-[#163A2A] hover:-translate-y-px transition-all duration-200"
+            className="inline-flex items-center px-7 py-3.5 bg-nkz-accent-base text-nkz-text-on-accent font-semibold rounded-lg hover:bg-nkz-accent-strong hover:-translate-y-px transition-all duration-200"
             style={{ fontSize: '1rem' }}
           >
             {t('landing_v2.hero_cta_primary')}
