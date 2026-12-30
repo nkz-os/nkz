@@ -463,6 +463,33 @@ def _refuse_target(user_info: Dict[str, Any], tenant: str, user_id: str, admin_t
     return jsonify({'error': 'Insufficient permissions'}), 403
 
 
+def _revoke_user_pats(user_id: str) -> int:
+    """Deactivate the personal access tokens the user created; returns how many.
+
+    Raises when the database is not configured or the update fails. Tokens
+    without a recorded creator are not matched.
+    """
+    if not POSTGRES_URL:
+        raise RuntimeError("database not configured")
+    conn = psycopg2.connect(POSTGRES_URL)
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE api_keys SET is_active = false, updated_at = CURRENT_TIMESTAMP "
+            "WHERE key_type = 'pat' AND is_active = true AND created_by_sub = %s",
+            (user_id,),
+        )
+        count = cur.rowcount
+        conn.commit()
+        cur.close()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return count if isinstance(count, int) and count > 0 else 0
+
+
 @app.route('/internal/tenants/<tenant>/users', methods=['GET'])
 def internal_list_users_by_role(tenant: str):
     """Internal: users of a tenant holding any of ?roles=A,B (service-to-service)."""
@@ -731,6 +758,15 @@ def delete_user(user_info: Dict[str, Any], tenant: str, user_id: str):
         refused = _refuse_target(user_info, tenant, user_id, admin_token)
         if refused:
             return refused
+
+        # Revoke the user's personal access tokens first: if this fails, the
+        # user is not deleted, so no token outlives its creator.
+        try:
+            revoked = _revoke_user_pats(user_id)
+        except Exception as e:
+            logger.error("Revoking access tokens before user deletion failed: %s", e)
+            return jsonify({'error': "Failed to revoke the user's access tokens"}), 500
+        logger.info("Revoked %d personal access tokens of a deleted user", revoked)
 
         user_url = f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}"
         # Delete user

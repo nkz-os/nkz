@@ -87,10 +87,12 @@ OWN = {"tenant_id": ["acme"]}
 
 @pytest.fixture
 def call(monkeypatch):
-    def _call(route, kc, user_id="u1", body=None):
+    def _call(route, kc, user_id="u1", body=None, revoke_stubbed=False):
         for name in ("get", "put", "post", "delete"):
             monkeypatch.setattr(api.requests, name, getattr(kc, name))
         monkeypatch.setattr(api.keycloak, "get_admin_token", lambda: "t")
+        if not revoke_stubbed:
+            monkeypatch.setattr(api, "_revoke_user_pats", lambda uid: 0, raising=False)
         method, suffix, default = ROUTES[route]
         return getattr(api.app.test_client(), method)(
             f"/api/tenant/users/{user_id}{suffix}", json=body or default,
@@ -191,3 +193,69 @@ def test_every_route_with_a_user_id_is_covered():
              for m in r.methods - {"HEAD", "OPTIONS"}}
     assert found == {(m.upper(), "/api/tenant/users/<user_id>" + suffix)
                      for m, suffix, _ in ROUTES.values()}
+
+
+@pytest.mark.parametrize("caller", [TENANT_ADMIN, PLATFORM_ADMIN])
+def test_deleting_a_user_revokes_their_tokens_before_the_account(call, monkeypatch, caller):
+    kc = Keycloak(caller, OWN)
+    order = []
+    monkeypatch.setattr(api, "_revoke_user_pats", lambda uid: order.append(("revoke", uid)) or 3,
+                        raising=False)
+    real_delete = kc.delete
+    kc.delete = lambda url, **kw: order.append(("delete", url.split("/users/")[1])) or real_delete(url, **kw)
+    assert call("delete", kc, revoke_stubbed=True).status_code == 200
+    assert order == [("revoke", "u1"), ("delete", "u1")]
+
+
+def test_user_is_kept_when_their_tokens_cannot_be_revoked(call, monkeypatch):
+    kc = Keycloak(TENANT_ADMIN, OWN)
+
+    def fail(uid):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(api, "_revoke_user_pats", fail, raising=False)
+    resp = call("delete", kc, revoke_stubbed=True)
+    assert resp.status_code == 500
+    assert kc.writes == []
+
+
+def test_revocation_updates_only_the_users_active_personal_tokens(monkeypatch):
+    class Cur:
+        rowcount = 2
+
+        def execute(self, sql, params):
+            self.sql, self.params = sql, params
+
+        def close(self):
+            pass
+
+    class Conn:
+        def __init__(self):
+            self.cur, self.committed, self.closed = Cur(), False, False
+
+        def cursor(self):
+            return self.cur
+
+        def commit(self):
+            self.committed = True
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    conn = Conn()
+    monkeypatch.setattr(api, "POSTGRES_URL", "postgresql://test")
+    monkeypatch.setattr(api.psycopg2, "connect", lambda url: conn)
+    assert api._revoke_user_pats("u1") == 2
+    assert conn.cur.sql.startswith("UPDATE api_keys SET is_active = false")
+    assert "key_type = 'pat'" in conn.cur.sql and "created_by_sub = %s" in conn.cur.sql
+    assert conn.cur.params == ("u1",)
+    assert conn.committed and conn.closed
+
+
+def test_revocation_refuses_without_a_database(monkeypatch):
+    monkeypatch.setattr(api, "POSTGRES_URL", "")
+    with pytest.raises(RuntimeError):
+        api._revoke_user_pats("u1")
