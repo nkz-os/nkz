@@ -72,15 +72,16 @@
 /*
  * What shows until the file arrives: a system face given the new face's width
  * and height, weight by weight, so text keeps its line breaks and does not move
- * when the font swaps in. Measured on the files (average text width against
- * Arial regular / bold: 400 -> 99.6 %, 500 -> 102.5 %, 600 -> 97.1 %,
- * 700 -> 99.1 %, 800 -> 102.7 %; ascent 0.984, descent 0.316).
+ * when the font swaps in. Widths measured in the browser on the portal's own
+ * texts, per weight, against Arial regular / bold (400 -> 98.7 %, 500 ->
+ * 101.6 %, 600 -> 96.0 %, 700 -> 98.4 %, 800 -> 103.5 %); ascent 0.984 and
+ * descent 0.316 read from the font files.
  */
 @font-face {
   font-family: 'NKZ Sans Fallback';
   font-weight: 100 400;
   src: local('Arial'), local('Liberation Sans'), local('Helvetica Neue'), local('Helvetica');
-  size-adjust: 99.6%;
+  size-adjust: 98.7%;
   ascent-override: 98.4%;
   descent-override: 31.6%;
   line-gap-override: 0%;
@@ -89,7 +90,7 @@
   font-family: 'NKZ Sans Fallback';
   font-weight: 500;
   src: local('Arial'), local('Liberation Sans'), local('Helvetica Neue'), local('Helvetica');
-  size-adjust: 102.5%;
+  size-adjust: 101.6%;
   ascent-override: 98.4%;
   descent-override: 31.6%;
   line-gap-override: 0%;
@@ -98,7 +99,7 @@
   font-family: 'NKZ Sans Fallback';
   font-weight: 600;
   src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Helvetica Neue Bold'), local('Helvetica Bold');
-  size-adjust: 97.1%;
+  size-adjust: 96.0%;
   ascent-override: 98.4%;
   descent-override: 31.6%;
   line-gap-override: 0%;
@@ -107,7 +108,7 @@
   font-family: 'NKZ Sans Fallback';
   font-weight: 700;
   src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Helvetica Neue Bold'), local('Helvetica Bold');
-  size-adjust: 99.1%;
+  size-adjust: 98.4%;
   ascent-override: 98.4%;
   descent-override: 31.6%;
   line-gap-override: 0%;
@@ -116,7 +117,59 @@
   font-family: 'NKZ Sans Fallback';
   font-weight: 800 900;
   src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Helvetica Neue Bold'), local('Helvetica Bold');
-  size-adjust: 102.7%;
+  size-adjust: 103.5%;
+  ascent-override: 98.4%;
+  descent-override: 31.6%;
+  line-gap-override: 0%;
+}
+
+/*
+ * Android has none of the faces above; its system face is Roboto, measured the
+ * same way (400 -> 99.1 %, 500 -> 100.9 %, 600 -> 102.3 %, 700 -> 104.4 %,
+ * 800 -> 109.0 %; ascent and descent as above). A device without Roboto falls
+ * through to its own system face, unadjusted.
+ */
+@font-face {
+  font-family: 'NKZ Sans Fallback Roboto';
+  font-weight: 100 400;
+  src: local('Roboto');
+  size-adjust: 99.1%;
+  ascent-override: 98.4%;
+  descent-override: 31.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'NKZ Sans Fallback Roboto';
+  font-weight: 500;
+  src: local('Roboto Medium'), local('Roboto');
+  size-adjust: 100.9%;
+  ascent-override: 98.4%;
+  descent-override: 31.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'NKZ Sans Fallback Roboto';
+  font-weight: 600;
+  src: local('Roboto SemiBold'), local('Roboto Bold'), local('Roboto');
+  size-adjust: 102.3%;
+  ascent-override: 98.4%;
+  descent-override: 31.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'NKZ Sans Fallback Roboto';
+  font-weight: 700;
+  src: local('Roboto Bold'), local('Roboto');
+  size-adjust: 104.4%;
+  ascent-override: 98.4%;
+  descent-override: 31.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'NKZ Sans Fallback Roboto';
+  font-weight: 800 900;
+  src: local('Roboto ExtraBold'), local('Roboto Black'), local('Roboto Bold'), local('Roboto');
+  size-adjust: 109.0%;
   ascent-override: 98.4%;
   descent-override: 31.6%;
   line-gap-override: 0%;
@@ -124,7 +177,7 @@
 
 /* ---- The choice of typeface: this block, and the preload in index.html ---- */
 :root {
-  --nkz-font-sans: 'Atkinson Hyperlegible Next', 'NKZ Sans Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --nkz-font-sans: 'Atkinson Hyperlegible Next', 'NKZ Sans Fallback', 'NKZ Sans Fallback Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --nkz-font-display: var(--nkz-font-sans);
   --nkz-font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
