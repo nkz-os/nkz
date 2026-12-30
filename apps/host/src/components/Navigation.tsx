@@ -12,7 +12,7 @@
 // - Module Integration
 // - Responsive Design
 
-import { isHostHiddenModule } from '@/config/hiddenModules';
+import { withoutHostHidden } from '@/config/hiddenModules';
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/KeycloakAuthContext';
@@ -73,7 +73,7 @@ export const Navigation: React.FC = () => {
   );
 
   // Safe modules array
-  const safeModules = Array.isArray(modules) ? modules.filter(m => m?.id && m?.routePath && !isHostHiddenModule(m.id)) : [];
+  const safeModules = withoutHostHidden(modules).filter(m => m.routePath);
 
   // Apply tenant-specific visibility rules (UI only)
   const visibleModules = safeModules.filter((module) => {

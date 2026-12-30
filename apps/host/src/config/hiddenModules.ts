@@ -13,3 +13,7 @@
 const HOST_HIDDEN_MODULES: ReadonlySet<string> = new Set(['intelligence', 'predictions']);
 
 export const isHostHiddenModule = (moduleId: string): boolean => HOST_HIDDEN_MODULES.has(moduleId);
+
+/** The modules a menu may list: every menu of the host goes through this. */
+export const withoutHostHidden = <T extends { id: string }>(modules: readonly T[] | null | undefined): T[] =>
+  Array.isArray(modules) ? modules.filter((module) => module?.id && !isHostHiddenModule(module.id)) : [];
