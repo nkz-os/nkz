@@ -32,7 +32,7 @@ describe('DeleteConfirmationModal', () => {
     strings = en;
     const onConfirm = open();
     expect(screen.getByText('Confirm deletion')).toBeTruthy();
-    expect(screen.getByText('You are about to delete 1 entities:')).toBeTruthy();
+    expect(screen.getByText('You are about to delete 1 items:')).toBeTruthy();
     const input = screen.getByPlaceholderText('DELETE');
 
     fireEvent.change(input, { target: { value: 'ELIMINAR' } });

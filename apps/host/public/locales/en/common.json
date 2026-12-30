@@ -17,12 +17,12 @@
     "title_blocked": "Cannot delete",
     "irreversible": "This action cannot be undone",
     "deps_found_title": "Dependencies found",
-    "deps_found_intro": "These entities have linked items that must be deleted or moved first:",
+    "deps_found_intro": "These items have others linked to them that must be deleted or moved first:",
     "dep_count": "{{count}} linked {{type}}",
     "deps_blocked_hint": "Delete or move the dependent items before continuing.",
     "deps_info_title": "About dependencies",
-    "deps_info_text": "Linked items were found. They will be left orphaned (pointing to entities that no longer exist).",
-    "about_to_delete": "You are about to delete {{count}} entities:",
+    "deps_info_text": "Linked items were found. They will be left orphaned (pointing to items that no longer exist).",
+    "about_to_delete": "You are about to delete {{count}} items:",
     "and_more": "... and {{count}} more",
     "type_to_confirm": "Type {{word}} to confirm:",
     "confirm_word": "DELETE",
@@ -368,10 +368,10 @@
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Total robots",
     "active_count": "{{count}} active",
-    "registered_entities": "Registered entities",
+    "registered_entities": "Registered items",
     "entities_summary": "{{parcels}} parcels · {{sensors}} sensors · {{robots}} robots",
     "updated_at": "Updated {{time}}",
-    "view_all_entities": "View all entities",
+    "view_all_entities": "View all items",
     "first_parcel": {
       "title": "Create your first parcel",
       "body": "Draw the outline of your parcel on the map. From it you will see the weather, the crop and your sensors.",
@@ -842,7 +842,7 @@
       "rowSpacing": "Row spacing (m)",
       "colSpacing": "Column spacing (m)",
       "bearing": "Bearing",
-      "total": "entities in grid",
+      "total": "items in the grid",
       "clearAnchor": "Clear",
       "title": "Array Mode",
       "description": "Place the anchor point, adjust rows, columns, spacing and bearing. The preview updates in real time.",
@@ -863,13 +863,13 @@
       "read_error": "Couldn't read the JSON file. Check the format."
     },
     "sdm_guide": {
-      "title": "Entities and SDM Data Guide",
+      "title": "Guide to items and data",
       "intro": "Nekazari uses the international Smart Data Models (SDM) standard to ensure all data is compatible across different sensors and applications.",
       "concepts_title": "Key Concepts",
       "concept_sdm": "Smart Data Models: Standard that defines how attributes must be named (e.g. 'temperature' instead of 'temp').",
       "concept_ngsi": "NGSI-LD: The technical language for data exchange.",
       "flow_title": "Data Lifecycle",
-      "step_1": "1. Definition: You register the entity (sensor, tractor, parcel) in this wizard.",
+      "step_1": "1. Definition: You register the item (sensor, tractor, parcel) in this wizard.",
       "step_2": "2. Translation: The system uses a 'Sensor Profile' to translate the physical sensor's data into the standard.",
       "step_3": "3. Persistence: Data is stored in real time and also in the history for analysis.",
       "benefits_title": "Benefits",
@@ -887,7 +887,7 @@
       "datalogger": "Datalogger"
     },
     "validation": {
-      "type_required": "Please select an entity type",
+      "type_required": "Please select an item type",
       "name_required": "Name is required",
       "device_profile_required": "A device profile is required for IoT sensors",
       "parcel_required": "At least one parcel is required for a device",
@@ -906,14 +906,14 @@
     },
     "errors": {
       "incomplete_state": "Incomplete wizard state",
-      "create_failed": "Failed to create the entity"
+      "create_failed": "Failed to create the item"
     },
-    "title": "Create new entity",
+    "title": "Create new item",
     "back": "Back",
     "next": "Next",
-    "create": "Create entity",
+    "create": "Create item",
     "creating": "Creating...",
-    "creating_entity": "Creating entity...",
+    "creating_entity": "Creating item...",
     "do_not_close": "Please do not close this window.",
     "categories": {
       "crops": "Crops",
@@ -966,7 +966,7 @@
     },
     "macro": {
       "assets": {
-        "label": "Fixed assets",
+        "label": "Installations",
         "description": "Parcels, buildings, infrastructure"
       },
       "sensors": {
@@ -982,7 +982,7 @@
       "quick_access": "Quick access",
       "new_parcel": "Create new parcel",
       "new_parcel_hint": "AgriParcel · Agricultural parcel",
-      "other_types": "Other entity types",
+      "other_types": "Other item types",
       "other_types_hint": "Search by name, type or manufacturer, or pick a category.",
       "search_placeholder": "Search: tractor, moisture sensor, Davis, John Deere...",
       "results_one": "{{count}} result for \"{{term}}\"",
@@ -1005,11 +1005,11 @@
       "robot_note_before": "After creating the robot, go to",
       "robot_note_link": "Device Management",
       "robot_note_after": "to enable its SDN network access with the chassis Claim Code.",
-      "review_hint": "Review the information and click \"Create entity\" to continue."
+      "review_hint": "Review the information and click \"Create item\" to continue."
     },
     "visualization": {
       "title": "Visualization",
-      "subtitle": "Set how this entity will look on the map and in lists.",
+      "subtitle": "Set how this item will look on the map and in lists.",
       "or_upload_icon": "or upload a custom icon",
       "model_3d_optional": "3D model (optional)",
       "visual_adjust": "Visual adjustment",
@@ -1046,8 +1046,8 @@
       "anchor_required": "Place at least one anchor point",
       "outside_parent": "The geometry is not inside the parent",
       "title_asset": "Geometry and location",
-      "select_stamp_asset": "Select the asset to paint",
-      "select_array_asset": "Select the asset to place",
+      "select_stamp_asset": "Select the item to paint",
+      "select_array_asset": "Select the item to place",
       "model_required": "Select a 3D model to continue.",
       "geometry_type": "Geometry type",
       "inside_parent_hint": "The geometry must lie entirely within the parent boundaries.",
@@ -1056,8 +1056,8 @@
       "coordinates_invalid": "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)"
     },
     "asset": {
-      "title": "Asset details",
-      "name_placeholder": "Asset name",
+      "title": "Item details",
+      "name_placeholder": "Item name",
       "cadastral_data": "Cadastral data",
       "municipality": "Municipality",
       "municipality_placeholder": "e.g. Vitoria-Gasteiz",
@@ -1068,7 +1068,7 @@
       "crop_type": "Crop type",
       "crop_type_placeholder": "e.g. Vineyard, Cereal, Olive grove",
       "linked_parcel": "Linked parcel",
-      "linked_parcel_hint": "Link this asset to an existing parcel so the AgriEnergy module can manage it.",
+      "linked_parcel_hint": "Link this item to an existing parcel so the AgriEnergy module can manage it.",
       "loading_parcels": "Loading parcels...",
       "no_parcels": "No parcels yet. You can link one later.",
       "no_parcel_option": "No parcel (optional)",
@@ -1085,7 +1085,7 @@
       "orientation": "Orientation",
       "orientation_ns": "North-South",
       "orientation_ew": "East-West",
-      "create_as_subdivision": "Create as a subdivision of an existing entity"
+      "create_as_subdivision": "Create as a subdivision of an existing item"
     },
     "iot": {
       "title": "Sensor details",
@@ -1121,13 +1121,13 @@
     },
     "parent": {
       "create_as_subdivision": "Create as subdivision of...",
-      "select_placeholder": "Select parent entity (optional)",
-      "search_placeholder": "Search parent entities...",
-      "none": "None (independent entity)",
+      "select_placeholder": "Select parent item (optional)",
+      "search_placeholder": "Search parent items...",
+      "none": "None (independent item)",
       "loading": "Loading...",
-      "no_matches": "No matching entities found",
-      "none_available": "No parent entities available",
-      "subdivision_note": "The new entity will be created as a subdivision of \"{{name}}\".",
+      "no_matches": "No matching items found",
+      "none_available": "No parent items available",
+      "subdivision_note": "The new item will be created as a subdivision of \"{{name}}\".",
       "subdivision_geometry_note": "Its geometry must be completely within the parent's boundaries.",
       "select_parcels": "Parcels the sensor measures",
       "select_parcels_placeholder": "Select parcels",
@@ -1152,11 +1152,11 @@
     "assets_browser": {
       "tab_library": "Public library",
       "tab_upload": "Upload model",
-      "search_placeholder": "Search assets (olive tree, tractor...)",
+      "search_placeholder": "Search items (olive tree, tractor...)",
       "loading": "Loading models...",
       "category_public": "Public",
       "category_tenant": "My tenant",
-      "empty": "No assets found",
+      "empty": "No items found",
       "model_scale": "Model scale: {{value}}x",
       "rotation": "Rotation (X, Y, Z)"
     },
@@ -1206,13 +1206,13 @@
     },
     "placement": {
       "single_title": "Single placement",
-      "single_desc": "Place entities one by one. Ideal for buildings, sensors or specific infrastructure.",
+      "single_desc": "Place items one by one. Ideal for buildings, sensors or specific infrastructure.",
       "stamp_title": "Stamp mode (brush)",
       "stamp_desc": "Paint mass vegetation using GPU instancing.",
       "stamp_requirement": "Requires an optimized .glb model (Draco).",
       "stamp_vegetation_warning": "This mode is designed for vegetation (trees and crops).",
       "array_title": "Array mode (grid)",
-      "array_desc": "Place entities on a regular grid. Ideal for solar panels, vineyards or olive groves.",
+      "array_desc": "Place items on a regular grid. Ideal for solar panels, vineyards or olive groves.",
       "array_requirement": "Rows × columns with adjustable spacing and orientation."
     },
     "icons": {
@@ -1725,12 +1725,12 @@
   },
   "quota": {
     "parcel_count_exceeded": "Parcel limit reached",
-    "entities_total_exceeded": "Total entity limit reached",
+    "entities_total_exceeded": "Total item limit reached",
     "user_limit_exceeded": "User limit reached",
     "upgrade_to_pro": "Upgrade to Pro to increase the limit",
     "upgrade_to_premium": "Upgrade to Premium to increase the limit",
     "max_parcels": "Max parcels",
-    "max_entities_total": "Max total entities (Basic only)"
+    "max_entities_total": "Max total items (Basic only)"
   },
   "settings": {
     "title": "Settings",
@@ -1962,12 +1962,12 @@
     }
   },
   "editor": {
-    "load_error": "The entity could not be loaded",
+    "load_error": "The item could not be loaded",
     "save_error": "The changes could not be saved",
-    "title": "Edit entity",
+    "title": "Edit item",
     "unsaved_changes": "Unsaved changes",
     "confirm_discard": "Discard changes?",
-    "select_entity": "Select entity...",
+    "select_entity": "Select item...",
     "search_entity": "Search...",
     "no_results": "No results",
     "section": {
@@ -2020,7 +2020,7 @@
       "hasTrialSite": "Trial site",
       "hasArticleSource": "Article source",
       "refDeviceProfile": "Device profile",
-      "refParent": "Parent entity",
+      "refParent": "Parent item",
       "icon2d": "2D icon",
       "ref3DModel": "3D model",
       "modelScale": "Model scale",
@@ -2168,8 +2168,8 @@
     },
     "context": {
       "active_modules": "Active modules can add additional controls here",
-      "no_entity": "No entity selected",
-      "select_entity": "Select an entity from the map or the list to see its details and control options",
+      "no_entity": "No item selected",
+      "select_entity": "Select an item from the map or the list to see its details and control options",
       "yes": "Yes",
       "no": "No",
       "elements_count": "{{count}} element(s)",
@@ -2326,18 +2326,18 @@
   },
   "entities": {
     "assets": {
-      "title": "Assets",
+      "title": "Items",
       "search_placeholder": "Search by name, type or location...",
       "selected_count": "{{count}} selected",
       "deselect": "Deselect",
       "export_csv": "CSV",
       "export_json": "JSON",
       "delete": "Delete",
-      "loading": "Loading assets...",
-      "no_assets_filtered": "No assets found with these filters",
-      "no_assets": "No registered assets",
+      "loading": "Loading items...",
+      "no_assets_filtered": "No items found with these filters",
+      "no_assets": "No registered items",
       "clear_filters": "Clear filters",
-      "create_first": "Create first asset",
+      "create_first": "Create the first item",
       "refresh": "Refresh",
       "filters": "Filters",
       "view_list": "List view",
@@ -2345,24 +2345,24 @@
       "view_grid": "Grid view",
       "add": "Add",
       "retry": "Retry",
-      "delete_success": "{{count}} entity(ies) deleted successfully",
+      "delete_success": "{{count}} item(s) deleted successfully",
       "delete_incomplete": "Deleted: {{deleted}}. Not deleted: {{failed}}.",
       "delete_not_allowed": "You are not allowed to delete them: a registered device can only be deleted by an administrator or an installer.",
-      "load_error": "The assets could not be loaded",
-      "load_incomplete": "Not all the assets could be loaded.",
+      "load_error": "The items could not be loaded",
+      "load_incomplete": "Not all the items could be loaded.",
       "column_name": "Name",
       "column_type": "Type",
       "column_status": "Status",
       "column_location": "Location",
-      "delete_error": "Error deleting entities",
-      "export_empty": "There are no assets to export",
+      "delete_error": "Error deleting items",
+      "export_empty": "There are no items to export",
       "extra_parcels_one": "+{{count}} parcel",
       "extra_parcels_other": "+{{count}} parcels",
       "tree": {
         "unassigned": "{{count}} unassigned",
         "expand_all": "Expand",
         "collapse_all": "Collapse",
-        "empty": "No assets to show"
+        "empty": "No items to show"
       },
       "assign": {
         "title": "Assign to parcel",
@@ -2451,7 +2451,7 @@
       "location": "Location",
       "with_location": "With location",
       "without_location": "Without location",
-      "asset_types": "Asset Types"
+      "asset_types": "Item types"
     },
     "status": {
       "active": "Active",

@@ -17,12 +17,12 @@
     "title_blocked": "Suppression impossible",
     "irreversible": "Cette action est irréversible",
     "deps_found_title": "Dépendances trouvées",
-    "deps_found_intro": "Ces entités ont des éléments associés qu'il faut d'abord supprimer ou déplacer :",
+    "deps_found_intro": "Ces éléments en ont d'autres associés qu'il faut d'abord supprimer ou déplacer :",
     "dep_count": "{{count}} {{type}} associés",
     "deps_blocked_hint": "Supprimez ou déplacez les éléments dépendants avant de continuer.",
     "deps_info_title": "À propos des dépendances",
-    "deps_info_text": "Des éléments associés ont été trouvés. Ils resteront orphelins (pointant vers des entités qui n'existent plus).",
-    "about_to_delete": "Vous allez supprimer {{count}} entités :",
+    "deps_info_text": "Des éléments associés ont été trouvés. Ils resteront orphelins (pointant vers des éléments qui n'existent plus).",
+    "about_to_delete": "Vous allez supprimer {{count}} éléments :",
     "and_more": "... et {{count}} de plus",
     "type_to_confirm": "Saisissez {{word}} pour confirmer :",
     "confirm_word": "SUPPRIMER",
@@ -422,10 +422,10 @@
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Robots au total",
     "active_count": "{{count}} actifs",
-    "registered_entities": "Entités enregistrées",
+    "registered_entities": "Éléments enregistrés",
     "entities_summary": "{{parcels}} parcelles · {{sensors}} capteurs · {{robots}} robots",
     "updated_at": "Mis à jour {{time}}",
-    "view_all_entities": "Voir toutes les entités",
+    "view_all_entities": "Voir tous les éléments",
     "first_parcel": {
       "title": "Créez votre première parcelle",
       "body": "Dessinez le contour de votre parcelle sur la carte. À partir d'elle, vous verrez la météo, la culture et vos capteurs.",
@@ -896,7 +896,7 @@
       "rowSpacing": "Espacement des lignes (m)",
       "colSpacing": "Espacement des colonnes (m)",
       "bearing": "Orientation",
-      "total": "entités dans la grille",
+      "total": "éléments dans la grille",
       "clearAnchor": "Effacer",
       "title": "Mode Array",
       "description": "Placez le point d'ancrage, puis ajustez les lignes, les colonnes, l'espacement et l'orientation. L'aperçu se met à jour en temps réel.",
@@ -917,13 +917,13 @@
       "read_error": "Impossible de lire le fichier JSON. Vérifiez le format."
     },
     "sdm_guide": {
-      "title": "Guide des entités et des données SDM",
+      "title": "Guide des éléments et des données",
       "intro": "Nekazari utilise la norme internationale Smart Data Models (SDM) afin que toutes les données soient compatibles entre les différents capteurs et applications.",
       "concepts_title": "Concepts clés",
       "concept_sdm": "Smart Data Models : norme qui définit comment nommer les attributs (p. ex. 'temperature' au lieu de 'temp').",
       "concept_ngsi": "NGSI-LD : le langage technique d'échange de données.",
       "flow_title": "Cycle de vie des données",
-      "step_1": "1. Définition : vous enregistrez l'entité (capteur, tracteur, parcelle) dans cet assistant.",
+      "step_1": "1. Définition : vous enregistrez l'élément (capteur, tracteur, parcelle) dans cet assistant.",
       "step_2": "2. Traduction : le système utilise un 'Sensor Profile' pour traduire les données du capteur physique vers la norme.",
       "step_3": "3. Persistance : les données sont enregistrées en temps réel ainsi que dans l'historique pour analyse.",
       "benefits_title": "Avantages",
@@ -941,7 +941,7 @@
       "datalogger": "Datalogger"
     },
     "validation": {
-      "type_required": "Veuillez sélectionner un type d'entité",
+      "type_required": "Veuillez sélectionner un type d'élément",
       "name_required": "Le nom est obligatoire",
       "device_profile_required": "Le profil d'appareil est obligatoire pour les capteurs IoT",
       "parcel_required": "Au moins une parcelle est requise pour un appareil",
@@ -960,14 +960,14 @@
     },
     "errors": {
       "incomplete_state": "État de l'assistant incomplet",
-      "create_failed": "Échec de la création de l'entité"
+      "create_failed": "Échec de la création de l'élément"
     },
-    "title": "Créer une nouvelle entité",
+    "title": "Créer un nouvel élément",
     "back": "Retour",
     "next": "Suivant",
-    "create": "Créer l'entité",
+    "create": "Créer l'élément",
     "creating": "Création en cours...",
-    "creating_entity": "Création de l'entité en cours...",
+    "creating_entity": "Création de l'élément en cours...",
     "do_not_close": "Veuillez ne pas fermer cette fenêtre.",
     "categories": {
       "crops": "Cultures",
@@ -1020,7 +1020,7 @@
     },
     "macro": {
       "assets": {
-        "label": "Actifs fixes",
+        "label": "Installations",
         "description": "Parcelles, bâtiments, infrastructure"
       },
       "sensors": {
@@ -1036,7 +1036,7 @@
       "quick_access": "Accès rapide",
       "new_parcel": "Créer une nouvelle parcelle",
       "new_parcel_hint": "AgriParcel · Parcelle agricole",
-      "other_types": "Autres types d'entité",
+      "other_types": "Autres types d'élément",
       "other_types_hint": "Recherchez par nom, type ou fabricant, ou sélectionnez une catégorie.",
       "search_placeholder": "Rechercher : tracteur, capteur d'humidité, Davis, John Deere...",
       "results_one": "{{count}} résultat pour \"{{term}}\"",
@@ -1059,11 +1059,11 @@
       "robot_note_before": "Après avoir créé le robot, allez dans",
       "robot_note_link": "Gestion des appareils",
       "robot_note_after": "pour activer son accès au réseau SDN avec le Claim Code du châssis.",
-      "review_hint": "Vérifiez les informations et cliquez sur « Créer l'entité » pour continuer."
+      "review_hint": "Vérifiez les informations et cliquez sur « Créer l'élément » pour continuer."
     },
     "visualization": {
       "title": "Visualisation",
-      "subtitle": "Définissez l'apparence de cette entité sur la carte et dans les listes.",
+      "subtitle": "Définissez l'apparence de cet élément sur la carte et dans les listes.",
       "or_upload_icon": "ou téléversez une icône personnalisée",
       "model_3d_optional": "Modèle 3D (facultatif)",
       "visual_adjust": "Ajustement visuel",
@@ -1098,20 +1098,20 @@
     },
     "geometry": {
       "anchor_required": "Placez au moins un point d'ancrage",
-      "outside_parent": "La géométrie n'est pas contenue dans l'entité parente",
+      "outside_parent": "La géométrie n'est pas contenue dans l'élément parent",
       "title_asset": "Géométrie et emplacement",
-      "select_stamp_asset": "Sélectionnez l'actif à peindre",
-      "select_array_asset": "Sélectionnez l'actif à placer",
+      "select_stamp_asset": "Sélectionnez l'élément à peindre",
+      "select_array_asset": "Sélectionnez l'élément à placer",
       "model_required": "Sélectionnez un modèle 3D pour continuer.",
       "geometry_type": "Type de géométrie",
-      "inside_parent_hint": "La géométrie doit se trouver entièrement dans les limites de l'entité parente.",
+      "inside_parent_hint": "La géométrie doit se trouver entièrement dans les limites de l'élément parent.",
       "latitude": "Latitude",
       "longitude": "Longitude",
       "coordinates_invalid": "Saisissez une latitude (-90 à 90) et une longitude (-180 à 180) valides"
     },
     "asset": {
-      "title": "Détails de l'actif",
-      "name_placeholder": "Nom de l'actif",
+      "title": "Détails de l'élément",
+      "name_placeholder": "Nom de l'élément",
       "cadastral_data": "Données cadastrales",
       "municipality": "Commune",
       "municipality_placeholder": "Ex. : Vitoria-Gasteiz",
@@ -1122,7 +1122,7 @@
       "crop_type": "Type de culture",
       "crop_type_placeholder": "Ex. : Vignoble, Céréales, Oliveraie",
       "linked_parcel": "Parcelle associée",
-      "linked_parcel_hint": "Associez cet actif à une parcelle existante pour que le module AgriEnergy le gère.",
+      "linked_parcel_hint": "Associez cet élément à une parcelle existante pour que le module AgriEnergy le gère.",
       "loading_parcels": "Chargement des parcelles...",
       "no_parcels": "Aucune parcelle créée. Vous pourrez l'associer plus tard.",
       "no_parcel_option": "Sans parcelle (facultatif)",
@@ -1139,7 +1139,7 @@
       "orientation": "Orientation",
       "orientation_ns": "Nord-Sud",
       "orientation_ew": "Est-Ouest",
-      "create_as_subdivision": "Créer comme subdivision d'une entité existante"
+      "create_as_subdivision": "Créer comme subdivision d'un élément existant"
     },
     "iot": {
       "title": "Détails du capteur",
@@ -1175,14 +1175,14 @@
     },
     "parent": {
       "create_as_subdivision": "Créer comme subdivision de...",
-      "select_placeholder": "Sélectionnez l'entité parente (facultatif)",
-      "search_placeholder": "Rechercher des entités parentes...",
-      "none": "Aucune (entité indépendante)",
+      "select_placeholder": "Sélectionnez l'élément parent (facultatif)",
+      "search_placeholder": "Rechercher des éléments parents...",
+      "none": "Aucun (élément indépendant)",
       "loading": "Chargement...",
-      "no_matches": "Aucune entité correspondante trouvée",
-      "none_available": "Aucune entité parente disponible",
-      "subdivision_note": "La nouvelle entité sera créée comme subdivision de « {{name}} ».",
-      "subdivision_geometry_note": "Sa géométrie doit se trouver entièrement dans les limites de l'entité parente.",
+      "no_matches": "Aucun élément correspondant trouvé",
+      "none_available": "Aucun élément parent disponible",
+      "subdivision_note": "Le nouvel élément sera créé comme subdivision de « {{name}} ».",
+      "subdivision_geometry_note": "Sa géométrie doit se trouver entièrement dans les limites de l'élément parent.",
       "select_parcels": "Parcelles mesurées par le capteur",
       "select_parcels_placeholder": "Sélectionner des parcelles",
       "selected_count": "Parcelles sélectionnées : {{count}}",
@@ -1206,11 +1206,11 @@
     "assets_browser": {
       "tab_library": "Bibliothèque publique",
       "tab_upload": "Téléverser un modèle",
-      "search_placeholder": "Rechercher des actifs (olivier, tracteur...)",
+      "search_placeholder": "Rechercher des éléments (olivier, tracteur...)",
       "loading": "Chargement des modèles...",
       "category_public": "Public",
       "category_tenant": "Mon organisation",
-      "empty": "Aucun actif trouvé",
+      "empty": "Aucun élément trouvé",
       "model_scale": "Échelle du modèle : {{value}}x",
       "rotation": "Rotation (X, Y, Z)"
     },
@@ -1260,13 +1260,13 @@
     },
     "placement": {
       "single_title": "Placement individuel",
-      "single_desc": "Placez les entités une à une. Idéal pour les bâtiments, les capteurs ou une infrastructure précise.",
+      "single_desc": "Placez les éléments un à un. Idéal pour les bâtiments, les capteurs ou une infrastructure précise.",
       "stamp_title": "Mode tampon (pinceau)",
       "stamp_desc": "Peignez de la végétation en masse grâce à l'instanciation GPU.",
       "stamp_requirement": "Nécessite un modèle .glb optimisé (Draco).",
       "stamp_vegetation_warning": "Ce mode est conçu pour la végétation (arbres et cultures).",
       "array_title": "Mode matrice (grille)",
-      "array_desc": "Placez les entités sur une grille régulière. Idéal pour les panneaux solaires, les vignobles ou les oliveraies.",
+      "array_desc": "Placez les éléments sur une grille régulière. Idéal pour les panneaux solaires, les vignobles ou les oliveraies.",
       "array_requirement": "Lignes × colonnes avec espacement et orientation réglables."
     },
     "icons": {
@@ -1779,12 +1779,12 @@
   },
   "quota": {
     "parcel_count_exceeded": "Limite de parcelles atteinte",
-    "entities_total_exceeded": "Limite totale d'entités atteinte",
+    "entities_total_exceeded": "Limite totale d'éléments atteinte",
     "user_limit_exceeded": "Limite d'utilisateurs atteinte",
     "upgrade_to_pro": "Passez à Pro pour augmenter la limite",
     "upgrade_to_premium": "Passez à Premium pour augmenter la limite",
     "max_parcels": "Parcelles max.",
-    "max_entities_total": "Entités totales max. (Basic uniquement)"
+    "max_entities_total": "Éléments totaux max. (Basic uniquement)"
   },
   "settings": {
     "title": "Paramètres",
@@ -2016,12 +2016,12 @@
     "no_roles": "Aucun rôle attribué"
   },
   "editor": {
-    "load_error": "L'entité n'a pas pu être chargée",
+    "load_error": "L'élément n'a pas pu être chargé",
     "save_error": "Les modifications n'ont pas pu être enregistrées",
-    "title": "Modifier l'entité",
+    "title": "Modifier l'élément",
     "unsaved_changes": "Modifications non enregistrées",
     "confirm_discard": "Abandonner les modifications ?",
-    "select_entity": "Sélectionner une entité...",
+    "select_entity": "Sélectionner un élément...",
     "search_entity": "Rechercher...",
     "no_results": "Aucun résultat",
     "section": {
@@ -2074,7 +2074,7 @@
       "hasTrialSite": "Site d'essai",
       "hasArticleSource": "Source de l'article",
       "refDeviceProfile": "Profil d'appareil",
-      "refParent": "Entité parente",
+      "refParent": "Élément parent",
       "icon2d": "Icône 2D",
       "ref3DModel": "Modèle 3D",
       "modelScale": "Échelle du modèle",
@@ -2214,8 +2214,8 @@
     },
     "context": {
       "active_modules": "Les modules actifs peuvent ajouter des contrôles supplémentaires ici",
-      "no_entity": "Aucune entité sélectionnée",
-      "select_entity": "Sélectionnez une entité sur la carte ou dans la liste pour voir ses détails et les options de contrôle",
+      "no_entity": "Aucun élément sélectionné",
+      "select_entity": "Sélectionnez un élément sur la carte ou dans la liste pour voir ses détails et les options de contrôle",
       "yes": "Oui",
       "no": "Non",
       "elements_count": "{{count}} élément(s)",
@@ -2380,18 +2380,18 @@
   },
   "entities": {
     "assets": {
-      "title": "Actifs",
+      "title": "Éléments",
       "search_placeholder": "Rechercher par nom, type ou emplacement...",
       "selected_count": "{{count}} sélectionné(s)",
       "deselect": "Désélectionner",
       "export_csv": "CSV",
       "export_json": "JSON",
       "delete": "Supprimer",
-      "loading": "Chargement des actifs...",
-      "no_assets_filtered": "Aucun actif trouvé avec ces filtres",
-      "no_assets": "Aucun actif enregistré",
+      "loading": "Chargement des éléments...",
+      "no_assets_filtered": "Aucun élément trouvé avec ces filtres",
+      "no_assets": "Aucun élément enregistré",
       "clear_filters": "Effacer les filtres",
-      "create_first": "Créer le premier actif",
+      "create_first": "Créer le premier élément",
       "refresh": "Actualiser",
       "filters": "Filtres",
       "view_list": "Vue liste",
@@ -2399,24 +2399,24 @@
       "view_grid": "Vue grille",
       "add": "Ajouter",
       "retry": "Réessayer",
-      "delete_success": "{{count}} entité(s) supprimée(s) avec succès",
+      "delete_success": "{{count}} élément(s) supprimé(s) avec succès",
       "delete_incomplete": "Supprimées : {{deleted}}. Non supprimées : {{failed}}.",
       "delete_not_allowed": "Vous n'avez pas l'autorisation de les supprimer : un équipement enregistré ne peut être supprimé que par un administrateur ou un installateur.",
-      "load_error": "Les actifs n'ont pas pu être chargés",
-      "load_incomplete": "Tous les actifs n'ont pas pu être chargés.",
+      "load_error": "Les éléments n'ont pas pu être chargés",
+      "load_incomplete": "Tous les éléments n'ont pas pu être chargés.",
       "column_name": "Nom",
       "column_type": "Type",
       "column_status": "État",
       "column_location": "Emplacement",
-      "delete_error": "Erreur lors de la suppression des entités",
-      "export_empty": "Aucune ressource à exporter",
+      "delete_error": "Erreur lors de la suppression des éléments",
+      "export_empty": "Aucun élément à exporter",
       "extra_parcels_one": "+{{count}} parcelle",
       "extra_parcels_other": "+{{count}} parcelles",
       "tree": {
         "unassigned": "{{count}} non assigné(s)",
         "expand_all": "Développer",
         "collapse_all": "Réduire",
-        "empty": "Aucun actif à afficher"
+        "empty": "Aucun élément à afficher"
       },
       "assign": {
         "title": "Assigner à une parcelle",
@@ -2505,7 +2505,7 @@
       "location": "Emplacement",
       "with_location": "Avec emplacement",
       "without_location": "Sans emplacement",
-      "asset_types": "Types d'actifs"
+      "asset_types": "Types d'élément"
     },
     "status": {
       "active": "Actif",

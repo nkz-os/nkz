@@ -17,12 +17,12 @@
     "title_blocked": "Ezin da ezabatu",
     "irreversible": "Ekintza hau ezin da desegin",
     "deps_found_title": "Mendekotasunak aurkitu dira",
-    "deps_found_intro": "Entitate hauek lotutako elementuak dituzte, eta lehenik ezabatu edo mugitu egin behar dira:",
+    "deps_found_intro": "Elementu hauek beste batzuk dituzte lotuta, eta lehenik ezabatu edo mugitu egin behar dira:",
     "dep_count": "lotutako {{count}} {{type}}",
     "deps_blocked_hint": "Ezabatu edo mugitu mendeko elementuak jarraitu aurretik.",
     "deps_info_title": "Mendekotasunei buruzko informazioa",
-    "deps_info_text": "Lotutako elementuak aurkitu dira. Umezurtz geratuko dira (jada existitzen ez diren entitateei begira).",
-    "about_to_delete": "{{count}} entitate ezabatzera zoaz:",
+    "deps_info_text": "Lotutako elementuak aurkitu dira. Umezurtz geratuko dira (jada existitzen ez diren elementuei begira).",
+    "about_to_delete": "{{count}} elementu ezabatzera zoaz:",
     "and_more": "... eta beste {{count}}",
     "type_to_confirm": "Idatzi {{word}} berresteko:",
     "confirm_word": "EZABATU",
@@ -369,10 +369,10 @@
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Robot guztira",
     "active_count": "{{count}} aktibo",
-    "registered_entities": "Erregistratutako entitateak",
+    "registered_entities": "Erregistratutako elementuak",
     "entities_summary": "{{parcels}} lursail · {{sensors}} sentsore · {{robots}} robot",
     "updated_at": "Eguneratua {{time}}",
-    "view_all_entities": "Entitate guztiak ikusi",
+    "view_all_entities": "Elementu guztiak ikusi",
     "first_parcel": {
       "title": "Sortu zure lehen lursaila",
       "body": "Marraztu zure lursailaren ingurua mapan. Hortik aurrera eguraldia, laborea eta zure sentsoreak ikusiko dituzu.",
@@ -843,7 +843,7 @@
       "rowSpacing": "Errenkaden tartea (m)",
       "colSpacing": "Zutabeen tartea (m)",
       "bearing": "Orientazioa",
-      "total": "entitate saretan",
+      "total": "elementu saretan",
       "clearAnchor": "Garbitu",
       "title": "Array modua",
       "description": "Ezarri aingura-puntua eta doitu errenkadak, zutabeak, tartea eta orientazioa. Aurrebista denbora errealean eguneratzen da.",
@@ -864,13 +864,13 @@
       "read_error": "Ezin izan da JSON fitxategia irakurri. Egiaztatu formatua."
     },
     "sdm_guide": {
-      "title": "Entitateen eta SDM datuen gida",
+      "title": "Elementuen eta datuen gida",
       "intro": "Nekazarik Smart Data Models (SDM) nazioarteko estandarra erabiltzen du datu guztiak sentsore eta aplikazio ezberdinen artean bateragarriak izan daitezen.",
       "concepts_title": "Oinarrizko kontzeptuak",
       "concept_sdm": "Smart Data Models: atributuek zer izen izan behar duten zehazten duen estandarra (adib. 'temperature', 'temp' beharrean).",
       "concept_ngsi": "NGSI-LD: datuen trukerako hizkuntza teknikoa.",
       "flow_title": "Datuaren bizi-zikloa",
-      "step_1": "1. Definizioa: entitatea (sentsorea, traktorea, lursaila) laguntzaile honetan erregistratzen duzu.",
+      "step_1": "1. Definizioa: elementua (sentsorea, traktorea, lursaila) laguntzaile honetan erregistratzen duzu.",
       "step_2": "2. Itzulpena: sistemak 'Sensor Profile' bat erabiltzen du sentsore fisikoaren datuak estandarrera itzultzeko.",
       "step_3": "3. Iraunkortasuna: datuak denbora errealean gordetzen dira, eta baita historikoan ere, azterketarako.",
       "benefits_title": "Abantailak",
@@ -888,7 +888,7 @@
       "datalogger": "Datalogger-a"
     },
     "validation": {
-      "type_required": "Hautatu entitate mota bat",
+      "type_required": "Hautatu elementu mota bat",
       "name_required": "Izena derrigorrezkoa da",
       "device_profile_required": "Gailu-profila derrigorrezkoa da IoT sentsoreentzat",
       "parcel_required": "Gailu batek gutxienez lursail bat behar du",
@@ -907,14 +907,14 @@
     },
     "errors": {
       "incomplete_state": "Laguntzailearen egoera osatu gabe dago",
-      "create_failed": "Errorea entitatea sortzean"
+      "create_failed": "Errorea elementua sortzean"
     },
-    "title": "Sortu entitate berria",
+    "title": "Sortu elementu berria",
     "back": "Atzera",
     "next": "Hurrengoa",
-    "create": "Sortu entitatea",
+    "create": "Sortu elementua",
     "creating": "Sortzen...",
-    "creating_entity": "Entitatea sortzen...",
+    "creating_entity": "Elementua sortzen...",
     "do_not_close": "Mesedez, ez itxi leiho hau.",
     "categories": {
       "crops": "Laboreak",
@@ -967,7 +967,7 @@
     },
     "macro": {
       "assets": {
-        "label": "Aktibo finkoak",
+        "label": "Instalazioak",
         "description": "Lursailak, eraikinak, azpiegitura"
       },
       "sensors": {
@@ -983,7 +983,7 @@
       "quick_access": "Sarbide azkarra",
       "new_parcel": "Sortu lursail berria",
       "new_parcel_hint": "AgriParcel · Nekazaritza-lursaila",
-      "other_types": "Beste entitate mota batzuk",
+      "other_types": "Beste elementu mota batzuk",
       "other_types_hint": "Bilatu izenez, motaz edo fabrikatzailez, edo hautatu kategoria bat.",
       "search_placeholder": "Bilatu: traktorea, hezetasun-sentsorea, Davis, John Deere...",
       "results_one": "Emaitza {{count}} \"{{term}}\" bilaketarako",
@@ -1006,11 +1006,11 @@
       "robot_note_before": "Robota sortu ondoren, joan hona:",
       "robot_note_link": "Gailuen kudeaketa",
       "robot_note_after": "xasisaren Claim Code-arekin SDN sareko sarbidea aktibatzeko.",
-      "review_hint": "Berrikusi informazioa eta egin klik «Sortu entitatea» aukeran jarraitzeko."
+      "review_hint": "Berrikusi informazioa eta egin klik «Sortu elementua» aukeran jarraitzeko."
     },
     "visualization": {
       "title": "Bistaratzea",
-      "subtitle": "Konfiguratu entitate hau mapan eta zerrendetan nola ikusiko den.",
+      "subtitle": "Konfiguratu elementu hau mapan eta zerrendetan nola ikusiko den.",
       "or_upload_icon": "edo igo ikono pertsonalizatu bat",
       "model_3d_optional": "3D eredua (aukerakoa)",
       "visual_adjust": "Doikuntza bisuala",
@@ -1047,8 +1047,8 @@
       "anchor_required": "Ezarri gutxienez aingura-puntu bat",
       "outside_parent": "Geometria ez dago gurasoaren barruan",
       "title_asset": "Geometria eta kokapena",
-      "select_stamp_asset": "Hautatu margotu beharreko aktiboa",
-      "select_array_asset": "Hautatu ezarri beharreko aktiboa",
+      "select_stamp_asset": "Hautatu margotu beharreko elementua",
+      "select_array_asset": "Hautatu ezarri beharreko elementua",
       "model_required": "Hautatu 3D eredu bat jarraitzeko.",
       "geometry_type": "Geometria mota",
       "inside_parent_hint": "Geometriak erabat gurasoaren mugen barruan egon behar du.",
@@ -1057,8 +1057,8 @@
       "coordinates_invalid": "Sartu baliozko latitudea (-90 eta 90 artean) eta longitudea (-180 eta 180 artean)"
     },
     "asset": {
-      "title": "Aktiboaren datuak",
-      "name_placeholder": "Aktiboaren izena",
+      "title": "Elementuaren datuak",
+      "name_placeholder": "Elementuaren izena",
       "cadastral_data": "Katastro-datuak",
       "municipality": "Udalerria",
       "municipality_placeholder": "Adib.: Vitoria-Gasteiz",
@@ -1069,7 +1069,7 @@
       "crop_type": "Labore mota",
       "crop_type_placeholder": "Adib.: Mahastia, Zerealak, Olibadia",
       "linked_parcel": "Lotutako lursaila",
-      "linked_parcel_hint": "Lotu aktibo hau lursail existitzen bati, AgriEnergy moduluak kudea dezan.",
+      "linked_parcel_hint": "Lotu elementu hau lehendik dagoen lursail bati, AgriEnergy moduluak kudea dezan.",
       "loading_parcels": "Lursailak kargatzen...",
       "no_parcels": "Ez dago lursailik sortuta. Geroago lotu dezakezu.",
       "no_parcel_option": "Lursailik gabe (aukerakoa)",
@@ -1086,7 +1086,7 @@
       "orientation": "Orientazioa",
       "orientation_ns": "Ipar-Hego",
       "orientation_ew": "Ekialde-Mendebalde",
-      "create_as_subdivision": "Sortu lehendik dagoen beste entitate baten azpibanaketa gisa"
+      "create_as_subdivision": "Sortu lehendik dagoen beste elementu baten azpibanaketa gisa"
     },
     "iot": {
       "title": "Sentsorearen datuak",
@@ -1122,14 +1122,14 @@
     },
     "parent": {
       "create_as_subdivision": "Sortu honen azpibanaketa gisa...",
-      "select_placeholder": "Hautatu guraso-entitatea (aukerakoa)",
-      "search_placeholder": "Bilatu guraso-entitateak...",
-      "none": "Bat ere ez (entitate independentea)",
+      "select_placeholder": "Hautatu guraso-elementua (aukerakoa)",
+      "search_placeholder": "Bilatu guraso-elementuak...",
+      "none": "Bat ere ez (elementu independentea)",
       "loading": "Kargatzen...",
-      "no_matches": "Ez da bat datorren entitaterik aurkitu",
-      "none_available": "Ez dago guraso-entitaterik eskuragarri",
-      "subdivision_note": "Entitate berria «{{name}}» entitatearen azpibanaketa gisa sortuko da.",
-      "subdivision_geometry_note": "Bere geometriak erabat guraso-entitatearen mugen barruan egon behar du.",
+      "no_matches": "Ez da bat datorren elementurik aurkitu",
+      "none_available": "Ez dago guraso-elementurik eskuragarri",
+      "subdivision_note": "Elementu berria «{{name}}» elementuaren azpibanaketa gisa sortuko da.",
+      "subdivision_geometry_note": "Bere geometriak erabat guraso-elementuaren mugen barruan egon behar du.",
       "select_parcels": "Sentsoreak neurtzen dituen lursailak",
       "select_parcels_placeholder": "Hautatu lursailak",
       "selected_count": "Hautatutako lursailak: {{count}}",
@@ -1153,11 +1153,11 @@
     "assets_browser": {
       "tab_library": "Liburutegi publikoa",
       "tab_upload": "Igo eredu bat",
-      "search_placeholder": "Bilatu aktiboak (olibondoa, traktorea...)",
+      "search_placeholder": "Bilatu elementuak (olibondoa, traktorea...)",
       "loading": "Ereduak kargatzen...",
       "category_public": "Publikoa",
       "category_tenant": "Nire erakundea",
-      "empty": "Ez da aktiborik aurkitu",
+      "empty": "Ez da elementurik aurkitu",
       "model_scale": "Ereduaren eskala: {{value}}x",
       "rotation": "Biraketa (X, Y, Z)"
     },
@@ -1207,13 +1207,13 @@
     },
     "placement": {
       "single_title": "Banakako kokapena",
-      "single_desc": "Ezarri entitateak banan-banan. Aproposa eraikinentzat, sentsoreentzat edo azpiegitura jakinentzat.",
+      "single_desc": "Ezarri elementuak banan-banan. Aproposa eraikinentzat, sentsoreentzat edo azpiegitura jakinentzat.",
       "stamp_title": "Zigilu modua (brotxa)",
       "stamp_desc": "Margotu landaredi masiboa GPU instantziazioa erabiliz.",
       "stamp_requirement": "Optimizatutako .glb eredu bat behar du (Draco).",
       "stamp_vegetation_warning": "Modu hau landaredirako diseinatuta dago (zuhaitzak eta laboreak).",
       "array_title": "Matrize modua (koadrikula)",
-      "array_desc": "Ezarri entitateak koadrikula erregular batean. Aproposa eguzki-panelentzat, mahastientzat edo olibadientzat.",
+      "array_desc": "Ezarri elementuak koadrikula erregular batean. Aproposa eguzki-panelentzat, mahastientzat edo olibadientzat.",
       "array_requirement": "Errenkadak × zutabeak, tarte eta orientazio doigarriekin."
     },
     "icons": {
@@ -1726,12 +1726,12 @@
   },
   "quota": {
     "parcel_count_exceeded": "Lursail-muga gainditu da",
-    "entities_total_exceeded": "Entitateen guztizko muga gainditu da",
+    "entities_total_exceeded": "Elementuen guztizko muga gainditu da",
     "user_limit_exceeded": "Erabiltzaile-muga gainditu da",
     "upgrade_to_pro": "Eguneratu Pro-ra muga handitzeko",
     "upgrade_to_premium": "Eguneratu Premium-era muga handitzeko",
     "max_parcels": "Lursail max.",
-    "max_entities_total": "Entitate max. guztira (Basic soilik)"
+    "max_entities_total": "Elementu max. guztira (Basic soilik)"
   },
   "settings": {
     "title": "Ezarpenak",
@@ -1963,12 +1963,12 @@
     "no_roles": "Rolik esleitu gabe"
   },
   "editor": {
-    "load_error": "Ezin izan da entitatea kargatu",
+    "load_error": "Ezin izan da elementua kargatu",
     "save_error": "Ezin izan dira aldaketak gorde",
-    "title": "Editatu entitatea",
+    "title": "Editatu elementua",
     "unsaved_changes": "Gorde gabeko aldaketak",
     "confirm_discard": "Aldaketak baztertu nahi dituzu?",
-    "select_entity": "Hautatu entitate bat...",
+    "select_entity": "Hautatu elementu bat...",
     "search_entity": "Bilatu...",
     "no_results": "Emaitzarik ez",
     "section": {
@@ -2021,7 +2021,7 @@
       "hasTrialSite": "Saiakuntza-gunea",
       "hasArticleSource": "Artikuluaren iturria",
       "refDeviceProfile": "Gailu-profila",
-      "refParent": "Entitate gurasoa",
+      "refParent": "Guraso-elementua",
       "icon2d": "2D ikonoa",
       "ref3DModel": "3D eredua",
       "modelScale": "Ereduaren eskala",
@@ -2161,8 +2161,8 @@
     },
     "context": {
       "active_modules": "Modulu aktiboak kontrol gehigarriak gehitu ditzakete hemen",
-      "no_entity": "Ez dago entitaterik hautatuta",
-      "select_entity": "Hautatu entitate bat mapatatik edo zerratatik bere xehetasunak eta kontrol aukera ikusteko",
+      "no_entity": "Ez dago elementurik hautatuta",
+      "select_entity": "Hautatu elementu bat mapatik edo zerrendatik bere xehetasunak eta kontrol-aukerak ikusteko",
       "yes": "Bai",
       "no": "Ez",
       "elements_count": "{{count}} elementu(a)",
@@ -2327,18 +2327,18 @@
   },
   "entities": {
     "assets": {
-      "title": "Aktiboak",
+      "title": "Elementuak",
       "search_placeholder": "Bilatu izena, mota edo kokapenaren arabera...",
       "selected_count": "{{count}} hautatuta",
       "deselect": "Desautatu",
       "export_csv": "CSV",
       "export_json": "JSON",
       "delete": "Ezabatu",
-      "loading": "Aktiboak kargatzen...",
-      "no_assets_filtered": "Ez da aktiborik aurkitu iragazki hauekin",
-      "no_assets": "Ez dago aktiborik erregistratuta",
+      "loading": "Elementuak kargatzen...",
+      "no_assets_filtered": "Ez da elementurik aurkitu iragazki hauekin",
+      "no_assets": "Ez dago elementurik erregistratuta",
       "clear_filters": "Iragazkiak garbitu",
-      "create_first": "Sortu lehen aktiboa",
+      "create_first": "Sortu lehen elementua",
       "refresh": "Eguneratu",
       "filters": "Iragazkiak",
       "view_list": "Zerrenda bista",
@@ -2346,24 +2346,24 @@
       "view_grid": "Sareta bista",
       "add": "Gehitu",
       "retry": "Saiatu berriro",
-      "delete_success": "{{count}} entitate ondo ezabatu d(ir)a",
+      "delete_success": "{{count}} elementu ondo ezabatu d(ir)a",
       "delete_incomplete": "Ezabatuak: {{deleted}}. Ezabatu gabe: {{failed}}.",
       "delete_not_allowed": "Ez duzu horiek ezabatzeko baimenik: erregistratutako ekipo bat administratzaile batek edo teknikari instalatzaile batek bakarrik ezaba dezake.",
-      "load_error": "Ezin izan dira aktiboak kargatu",
-      "load_incomplete": "Ezin izan dira aktibo guztiak kargatu.",
+      "load_error": "Ezin izan dira elementuak kargatu",
+      "load_incomplete": "Ezin izan dira elementu guztiak kargatu.",
       "column_name": "Izena",
       "column_type": "Mota",
       "column_status": "Egoera",
       "column_location": "Kokapena",
-      "delete_error": "Errorea entitateak ezabatzean",
-      "export_empty": "Ez dago esportatzeko asset-ik",
+      "delete_error": "Errorea elementuak ezabatzean",
+      "export_empty": "Ez dago esportatzeko elementurik",
       "extra_parcels_one": "+{{count}} lursail",
       "extra_parcels_other": "+{{count}} lursail",
       "tree": {
         "unassigned": "{{count}} esleitu gabe",
         "expand_all": "Zabaldu",
         "collapse_all": "Tolestu",
-        "empty": "Ez dago aktiborik erakusteko"
+        "empty": "Ez dago erakusteko elementurik"
       },
       "assign": {
         "title": "Lursail bati esleitu",
@@ -2452,7 +2452,7 @@
       "location": "Kokapena",
       "with_location": "Kokapenarekin",
       "without_location": "Kokapenik gabe",
-      "asset_types": "Aktibo motak"
+      "asset_types": "Elementu motak"
     },
     "status": {
       "active": "Aktiboa",
