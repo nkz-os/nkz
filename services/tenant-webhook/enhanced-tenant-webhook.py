@@ -1712,8 +1712,8 @@ class EnhancedTenantWebhookService:
                     # Check if API key already exists for this tenant
                     cur.execute(
                         """
-                        SELECT id FROM api_keys 
-                        WHERE tenant_id = %s AND is_active = true
+                        SELECT id FROM api_keys
+                        WHERE tenant_id = %s AND key_type = 'tenant' AND is_active = true
                         LIMIT 1
                     """,
                         (tenant_id,),
@@ -2947,6 +2947,14 @@ def internal_validate_pat():
         return jsonify({"error": "Internal error"}), 500
 
 
+# Roles that may list, create and revoke the tenant's personal access tokens.
+PAT_MANAGER_ROLES = frozenset({"TenantAdmin", "PlatformAdmin"})
+
+
+def _may_manage_pats() -> bool:
+    return any(role in PAT_MANAGER_ROLES for role in (getattr(g, "roles", None) or []))
+
+
 @app.route("/api/tenant/api-keys", methods=["GET"])
 @require_keycloak_auth
 def list_tenant_personal_access_tokens():
@@ -2954,6 +2962,8 @@ def list_tenant_personal_access_tokens():
     tenant_id = g.tenant_id
     if not tenant_id:
         return jsonify({"error": "Tenant context required"}), 403
+    if not _may_manage_pats():
+        return jsonify({"error": "Insufficient permissions"}), 403
     if not POSTGRES_URL:
         return jsonify({"error": "Database not configured"}), 500
     conn = webhook_service.get_db_connection()
@@ -2967,9 +2977,10 @@ def list_tenant_personal_access_tokens():
             SELECT id, name, description, is_active, created_at, expires_at,
                    created_by_sub, scopes
             FROM api_keys
-            WHERE key_type = 'pat'
+            WHERE key_type = 'pat' AND tenant_id = %s
             ORDER BY created_at DESC
-            """
+            """,
+            (tenant_id,),
         )
         rows = cur.fetchall()
         cur.close()
@@ -3014,6 +3025,8 @@ def create_tenant_personal_access_token():
     tenant_id = g.tenant_id
     if not tenant_id:
         return jsonify({"error": "Tenant context required"}), 403
+    if not _may_manage_pats():
+        return jsonify({"error": "Insufficient permissions"}), 403
     if not POSTGRES_URL:
         return jsonify({"error": "Database not configured"}), 500
     data = request.get_json(silent=True) or {}
@@ -3104,6 +3117,8 @@ def revoke_tenant_personal_access_token(key_id: str):
     tenant_id = g.tenant_id
     if not tenant_id:
         return jsonify({"error": "Tenant context required"}), 403
+    if not _may_manage_pats():
+        return jsonify({"error": "Insufficient permissions"}), 403
     try:
         UUID(key_id)
     except ValueError:
