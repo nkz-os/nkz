@@ -63,7 +63,7 @@ def test_get_live_parcel_ids_empty_when_genuinely_no_parcels():
 def test_get_live_parcel_ids_query_does_not_send_attrs_id():
     """Regression (incident 2026-06-22): attrs=id makes Orion-LD return 0
     entities (no AgriParcel has an 'id' attribute) -> false-empty live set ->
-    backstop deletes all derived entities. The query must NOT send attrs=id."""
+    every parcel looks deleted. The query must NOT send attrs=id."""
     captured = {}
 
     def _get(url, **kw):
@@ -154,73 +154,43 @@ def test_is_due_for_retry():
     assert pr.is_due_for_retry(none_row, now) is True
 
 
-def test_resolve_parcel_ref_relationship():
-    e = {"id": "x", "hasAgriParcel": {"type": "Relationship",
-                                      "object": "urn:ngsi-ld:AgriParcel:aaa"}}
-    spec = {"type": "VegetationIndex", "ref_keys": ["hasAgriParcel"]}
-    assert pr.resolve_parcel_ref(e, spec) == "urn:ngsi-ld:AgriParcel:aaa"
+def test_a_pass_never_writes_to_the_broker(monkeypatch):
+    """The last parcel is gone and its operation and image stay: a pass only tells the module."""
+    monkeypatch.setenv("RECONCILE_BACKSTOP_ENABLED", "true")
+    dead = "urn:ngsi-ld:AgriParcel:dead"
+    rows = [{"parcel_id": "urn:ngsi-ld:AgriParcel:other", "module_id": "soil", "setup_status": "ok",
+             "retry_count": 0, "next_retry_at": None}]
 
+    def _get(url, params=None, **_):
+        if url.endswith("/types"):
+            return _resp(200, {"typeList": ["EOProduct"]})
+        if params["type"] == "AgriParcel":
+            return _resp(200, [])
+        return _resp(200, [{"id": f"urn:ngsi-ld:{params['type']}:1", "type": params["type"],
+                            "hasAgriParcel": {"type": "Relationship", "object": dead}}])
 
-def test_registry_includes_zone_assessment():
-    # Zone assessments of a deleted parcel must be swept like the parcel-level
-    # CropHealthAssessment (they reference the parcel via hasAgriParcel).
-    types = {s["type"] for s in pr.DERIVED_TYPE_REGISTRY}
-    assert "CropHealthZoneAssessment" in types
-    spec = next(s for s in pr.DERIVED_TYPE_REGISTRY if s["type"] == "CropHealthZoneAssessment")
-    assert "hasAgriParcel" in spec["ref_keys"]
-
-
-def test_registry_includes_satellite_imagery():
-    # Satellite analyses of a deleted parcel are swept with it; zone-level ones carry
-    # hasAgriParcel too, so one entry covers both.
-    spec = next(s for s in pr.DERIVED_TYPE_REGISTRY if s["type"] == "EOSatelliteImagery")
-    assert spec["ref_keys"] == ["hasAgriParcel"]
-    entity = {"id": "urn:ngsi-ld:EOSatelliteImagery:tenant-a:zone:z1:s2-indices:2026-01-01",
-              "hasAgriParcel": {"object": "urn:ngsi-ld:AgriParcel:aaa"}}
-    assert pr.resolve_parcel_ref(entity, spec) == "urn:ngsi-ld:AgriParcel:aaa"
-
-
-def test_resolve_parcel_ref_risk_requires_target_type():
-    spec = {"type": "RiskAssessment", "ref_keys": ["targetEntityId"],
-            "require_target_type": "AgriParcel"}
-    parcel = {"id": "r1",
-              "targetEntityId": {"value": "urn:ngsi-ld:AgriParcel:aaa"},
-              "targetEntityType": {"value": "AgriParcel"}}
-    crop = {"id": "r2",
-            "targetEntityId": {"value": "urn:ngsi-ld:AgriCrop:zzz"},
-            "targetEntityType": {"value": "AgriCrop"}}
-    assert pr.resolve_parcel_ref(parcel, spec) == "urn:ngsi-ld:AgriParcel:aaa"
-    assert pr.resolve_parcel_ref(crop, spec) is None  # not parcel-typed -> ignored
-
-
-def test_find_backstop_orphans_skips_live_and_owned():
-    live = {"urn:ngsi-ld:AgriParcel:live"}
-    owned = {"urn:ngsi-ld:AgriParcel:owned"}
-    entities = {
-        "VegetationIndex": [
-            {"id": "vi-live", "hasAgriParcel": {"object": "urn:ngsi-ld:AgriParcel:live"}},
-            {"id": "vi-owned", "hasAgriParcel": {"object": "urn:ngsi-ld:AgriParcel:owned"}},
-            {"id": "vi-orphan", "hasAgriParcel": {"object": "urn:ngsi-ld:AgriParcel:gone"}},
-        ],
-    }
-    with patch.object(pr, "DERIVED_TYPE_REGISTRY",
-                      [{"type": "VegetationIndex", "ref_keys": ["hasAgriParcel"]}]), \
-         patch.object(pr, "query_entities", side_effect=lambda t, ty: entities.get(ty, [])):
-        orphans = pr.find_backstop_orphans("acmefarm", live, owned)
-    assert orphans == ["vi-orphan"]
+    with patch.object(pr.requests, "get", side_effect=_get), \
+         patch.object(pr.requests, "post", return_value=_resp(204, None)) as post, \
+         patch.object(pr.requests, "patch") as patched, \
+         patch.object(pr.requests, "delete") as deleted, \
+         patch.object(pr, "get_rows", return_value=rows), \
+         patch.object(pr, "get_auto_provision_modules", return_value=[]), \
+         patch.object(pr, "dispatch_to_module", return_value=(200, {})) as disp, \
+         patch.object(pr, "delete_row"):
+        result = pr.reconcile_tenant("acmefarm")
+    assert result["torn_down"] == 1 and disp.call_args.kwargs["action"] == "teardown"
+    assert post.call_args_list == patched.call_args_list == deleted.call_args_list == []
 
 
 def test_reconcile_tenant_skips_on_false_zero():
     """If live parcels is None, NOTHING is torn down or deleted."""
     with patch.object(pr, "get_live_parcel_ids", return_value=None), \
          patch.object(pr, "get_rows") as rows, \
-         patch.object(pr, "dispatch_to_module") as disp, \
-         patch.object(pr, "find_backstop_orphans") as bs:
+         patch.object(pr, "dispatch_to_module") as disp:
         result = pr.reconcile_tenant("acmefarm")
     assert result["skipped"] is True
     rows.assert_not_called()
     disp.assert_not_called()
-    bs.assert_not_called()
 
 
 def test_reconcile_tenant_provisions_auto_module():
@@ -230,8 +200,7 @@ def test_reconcile_tenant_provisions_auto_module():
          patch.object(pr, "get_auto_provision_modules", return_value=["weather"]), \
          patch.object(pr, "insert_pending") as ins, \
          patch.object(pr, "dispatch_to_module", return_value=(200, {})) as disp, \
-         patch.object(pr, "mark_ok") as ok, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "mark_ok") as ok:
         result = pr.reconcile_tenant("acmefarm")
     ins.assert_called_once_with("acmefarm", "urn:ngsi-ld:AgriParcel:p1", "weather")
     disp.assert_called_once()
@@ -247,8 +216,7 @@ def test_reconcile_tenant_tears_down_dead_parcel_and_deletes_row_on_ok():
          patch.object(pr, "get_rows", return_value=rows), \
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module", return_value=(200, {})) as disp, \
-         patch.object(pr, "delete_row") as drow, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "delete_row") as drow:
         result = pr.reconcile_tenant("acmefarm")
     assert disp.call_args.kwargs["action"] == "teardown"
     drow.assert_called_once_with("acmefarm", "urn:ngsi-ld:AgriParcel:dead", "crop-health")
@@ -263,8 +231,7 @@ def test_reconcile_tenant_keeps_row_on_teardown_failure():
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module", return_value=(502, {"error": "no teardown"})), \
          patch.object(pr, "delete_row") as drow, \
-         patch.object(pr, "mark_error") as merr, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "mark_error") as merr:
         pr.reconcile_tenant("acmefarm")
     drow.assert_not_called()
     merr.assert_called_once()
@@ -329,8 +296,7 @@ def test_teardown_honors_backoff():
          patch.object(pr, "get_rows", return_value=rows), \
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module") as disp, \
-         patch.object(pr, "delete_row") as drow, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "delete_row") as drow:
         pr.reconcile_tenant("acmefarm")
     disp.assert_not_called()
     drow.assert_not_called()
@@ -345,8 +311,7 @@ def test_teardown_abandoned_after_max_retries():
          patch.object(pr, "get_rows", return_value=rows), \
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module") as disp, \
-         patch.object(pr, "delete_row") as drow, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "delete_row") as drow:
         result = pr.reconcile_tenant("acmefarm")
     disp.assert_not_called()
     drow.assert_called_once_with("acmefarm", "urn:ngsi-ld:AgriParcel:dead", "soil")
@@ -362,8 +327,7 @@ def test_teardown_failure_marks_error_with_backoff():
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module", return_value=(502, {})), \
          patch.object(pr, "mark_error") as merr, \
-         patch.object(pr, "delete_row") as drow, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "delete_row") as drow:
         result = pr.reconcile_tenant("acmefarm")
     merr.assert_called_once()
     assert merr.call_args.args[3] == "teardown 502"
@@ -380,8 +344,7 @@ def test_retry_accepts_202_from_module():
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module", return_value=(202, {"status": "accepted"})), \
          patch.object(pr, "mark_ok") as ok, \
-         patch.object(pr, "mark_error") as merr, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "mark_error") as merr:
         result = pr.reconcile_tenant("acmefarm")
     ok.assert_called_once_with("acmefarm", "urn:ngsi-ld:AgriParcel:p1", "soil")
     merr.assert_not_called()
@@ -396,8 +359,7 @@ def test_teardown_accepts_202_from_module():
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module", return_value=(202, {})), \
          patch.object(pr, "delete_row") as drow, \
-         patch.object(pr, "mark_error") as merr, \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "mark_error") as merr:
         pr.reconcile_tenant("acmefarm")
     drow.assert_called_once_with("acmefarm", "urn:ngsi-ld:AgriParcel:dead", "soil")
     merr.assert_not_called()
@@ -411,8 +373,7 @@ def test_retry_of_disabled_row_sends_deactivate():
          patch.object(pr, "get_rows", return_value=rows), \
          patch.object(pr, "get_auto_provision_modules", return_value=[]), \
          patch.object(pr, "dispatch_to_module", return_value=(200, {})) as disp, \
-         patch.object(pr, "mark_ok"), \
-         patch.object(pr, "find_backstop_orphans", return_value=[]):
+         patch.object(pr, "mark_ok"):
         pr.reconcile_tenant("acmefarm")
     assert disp.call_args.kwargs["action"] == "deactivate"
 

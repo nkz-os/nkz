@@ -37,7 +37,7 @@ RETIRED_SHAPE_ENV = "IOTA_DM_SHAPE"
 def sdm_shape_enabled() -> bool:
     """Effective value of `DEVICE_MEASUREMENT_SDM_SHAPE_ENABLED` (default off).
 
-    Parsed like `RECONCILE_BACKSTOP_ENABLED`: only `.lower() == "true"` is on, any other value
+    Only `.lower() == "true"` is on, any other value
     (including unparseable ones) is off. Read on every call so the effective value is never stale.
     """
     return os.getenv(SDM_SHAPE_FLAG, "false").lower() == "true"
