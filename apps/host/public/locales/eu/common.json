@@ -2521,6 +2521,7 @@
   },
   "parcelModules": {
     "title": "Lursailaren zerbitzuak",
+    "hint": "Modulu bakoitzak lursail honetarako egiten duena. Administratzaile batek erabakitzen du eta erakunde osorako balio du.",
     "loading": "Moduluak kargatzen...",
     "loadError": "Ezin izan da partzela honen moduluen egoera kargatu",
     "noModules": "Instalatutako modulu batek ere ez du partzelakako aktibazioa onartzen",

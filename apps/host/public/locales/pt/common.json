@@ -131,6 +131,7 @@
   },
   "parcelModules": {
     "title": "Serviços da parcela",
+    "hint": "O que cada módulo faz para esta parcela. É decidido por um administrador e vale para toda a organização.",
     "loading": "A carregar módulos...",
     "loadError": "Não foi possível carregar o estado dos módulos desta parcela",
     "noModules": "Nenhum módulo instalado suporta ativação por parcela",

@@ -131,6 +131,7 @@
   },
   "parcelModules": {
     "title": "Serveis de la parcel·la",
+    "hint": "El que cada mòdul fa per a aquesta parcel·la. Ho decideix un administrador i val per a tota l'organització.",
     "loading": "Carregant mòduls...",
     "loadError": "No s'ha pogut carregar l'estat dels mòduls d'aquesta parcel·la",
     "noModules": "Cap mòdul instal·lat admet l'activació per parcel·la",

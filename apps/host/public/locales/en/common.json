@@ -2521,6 +2521,7 @@
   },
   "parcelModules": {
     "title": "Parcel services",
+    "hint": "What each module does for this parcel. An administrator decides it and it applies to the whole organisation.",
     "loading": "Loading modules...",
     "loadError": "Could not load module status for this parcel",
     "noModules": "No installed module supports per-parcel activation",

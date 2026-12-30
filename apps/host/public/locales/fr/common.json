@@ -131,6 +131,7 @@
   },
   "parcelModules": {
     "title": "Services de la parcelle",
+    "hint": "Ce que chaque module fait pour cette parcelle. Un administrateur le décide et cela vaut pour toute l'organisation.",
     "loading": "Chargement des modules...",
     "loadError": "Impossible de charger l'état des modules de cette parcelle",
     "noModules": "Aucun module installé ne prend en charge l'activation par parcelle",
