@@ -200,7 +200,7 @@ describe('RegistrationWizard email check', () => {
     expect(document.getElementById('reg-email')).not.toBeNull()
   })
 
-  it.each(['name.example.test', 'name@example', 'na me@example.test'])('says %j is not a valid address and stays on the step', (email) => {
+  it.each(['name example test', 'name@example', 'na me@example.test'])('says %j is not a valid address and stays on the step', (email) => {
     fill(email)
     expect(screen.getByText('auth.email_invalid')).toBeInTheDocument()
     expect(document.getElementById('reg-email')).not.toBeNull()

@@ -1696,7 +1696,7 @@
     "login_error_retry_again": "Login failed. Try again.",
     "retry_login_button": "Retry login",
     "sign_in_button": "Sign in",
-    "email_invalid": "Enter a valid email address, for example name@domain.com",
+    "email_invalid": "Enter a valid email address, for example user@example.com",
     "forgot_password_link": "Forgot your password?",
     "create_free_account": "Create a free account",
     "verifying": "Checking your session...",

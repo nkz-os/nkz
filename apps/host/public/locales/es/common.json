@@ -1696,7 +1696,7 @@
     "login_error_retry_again": "Error al iniciar sesión. Inténtalo de nuevo.",
     "retry_login_button": "Reintentar inicio de sesión",
     "sign_in_button": "Iniciar sesión",
-    "email_invalid": "Escribe un correo válido, por ejemplo nombre@dominio.com",
+    "email_invalid": "Escribe un correo válido, por ejemplo usuario@example.com",
     "forgot_password_link": "¿Olvidaste tu contraseña?",
     "create_free_account": "Crear cuenta gratuita",
     "verifying": "Verificando autenticación...",

@@ -1697,7 +1697,7 @@
     "login_error_retry_again": "Errorea saioa hastean. Saiatu berriro.",
     "retry_login_button": "Saiatu berriro saioa hasten",
     "sign_in_button": "Hasi saioa",
-    "email_invalid": "Idatzi baliozko helbide elektroniko bat, adibidez izena@domeinua.com",
+    "email_invalid": "Idatzi baliozko helbide elektroniko bat, adibidez erabiltzailea@example.com",
     "forgot_password_link": "Pasahitza ahaztu duzu?",
     "create_free_account": "Sortu doako kontua",
     "verifying": "Autentifikazioa egiaztatzen...",
