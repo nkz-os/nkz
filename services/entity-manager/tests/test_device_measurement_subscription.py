@@ -460,7 +460,10 @@ class TestDmWriterSkip:
         assert log[set_idx][1] == ("acmefarm",)
         assert log[sel_idx][1] == ("acmefarm", DEVICE_ENTITY["id"])
 
-    def test_profile_read_failure_behaves_as_before(self):
+    def test_profile_read_failure_is_not_taken_for_no_profile(self):
+        """A read that fails raises (the route counts and logs the dropped reading); before, it
+        was handled as a device without a profile and dropped in silence."""
         p1 = patch.object(notif.psycopg2, "connect", side_effect=RuntimeError("down"))
         with p1, patch.object(notif, "POSTGRES_URL", "postgresql://x/y"):
-            assert _handle_device_measurement_notification("acmefarm", DEVICE_ENTITY) is True
+            with pytest.raises(notif.ProfileReadError, match="RuntimeError"):
+                _handle_device_measurement_notification("acmefarm", DEVICE_ENTITY)
