@@ -115,7 +115,7 @@ export const StepAccountDetails: React.FC<StepAccountDetailsProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <h2 className="text-nkz-lg font-semibold text-nkz-text-primary mb-4">
         {t('registration.step_account')}
       </h2>

@@ -91,9 +91,12 @@ const KeycloakLogin: React.FC = () => {
           {sessionExpired ? t('auth.session_expired_title') : t('auth.connecting_to_keycloak')}
         </h1>
         <p className="text-nkz-text-secondary mb-6">{status}</p>
-        <div className="flex items-center justify-center mb-6">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-600"></div>
-        </div>
+        {/* Nothing is in progress while the page waits for the person to sign in. */}
+        {!sessionExpired && (
+          <div className="flex items-center justify-center mb-6">
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-600"></div>
+          </div>
+        )}
         <div className="flex flex-col items-center gap-3">
           <Button
             onClick={async () => {
@@ -108,7 +111,7 @@ const KeycloakLogin: React.FC = () => {
             }}
             className="w-full px-6 py-3 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition font-medium"
           >
-            {t('auth.retry_login_button')}
+            {sessionExpired ? t('auth.sign_in_button') : t('auth.retry_login_button')}
           </Button>
           <Link
             to="/forgot-password"

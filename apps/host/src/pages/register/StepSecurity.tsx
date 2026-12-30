@@ -78,7 +78,7 @@ export const StepSecurity: React.FC<StepSecurityProps> = ({
   const displayError = localError || error;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-nkz-lg font-semibold text-nkz-text-primary">
           {t('registration.step_security') || 'Security'}
