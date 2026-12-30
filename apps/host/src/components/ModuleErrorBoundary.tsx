@@ -8,6 +8,10 @@ import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { logger } from '@/utils/logger';
 import { Button } from '@nekazari/ui-kit';
+import i18n from 'i18next';
+
+/** A class cannot use the hook: the texts are read when the notice is drawn. */
+const t = (key: string, params: Record<string, unknown> = {}): string => String(i18n.t(key, { ns: 'common', ...params }));
 
 interface ModuleErrorBoundaryProps {
     moduleId: string;
@@ -124,10 +128,10 @@ export class ModuleErrorBoundary extends Component<
                         </div>
                         <div className="flex-1 min-w-0">
                             <h4 className="font-semibold text-red-900 mb-1">
-                                Error en módulo: {this.props.moduleName}
+                                {t('error_pages.module_title', { module: this.props.moduleName })}
                             </h4>
                             <p className="text-sm text-nkz-danger-strong mb-3">
-                                El módulo <code className="text-xs bg-nkz-danger-soft px-1 py-0.5 rounded">{this.props.moduleId}</code> no está disponible temporalmente.
+                                {t('error_pages.module_message')}
                             </p>
 
                             {/* Show error details in development */}
@@ -154,14 +158,14 @@ export class ModuleErrorBoundary extends Component<
                                     className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors"
                                 >
                                     <RefreshCw className="w-4 h-4" />
-                                    Reintentar
+                                    {t('retry')}
                                 </Button>
                                 <Button
                                     onClick={this.handleDismiss}
                                     className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-nkz-danger-strong bg-nkz-danger-soft hover:bg-red-200 rounded-lg transition-colors"
                                 >
                                     <X className="w-4 h-4" />
-                                    Ocultar
+                                    {t('error_pages.module_hide')}
                                 </Button>
                             </div>
                         </div>
