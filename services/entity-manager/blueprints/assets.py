@@ -447,6 +447,11 @@ def delete_asset(asset_id):
       - extension: file extension
     """
     try:
+        # Same roles as creating an asset.
+        user_roles = _get_user_roles()
+        if not any(role in ['PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant'] for role in user_roles):
+            return jsonify({'error': 'Insufficient permissions. Only TechnicalConsultant or higher can delete assets.'}), 403
+
         tenant_id = g.tenant
         if not tenant_id:
             return jsonify({'error': 'Tenant not found'}), 401
