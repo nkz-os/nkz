@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+from time import monotonic
 from typing import Any, Dict, List, Optional
 
 import psycopg2
@@ -48,19 +49,51 @@ DEFAULT_TENANT = 'platform'
 # an older reading land last and stay as the current value.
 _device_turns = EntityTurns()
 
-# Bounds of a device's turn. The profile read inside it: connect and statement timeouts (it had
-# none). The wait for the turn: a reading that waited longer is written without its turn, counted
-# and logged, so one handler that hangs cannot hold every later reading of its device, each on a
-# gunicorn thread, until the API stops. The wait is above what a holder's bounded steps take (the
-# read, PROFILE_READ_*, two queries; the broker batch, one POST with the SDK's 30 s), so it only
-# fires when one hangs.
+# The broker (Orion-LD 1.15, default -httpTimeout; measured): it waits BROKER_NOTIFICATION_TIMEOUT_SECONDS
+# for the answer to a notification, then closes the connection and counts a failure; a non-2xx answer
+# is a failure too. A success resets the count; three failures in a row pause the subscription
+# (status paused, isActive false). A paused subscription sends nothing and does not come back by
+# itself; what it did not send is never sent (no redelivery). The subscription watchdog re-arms it
+# within about a minute, so a pause loses that minute of every device of the tenant. The broker sends
+# notifications of one subscription in parallel: two readings of one device can be handled at once.
+# A handler that ends after the broker gave up still writes its reading.
+BROKER_NOTIFICATION_TIMEOUT_SECONDS = 5
+
+# The wait for a device's turn: one budget for the whole notification, whatever the number of
+# devices in it, so the turn adds at most DEVICE_TURN_WAIT_BUDGET_SECONDS to the answer. A device
+# whose turn is not free by then is written without its turn, counted and logged: nothing is
+# dropped, an older reading may land after it. Threads parked on the turn: at most one per hung
+# device, for at most 1 s at a time; 2 workers x 2 threads run out only if four devices hang at
+# once and each sends again within the second.
+DEVICE_TURN_WAIT_BUDGET_SECONDS = 1.0
+
+# The profile read: bounds against a hang, not a fit within the broker's budget (a read that
+# takes seconds already costs the delivery). It had none.
 PROFILE_READ_CONNECT_TIMEOUT_SECONDS = 5
 PROFILE_READ_STATEMENT_TIMEOUT_MS = 5000
-DEVICE_TURN_WAIT_SECONDS = 50
+# A peer that goes silent mid-query (statement_timeout is the server's: it cannot end a read the
+# server never answers): keepalive probes after 3 s idle, every 2 s, 2 misses -> dead in ~7 s;
+# tcp_user_timeout bounds data sent and not acknowledged.
+PROFILE_READ_KEEPALIVES = {
+    'keepalives': 1, 'keepalives_idle': 3, 'keepalives_interval': 2, 'keepalives_count': 2,
+    'tcp_user_timeout': 7000,
+}
 DEVICE_TURN_TIMEOUTS = Counter(
     'entity_manager_device_turn_timeouts_total',
     'Device readings written without their turn: the wait for the one ahead passed its bound.',
 )
+PROFILE_READ_FAILURES = Counter(
+    'entity_manager_profile_read_failures_total',
+    'Device readings dropped because their sensor profile could not be read (not: had none).',
+)
+# The answer to a notification whose profile could not be read. 2xx: the broker never redelivers,
+# so a non-2xx recovers nothing, and three in a row pause the subscription for every device of the
+# tenant (see the note on the broker above). The drop is counted and logged instead.
+PROFILE_READ_FAILED_STATUS = 200
+
+
+class ProfileReadError(Exception):
+    """The sensor profile could not be read (timeout, connection, query): not the same as none."""
 
 
 # ── Subscription management ──────────────────────────────────────────
@@ -184,7 +217,8 @@ def _read_dm_writer_and_profile(
     if not POSTGRES_URL or not profile_code:
         return 'em', None
     try:
-        conn = psycopg2.connect(POSTGRES_URL, connect_timeout=PROFILE_READ_CONNECT_TIMEOUT_SECONDS)
+        conn = psycopg2.connect(POSTGRES_URL, connect_timeout=PROFILE_READ_CONNECT_TIMEOUT_SECONDS,
+                                **PROFILE_READ_KEEPALIVES)
         try:
             cur = conn.cursor(cursor_factory=RealDictCursor)
             cur.execute(f"SET statement_timeout = '{PROFILE_READ_STATEMENT_TIMEOUT_MS}ms'")
@@ -228,11 +262,7 @@ def _read_dm_writer_and_profile(
         finally:
             conn.close()
     except Exception as e:
-        logger.error(
-            'Error reading sensor_profiles for code=%s (tenant=%s): %s',
-            profile_code, tenant_id, e,
-        )
-        return 'em', None
+        raise ProfileReadError(f'{type(e).__name__}: {e}') from e
 
 
 def _handle_device_measurement_notification(tenant_id: str, entity: dict) -> bool:
@@ -340,22 +370,38 @@ def handle_device_measurement_notification():
         return jsonify({'status': 'ok', 'handled': 0})
 
     handled = 0
+    unreadable = 0
+    turn_deadline = monotonic() + DEVICE_TURN_WAIT_BUDGET_SECONDS
     for entity in entities:
         if entity.get('type') in ('Device', 'ManufacturingMachine'):
-            with _device_turns.hold((tenant_id, entity.get('id')), timeout=DEVICE_TURN_WAIT_SECONDS) as in_turn:
+            asked = monotonic()
+            remaining = max(0.0, turn_deadline - asked)
+            with _device_turns.hold((tenant_id, entity.get('id')), timeout=remaining) as in_turn:
                 if not in_turn:
                     DEVICE_TURN_TIMEOUTS.inc()
                     logger.warning(
-                        'device_turn_wait_timeout tenant=%s entity=%s waited_s=%s: written without its '
+                        'device_turn_wait_timeout tenant=%s entity=%s waited_s=%.2f: written without its '
                         'turn, an older reading of this device may land after it',
-                        tenant_id, entity.get('id'), DEVICE_TURN_WAIT_SECONDS,
+                        tenant_id, entity.get('id'), monotonic() - asked,
                     )
-                if _handle_device_measurement_notification(tenant_id, entity):
-                    handled += 1
+                try:
+                    if _handle_device_measurement_notification(tenant_id, entity):
+                        handled += 1
+                except ProfileReadError as exc:
+                    unreadable += 1
+                    PROFILE_READ_FAILURES.inc()
+                    logger.error(
+                        'profile_read_failed tenant=%s entity=%s error=%s: reading dropped, its '
+                        'DeviceMeasurement is not written and never reaches the time series',
+                        tenant_id, entity.get('id'), exc,
+                    )
 
     logger.info(
         'Processed %d device/machine notifications for tenant=%s', handled, tenant_id,
     )
+    if unreadable:
+        return jsonify({'status': 'profile_unreadable', 'handled': handled,
+                        'dropped': unreadable}), PROFILE_READ_FAILED_STATUS
     return jsonify({'status': 'ok', 'handled': handled})
 
 # ── Init ─────────────────────────────────────────────────────────────

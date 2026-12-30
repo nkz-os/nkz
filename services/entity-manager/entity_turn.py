@@ -36,12 +36,12 @@ class EntityTurns:
     @contextmanager
     def hold(self, key: Hashable, timeout: Optional[float] = None) -> Iterator[bool]:
         ticket = object()
-        with self._changed:
-            queue = self._queues.setdefault(key, deque())
-            queue.append(ticket)
-        queued = True
+        queued = False
         try:
             with self._changed:
+                queue = self._queues.setdefault(key, deque())
+                queue.append(ticket)
+                queued = True
                 in_turn = self._changed.wait_for(lambda: queue[0] is ticket, timeout=timeout)
                 if not in_turn:
                     self._leave(key, queue, ticket)
