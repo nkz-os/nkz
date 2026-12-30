@@ -1,6 +1,6 @@
 #!/bin/sh
-# Readiness: index.html present AND every JS entry script it references exists on
-# disk. The host bootstraps from Module Federation entries at the root
+# Readiness: nginx answers, index.html is present AND every JS entry script it
+# references exists on disk. The host bootstraps from Module Federation entries at the root
 # (e.g. /mf-entry-bootstrap-0.js), not /assets/*.js. The Cesium and runtime
 # scripts are injected by nginx sub_filter at response time (not present in the
 # on-disk index.html of the read-only image), so they are skipped here.
@@ -21,4 +21,6 @@ done
 
 # Runtime config must have been written by entrypoint
 [ -f "/runtime/__nkz_runtime__.js" ] || { echo "runtime config not written"; exit 1; }
+# The files are there before nginx listens
+wget -q -T 2 -O /dev/null http://127.0.0.1/health || { echo "nginx does not answer"; exit 1; }
 echo "ready"
