@@ -183,3 +183,33 @@ describe('RegistrationWizard', () => {
     expect(document.body.textContent).not.toMatch(/failure\.|not found/i)
   })
 })
+
+describe('RegistrationWizard email check', () => {
+  const fill = (email: string) => {
+    render(<MemoryRouter><RegistrationWizard defaultMethod="otp" /></MemoryRouter>)
+    type('reg-email', email)
+    type('reg-firstname', 'Name')
+    type('reg-lastname', 'Surname')
+    type('reg-org', 'Farm One')
+    submit()
+  }
+
+  it('asks for the email when there is none', () => {
+    fill('')
+    expect(screen.getByText('activation.email_required')).toBeInTheDocument()
+    expect(document.getElementById('reg-email')).not.toBeNull()
+  })
+
+  it.each(['name example test', 'name@example', 'na me@example.test'])('says %j is not a valid address and stays on the step', (email) => {
+    fill(email)
+    expect(screen.getByText('auth.email_invalid')).toBeInTheDocument()
+    expect(document.getElementById('reg-email')).not.toBeNull()
+  })
+
+  it('goes on with a well-formed address', () => {
+    fill('name@example.test')
+    expect(screen.queryByText('auth.email_invalid')).not.toBeInTheDocument()
+    expect(screen.queryByText('activation.email_required')).not.toBeInTheDocument()
+    expect(document.getElementById('reg-email')).toBeNull()
+  })
+})

@@ -1,3 +1,4 @@
+import { looksLikeEmail } from '@/utils/emailForm';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Button, Input } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
@@ -87,8 +88,12 @@ export const StepAccountDetails: React.FC<StepAccountDetailsProps> = ({
     e.preventDefault();
     setError('');
 
-    if (!formData.email.trim() || !formData.email.includes('@')) {
+    if (!formData.email.trim()) {
       setError(t('activation.email_required'));
+      return;
+    }
+    if (!looksLikeEmail(formData.email)) {
+      setError(t('auth.email_invalid'));
       return;
     }
     if (!formData.firstName.trim() || formData.firstName.trim().length < 2) {
@@ -115,7 +120,7 @@ export const StepAccountDetails: React.FC<StepAccountDetailsProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <h2 className="text-nkz-lg font-semibold text-nkz-text-primary mb-4">
         {t('registration.step_account')}
       </h2>

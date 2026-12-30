@@ -2,6 +2,7 @@
 // Forgot Password Page - Recuperación de Contraseña
 // =============================================================================
 
+import { looksLikeEmail } from '@/utils/emailForm';
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useI18n } from '@/context/I18nContext';
@@ -23,6 +24,10 @@ export const ForgotPassword: React.FC = () => {
     
     if (!email.trim()) {
       setError(t('forgot_password.email_required'));
+      return;
+    }
+    if (!looksLikeEmail(email)) {
+      setError(t('auth.email_invalid'));
       return;
     }
 
@@ -94,7 +99,7 @@ export const ForgotPassword: React.FC = () => {
           <p className="text-nkz-text-secondary mt-2">{t('forgot_password.subtitle')}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
           {error && (
             <div className="bg-nkz-danger-soft border border-nkz-danger rounded-lg p-4 flex items-start">
               <AlertCircle className="h-5 w-5 text-nkz-danger-strong mr-3 flex-shrink-0 mt-0.5" />
