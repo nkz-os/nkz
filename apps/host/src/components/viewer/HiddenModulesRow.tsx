@@ -2,7 +2,9 @@
 // Hidden Modules Row — at the end of the viewer's context panel
 // =============================================================================
 // A module hidden from its own header leaves the panel; this row is where it is
-// found again, next to where it used to be.
+// found again, next to where it used to be. It counts every hidden module with
+// a panel: whether a hidden module would show something for the current
+// selection cannot be known without mounting it.
 
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, EyeOff } from 'lucide-react';
@@ -12,6 +14,9 @@ import { useSlotRegistry } from '@/context/SlotRegistry';
 import { useI18n } from '@/context/I18nContext';
 import { moduleLabel } from '@/utils/moduleI18n';
 import { ModuleIcon } from '@/components/ModuleIcon';
+import { HIDDEN_MODULES_TOGGLE_ID } from './modulePanelSettle';
+
+const LIST_ID = `${HIDDEN_MODULES_TOGGLE_ID}-list`;
 
 const hasPanelWidgets = (m: ModuleDefinition): boolean => (m.viewerSlots?.['context-panel']?.length ?? 0) > 0;
 
@@ -28,15 +33,17 @@ export const HiddenModulesRow: React.FC = () => {
         <section className="mt-3 rounded-lg border border-nkz-border">
             <Button variant="ghost"
                 type="button"
+                id={HIDDEN_MODULES_TOGGLE_ID}
                 onClick={() => setOpen(v => !v)}
                 aria-expanded={open}
+                aria-controls={LIST_ID}
                 className="w-full px-3 py-2 flex items-center justify-between text-nkz-text-muted hover:text-nkz-text-primary"
             >
                 <span className="text-sm">{t('viewer.modulesSection.hidden', { n: String(hidden.length) })}</span>
                 {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </Button>
             {open && (
-                <div className="px-1 pb-2">
+                <div id={LIST_ID} className="px-1 pb-2">
                     {hidden.map(m => {
                         const name = moduleLabel(m, language);
                         return (

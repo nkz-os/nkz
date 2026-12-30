@@ -101,10 +101,9 @@ function SlotShell({
   const [showEye, setShowEye] = React.useState(false);
   React.useLayoutEffect(() => {
     if (!chrome || !hasHeader) return undefined;
-    const claimed = chrome.claim();
-    setShowEye(claimed.showEye);
+    const release = chrome.claim(setShowEye);
     return () => {
-      claimed.release();
+      release();
       setShowEye(false);
     };
   }, [chrome, hasHeader]);

@@ -2366,9 +2366,9 @@
     "modulesSection": {
       "title": "Afficher sur la carte",
       "show": "Afficher {{module}}",
-      "hide": "Masquer {{module}}",
+      "hide": "Masquer {{module}} de la carte et du panneau",
       "options": "Options de couche",
-      "hidden": "Masqués ({{n}})"
+      "hidden": "Masqués de la carte et du panneau ({{n}})"
     }
   },
   "entities": {

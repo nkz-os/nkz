@@ -7,7 +7,7 @@
 // of its own — but only once the module's widgets have finished loading, so a
 // header never appears just to be replaced.
 
-import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { Button } from '@nekazari/ui-kit';
 import { SlotChromeContext, type SlotChromeValue } from '@nekazari/viewer-kit';
@@ -16,21 +16,20 @@ import { useSlotRegistry } from '@/context/SlotRegistry';
 import { useI18n } from '@/context/I18nContext';
 import { moduleLabel } from '@/utils/moduleI18n';
 import { ModuleIcon } from '@/components/ModuleIcon';
-
-/** Lets a loaded widget tell its box that loading is over. */
-const SettleContext = createContext<(() => void) | null>(null);
+import { HIDDEN_MODULES_TOGGLE_ID, SettleContext } from './modulePanelSettle';
 
 /**
  * Rendered right after a widget, inside the same loading boundary: it mounts in
- * the same commit as the widget, after the widget's own frame has claimed.
+ * the same commit as the widget, after the widget's own frame has claimed, and
+ * goes away with it when the widget suspends again.
  */
 export const ModulePanelSettled: React.FC = () => {
     const settle = useContext(SettleContext);
-    useLayoutEffect(() => {
-        settle?.();
-    }, [settle]);
+    useLayoutEffect(() => settle?.(), [settle]);
     return null;
 };
+
+type Claimer = (show: boolean) => void;
 
 export const ModulePanelBox: React.FC<{ module: ModuleDefinition; children: React.ReactNode }> = ({ module, children }) => {
     const { t, language } = useI18n();
@@ -38,38 +37,44 @@ export const ModulePanelBox: React.FC<{ module: ModuleDefinition; children: Reac
     const name = moduleLabel(module, language);
     const hideLabel = t('viewer.modulesSection.hide', { module: name });
 
-    const [settled, setSettled] = useState(false);
+    // Widgets on screen, and frames that paint their own header.
+    const [settledCount, setSettledCount] = useState(0);
     const [claimed, setClaimed] = useState(false);
-    const owner = useRef<symbol | null>(null);
+    const claimers = useRef<Claimer[]>([]);
 
-    const settle = useCallback(() => setSettled(true), []);
-    const onHide = useCallback(() => toggleModule(module.id), [toggleModule, module.id]);
+    const settle = useCallback(() => {
+        setSettledCount(n => n + 1);
+        return () => setSettledCount(n => n - 1);
+    }, []);
 
-    const chrome = useMemo<SlotChromeValue>(() => ({
-        onHide,
-        hideLabel,
-        claim: () => {
-            const id = Symbol(module.id);
-            const showEye = owner.current === null;
-            if (showEye) {
-                owner.current = id;
-                setClaimed(true);
-            }
-            return {
-                showEye,
-                release: () => {
-                    if (owner.current !== id) return;
-                    owner.current = null;
-                    setClaimed(false);
-                },
-            };
-        },
-    }), [onHide, hideLabel, module.id]);
+    // The registry hands out a new toggle on every change; the offer must not change with it.
+    const toggleRef = useRef(toggleModule);
+    toggleRef.current = toggleModule;
+    const onHide = useCallback(() => {
+        toggleRef.current(module.id);
+        // The control that had focus is gone: move it to where the module can be brought back.
+        setTimeout(() => document.getElementById(HIDDEN_MODULES_TOGGLE_ID)?.focus(), 0);
+    }, [module.id]);
+
+    const claim = useCallback((setShowEye: Claimer) => {
+        claimers.current.push(setShowEye);
+        const first = claimers.current[0] === setShowEye;
+        setShowEye(first);
+        if (first) setClaimed(true);
+        return () => {
+            const wasFirst = claimers.current[0] === setShowEye;
+            claimers.current = claimers.current.filter(c => c !== setShowEye);
+            if (claimers.current.length === 0) setClaimed(false);
+            else if (wasFirst) claimers.current[0](true);
+        };
+    }, []);
+
+    const chrome = useMemo<SlotChromeValue>(() => ({ onHide, hideLabel, claim }), [onHide, hideLabel, claim]);
 
     return (
         // A module that renders nothing (no selection, another entity type) takes no room and gets no header.
         <div data-module-box={module.id} className="flex flex-col gap-1 has-[>[data-module-content]:empty]:hidden">
-            {settled && !claimed && (
+            {settledCount > 0 && !claimed && (
                 <div className="flex items-center gap-2 px-2">
                     <ModuleIcon module={module} variant="inline" />
                     <span className="flex-1 min-w-0 truncate text-sm text-nkz-text-secondary">{name}</span>

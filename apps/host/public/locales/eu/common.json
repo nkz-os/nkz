@@ -2313,9 +2313,9 @@
     "modulesSection": {
       "title": "Mapan ikusi",
       "show": "Erakutsi {{module}}",
-      "hide": "Ezkutatu {{module}}",
+      "hide": "Ezkutatu {{module}} mapatik eta paneletik",
       "options": "Geruzaren aukerak",
-      "hidden": "Ezkutatuta ({{n}})"
+      "hidden": "Mapatik eta paneletik ezkutatuta ({{n}})"
     }
   },
   "entities": {

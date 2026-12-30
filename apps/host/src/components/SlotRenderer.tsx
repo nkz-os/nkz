@@ -17,6 +17,7 @@ import { useModules, ModuleDefinition } from '@/context/ModuleContext';
 import { Loader2 } from 'lucide-react';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
 import { ModulePanelBox, ModulePanelSettled } from './viewer/ModulePanelBox';
+import { useModulePanelSettle } from './viewer/modulePanelSettle';
 import { logger } from '@/utils/logger';
 
 
@@ -111,6 +112,8 @@ const RemoteSlotWidget: React.FC<{
     const [Component, setComponent] = useState<React.ComponentType<any> | null>(null);
     const [error, setError] = useState<Error | null>(null);
     const { aliasFor, applyModuleRegistration } = useModules();
+    // A widget that throws never mounts its settle mark; its error card is on screen all the same.
+    const settleOnError = useModulePanelSettle();
 
     useEffect(() => {
         let cancelled = false;
@@ -169,7 +172,10 @@ const RemoteSlotWidget: React.FC<{
             moduleId={moduleId}
             moduleName={moduleName}
             resetKeys={resetKeys}
-            onError={(e, info) => logger.error(`[SlotRenderer] Remote widget ${widget.id} failed:`, e, info)}
+            onError={(e, info) => {
+                logger.error(`[SlotRenderer] Remote widget ${widget.id} failed:`, e, info);
+                settleOnError?.();
+            }}
         >
             <Suspense fallback={<WidgetLoadingFallback />}>
                 <Component {...widgetProps} />
@@ -189,6 +195,7 @@ const WidgetRenderer: React.FC<{
 }> = ({ widget, slot, module, additionalProps, resetKeys }) => {
     const moduleId = useMemo(() => getModuleIdFromWidget(widget), [widget]);
     const moduleName = useMemo(() => getModuleNameFromWidget(widget), [widget]);
+    const settleOnError = useModulePanelSettle();
 
     // Combine props - don't pass viewer context here, let components use useViewer() directly
     // This avoids the issue of SlotRenderer needing ViewerProvider
@@ -207,6 +214,7 @@ const WidgetRenderer: React.FC<{
                 resetKeys={resetKeys}
                 onError={(error, errorInfo) => {
                     logger.error(`[WidgetRenderer] Widget ${widget.id} failed:`, error, errorInfo);
+                    settleOnError?.();
                 }}
             >
                 <Suspense fallback={<WidgetLoadingFallback />}>

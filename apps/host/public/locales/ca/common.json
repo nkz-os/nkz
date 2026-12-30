@@ -2366,9 +2366,9 @@
     "modulesSection": {
       "title": "Veure al mapa",
       "show": "Mostra {{module}}",
-      "hide": "Amaga {{module}}",
+      "hide": "Amaga {{module}} del mapa i del panell",
       "options": "Opcions de capa",
-      "hidden": "Ocults ({{n}})"
+      "hidden": "Ocults del mapa i del panell ({{n}})"
     }
   },
   "entities": {
