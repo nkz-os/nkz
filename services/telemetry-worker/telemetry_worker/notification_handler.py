@@ -216,6 +216,9 @@ async def process_entities(
     `ack` (the inbox consumer, one entity per call): the inbox row the entity comes from.
     The sink removes it in the transaction that writes the entity's event (see
     EventSink.write), so a pass stopped before its ack never writes the reading again.
+    Late data in a compressed chunk raises CompressedChunkError from the sink, as is:
+    nothing written and nothing recorded, so the consumer can move the row to the late
+    queue and that queue's consumer still writes the reading.
 
     NOTE: Does NOT write back to Orion (data comes from Orion subscription)
     """

@@ -10,7 +10,7 @@ from telemetry_worker.calibration import CalibrationService
 from telemetry_worker.config import Settings
 from telemetry_worker.dedup import NotificationDedup
 from telemetry_worker.event_sink import PostgreSQLSink
-from telemetry_worker.inbox import NotificationInbox
+from telemetry_worker.inbox import LATE_QUEUE, NotificationInbox
 from telemetry_worker.inbox_consumer import InboxConsumer
 from telemetry_worker.geometry_backfill import run_geometry_backfill
 from telemetry_worker.health_checker import HealthChecker
@@ -126,7 +126,9 @@ async def lifespan(app: FastAPI):
         dsn=settings.postgres_url, min_size=0, max_size=1, command_timeout=30
     )
     consumer_stopping = asyncio.Event()
-    consumer_task = asyncio.create_task(InboxConsumer(inbox, lock_pool).run())
+    # Late data in a compressed chunk is moved to LATE_QUEUE, never decompressed here;
+    # until that queue has its own consumer its rows wait there, written nowhere.
+    consumer_task = asyncio.create_task(InboxConsumer(inbox, lock_pool, defer_to=LATE_QUEUE).run())
     consumer_task.add_done_callback(
         lambda task: _on_consumer_task_done(task, shutting_down=consumer_stopping.is_set())
     )

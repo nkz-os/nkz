@@ -20,7 +20,7 @@ for _p in [_SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")]:
         sys.path.insert(0, _p)
 
 from telemetry_worker.event_sink import (
-    ChunkStillCompressedError, InboxAck, PostgreSQLSink, TelemetryEvent, is_connection_error)
+    CompressedChunkError, InboxAck, PostgreSQLSink, TelemetryEvent, is_connection_error)
 
 ACK = InboxAck("telemetry", 42)
 
@@ -56,10 +56,9 @@ class _Tx:
 
 class Conn:
     def __init__(self, row_there=True, insert_error=None, begin_error=None, commit_error=None,
-                 error_closes=False, compressed_inserts=0, decompress_error=None):
+                 error_closes=False, compressed_inserts=0):
         self.row_there = row_there
         self.compressed_inserts = compressed_inserts  # the first N inserts meet a compressed chunk
-        self.decompress_error = decompress_error
         self.insert_error = insert_error
         self.begin_error = begin_error
         self.commit_error = commit_error
@@ -94,8 +93,6 @@ class Conn:
             return "INSERT 0 1"
         if "decompress_chunk" in sql:
             self.log.append(("decompress", self.depth))  # depth 0: outside any transaction
-            if self.decompress_error is not None:
-                self.fail(self.decompress_error)
             return "SELECT 1"
         if "INSERT INTO telemetry_events" in sql:
             self.log.append("insert")
@@ -214,39 +211,19 @@ def test_a_connection_the_pool_already_took_back_counts_as_closed():
     assert is_connection_error(raised.value) and raised.value.__cause__ is PROTOCOL_ERROR
 
 
-def test_a_compressed_chunk_is_decompressed_outside_the_transaction_and_the_write_runs_again():
+def test_a_compressed_chunk_with_an_ack_rolls_back_and_decompresses_nothing():
+    """Late data under the inbox consumer: the ack transaction rolls back (the row stays) and the sink
+    reports the chunks instead of decompressing; nothing is retried, written or dead-lettered here."""
     conn = Conn(compressed_inserts=1)
-    assert _write(conn) is True
-    assert conn.log == [
-        "begin", ("take", ("telemetry", 42)), "begin", "begin", "insert", "rollback", "rollback", "rollback",
-        ("decompress", 0),
-        "begin", ("take", ("telemetry", 42)), "begin", "begin", "insert", "commit", "commit", "commit"]
-
-
-def test_a_chunk_compressed_again_before_the_second_run_is_transient_and_writes_nothing():
-    conn = Conn(compressed_inserts=2)
-    with pytest.raises(ChunkStillCompressedError) as raised:
+    with pytest.raises(CompressedChunkError) as raised:
         _write(conn)
-    assert is_connection_error(raised.value)  # the row stays in the inbox for a retry, never dead-lettered
-    assert conn.log.count(("decompress", 0)) == 1 and conn.log.count("insert") == 2
-    assert "dlq" not in conn.log and conn.log[-1] == "rollback"
+    assert raised.value.chunks == ("_timescaledb_internal._hyper_3_3_chunk",)
+    assert not is_connection_error(raised.value)
+    assert conn.log == ["begin", ("take", ("telemetry", 42)), "begin", "begin", "insert",
+                        "rollback", "rollback", "rollback"]
 
 
 def test_without_an_ack_a_compressed_chunk_is_decompressed_and_the_insert_retried_as_before():
     conn = Conn(compressed_inserts=1)
     assert _write(conn, ack=None) is True
     assert conn.log == ["insert", ("decompress", 0), "insert"]
-
-
-@pytest.mark.parametrize("error", [
-    asyncpg.exceptions.DeadlockDetectedError("deadlock detected"),
-    asyncpg.exceptions.LockNotAvailableError("canceling statement due to lock timeout"),
-    asyncpg.exceptions.QueryCanceledError("canceling statement due to statement timeout"),
-])
-def test_a_failed_decompression_with_an_ack_is_transient_and_writes_nothing(error):
-    conn = Conn(compressed_inserts=1, decompress_error=error)
-    with pytest.raises(Exception) as raised:
-        _write(conn)
-    assert is_connection_error(raised.value)  # the row stays in the inbox for a retry, never dead-lettered
-    assert raised.value.__cause__ is error
-    assert "dlq" not in conn.log and conn.log.count("insert") == 1

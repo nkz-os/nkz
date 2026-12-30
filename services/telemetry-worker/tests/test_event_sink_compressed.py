@@ -21,6 +21,7 @@ for _p in [_SVC_DIR, _SERVICES_DIR, _COMMON_DIR]:
         sys.path.insert(0, _p)
 
 import asyncpg
+import pytest
 
 from telemetry_worker.event_sink import PostgreSQLSink, TelemetryEvent
 
@@ -151,3 +152,107 @@ def test_measurements_trigger_error_also_triggers_decompression():
     assert len(conn.inserted) == 1 and conn.dlq == []
     assert (MEASUREMENTS_CHUNK,) in conn.decompressed
 
+
+
+class AckConn(FakeConn):
+    """FakeConn plus what a write with an inbox ack needs: a transaction and the inbox row's DELETE."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.taken = []
+
+    def transaction(self):
+        return _Tx()
+
+    def is_closed(self):
+        return False
+
+    async def execute(self, sql, *args):
+        if sql.startswith("DELETE FROM notification_inbox"):
+            self.taken.append(args)
+            return "DELETE 1"
+        return await super().execute(sql, *args)
+
+
+class _Tx:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
+def test_a_write_with_an_inbox_ack_decompresses_nothing_and_reports_the_chunks():
+    """Late data under the inbox consumer: a decompression cut by the pool's 30 s timeout leaves
+    the chunk's whole heap as dead tuples and holds the entity's live readings back, so with an
+    ack the sink never decompresses. It raises CompressedChunkError naming the chunks; nothing
+    is written or dead-lettered, and the consumer moves the row to the late queue."""
+    from telemetry_worker.event_sink import CompressedChunkError, InboxAck, is_connection_error
+
+    conn = AckConn()
+    with pytest.raises(CompressedChunkError) as err:
+        asyncio.run(_sink(conn).write(_event(), ack=InboxAck("telemetry", 7)))
+    assert err.value.chunks == (CHUNK, MEASUREMENTS_CHUNK)
+    assert not is_connection_error(err.value)  # never taken for a lost connection, never retried as one
+    assert conn.decompressed == [] and conn.inserted == [] and conn.dlq == []
+    assert conn.taken == [("telemetry", 7)]  # tried in the ack transaction, which rolled back
+
+
+def test_a_write_with_an_inbox_ack_and_no_chunk_found_still_reports_late_data():
+    """The insert says compressed chunk but the catalogue lists none (changed in between): still
+    late data for the consumer, with no chunk named; nothing dead-lettered."""
+    from telemetry_worker.event_sink import CompressedChunkError, InboxAck
+
+    conn = AckConn(chunk_found=False)
+    with pytest.raises(CompressedChunkError) as err:
+        asyncio.run(_sink(conn).write(_event(), ack=InboxAck("telemetry", 7)))
+    assert err.value.chunks == ()
+    assert conn.decompressed == [] and conn.dlq == []
+
+
+def test_the_trigger_s_on_conflict_error_with_an_ack_is_late_data_too():
+    """TimescaleDB 2.10.2 (measured): the events chunk uncompressed but the measurements one
+    compressed fails in the trigger with this other 0A000 message; also late data."""
+    from telemetry_worker.event_sink import CompressedChunkError, InboxAck
+
+    conn = AckConn()
+
+    async def execute(sql, *args, _orig=conn.execute):
+        if sql.lstrip().startswith("INSERT INTO telemetry_events ("):
+            raise asyncpg.exceptions.FeatureNotSupportedError(ON_CONFLICT_MSG)
+        return await _orig(sql, *args)
+    conn.execute = execute
+    with pytest.raises(CompressedChunkError):
+        asyncio.run(_sink(conn).write(_event(), ack=InboxAck("telemetry", 7)))
+    assert conn.decompressed == [] and conn.dlq == []
+
+
+@pytest.mark.parametrize("message", [
+    "cannot copy to a compressed chunk table",  # another 0A000 that only mentions a compressed chunk
+    "MERGE is not supported on hypertables",
+])
+def test_another_feature_not_supported_error_is_not_taken_for_late_data(message):
+    """Only the two measured messages mean late data: any other 0A000 is a record the database
+    refuses, dead-lettered as before, never parked in the late queue (where it would wait for
+    nothing) and never a reason to decompress."""
+    from telemetry_worker.event_sink import InboxAck
+
+    conn = AckConn()
+
+    async def execute(sql, *args, _orig=conn.execute):
+        if sql.lstrip().startswith("INSERT INTO telemetry_events ("):
+            raise asyncpg.exceptions.FeatureNotSupportedError(message)
+        return await _orig(sql, *args)
+    conn.execute = execute
+    assert asyncio.run(_sink(conn).write(_event(), ack=InboxAck("telemetry", 7))) is False
+    assert len(conn.dlq) == 1 and conn.lookups == [] and conn.decompressed == []
+    conn2 = FakeConn()
+    conn2.execute = lambda sql, *a, _o=conn2.execute: (
+        _raise(asyncpg.exceptions.FeatureNotSupportedError(message))
+        if sql.lstrip().startswith("INSERT INTO telemetry_events (") else _o(sql, *a))
+    asyncio.run(_sink(conn2).write(_event()))  # without an ack: no decompression either
+    assert conn2.decompressed == [] and conn2.lookups == [] and len(conn2.dlq) == 1
+
+
+async def _raise(exc):
+    raise exc
