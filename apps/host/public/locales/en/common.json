@@ -372,6 +372,11 @@
     "entities_summary": "{{parcels}} parcels · {{sensors}} sensors · {{robots}} robots",
     "updated_at": "Updated {{time}}",
     "view_all_entities": "View all entities",
+    "first_parcel": {
+      "title": "Create your first parcel",
+      "body": "Draw the outline of your parcel on the map. From it you will see the weather, the crop and your sensors.",
+      "action": "Create parcel"
+    },
     "no_parcels": "No parcels registered",
     "add_parcel": "Add parcel",
     "crop_not_specified": "Crop not specified",
@@ -1568,6 +1573,7 @@
     "register_success_title": "Registration Complete!",
     "register_success_message": "Your trial account has been created successfully. You will receive an email with the details.",
     "org_id": "Organization ID",
+    "organization": "Organization",
     "register_title": "Try Free for 45 Days",
     "register_subtitle": "Join Nekazari and digitize your farm today.",
     "account_details": "Your Account Details",

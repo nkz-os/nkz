@@ -7,7 +7,8 @@ import type {
   MacroCategory,
   StepConfig,
 } from './types';
-import { STEP_CONFIGS, INITIAL_STEPS } from './types';
+import { INITIAL_STEPS } from './types';
+import { stepsFor } from './stepsFor';
 import { ENTITY_TYPE_METADATA, isCreatableType } from './entityTypes';
 
 // ─── Initial form data factories ─────────────────────────────────────────────
@@ -144,11 +145,9 @@ export function WizardProvider({ children, initialEntityType }: WizardProviderPr
 
   // Derived
   const macroCategory = formData?.macroCategory ?? null;
-  // The datalogger step belongs to Device only; other sensor types keep their flow.
   const steps: StepConfig[] = useMemo(() => {
     if (!macroCategory) return INITIAL_STEPS;
-    const all = STEP_CONFIGS[macroCategory];
-    return entityType === 'Device' ? all : all.filter(s => s.id !== 'datalogger');
+    return stepsFor(macroCategory, entityType);
   }, [macroCategory, entityType]);
   const totalSteps = steps.length;
   const currentStep = steps[stepIndex] ?? steps[0];

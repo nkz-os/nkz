@@ -426,6 +426,11 @@
     "entities_summary": "{{parcels}} parcel·les · {{sensors}} sensors · {{robots}} robots",
     "updated_at": "Actualitzat {{time}}",
     "view_all_entities": "Veure totes les entitats",
+    "first_parcel": {
+      "title": "Crea la teva primera parcel·la",
+      "body": "Dibuixa el contorn de la teva parcel·la al mapa. A partir d'ella veuràs el temps, el cultiu i els teus sensors.",
+      "action": "Crea la parcel·la"
+    },
     "no_parcels": "No hi ha parcel·les registrades",
     "add_parcel": "Afegir parcel·la",
     "crop_not_specified": "Cultiu no especificat",
@@ -1622,6 +1627,7 @@
     "register_success_title": "Registre completat!",
     "register_success_message": "El teu compte de prova s'ha creat correctament. Rebràs un correu amb els detalls.",
     "org_id": "ID de l'organització",
+    "organization": "Organització",
     "register_title": "Prova 45 dies gratis",
     "register_subtitle": "Uneix-te a Nekazari i digitalitza la teva explotació avui mateix.",
     "account_details": "Detalls del teu compte",

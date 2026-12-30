@@ -304,6 +304,7 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
           {step === 4 && success && (
             <StepSuccess
               success={success}
+              organizationName={formData.tenantName}
               isCodePath={verificationMethod === 'code'}
               onLogin={login}
             />

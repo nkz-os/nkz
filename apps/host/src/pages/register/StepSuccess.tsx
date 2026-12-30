@@ -6,11 +6,13 @@ import { CheckCircle } from 'lucide-react';
 
 interface StepSuccessProps {
   success: ActivationResponse;
+  /** What the person typed as the name of their organisation. */
+  organizationName: string;
   isCodePath: boolean;
   onLogin: () => void;
 }
 
-export const StepSuccess: React.FC<StepSuccessProps> = ({ success, isCodePath, onLogin }) => {
+export const StepSuccess: React.FC<StepSuccessProps> = ({ success, organizationName, isCodePath, onLogin }) => {
   const { t } = useI18n();
   const [countdown, setCountdown] = useState(3);
 
@@ -50,22 +52,16 @@ export const StepSuccess: React.FC<StepSuccessProps> = ({ success, isCodePath, o
           {t('activation.account_details') || 'Your Account Details'}
         </h3>
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <p className="text-nkz-xs text-nkz-text-muted">
-              {t('activation.org_id') || 'Organization ID'}
-            </p>
-            <p className="text-nkz-sm font-mono text-nkz-text-primary">{success.tenant_id}</p>
-          </div>
+          {organizationName.trim() !== '' && (
+            <div>
+              <p className="text-nkz-xs text-nkz-text-muted">{t('activation.organization')}</p>
+              <p className="text-nkz-sm font-medium text-nkz-text-primary break-words">{organizationName}</p>
+            </div>
+          )}
           <div>
             <p className="text-nkz-xs text-nkz-text-muted">{t('activation.plan') || 'Plan'}</p>
             <p className="text-nkz-sm font-medium text-nkz-text-primary capitalize">{success.plan}</p>
           </div>
-          {success.api_key && (
-            <div className="col-span-2">
-              <p className="text-nkz-xs text-nkz-text-muted">{t('activation.api_key') || 'API Key'}</p>
-              <p className="text-nkz-xs font-mono text-nkz-text-secondary break-all">{success.api_key}</p>
-            </div>
-          )}
           {success.expires_at && (
             <div>
               <p className="text-nkz-xs text-nkz-text-muted">{t('activation.expires') || 'Expires'}</p>
