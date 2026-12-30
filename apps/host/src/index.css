@@ -11,6 +11,11 @@
     @apply transition-colors duration-200;
   }
 
+  /* Headings may take a face of their own; today it is the text face. */
+  h1, h2, h3 {
+    font-family: var(--nkz-font-display);
+  }
+
   /* Smooth scrolling */
   html {
     scroll-behavior: smooth;
