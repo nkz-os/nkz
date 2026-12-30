@@ -13,6 +13,7 @@
 // Everything else should come from marketplace modules.
 // =============================================================================
 
+import { isHostHiddenModule } from '@/config/hiddenModules';
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/context/KeycloakAuthContext';
@@ -47,7 +48,6 @@ const Settings = React.lazy(() => import('@/pages/Settings').then(m => ({ defaul
 const Modules = React.lazy(() => import('@/pages/admin/Modules').then(m => ({ default: m.Modules })));
 const AdminManagement = React.lazy(() => import('@/pages/admin/AdminManagement').then(m => ({ default: m.AdminManagement })));
 
-const IntelligenceInfoPage = React.lazy(() => import('@/pages/IntelligenceInfoPage').then(m => ({ default: m.IntelligenceInfoPage })));
 const MobileViewer = React.lazy(() => import('@/pages/MobileViewer'));
 // Route-level code splitting comment marker
 const RouteFallback = () => (
@@ -156,20 +156,6 @@ const DynamicRoutes = () => {
           }
         />
 
-        {/* ============================================
-            BACKEND-ONLY MODULE ROUTES (Special handling)
-            ============================================ */}
-        {/* Intelligence Module - Backend-only, show info page */}
-        <Route
-          path="/intelligence"
-          element={
-            <FarmerRoute>
-              <Layout>
-                <IntelligenceInfoPage />
-              </Layout>
-            </FarmerRoute>
-          }
-        />
 
         {/* ============================================
             DYNAMIC MODULE ROUTES (Loaded from marketplace)
@@ -182,8 +168,8 @@ const DynamicRoutes = () => {
             logger.warn('[DynamicRoutes] Invalid module skipped:', module);
             return null;
           }
-          // Skip intelligence route (handled statically above)
-          if (module.id === 'intelligence') {
+          // No page for a user: neither listed nor routed.
+          if (isHostHiddenModule(module.id)) {
             return null;
           }
           return (
