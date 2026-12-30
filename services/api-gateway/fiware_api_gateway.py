@@ -4819,6 +4819,21 @@ def list_profiles():
         return internal_error(e, "gateway_profiles_list")
 
 
+def _profile_tenant_uuid(payload) -> str | None:
+    """The caller's own tenant as a processing-profile key, or None.
+
+    processing_profiles.tenant_id is a UUID; a tenant id that is not one has
+    no tenant-scoped profiles.
+    """
+    import uuid
+
+    tenant = extract_tenant_id(payload)
+    try:
+        return str(uuid.UUID(tenant)) if tenant else None
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 @app.route("/api/v1/profiles", methods=["POST"])
 def create_profile():
     """Create a new processing profile."""
@@ -4842,6 +4857,15 @@ def create_profile():
             if field not in data:
                 return jsonify({"error": f"Missing required field: {field}"}), 400
 
+        # Only a PlatformAdmin may choose the tenant or create a global
+        # (tenant-less) profile; anyone else creates for their own tenant.
+        if has_role("PlatformAdmin", payload):
+            profile_tenant = data.get("tenant_id")
+        else:
+            profile_tenant = _profile_tenant_uuid(payload)
+            if not profile_tenant:
+                return jsonify({"error": "Tenant-scoped profiles are not available"}), 403
+
         # Use global POSTGRES_URL
         conn = psycopg2.connect(POSTGRES_URL)
         cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -4858,7 +4882,7 @@ def create_profile():
             (
                 data["device_type"],
                 data.get("device_id"),
-                data.get("tenant_id"),
+                profile_tenant,
                 data["name"],
                 data.get("description"),
                 json.dumps(data["config"]),
@@ -4925,11 +4949,20 @@ def update_profile(profile_id):
 
         updates.append("updated_at = NOW()")
         values.append(profile_id)
+        where = "id = %s::uuid"
+        # A non-PlatformAdmin may change only its own tenant's profiles, never
+        # global ones (tenant_id IS NULL) or another tenant's.
+        if not has_role("PlatformAdmin", payload):
+            own = _profile_tenant_uuid(payload)
+            if not own:
+                return jsonify({"error": "Profile not found"}), 404
+            where += " AND tenant_id = %s::uuid"
+            values.append(own)
 
         query = f"""
             UPDATE processing_profiles
             SET {", ".join(updates)}
-            WHERE id = %s::uuid
+            WHERE {where}
             RETURNING id::text
         """
 
