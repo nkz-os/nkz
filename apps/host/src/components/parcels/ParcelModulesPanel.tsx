@@ -110,24 +110,26 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
 
     return (
         <div className="bg-nkz-surface rounded-lg border border-nkz-border">
-            <ListRow
-                className="p-4 rounded-lg"
-                aria-expanded={!collapsed}
-                onClick={() => setCollapsed((c) => !c)}
-                trailing={collapsed ? (
-                    <ChevronDown className="w-4 h-4 text-nkz-text-secondary" />
-                ) : (
-                    <ChevronUp className="w-4 h-4 text-nkz-text-secondary" />
-                )}
-            >
-                <h4 className="text-sm font-semibold text-nkz-text-primary flex items-center gap-2">
-                    <Layers className="w-4 h-4" />
+            {/* The heading holds the button, not the other way round: a button takes no heading inside. */}
+            <h4 className="text-sm font-semibold text-nkz-text-primary">
+                <ListRow
+                    className="p-4 rounded-lg font-semibold"
+                    aria-expanded={!collapsed}
+                    onClick={() => setCollapsed((c) => !c)}
+                    leading={<Layers className="w-4 h-4" />}
+                    trailing={collapsed ? (
+                        <ChevronDown className="w-4 h-4 text-nkz-text-secondary" />
+                    ) : (
+                        <ChevronUp className="w-4 h-4 text-nkz-text-secondary" />
+                    )}
+                >
                     {t('parcelModules.title')}
-                </h4>
-            </ListRow>
+                </ListRow>
+            </h4>
 
             {!collapsed && (
                 <div className="px-4 pb-4">
+                    <p className="mb-3 text-xs text-nkz-text-secondary">{t('parcelModules.hint')}</p>
                     {loading ? (
                         <div className="flex items-center gap-2 text-sm text-nkz-text-secondary">
                             <Spinner size="sm" />
@@ -150,7 +152,10 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
                                 const isBusy = busy?.parcelId === parcelId && busy.moduleId === m.id;
                                 const label = moduleLabel(m, language);
 
-                                const badge = status ? (
+                                // The state is said once: the switch says on or off, and a
+                                // badge only what the switch cannot (pending, failed). Who
+                                // cannot change it reads the state as text, with no switch.
+                                const badge = status && (status !== 'ok' || (!canManage && enabled)) ? (
                                     <Badge intent={STATUS_INTENT[status]}>{statusLabel(status)}</Badge>
                                 ) : null;
 
@@ -181,6 +186,8 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
                                                 )}
                                                 {isBusy ? (
                                                     <Spinner size="sm" />
+                                                ) : !canManage ? (
+                                                    !badge && <span className="text-sm text-nkz-text-secondary">{t('inactive')}</span>
                                                 ) : (
                                                     <Switch
                                                         checked={enabled}

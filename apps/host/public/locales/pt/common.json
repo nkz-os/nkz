@@ -131,6 +131,7 @@
   },
   "parcelModules": {
     "title": "Serviços da parcela",
+    "hint": "O que cada módulo faz para esta parcela. É decidido por um administrador e vale para toda a organização.",
     "loading": "A carregar módulos...",
     "loadError": "Não foi possível carregar o estado dos módulos desta parcela",
     "noModules": "Nenhum módulo instalado suporta ativação por parcela",
@@ -2349,7 +2350,9 @@
     "layersSubmenuOpen": "Abrir submenu de camadas",
     "layersSubmenuClose": "Fechar submenu de camadas",
     "modulesSection": {
-      "title": "Módulos",
+      "title": "Ver no mapa",
+      "show": "Mostrar {{module}}",
+      "hide": "Ocultar {{module}}",
       "options": "Opções da camada"
     }
   },

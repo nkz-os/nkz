@@ -1,15 +1,16 @@
 // =============================================================================
-// Viewer Modules Section — per-module switches at the top of the right panel
+// Viewer Modules Section — what each module shows, at the top of the right panel
 // =============================================================================
-// Each module that contributes widgets to the viewer gets a switch that shows
-// or hides the whole module (map layers and panels alike). Modules with a
+// Each module that contributes widgets to the viewer gets a show/hide control
+// for the whole module (map layers and panels alike). It is an eye, not a switch:
+// a switch is what turns a service on for a parcel. Modules with a
 // layer-toggle widget can be expanded to show their own layer options.
 // Per-parcel backend activation is a different concept and lives in the
 // parcel details ("parcel services").
 
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Button, Switch } from '@nekazari/ui-kit';
+import { ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react';
+import { Button } from '@nekazari/ui-kit';
 import { LayerMenuRowEmbeddedContext } from '@nekazari/module-kit';
 import { useModules, type ModuleDefinition } from '@/context/ModuleContext';
 import { useSlotRegistry } from '@/context/SlotRegistry';
@@ -39,14 +40,17 @@ const ModuleRow: React.FC<{ module: ModuleDefinition }> = ({ module }) => {
         <div className="rounded-lg hover:bg-nkz-surface-sunken">
             <div className="flex items-center gap-2 px-2 py-1.5">
                 <ModuleIcon module={module} variant="inline" />
-                <div className="flex-1 min-w-0 text-sm text-nkz-text-secondary">
-                    <Switch
-                        checked={active}
-                        onChange={() => toggleModule(module.id)}
-                        label={name}
-                        labelPosition="left"
-                    />
-                </div>
+                <span className={`flex-1 min-w-0 truncate text-sm ${active ? 'text-nkz-text-secondary' : 'text-nkz-text-muted'}`}>
+                    {name}
+                </span>
+                <Button variant="ghost"
+                    type="button"
+                    onClick={() => toggleModule(module.id)}
+                    aria-label={t(active ? 'viewer.modulesSection.hide' : 'viewer.modulesSection.show', { module: name })}
+                    className="p-1 rounded text-nkz-text-muted hover:text-nkz-text-primary"
+                >
+                    {active ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                </Button>
                 {canExpand && (
                     <Button variant="ghost"
                         type="button"

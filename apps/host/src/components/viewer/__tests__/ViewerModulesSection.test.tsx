@@ -16,7 +16,12 @@ vi.mock('@/context/SlotRegistry', () => ({
   useSlotRegistry: () => ({ isModuleActive: (id: string) => active.has(id), toggleModule }),
 }));
 let language: string | undefined;
-vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language }) }));
+vi.mock('@/context/I18nContext', () => ({
+  useI18n: () => ({ t: (k: string, o?: { module?: string }) => (o?.module ? `${k}:${o.module}` : k), language }),
+}));
+
+const hide = (name: string) => `viewer.modulesSection.hide:${name}`;
+const show = (name: string) => `viewer.modulesSection.show:${name}`;
 vi.mock('@/components/SlotRenderer', () => ({
   SlotRenderer: ({ moduleId }: { moduleId?: string }) => <div>{`options:${moduleId}`}</div>,
 }));
@@ -43,8 +48,8 @@ describe('ViewerModulesSection', () => {
   it('lists one row per module with viewer widgets', () => {
     render(<ViewerModulesSection />);
     expect(screen.getByText('viewer.modulesSection.title')).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'LiDAR' })).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Riesgos' })).toBeInTheDocument();
+    expect(screen.getByText('LiDAR')).toBeInTheDocument();
+    expect(screen.getByText('Riesgos')).toBeInTheDocument();
     expect(screen.queryByText('Nada')).not.toBeInTheDocument();
   });
 
@@ -59,23 +64,29 @@ describe('ViewerModulesSection', () => {
     ];
     language = 'es';
     const { rerender } = render(<ViewerModulesSection />);
-    expect(screen.getByRole('switch', { name: 'LiDAR (es)' })).toBeInTheDocument();
+    expect(screen.getByText('LiDAR (es)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: hide('LiDAR (es)') })).toBeInTheDocument();
 
     language = 'en';
     rerender(<ViewerModulesSection />);
-    expect(screen.getByRole('switch', { name: 'LiDAR (en)' })).toBeInTheDocument();
+    expect(screen.getByText('LiDAR (en)')).toBeInTheDocument();
 
     language = 'fr';
     rerender(<ViewerModulesSection />);
-    expect(screen.getByRole('switch', { name: 'LiDAR' })).toBeInTheDocument();
+    expect(screen.getByText('LiDAR')).toBeInTheDocument();
   });
 
-  it('reflects and toggles the module switch', () => {
+  it('offers to hide a shown module and to show a hidden one', () => {
     render(<ViewerModulesSection />);
-    expect(screen.getByRole('switch', { name: 'LiDAR' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('switch', { name: 'Riesgos' })).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(screen.getByRole('switch', { name: 'Riesgos' }));
+    expect(screen.getByRole('button', { name: hide('LiDAR') })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: show('LiDAR') })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: show('Riesgos') }));
     expect(toggleModule).toHaveBeenCalledWith('risk');
+  });
+
+  it('is not a switch: switches are for what is turned on for a parcel', () => {
+    render(<ViewerModulesSection />);
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('offers layer options only for active modules with a layer toggle', () => {
@@ -89,7 +100,7 @@ describe('ViewerModulesSection', () => {
   it('collapses and remembers it', () => {
     render(<ViewerModulesSection />);
     fireEvent.click(screen.getByRole('button', { name: 'viewer.modulesSection.title' }));
-    expect(screen.queryByRole('switch', { name: 'LiDAR' })).not.toBeInTheDocument();
+    expect(screen.queryByText('LiDAR')).not.toBeInTheDocument();
     expect(localStorage.getItem('nkz.viewer.modulesSection.open')).toBe('false');
   });
 

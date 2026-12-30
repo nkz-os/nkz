@@ -2298,7 +2298,9 @@
       "accept": "Aceptar"
     },
     "modulesSection": {
-      "title": "Módulos",
+      "title": "Ver en el mapa",
+      "show": "Mostrar {{module}}",
+      "hide": "Ocultar {{module}}",
       "options": "Opciones de capa"
     }
   },
@@ -2521,6 +2523,7 @@
   },
   "parcelModules": {
     "title": "Servicios de la parcela",
+    "hint": "Lo que cada módulo hace para esta parcela. Lo decide un administrador y vale para toda la organización.",
     "loading": "Cargando módulos...",
     "loadError": "No se pudo cargar el estado de los módulos de esta parcela",
     "noModules": "Ningún módulo instalado admite activación por parcela",
