@@ -4752,7 +4752,11 @@ def list_profiles():
         cur = conn.cursor(cursor_factory=RealDictCursor)
 
         device_type = request.args.get("device_type")
-        tenant_id = request.args.get("tenant_id")
+        # Only a PlatformAdmin may pick the tenant; everyone else is scoped
+        # to the tenant in their token below.
+        tenant_id = (
+            request.args.get("tenant_id") if has_role("PlatformAdmin", payload) else None
+        )
 
         query = """
             SELECT id::text, device_type, device_id, tenant_id::text,
