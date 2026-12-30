@@ -14,8 +14,8 @@ export const AgriculturalMachinesCard: React.FC<AgriculturalMachinesCardProps> =
   const { t } = useI18n();
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
-      <div className="bg-gradient-to-r from-orange-500 to-orange-600 px-6 py-4">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+      <div className="bg-nkz-surface-sunken border-b border-nkz-border px-6 py-4">
+        <h2 className="text-xl font-bold text-nkz-text-primary flex items-center gap-2">
           <Tractor className="w-6 h-6" />
           {t('dashboard.machines.title')}
         </h2>
@@ -29,7 +29,7 @@ export const AgriculturalMachinesCard: React.FC<AgriculturalMachinesCardProps> =
             {canManageDevices && (
               <Button
                 onClick={() => onOpenWizard('ManufacturingMachine')}
-                className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition flex items-center gap-2 mx-auto"
+                className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition flex items-center gap-2 mx-auto"
               >
                 <Plus className="w-4 h-4" />
                 {t('dashboard.machines.add_machine')}
@@ -41,7 +41,7 @@ export const AgriculturalMachinesCard: React.FC<AgriculturalMachinesCardProps> =
             {machines.slice(0, 4).map((machine) => (
               <div key={machine.id} className="bg-nkz-surface-sunken rounded-xl p-4 hover:shadow-md transition">
                 <div className="flex items-center gap-2 mb-3">
-                  <Tractor className="w-5 h-5 text-orange-600" />
+                  <Tractor className="w-5 h-5 text-nkz-accent-strong" />
                   <span className="text-xs font-medium text-nkz-text-secondary truncate">
                     {machine.name?.value || machine.id}
                   </span>

@@ -19,7 +19,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   percentage,
   label,
   className = '',
-  barClassName = 'bg-gradient-to-r from-emerald-400 to-emerald-600',
+  barClassName = 'bg-nkz-accent-base',
   showLabel = true,
   labelClassName = 'text-nkz-muted',
   valueClassName = 'text-nkz-text-secondary',

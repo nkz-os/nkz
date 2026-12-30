@@ -32,14 +32,13 @@ const formatPlanName = (t: TFn, planType?: string | null): string => {
   return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 };
 
-// The label sits on the card's green header, not on a theme surface, so theme
-// text tokens do not apply: neutral states use white, and alert states get a
-// surface chip so the -strong tones keep their contrast in both themes.
+// The header is a theme surface: neutral states use the theme text tokens, and
+// alert states get a chip so their tone stands out from the header.
 const ALERT_CHIP = 'rounded bg-nkz-surface px-2 py-0.5 font-semibold';
 
 const formatExpiration = (t: TFn, daysRemaining?: number | null): { label: string; tone: string } => {
   if (typeof daysRemaining !== 'number') {
-    return { label: t('dashboard.plan.no_expiration_data'), tone: 'text-white/80' };
+    return { label: t('dashboard.plan.no_expiration_data'), tone: 'text-nkz-text-secondary' };
   }
   if (daysRemaining <= 0) {
     return { label: t('dashboard.plan.expired'), tone: `${ALERT_CHIP} text-nkz-danger-strong` };
@@ -50,7 +49,7 @@ const formatExpiration = (t: TFn, daysRemaining?: number | null): { label: strin
     ? `${ALERT_CHIP} text-nkz-danger-strong`
     : daysRemaining <= 7
       ? `${ALERT_CHIP} text-nkz-warning-strong`
-      : 'text-white font-semibold';
+      : 'text-nkz-text-primary font-semibold';
   return { label, tone };
 };
 
@@ -75,12 +74,12 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
 
   return (
     <div className="mb-8 rounded-2xl border border-nkz-border bg-nkz-surface shadow-sm overflow-hidden">
-      <div className="bg-gradient-to-r from-emerald-500 via-emerald-600 to-emerald-700 px-6 py-4 text-white flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div className="bg-nkz-surface-sunken border-b border-nkz-border px-6 py-4 text-nkz-text-primary flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="flex items-center gap-3">
           <ShieldCheck className="w-6 h-6" />
           <div>
             <h2 className="text-xl font-semibold">{t('dashboard.plan.title')}</h2>
-            <p className="text-sm text-emerald-100">{t('dashboard.plan.description')}</p>
+            <p className="text-sm text-nkz-text-secondary">{t('dashboard.plan.description')}</p>
           </div>
         </div>
         <div className="flex items-center gap-4 text-sm">
@@ -93,7 +92,7 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
             <span className={expiration.tone}>{expiration.label}</span>
           </div>
           {expiresAt && (
-            <span className="hidden md:block text-emerald-100">({new Date(expiresAt).toLocaleDateString('es-ES')})</span>
+            <span className="hidden md:block text-nkz-text-secondary">({new Date(expiresAt).toLocaleDateString('es-ES')})</span>
           )}
         </div>
       </div>
@@ -122,7 +121,7 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
             value={robotsInUse}
             max={limits?.maxRobots ?? undefined}
             label={t('dashboard.plan.robots_usage')}
-            barClassName="bg-gradient-to-r from-blue-500 to-blue-600"
+            barClassName="bg-nkz-accent-base"
           />
         </div>
 
@@ -138,7 +137,7 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
             value={sensorsInUse}
             max={limits?.maxSensors ?? undefined}
             label={t('dashboard.plan.sensors_usage')}
-            barClassName="bg-gradient-to-r from-green-500 to-green-600"
+            barClassName="bg-nkz-accent-base"
           />
         </div>
 
@@ -154,7 +153,7 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
             value={areaInUse}
             max={limits?.maxAreaHectares ?? undefined}
             label={t('dashboard.plan.area_coverage')}
-            barClassName="bg-gradient-to-r from-amber-500 to-amber-600"
+            barClassName="bg-nkz-accent-base"
           />
         </div>
       </div>

@@ -43,7 +43,7 @@ export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onR
     // Rain is the only sky state an observation states; anything else gets a neutral icon.
     const getWeatherIcon = (condition: string, size: string = "w-8 h-8") =>
         condition === 'rain'
-            ? <CloudRain className={`${size} text-blue-500`} />
+            ? <CloudRain className={`${size} text-nkz-info-strong`} />
             : <Cloud className={`${size} text-nkz-muted`} />;
 
     return (
@@ -58,7 +58,7 @@ export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onR
                         <span className="flex items-center gap-1 bg-nkz-info-soft text-nkz-info-strong px-3 py-1 rounded-full text-sm font-medium">
                             {tenantName || user?.tenant || t('dashboard.tenant_info.tenant_label')}
                         </span>
-                        <span className="flex items-center gap-1 bg-purple-50 text-purple-700 px-3 py-1 rounded-full text-sm font-medium">
+                        <span className="flex items-center gap-1 bg-nkz-accent-soft text-nkz-accent-strong px-3 py-1 rounded-full text-sm font-medium">
                             {knownRole ? t(`dashboard.tenant_info.role.${knownRole}`) : t('dashboard.tenant_info.role_label_user')}
                         </span>
                     </div>

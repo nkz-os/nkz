@@ -17,8 +17,8 @@ export const EnvironmentalSensorsCard: React.FC<EnvironmentalSensorsCardProps> =
 
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
-      <div className="bg-gradient-to-r from-green-500 to-green-600 px-6 py-4">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+      <div className="bg-nkz-surface-sunken border-b border-nkz-border px-6 py-4">
+        <h2 className="text-xl font-bold text-nkz-text-primary flex items-center gap-2">
           <Thermometer className="w-6 h-6" />
           {t('dashboard.environmental_sensors')}
         </h2>
