@@ -568,13 +568,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-500 to-blue-600 px-6 py-4">
+      <div className="bg-nkz-surface-sunken border-b border-nkz-border px-6 py-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Cloud className="w-6 h-6 text-white" />
+            <Cloud className="w-6 h-6 text-nkz-accent-strong" />
             <div>
-              <h2 className="text-xl font-bold text-white">{t('weather.widget_title')}</h2>
-              <p className="text-sm text-blue-100">
+              <h2 className="text-xl font-bold text-nkz-text-primary">{t('weather.widget_title')}</h2>
+              <p className="text-sm text-nkz-text-secondary">
                 {localParcelName
                   ? `${localParcelName}`
                   : selectedMunicipalityName || municipalityName || homeLocation?.name || t('weather.widget_subtitle_select')}
@@ -585,7 +585,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           <div className="flex gap-2">
             <Button
               onClick={() => setShowParcelSearch(!showParcelSearch)}
-              className="px-3 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-white text-sm flex items-center gap-2"
+              className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary text-sm flex items-center gap-2"
             >
               <Sprout className="w-4 h-4" />
               {effectiveParcelId
@@ -605,7 +605,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 }
               }}
               disabled={loading || (!effectiveParcelId && !effectiveMunicipalityCode)}
-              className="px-3 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-white disabled:opacity-50"
+              className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
@@ -737,20 +737,20 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           <>
             {/* Current Weather */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-              <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-xl p-4">
+              <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <Thermometer className="w-5 h-5 text-orange-600" />
-                  <span className="text-xs font-medium text-orange-700">{t('weather.temperature')}</span>
+                  <Thermometer className="w-5 h-5 text-nkz-text-secondary" />
+                  <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.temperature')}</span>
                 </div>
-                <p className="text-2xl font-bold text-orange-900">{weatherData.temp_avg?.toFixed(1) || 'N/A'}°C</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.temp_avg?.toFixed(1) || 'N/A'}°C</p>
               </div>
 
-              <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-4">
+              <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Droplets className="w-5 h-5 text-nkz-info" />
                   <span className="text-xs font-medium text-nkz-info">{t('weather.humidity')}</span>
                 </div>
-                <p className="text-2xl font-bold text-blue-900">{weatherData.humidity_avg?.toFixed(0) || 'N/A'}%</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.humidity_avg?.toFixed(0) || 'N/A'}%</p>
               </div>
 
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
@@ -762,33 +762,33 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 <p className="text-xs text-nkz-text-secondary mt-1">{weatherData.viento?.direccion || (weatherData.wind_direction_deg ? `${weatherData.wind_direction_deg}°` : 'N/A')}</p>
               </div>
 
-              <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-xl p-4">
+              <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <Cloud className="w-5 h-5 text-purple-600" />
-                  <span className="text-xs font-medium text-purple-700">{t('weather.pressure')}</span>
+                  <Cloud className="w-5 h-5 text-nkz-text-secondary" />
+                  <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.pressure')}</span>
                 </div>
-                <p className="text-2xl font-bold text-purple-900">{weatherData.pressure_hpa?.toFixed(0) || 'N/A'} hPa</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.pressure_hpa?.toFixed(0) || 'N/A'} hPa</p>
               </div>
 
               {weatherData.gdd_accumulated != null && (
-                <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 rounded-xl p-4">
+                <div className="bg-nkz-surface-sunken rounded-xl p-4">
                   <div className="flex items-center gap-2 mb-2">
-                    <Thermometer className="w-5 h-5 text-emerald-600" />
-                    <span className="text-xs font-medium text-emerald-700">{t('weather.gdd')}</span>
+                    <Thermometer className="w-5 h-5 text-nkz-text-secondary" />
+                    <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.gdd')}</span>
                   </div>
-                  <p className="text-2xl font-bold text-emerald-900">{weatherData.gdd_accumulated.toFixed(0)}°D</p>
-                  <p className="text-xs text-emerald-600 mt-1">{t('weather.gdd_base_10')}</p>
+                  <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.gdd_accumulated.toFixed(0)}°D</p>
+                  <p className="text-xs text-nkz-text-secondary mt-1">{t('weather.gdd_base_10')}</p>
                 </div>
               )}
 
               {weatherData.eto_mm != null && (
-                <div className="bg-gradient-to-br from-teal-50 to-teal-100 rounded-xl p-4">
+                <div className="bg-nkz-surface-sunken rounded-xl p-4">
                   <div className="flex items-center gap-2 mb-2">
-                    <Droplets className="w-5 h-5 text-teal-600" />
-                    <span className="text-xs font-medium text-teal-700">{t('weather.et0')}</span>
+                    <Droplets className="w-5 h-5 text-nkz-text-secondary" />
+                    <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.et0')}</span>
                   </div>
-                  <p className="text-2xl font-bold text-teal-900">{weatherData.eto_mm.toFixed(1)} mm</p>
-                  <p className="text-xs text-teal-600 mt-1">{t('weather.et0_desc')}</p>
+                  <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.eto_mm.toFixed(1)} mm</p>
+                  <p className="text-xs text-nkz-text-secondary mt-1">{t('weather.et0_desc')}</p>
                 </div>
               )}
             </div>

@@ -258,7 +258,7 @@ export const Sensors: React.FC = () => {
       <div className="flex flex-wrap gap-4 justify-between items-center bg-nkz-surface p-6 rounded-2xl shadow-sm border border-nkz-border">
         <div>
           <h1 className="text-2xl font-bold text-nkz-text-primary flex items-center gap-3">
-            <Activity className="w-8 h-8 text-teal-600" />
+            <Activity className="w-8 h-8 text-nkz-accent-strong" />
             {t('sensors.title')}
           </h1>
           <p className="text-nkz-muted mt-1">
@@ -336,7 +336,7 @@ export const Sensors: React.FC = () => {
               placeholder={t('common.search')}
               value={searchTerm}
               onChange={(e: any) => { setSearchTerm(e.target.value); setPage(0); }}
-              className="w-full pl-10 pr-4 py-2 bg-nkz-surface border border-nkz-border rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent text-sm"
+              className="w-full pl-10 pr-4 py-2 bg-nkz-surface border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base focus:border-transparent text-sm"
             />
           </div>
           <div className="flex items-center gap-4 text-sm text-nkz-muted">
@@ -435,7 +435,7 @@ export const Sensors: React.FC = () => {
                       >
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="p-2 bg-teal-50 text-teal-600 rounded-lg group-hover:bg-teal-100 transition">
+                            <div className="p-2 bg-nkz-accent-soft text-nkz-accent-strong rounded-lg transition">
                               <Gauge className="w-5 h-5" />
                             </div>
                             <div>
@@ -476,8 +476,8 @@ export const Sensors: React.FC = () => {
                         <td className="px-6 py-4">
                           {battery !== null ? (
                             <div className="flex items-center gap-2">
-                              <Battery className={`w-4 h-4 ${battery > 50 ? 'text-green-500' :
-                                  battery > 20 ? 'text-yellow-500' : 'text-nkz-danger-strong'
+                              <Battery className={`w-4 h-4 ${battery > 50 ? 'text-nkz-success-strong' :
+                                  battery > 20 ? 'text-nkz-warning-strong' : 'text-nkz-danger-strong'
                                 }`} />
                               <span className="text-sm font-medium text-nkz-text-secondary">{battery}%</span>
                               <div className="w-16 h-1.5 bg-nkz-surface-sunken rounded-full overflow-hidden">
@@ -509,7 +509,7 @@ export const Sensors: React.FC = () => {
                           <div className="flex items-center justify-end gap-2" onClick={(event) => event.stopPropagation()}>
                             <Button variant="ghost"
                               onClick={openSensor}
-                              className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-800 transition px-3 py-1.5 rounded-lg hover:bg-teal-50"
+                              className="inline-flex items-center gap-1 text-sm font-medium text-nkz-accent-strong hover:text-nkz-text-primary transition px-3 py-1.5 rounded-lg hover:bg-nkz-accent-soft"
                               title={t('sensors.view_on_map')}
                             >
                               <MapPin className="w-4 h-4" />
