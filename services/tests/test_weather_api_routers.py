@@ -782,9 +782,74 @@ class TestMunicipalityNear:
         assert "weather_observations" not in executed[0][0]
         assert "catalog_municipalities" in executed[0][0]
 
-    def test_empty_catalog_is_404(self):
+    def test_match_carries_country_code(self):
+        row = {"ine_code": "31201", "name": "X", "province": "P",
+               "autonomous_community": "C", "latitude": 42.5,
+               "longitude": -1.6, "distance_km": 1.2}
         with patch("app.routers.locations.get_db_connection",
-                   recording_db([None], [])):
+                   recording_db([row], [])):
             r = client.get(self.URL, params={"latitude": 42.49, "longitude": -1.64},
                            headers=AUTH)
-        assert r.status_code == 404
+        assert r.json()["municipality"]["country_code"] == "ES"
+
+    def test_border_point_resolves_to_spanish_centroid_known_limit(self):
+        # Known limit, documented in the route: matching is by centroid distance
+        # over a Spain-only catalog, so a point just across the Pyrenean border
+        # still gets the Spanish municipality whose centroid lies within the radius.
+        row = {"ine_code": "00001", "name": "Border-muni", "province": "P",
+               "autonomous_community": "C", "latitude": 43.338,
+               "longitude": -1.789, "distance_km": 2.5}
+        with patch("app.routers.locations.get_db_connection",
+                   recording_db([row], [])):
+            r = client.get(self.URL, params={"latitude": 43.358, "longitude": -1.775},
+                           headers=AUTH)
+        assert r.json()["municipality"]["country_code"] == "ES"
+
+    def test_radius_is_applied_in_query(self):
+        executed = []
+        with patch("app.routers.locations.get_db_connection",
+                   recording_db([None], executed)):
+            client.get(self.URL, params={"latitude": 46.0, "longitude": 2.0,
+                                         "max_distance_km": 10}, headers=AUTH)
+        query, params = executed[0]
+        assert "ST_DWithin" in query
+        assert params[-1] == 10
+
+    def test_default_radius_is_25_km(self):
+        executed = []
+        with patch("app.routers.locations.get_db_connection",
+                   recording_db([None], executed)):
+            client.get(self.URL, params={"latitude": 46.0, "longitude": 2.0},
+                       headers=AUTH)
+        assert executed[0][1][-1] == 25.0
+
+    def test_nothing_within_radius_is_explicit_null(self):
+        with patch("app.routers.locations.get_db_connection",
+                   recording_db([None], [])):
+            r = client.get(self.URL, params={"latitude": 46.0, "longitude": 2.0},
+                           headers=AUTH)
+        assert r.status_code == 200
+        assert r.json() == {"municipality": None}
+
+    def test_zero_coordinate_is_valid(self):
+        executed = []
+        with patch("app.routers.locations.get_db_connection",
+                   recording_db([None], executed)):
+            r = client.get(self.URL, params={"latitude": 40.0, "longitude": 0.0},
+                           headers=AUTH)
+        assert r.status_code == 200
+        assert len(executed) == 1
+
+    def test_missing_coordinate_is_400(self):
+        r = client.get(self.URL, params={"latitude": 40.0}, headers=AUTH)
+        assert r.status_code == 400
+
+    @pytest.mark.parametrize("params", [
+        {"latitude": 91, "longitude": 0},
+        {"latitude": 40, "longitude": 181},
+        {"latitude": 40, "longitude": 0, "max_distance_km": 0},
+        {"latitude": 40, "longitude": 0, "max_distance_km": 500},
+    ])
+    def test_out_of_range_is_rejected(self, params):
+        r = client.get(self.URL, params=params, headers=AUTH)
+        assert r.status_code == 422
