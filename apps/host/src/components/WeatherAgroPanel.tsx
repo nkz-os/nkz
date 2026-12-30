@@ -492,13 +492,13 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
-      <div className="bg-gradient-to-r from-green-600 to-green-700 px-6 py-4">
+      <div className="bg-nkz-surface-sunken border-b border-nkz-border px-6 py-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Sprout className="w-6 h-6 text-white" />
+            <Sprout className="w-6 h-6 text-nkz-accent-strong" />
             <div>
-              <h2 className="text-xl font-bold text-white">{t('weather.agro_panel.title')}</h2>
-              <p className="text-sm text-green-100">
+              <h2 className="text-xl font-bold text-nkz-text-primary">{t('weather.agro_panel.title')}</h2>
+              <p className="text-sm text-nkz-text-secondary">
                 {selectedParcelName || selectedMunicipalityName || municipalityName || t('weather.agro_panel.select_municipality')}
               </p>
             </div>
@@ -508,7 +508,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <div className="relative">
               <Button
                 onClick={() => setShowParcelSearch(!showParcelSearch)}
-                className="px-3 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-white text-sm flex items-center gap-2"
+                className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary text-sm flex items-center gap-2"
               >
                 <MapPin className="w-4 h-4" />
                 {selectedParcelName ? selectedParcelName.substring(0, 20) : t('weather.agro_panel.select_parcel')}
@@ -543,7 +543,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             {/* Municipality search toggle */}
             <Button
               onClick={() => setShowMunicipalitySearch(!showMunicipalitySearch)}
-              className="px-3 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-white text-sm flex items-center gap-2"
+              className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary text-sm flex items-center gap-2"
               title={t('weather.agro_panel.search')}
             >
               <Search className="w-4 h-4" />
@@ -551,7 +551,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <Button
               onClick={loadWeatherData}
               disabled={loading || (!selectedMunicipalityCode && !selectedParcelId)}
-              className="px-3 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition text-white disabled:opacity-50"
+              className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>

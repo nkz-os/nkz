@@ -124,8 +124,6 @@ export const DashboardImproved: React.FC = () => {
             description={t('dashboard.monitoring')}
             icon={MapPin}
             accentIcon={TrendingUp}
-            gradientFrom="from-green-500"
-            gradientTo="to-green-600"
             footer={usageStats && areaLimit
               ? t('dashboard.area', { current: usageStats.areaHectares.toFixed(1), limit: areaLimit.toString() })
               : undefined}
@@ -136,9 +134,9 @@ export const DashboardImproved: React.FC = () => {
                 max={areaLimit}
                 label={t('dashboard.area_label', { area: usageStats.areaHectares.toFixed(1) })}
                 showLabel
-                labelClassName="text-white text-xs text-opacity-80"
-                valueClassName="text-white font-semibold"
-                barClassName="bg-white"
+                labelClassName="text-nkz-text-secondary text-xs"
+                valueClassName="text-nkz-text-primary font-semibold"
+                barClassName="bg-nkz-accent-base"
               />
             ) : null}
           </MetricCard>
@@ -149,8 +147,6 @@ export const DashboardImproved: React.FC = () => {
             description={t('dashboard.online')}
             icon={Gauge}
             accentIcon={Activity}
-            gradientFrom="from-blue-500"
-            gradientTo="to-blue-600"
             footer={usageStats && sensorLimit ? t('dashboard.capacity', { current: String(usageStats.sensors), limit: String(sensorLimit) }) : undefined}
           >
             {usageStats && sensorLimit ? (
@@ -159,9 +155,9 @@ export const DashboardImproved: React.FC = () => {
                 max={sensorLimit}
                 label={`${usageStats.sensors}/${sensorLimit}`}
                 showLabel
-                labelClassName="text-white text-xs text-opacity-80"
-                valueClassName="text-white font-semibold"
-                barClassName="bg-white"
+                labelClassName="text-nkz-text-secondary text-xs"
+                valueClassName="text-nkz-text-primary font-semibold"
+                barClassName="bg-nkz-accent-base"
               />
             ) : null}
           </MetricCard>
@@ -172,8 +168,6 @@ export const DashboardImproved: React.FC = () => {
             description={down('robots') ? t('dashboard.load_failed') : t('dashboard.active_count', { count: String(activeRobots) })}
             icon={Bot}
             accentIcon={Activity}
-            gradientFrom="from-indigo-500"
-            gradientTo="to-indigo-600"
             footer={usageStats && robotLimit ? t('dashboard.capacity', { current: String(usageStats.robots), limit: String(robotLimit) }) : undefined}
           >
             {usageStats && robotLimit ? (
@@ -182,9 +176,9 @@ export const DashboardImproved: React.FC = () => {
                 max={robotLimit}
                 label={`${usageStats.robots}/${robotLimit}`}
                 showLabel
-                labelClassName="text-white text-xs text-opacity-80"
-                valueClassName="text-white font-semibold"
-                barClassName="bg-white"
+                labelClassName="text-nkz-text-secondary text-xs"
+                valueClassName="text-nkz-text-primary font-semibold"
+                barClassName="bg-nkz-accent-base"
               />
             ) : null}
           </MetricCard>
@@ -194,15 +188,13 @@ export const DashboardImproved: React.FC = () => {
             value={isLoading ? '…' : anyListFailed ? UNKNOWN : totalEntities}
             description={anyListFailed ? t('dashboard.load_failed') : t('dashboard.entities_summary', { parcels: String(parcels.length), sensors: String(sensors.length), robots: String(robots.length) })}
             icon={Layers}
-            gradientFrom="from-purple-500"
-            gradientTo="to-purple-600"
             footer={lastUsageUpdate
               ? t('dashboard.updated_at', { time: new Date(lastUsageUpdate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) })
               : undefined}
           >
             <Button variant="ghost"
               onClick={() => navigate('/entities')}
-              className="text-xs text-white/80 hover:text-white underline underline-offset-2 transition"
+              className="text-xs text-nkz-accent-strong hover:text-nkz-text-primary underline underline-offset-2 transition"
             >
               {t('dashboard.view_all_entities')}
             </Button>

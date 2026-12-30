@@ -1,4 +1,4 @@
-/** The expiration label sits on the card's coloured header: alert states must carry their own surface. */
+/** The expiration label sits on the card's header, a theme surface: neutral states use theme text, alerts a chip. */
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
@@ -9,12 +9,11 @@ import { PlanSummaryCard } from '../PlanSummaryCard';
 const label = (key: string) => screen.getByText(key);
 
 describe('PlanSummaryCard expiration label', () => {
-  it('without expiration data stays light on the header and has no chip', () => {
+  it('without expiration data uses the secondary text of the theme and has no chip', () => {
     render(<PlanSummaryCard />);
     const el = label('dashboard.plan.no_expiration_data');
-    expect(el.className).toContain('text-white');
+    expect(el.className).toContain('text-nkz-text-secondary');
     expect(el.className).not.toContain('bg-nkz-surface');
-    expect(el.className).not.toContain('text-nkz-');
   });
 
   it.each([
@@ -29,21 +28,17 @@ describe('PlanSummaryCard expiration label', () => {
     expect(el.className).toContain('bg-nkz-surface');
   });
 
-  it('more than a week left: plain white, no chip', () => {
+  it('more than a week left: primary text, no chip', () => {
     render(<PlanSummaryCard daysRemaining={30} />);
     const el = label('dashboard.plan.expires_other');
-    expect(el.className).toContain('text-white');
+    expect(el.className).toContain('text-nkz-text-primary');
     expect(el.className).not.toContain('bg-nkz-surface');
   });
 
-  it('never puts a theme text token straight on the header', () => {
+  it('has no fixed white text nor a gradient: the header follows the theme', () => {
     for (const days of [undefined, 0, 1, 3, 7, 30]) {
       const { container, unmount } = render(<PlanSummaryCard daysRemaining={days} />);
-      const header = container.querySelector('.text-white') as HTMLElement;
-      for (const el of Array.from(header.querySelectorAll('span'))) {
-        const themed = /\btext-nkz-/.test(el.className);
-        expect(themed && !el.className.includes('bg-nkz-surface')).toBe(false);
-      }
+      expect(container.innerHTML).not.toMatch(/text-white|bg-gradient|emerald/);
       unmount();
     }
   });
