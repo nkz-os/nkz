@@ -103,15 +103,15 @@ export const LandingFooter: React.FC<Props> = ({
               </Button>
               {showLanguageMenu && (
                 <>
-                  <div className="absolute bottom-full right-0 mb-2 w-36 rounded-lg shadow-lg bg-white ring-1 ring-black/5 z-20 overflow-hidden">
+                  <div className="absolute bottom-full right-0 mb-2 w-36 rounded-lg shadow-lg bg-nkz-surface border border-nkz-border z-20 overflow-hidden">
                     {Object.entries(supportedLanguages).map(([code, name]) => (
                       <Button variant="ghost"
                         key={code}
                         onClick={() => onLanguageChange(code)}
                         className={`block w-full text-left px-3 py-2 text-xs transition-colors ${
                           language === code
-                            ? 'bg-nkz-success-soft text-green-900 font-medium'
-                            : 'text-gray-700 hover:bg-nkz-bg-secondary'
+                            ? 'bg-nkz-accent-soft text-nkz-accent-strong font-medium'
+                            : 'text-nkz-text-primary hover:bg-nkz-surface-sunken'
                         }`}
                       >
                         {name as string}

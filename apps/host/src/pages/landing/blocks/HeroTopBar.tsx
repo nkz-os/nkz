@@ -1,9 +1,10 @@
 import React from 'react';
-import { Globe } from 'lucide-react';
+import { Globe, Moon, Sun } from 'lucide-react';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useI18n } from '@/context/I18nContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@nekazari/ui-kit';
+import { useTheme } from '@/context/ThemeContext';
 
 interface Props {
   isScrolled: boolean;
@@ -25,6 +26,8 @@ export const HeroTopBar: React.FC<Props> = ({
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const { t } = useI18n();
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const themeLabel = resolvedTheme === 'dark' ? t('theme.dark') : t('theme.light');
 
   const handleLogin = async () => {
     if (isAuthenticated) {
@@ -48,10 +51,13 @@ export const HeroTopBar: React.FC<Props> = ({
     }
   };
 
-  const textColor = isScrolled ? 'text-[#0E1A14]' : 'text-white';
-  const bg = isScrolled
-    ? 'bg-white/90 backdrop-blur-md border-b border-[rgba(14,26,20,0.06)]'
-    : 'bg-transparent';
+  // Over the video everything is white; once the bar has its own background it takes the theme colours.
+  const onVideo = !isScrolled;
+  const control = onVideo
+    ? 'bg-transparent text-white hover:bg-white/15 hover:text-white'
+    : 'bg-transparent text-nkz-text-primary hover:bg-nkz-surface-sunken hover:text-nkz-text-primary';
+  const bg = isScrolled ? 'bg-nkz-surface/90 backdrop-blur-md border-b border-nkz-border' : 'bg-transparent';
+  const whiteLogo = onVideo || resolvedTheme === 'dark';
 
   return (
     <nav
@@ -62,29 +68,30 @@ export const HeroTopBar: React.FC<Props> = ({
         <img
           src="/logo.svg"
           alt="NKZ"
-          className={`h-6 w-auto transition-all duration-300 ${isScrolled ? '' : 'brightness-0 invert'}`}
+          className={`h-6 w-auto transition-all duration-300 ${whiteLogo ? 'brightness-0 invert' : ''}`}
         />
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
           <div className="relative">
             <Button
+              variant="ghost"
               type="button"
               onClick={() => setShowLanguageMenu(!showLanguageMenu)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${textColor} hover:opacity-70`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${control}`}
             >
               <Globe className="h-4 w-4" />
               {supportedLanguages[language] || 'ES'}
             </Button>
             {showLanguageMenu && (
               <>
-                <div className="absolute right-0 mt-2 w-40 rounded-lg shadow-lg bg-white ring-1 ring-black/5 z-20 overflow-hidden">
+                <div className="absolute right-0 mt-2 w-40 rounded-lg shadow-lg bg-nkz-surface border border-nkz-border z-20 overflow-hidden">
                   {Object.entries(supportedLanguages).map(([code, name]) => (
                     <Button variant="ghost"
                       key={code}
                       onClick={() => onLanguageChange(code)}
                       className={`block w-full text-left px-4 py-2 text-sm transition-colors ${
                         language === code
-                          ? 'bg-nkz-success-soft text-green-900 font-medium'
-                          : 'text-gray-700 hover:bg-nkz-bg-secondary'
+                          ? 'bg-nkz-accent-soft text-nkz-accent-strong font-medium'
+                          : 'text-nkz-text-primary hover:bg-nkz-surface-sunken'
                       }`}
                     >
                       {name as string}
@@ -96,10 +103,21 @@ export const HeroTopBar: React.FC<Props> = ({
             )}
           </div>
           <Button
-            onClick={handleLogin}
-            className={`text-sm font-medium transition-colors duration-300 ${textColor} hover:opacity-70`}
+            variant="ghost"
+            type="button"
+            onClick={toggleTheme}
+            aria-label={t('theme.toggle_aria', { label: themeLabel })}
+            title={t('theme.current_title', { label: themeLabel })}
+            className={`px-2 rounded-md transition-colors ${control}`}
           >
-            {t('landing_v2.sign_in') || 'Iniciar sesión'}
+            {resolvedTheme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={handleLogin}
+            className={`text-sm font-medium transition-colors duration-300 ${control}`}
+          >
+            {t('landing_v2.sign_in')}
           </Button>
         </div>
       </div>
