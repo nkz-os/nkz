@@ -1748,6 +1748,7 @@
     "login_error_retry_again": "Erreur de connexion. Veuillez réessayer.",
     "retry_login_button": "Réessayer la connexion",
     "sign_in_button": "Se connecter",
+    "email_invalid": "Saisissez une adresse e-mail valide, par exemple nom@domaine.com",
     "forgot_password_link": "Mot de passe oublié ?",
     "create_free_account": "Créer un compte gratuit",
     "verifying": "Vérification de l'authentification...",

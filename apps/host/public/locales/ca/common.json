@@ -1748,6 +1748,7 @@
     "login_error_retry_again": "Error en iniciar la sessió. Torna-ho a provar.",
     "retry_login_button": "Torna a provar l'inici de sessió",
     "sign_in_button": "Inicia la sessió",
+    "email_invalid": "Escriu un correu vàlid, per exemple nom@domini.com",
     "forgot_password_link": "Has oblidat la contrasenya?",
     "create_free_account": "Crea un compte gratuït",
     "verifying": "Verificant l'autenticació...",

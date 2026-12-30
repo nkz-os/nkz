@@ -1748,6 +1748,7 @@
     "login_error_retry_again": "Erro ao iniciar sessão. Tente novamente.",
     "retry_login_button": "Tentar iniciar sessão novamente",
     "sign_in_button": "Iniciar sessão",
+    "email_invalid": "Escreva um email válido, por exemplo nome@dominio.com",
     "forgot_password_link": "Esqueceu-se da palavra-passe?",
     "create_free_account": "Criar conta gratuita",
     "verifying": "A verificar a autenticação...",

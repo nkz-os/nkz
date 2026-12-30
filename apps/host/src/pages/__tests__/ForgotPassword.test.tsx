@@ -36,3 +36,18 @@ describe('ForgotPassword', () => {
     expect(pages[0]).not.toMatch(/not found|Too many|admin token|No account|status code/i);
   });
 });
+
+describe('ForgotPassword own checks', () => {
+  it.each([['', 'forgot_password.email_required'], ['name@example', 'auth.email_invalid'], ['na me@example.test', 'auth.email_invalid']])(
+    'sends nothing for %j and says why', (email, message) => {
+      post.mockClear();
+      const { container } = render(<MemoryRouter><ForgotPassword /></MemoryRouter>);
+      const form = container.querySelector('form') as HTMLFormElement;
+      expect(form.noValidate).toBe(true);
+      fireEvent.change(screen.getByPlaceholderText('forgot_password.email_placeholder'), { target: { value: email } });
+      fireEvent.submit(form);
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(post).not.toHaveBeenCalled();
+      cleanup();
+    });
+});
