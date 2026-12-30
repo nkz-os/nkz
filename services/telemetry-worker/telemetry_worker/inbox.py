@@ -446,6 +446,17 @@ class NotificationInbox:
             INBOX_DEAD.labels(queue=self._queue).inc(buried)
         return postponed, buried
 
+    async def rekey(self, row: InboxRow, observed_at: datetime, until: datetime, reason: str) -> bool:
+        """Move a row to the instant its write used (another week than its column): it waits until
+        `until` and counts NO attempt, since it was never tried in its own week. False when the row
+        is no longer in the queue."""
+        status = await self._pool.execute(
+            "UPDATE notification_inbox SET observed_at = $3, available_at = $4, last_error = $5 "
+            "WHERE queue = $1 AND id = $2",
+            self._queue, row.id, observed_at, until, reason,
+        )
+        return status != "UPDATE 0"
+
     async def stats(self) -> Tuple[int, float]:
         """(depth, age in seconds of the oldest row) over ALL rows of the queue, backed-off ones included; (0, 0.0) if empty."""
         rec = await self._pool.fetchrow(

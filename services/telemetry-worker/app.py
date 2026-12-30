@@ -17,6 +17,7 @@ from telemetry_worker.late_consumer import (
     AllGates,
     ChunkOps,
     CpuIdleGate,
+    MAINTENANCE_COMMAND_TIMEOUT_SECONDS,
     LateQueueConsumer,
     LiveQueueGate,
     parse_blackouts,
@@ -69,6 +70,26 @@ def late_consumer_from_settings(
     return LateQueueConsumer(
         NotificationInbox(sink_pool, queue=LATE_QUEUE), lock_pool, ChunkOps(maintenance_pool), gate,
         blackouts=parse_blackouts(settings.late_queue_blackouts_utc),
+    )
+
+
+def _on_late_consumer_task_done(task: asyncio.Task, shutting_down: bool) -> None:
+    """Done-callback of the late queue's consumer: like the live one, it only ends at shutdown.
+
+    Ending any other way leaves the late queue unread, and nothing else would show it: its rows
+    count no failed window (none dies) and the late_* series have no alert. Logged CRITICAL.
+    """
+    if shutting_down:
+        return
+    if task.cancelled():
+        reason, exc = "cancelled", None
+    else:
+        exc = task.exception()
+        reason = "exception" if exc is not None else "returned"
+    logger.critical(
+        f"late_consumer_task_ended reason={reason} error={exc!r} - readings of compressed weeks "
+        f"wait in the late queue, no longer written by this replica",
+        exc_info=exc,
     )
 
 
@@ -162,16 +183,15 @@ async def lifespan(app: FastAPI):
     late_pools = []
     late_task = None
     if settings.late_queue_enabled:
-        late_pools = [
-            await asyncpg.create_pool(dsn=settings.postgres_url, min_size=0, max_size=1, command_timeout=30)
-            for _ in range(2)
+        late_pools = [  # lock pool as the live one's; maintenance pool above every chunk-operation cap
+            await asyncpg.create_pool(dsn=settings.postgres_url, min_size=0, max_size=1, command_timeout=timeout)
+            for timeout in (30, MAINTENANCE_COMMAND_TIMEOUT_SECONDS)
         ]
         late_consumer = late_consumer_from_settings(
             settings, sink._pool, inbox, lock_pool=late_pools[0], maintenance_pool=late_pools[1])
         late_task = asyncio.create_task(late_consumer.run())
         late_task.add_done_callback(
-            lambda task: _on_background_task_done(
-                task, "late_consumer_task", shutting_down=consumer_stopping.is_set())
+            lambda task: _on_late_consumer_task_done(task, shutting_down=consumer_stopping.is_set())
         )
 
     # Audited recompute of stored observation context (contract 8.6); only with

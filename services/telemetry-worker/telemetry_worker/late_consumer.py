@@ -16,8 +16,13 @@ the measurements chunk of that week (a reading needs both):
 - The rows of the week are written through the normal path (process_entities with late=True, the
   inbox row removed in the write's transaction), entity by entity; the writing stops when its
   budget ends or the recompression reserve is reached.
-- The chunks decompressed are compressed again in the same window; one that fails is tried first
-  in the next window (after a restart, the compression policy does it).
+- The chunks decompressed are compressed again in the same window, also when an error ends it.
+- Stateless repair first in every window: the catalog shows what a failed recompression, a cut or
+  a restart in the middle left behind (a chunk still decompressed a full policy interval past the
+  compression horizon; a compressed chunk with a heap, dead tuples), and it is compressed or
+  vacuumed before any week, by whichever replica holds the lock. Nothing is kept in memory.
+- A row whose write meets a compressed chunk of another week (the handler's instant is not the
+  column's: attributes with different observedAt) moves to that week, uncounted.
 - A failed window (no lock, a cut, no budget left, a transient row failure) counts one attempt for
   each row concerned and makes it wait for the next window; at MAX_LATE_ATTEMPTS the row goes to
   the dead table (the dead-letter alert sees it). A row never tried never dies.
@@ -65,6 +70,8 @@ DECOMPRESS_CAP_SECONDS = 300  # measured 40 s (events) and 51 s (measurements), 
 WRITE_CAP_SECONDS = 120
 COMPRESS_CAP_SECONDS = 180  # measured 20 s and 2 s
 VACUUM_CAP_SECONDS = 120
+# The maintenance pool's own command timeout (BEGIN, COMMIT): above every cap, never the usual 30 s.
+MAINTENANCE_COMMAND_TIMEOUT_SECONDS = DECOMPRESS_CAP_SECONDS + 30
 CLIENT_MARGIN_SECONDS = 30  # client timeout = server limit + this
 SET_TIMEOUT_SECONDS = 35  # a SET or a catalog read: above the pool's 30 s, so never inherited
 MAX_LATE_ATTEMPTS = 24  # failed windows of the row's week before the dead table
@@ -97,6 +104,19 @@ IS_COMPRESSED_SQL = (
     "WHERE format('%I.%I', chunk_schema, chunk_name) = $1"
 )
 HEAP_SQL = "SELECT pg_relation_size($1::regclass)"
+# What a failure left behind, from the catalog alone: a chunk still decompressed one full policy
+# interval past the compression horizon (the policy would have compressed it: something
+# decompressed it), and a compressed chunk with a heap (dead tuples of a cut decompression).
+REPAIR_SQL = (
+    "SELECT format('%I.%I', c.chunk_schema, c.chunk_name) AS chunk, c.is_compressed, "
+    "pg_relation_size(format('%I.%I', c.chunk_schema, c.chunk_name)::regclass) AS heap, "
+    "c.range_end <= $1::timestamptz - (j.config->>'compress_after')::interval - j.schedule_interval AS overdue "
+    "FROM timescaledb_information.chunks c "
+    "JOIN timescaledb_information.jobs j ON j.proc_name = 'policy_compression' "
+    "AND j.hypertable_schema = c.hypertable_schema AND j.hypertable_name = c.hypertable_name "
+    "WHERE c.hypertable_name IN ('telemetry_events', 'telemetry_measurements') "
+    "ORDER BY c.hypertable_name, c.range_start"
+)
 
 
 @dataclass(frozen=True)
@@ -131,6 +151,18 @@ class ChunkOps:
         async with self._pool.acquire() as conn:
             records = await conn.fetch(CHUNKS_SQL, start, end, timeout=SET_TIMEOUT_SECONDS)
         return [Chunk(_checked(r["chunk"]), bool(r["is_compressed"])) for r in records]
+
+    async def repair_candidates(self, now: datetime) -> List[Tuple[str, str]]:
+        """[('compress' | 'vacuum', chunk)] of what a failure left behind (REPAIR_SQL)."""
+        async with self._pool.acquire() as conn:
+            records = await conn.fetch(REPAIR_SQL, now, timeout=SET_TIMEOUT_SECONDS)
+        out: List[Tuple[str, str]] = []
+        for r in records:
+            if not r["is_compressed"] and r["overdue"]:
+                out.append(("compress", _checked(r["chunk"])))
+            elif r["is_compressed"] and r["heap"]:
+                out.append(("vacuum", _checked(r["chunk"])))
+        return out
 
     async def decompress(self, chunk: str, seconds: float) -> str:
         """'ok', 'lock_timeout' (nothing written), 'cut' (rolled back) or 'error'."""
@@ -344,7 +376,7 @@ class LateQueueConsumer(InboxConsumer):
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._blackouts = tuple(blackouts)
         self._done_window: Optional[datetime] = None
-        self._recompress_pending: List[str] = []
+        self._repaired_window: Optional[datetime] = None
         for op, result in (("decompress", "ok"), ("decompress", "lock_timeout"), ("decompress", "cut"),
                            ("decompress", "error"), ("compress", "ok"), ("compress", "cut"),
                            ("compress", "error"), ("vacuum", "ok"), ("vacuum", "cut"), ("vacuum", "error")):
@@ -393,11 +425,12 @@ class LateQueueConsumer(InboxConsumer):
             return 0
         deadline = now.replace(minute=WINDOW_END_MINUTE, second=0, microsecond=0)
         until = next_window_start(now, self._blackouts)
-        if self._recompress_pending:
-            self._done_window = window
-            pending, self._recompress_pending = self._recompress_pending, []
-            await self._compress_all(pending, deadline)
-            return 0
+        if self._repaired_window != window:
+            self._repaired_window = window
+            if await self._repair(window, deadline):
+                if self._left(deadline) < DECOMPRESS_CAP_SECONDS + WRITE_CAP_SECONDS + COMPRESS_CAP_SECONDS:
+                    logger.info(f"late_window_used_by_repair queue={self._queue}")
+                    return 0  # the rows were not tried: nothing counted
         first = await self._inbox.first_ready_observed_at()
         if first is None:
             return 0
@@ -409,22 +442,48 @@ class LateQueueConsumer(InboxConsumer):
         logger.info(f"late_window_started queue={self._queue} week={start.isoformat()} rows={len(rows)} "
                     f"gate={reason}")
         decompressed: List[str] = []
-        for chunk in [c.name for c in await self._ops.chunks_between(start, end) if c.compressed]:
-            need = DECOMPRESS_CAP_SECONDS + WRITE_CAP_SECONDS + COMPRESS_CAP_SECONDS * (len(decompressed) + 1)
-            if self._left(deadline) < need:
-                return await self._fail_week(rows, decompressed, deadline, until, "no_budget",
-                                             f"window budget used up before decompressing {chunk}")
-            result = await self._ops.decompress(chunk, DECOMPRESS_CAP_SECONDS)
-            if result == "ok":
-                decompressed.append(chunk)
-                continue
-            if result == "cut":
-                await self._ops.vacuum_if_dead(chunk, VACUUM_CAP_SECONDS)
-            text = {"lock_timeout": "lock timeout on", "cut": "decompression cut on"}.get(result, "decompression error on")
-            return await self._fail_week(rows, decompressed, deadline, until, result, f"{text} {chunk}")
-        written = await self._write_week(rows, deadline, len(decompressed), until)
-        await self._compress_all(decompressed, deadline)
-        return written
+        try:
+            for chunk in [c.name for c in await self._ops.chunks_between(start, end) if c.compressed]:
+                need = DECOMPRESS_CAP_SECONDS + WRITE_CAP_SECONDS + COMPRESS_CAP_SECONDS * (len(decompressed) + 1)
+                if self._left(deadline) < need:
+                    return await self._fail_week(rows, decompressed, deadline, until, "no_budget",
+                                                 f"window budget used up before decompressing {chunk}")
+                result = await self._ops.decompress(chunk, DECOMPRESS_CAP_SECONDS)
+                if result == "ok":
+                    decompressed.append(chunk)
+                    continue
+                if result == "cut":
+                    await self._ops.vacuum_if_dead(chunk, VACUUM_CAP_SECONDS)
+                text = {"lock_timeout": "lock timeout on", "cut": "decompression cut on"}.get(
+                    result, "decompression error on")
+                return await self._fail_week(rows, decompressed, deadline, until, result, f"{text} {chunk}")
+            written = await self._write_week(rows, deadline, len(decompressed), until)
+            await self._compress_all(decompressed, deadline)
+            return written
+        except Exception:  # CancelledError is not an Exception: a stop is left to the next repair
+            if decompressed:
+                logger.error(f"late_window_error queue={self._queue}: compressing again {decompressed}")
+                await self._compress_all(decompressed, deadline)
+            raise
+
+    async def _repair(self, window: datetime, deadline: datetime) -> bool:
+        """What the catalog shows a failure left behind, each step only if its cap still fits.
+        True when anything was done (the window is then this consumer's)."""
+        candidates = await self._ops.repair_candidates(self._clock())
+        done = False
+        for action, chunk in candidates:
+            cap = COMPRESS_CAP_SECONDS if action == "compress" else VACUUM_CAP_SECONDS
+            if self._left(deadline) < cap:
+                logger.warning(f"late_repair_postponed queue={self._queue} action={action} chunk={chunk}: "
+                               "no budget left in this window")
+                break
+            self._done_window, done = window, True
+            logger.warning(f"late_repair queue={self._queue} action={action} chunk={chunk}")
+            if action == "compress":
+                await self._ops.compress(chunk, cap)
+            else:
+                await self._ops.vacuum_if_dead(chunk, cap)
+        return done
 
     async def _write_week(self, rows: List[InboxRow], deadline: datetime, n_decompressed: int,
                           until: datetime) -> int:
@@ -432,6 +491,7 @@ class LateQueueConsumer(InboxConsumer):
         blocked: Dict[Tuple[str, str], str] = {}
         waiting: Dict[str, List[InboxRow]] = {}
         ok_ids: List[int] = []
+        moved: List[Tuple[InboxRow, datetime]] = []
         stopped_at: Optional[int] = None
         for i, r in enumerate(rows):
             if ((self._clock() - started).total_seconds() >= WRITE_CAP_SECONDS
@@ -445,6 +505,8 @@ class LateQueueConsumer(InboxConsumer):
             outcome = await self._row_outcome(r)
             if outcome.ok:
                 ok_ids.append(r.id)
+            elif outcome.compressed_at is not None and outcome.compressed_at != r.observed_at:
+                moved.append((r, outcome.compressed_at))  # its reading is in another week
             elif outcome.transient:
                 blocked[key] = outcome.error
                 waiting.setdefault(outcome.error, []).append(r)
@@ -452,16 +514,18 @@ class LateQueueConsumer(InboxConsumer):
                 await self._inbox.bury(r, outcome.error)
         if ok_ids:
             await self._inbox.ack(ok_ids)
+        for r, instant in moved:
+            await self._inbox.rekey(r, instant, until, f"late: reading in the week of {instant.isoformat()}")
         for reason, failed in waiting.items():
             await self._inbox.postpone_week(failed, until, reason, MAX_LATE_ATTEMPTS)
         if stopped_at is not None:
             await self._inbox.postpone_week(rows[stopped_at:], until, "window budget used up while writing",
                                             MAX_LATE_ATTEMPTS)
-        result = "ok" if stopped_at is None and not waiting else "partial"
+        result = "ok" if stopped_at is None and not waiting and not moved else "partial"
         LATE_WINDOWS.labels(result=result).inc()
         logger.info(f"late_window_written queue={self._queue} written={len(ok_ids)} "
                     f"waiting={sum(len(v) for v in waiting.values()) + (len(rows) - stopped_at if stopped_at is not None else 0)} "
-                    f"result={result}")
+                    f"moved_to_another_week={len(moved)} result={result}")
         return len(ok_ids)
 
     async def _fail_week(self, rows: List[InboxRow], decompressed: List[str], deadline: datetime,
@@ -474,9 +538,12 @@ class LateQueueConsumer(InboxConsumer):
         return 0
 
     async def _compress_all(self, chunks: List[str], deadline: datetime) -> None:
-        for chunk in chunks:
+        """Compress each chunk, removing it from `chunks` once compressed (an error path then
+        compresses only what is left). One that fails stays for the next window's repair."""
+        for chunk in list(chunks):
             seconds = max(min(COMPRESS_CAP_SECONDS, self._left(deadline)), 1)
-            if await self._ops.compress(chunk, seconds) != "ok":
-                self._recompress_pending.append(chunk)
+            if await self._ops.compress(chunk, seconds) == "ok":
+                chunks.remove(chunk)
+            else:
                 logger.warning(f"late_chunk_left_decompressed queue={self._queue} chunk={chunk}: "
-                               "compressed first in the next window, or by the policy")
+                               "compressed by the repair of a next window, or by the policy")

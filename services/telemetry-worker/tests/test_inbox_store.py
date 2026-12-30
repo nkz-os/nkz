@@ -1,5 +1,6 @@
 """Durable notification inbox store: pure helpers and Postgres-backed queue."""
 
+import dataclasses
 import asyncio
 import os
 import uuid
@@ -662,3 +663,24 @@ def test_postponing_rows_no_longer_in_the_queue_counts_nothing(dbname):
         return await inbox.postpone_week(rows, datetime.now(UTC), "cut", max_attempts=24)
 
     assert run(dbname, s) == (0, 0)
+
+
+T3 = T1 + timedelta(days=9)
+
+
+def test_a_row_moved_to_the_week_of_its_reading_keeps_its_attempts(dbname):
+    """The handler wrote at another instant than the column (attributes with different observedAt):
+    the row takes that instant, waits for the next window and counts no attempt; ready again, it is
+    found in that week and no longer in the old one."""
+    until = datetime.now(UTC) - timedelta(seconds=1)
+
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T1)], None)
+        [r] = await inbox.ready_between(T1, T2, limit=10)
+        moved = await inbox.rekey(r, T3, until, "late: reading in the week of x")
+        rec = await pool.fetchrow("SELECT observed_at, attempts, available_at, last_error FROM notification_inbox")
+        return (moved, rec["observed_at"], rec["attempts"], rec["available_at"], rec["last_error"],
+                len(await inbox.ready_between(T1, T2, 10)), len(await inbox.ready_between(T3, T3 + timedelta(seconds=1), 10)),
+                await inbox.rekey(dataclasses.replace(r, id=r.id + 999), T3, until, "gone"))
+
+    assert run(dbname, s) == (True, T3, 0, until, "late: reading in the week of x", 0, 1, False)

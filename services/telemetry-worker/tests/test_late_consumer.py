@@ -11,6 +11,7 @@ import pytest
 from prometheus_client import REGISTRY
 
 from telemetry_worker import late_consumer as lc
+from telemetry_worker.event_sink import CompressedChunkError
 from telemetry_worker.inbox import InboxRow
 from telemetry_worker.notification_handler import TransientProcessingError
 
@@ -44,9 +45,10 @@ class Clock:
 class Inbox:
     queue = "telemetry_late"
 
-    def __init__(self, rows):
+    def __init__(self, rows, ack_raises=None):
         self.rows = list(rows)
         self.calls = []
+        self.ack_raises = ack_raises
 
     async def first_ready_observed_at(self):
         return min((r.observed_at for r in self.rows), default=None)
@@ -62,6 +64,12 @@ class Inbox:
 
     async def ack(self, ids):
         self.calls.append(("ack", sorted(ids)))
+        if self.ack_raises is not None:
+            raise self.ack_raises
+
+    async def rekey(self, r, observed_at, until, reason):
+        self.calls.append(("rekey", r.id, observed_at, until, reason))
+        return True
 
     async def bury(self, r, error):
         self.calls.append(("bury", r.id, error))
@@ -73,12 +81,20 @@ class Inbox:
 class Ops:
     """Chunk operations; each takes `took[op]` seconds of the fake clock and returns `results`."""
 
-    def __init__(self, clock, chunks=((EV, True), (ME, True)), results=None, took=None):
+    def __init__(self, clock, chunks=((EV, True), (ME, True)), results=None, took=None, repairs=(),
+                 vacuum_raises=None):
         self.clock = clock
         self.chunks = [lc.Chunk(name, compressed) for name, compressed in chunks]
         self.results = results or {}
         self.took = took or {}
+        self.repairs = list(repairs)
+        self.vacuum_raises = vacuum_raises
         self.calls = []
+        self.repair_reads = []  # catalog reads, not operations
+
+    async def repair_candidates(self, now):
+        self.repair_reads.append(now)
+        return list(self.repairs)
 
     async def week_of(self, instant):
         self.calls.append(("week_of", instant))
@@ -100,6 +116,9 @@ class Ops:
 
     async def vacuum_if_dead(self, chunk, seconds):
         self.calls.append(("vacuum", chunk, seconds))
+        self.clock.advance(self.took.get(("vacuum", chunk), 1))
+        if self.vacuum_raises is not None:
+            raise self.vacuum_raises
         return 0
 
     def ops(self):
@@ -133,9 +152,9 @@ class Process:
         self.acks.append(ack)
 
 
-def make(rows, now, gate=None, process=None, **ops_kw):
+def make(rows, now, gate=None, process=None, ack_raises=None, **ops_kw):
     clock = Clock(now)
-    inbox, ops = Inbox(rows), Ops(clock, **ops_kw)
+    inbox, ops = Inbox(rows, ack_raises=ack_raises), Ops(clock, **ops_kw)
     proc = process(clock) if callable(process) and not isinstance(process, Process) else (process or Process())
     c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=gate or Gate(), process=proc, clock=clock)
     return c, inbox, ops, proc, clock
@@ -275,13 +294,91 @@ def test_a_permanent_row_failure_is_buried_and_the_entity_goes_on():
     assert ("bury", 1, "ValueError('bad payload')") in inbox.calls
 
 
-def test_a_failed_recompression_is_tried_first_in_the_next_window():
+def test_what_the_catalog_shows_left_over_is_repaired_before_the_week():
+    """Stateless: a chunk left decompressed or a dead heap (a failed recompression, a cut, a restart
+    in the middle) is found in the catalog at the start of a window, by any consumer instance."""
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16), repairs=[("compress", ME), ("vacuum", EV)])
+    assert once(c) == 1
+    assert ops.ops() == [("compress", ME), ("vacuum", EV),
+                         ("decompress", EV), ("decompress", ME), ("compress", EV), ("compress", ME)]
+    assert [c[2] for c in ops.calls if c[0] != "week_of"][:2] == [lc.COMPRESS_CAP_SECONDS, lc.VACUUM_CAP_SECONDS]
+
+
+def test_a_failed_recompression_is_left_to_the_next_window_s_repair():
     c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16), results={("compress", ME): "cut"})
     assert once(c) == 1
-    ops.results = {}
+    assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
+    assert not hasattr(c, "_recompress_pending")  # nothing kept in memory: the catalog is the record
+
+
+def test_the_repair_runs_with_an_empty_queue_and_only_once_per_window():
+    c, inbox, ops, proc, clock = make([], at(10, 16), repairs=[("compress", ME)])
+    assert once(c) == 0
+    clock.now = at(10, 17)
+    assert once(c) == 0
+    assert ops.ops() == [("compress", ME)]
+    assert ops.repair_reads == [at(10, 16)]
+
+
+def test_with_nothing_to_repair_the_catalog_is_read_once_per_window_not_in_every_pass():
+    c, inbox, ops, proc, clock = make([], at(10, 16))
+    for minute in (16, 17, 18):
+        clock.now = at(10, minute)
+        assert once(c) == 0
     clock.now = at(11, 16)
-    assert once(c) == 0  # no rows left; the pending chunk is compressed first
-    assert ops.ops()[-1] == ("compress", ME)
+    once(c)
+    assert ops.repair_reads == [at(10, 16), at(11, 16)]
+
+
+def test_a_repair_that_uses_up_the_window_leaves_the_week_untried_and_uncounted():
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16), repairs=[("compress", ME)],
+                                  took={("compress", ME): 900})
+    assert once(c) == 0
+    assert ops.ops() == [("compress", ME)]
+    assert inbox.calls == []  # the rows were not tried: no attempt counted
+
+
+def test_a_repair_starts_only_when_its_cap_fits_before_the_deadline():
+    c, inbox, ops, proc, _ = make([], at(10, 25, 30), repairs=[("compress", ME), ("vacuum", EV)],
+                                  took={("compress", ME): 14 * 60 + 30 - lc.VACUUM_CAP_SECONDS + 1})
+    once(c)
+    assert ops.ops() == [("compress", ME)]
+
+
+def test_an_error_after_decompressing_compresses_the_week_again_and_propagates():
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16), ack_raises=RuntimeError("store gone"))
+    with pytest.raises(RuntimeError, match="store gone"):
+        once(c)
+    assert ops.ops() == [("decompress", EV), ("decompress", ME), ("compress", EV), ("compress", ME)]
+
+
+def test_an_error_while_failing_a_week_still_compresses_what_was_decompressed():
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16), results={("decompress", ME): "cut"},
+                                  vacuum_raises=RuntimeError("catalog gone"))
+    with pytest.raises(RuntimeError, match="catalog gone"):
+        once(c)
+    assert ops.ops() == [("decompress", EV), ("decompress", ME), ("vacuum", ME), ("compress", EV)]
+
+
+def test_a_reading_in_another_week_moves_to_that_week_without_an_attempt():
+    """The handler's instant can differ from the queue's column (an entity whose attributes carry
+    different observedAt): the write meets a compressed chunk of another week. The row is moved to
+    that week, uncounted; the entity's other rows go on."""
+    elsewhere = W1 + timedelta(days=3)
+    proc = Process(raises={1: CompressedChunkError("compressed", (EV,), observed_at=elsewhere)})
+    c, inbox, ops, _, _ = make([row(1, "E"), row(2, "E", minute=1)], at(10, 16), process=proc)
+    assert once(c) == 1
+    assert proc.written == [2]
+    assert ("rekey", 1, elsewhere, at(11, 16), f"late: reading in the week of {elsewhere.isoformat()}") in inbox.calls
+    assert not [x for x in inbox.calls if x[0] == "postpone"]
+
+
+def test_a_compressed_chunk_at_the_row_s_own_instant_is_a_failed_window_for_it():
+    same = row(1, "E").observed_at
+    proc = Process(raises={1: CompressedChunkError("compressed", (EV,), observed_at=same)})
+    c, inbox, ops, _, _ = make([row(1, "E")], at(10, 16), process=proc)
+    assert once(c) == 0
+    assert inbox.calls == [("postpone", [1], at(11, 16), f"compressed chunk: {EV}", lc.MAX_LATE_ATTEMPTS)]
 
 
 # --- what it publishes ----------------------------------------------------------------
