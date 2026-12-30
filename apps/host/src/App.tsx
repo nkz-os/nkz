@@ -27,6 +27,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ConfirmProvider } from '@/context/ConfirmContext';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { StartupFailureNotice } from '@/components/error/StartupFailureNotice';
 import { AdminRoute, FarmerRoute, ModulesRoute } from '@/components/KeycloakProtectedRoute';
 import { RemoteModuleLoader } from '@/components/RemoteModuleLoader';
 import { Layout } from '@/components/Layout';
@@ -57,7 +58,6 @@ const RouteFallback = () => (
 
 import { EntityEditorModal, initEntityEditorListener, type EditorEventDetail } from '@/components/EntityEditor';
 import { logger } from '@/utils/logger';
-import { Button } from '@nekazari/ui-kit';
 
 
 // Version check wrapper — placed inside ToastProvider to use toast notifications
@@ -275,47 +275,8 @@ const AppInitializer = () => {
 };
 
 // Simple fallback component that shows diagnostic info
-const DiagnosticFallback: React.FC<{ error?: Error | null }> = ({ error }) => (
-  <div style={{ padding: '20px', fontFamily: 'sans-serif', maxWidth: '800px', margin: '50px auto' }}>
-    <h1 style={{ color: '#dc2626' }}>⚠️ Error de Inicialización</h1>
-    <p>La aplicación no pudo inicializarse correctamente.</p>
-    {error && (
-      <div style={{ background: '#fee2e2', padding: '15px', borderRadius: '4px', marginTop: '20px', border: '1px solid #fca5a5' }}>
-        <strong style={{ color: '#dc2626' }}>Error:</strong>
-        <pre style={{ marginTop: '10px', fontSize: '12px', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-          {error.message}
-          {error.stack && `\n\n${error.stack}`}
-        </pre>
-      </div>
-    )}
-    <div style={{ marginTop: '20px', padding: '15px', background: '#f0f9ff', borderRadius: '4px' }}>
-      <strong>Diagnóstico:</strong>
-      <ul style={{ marginTop: '10px' }}>
-        <li>window.__ENV__: {typeof window !== 'undefined' && window.__ENV__ ? '✅ Disponible' : '❌ No disponible'}</li>
-        <li>React: {React ? '✅ Cargado' : '❌ No cargado'}</li>
-        <li>Root element: {document.getElementById('root') ? '✅ Existe' : '❌ No existe'}</li>
-      </ul>
-    </div>
-    <Button
-      onClick={() => window.location.reload()}
-      style={{
-        marginTop: '20px',
-        padding: '10px 20px',
-        background: '#2563eb',
-        color: 'white',
-        border: 'none',
-        borderRadius: '4px',
-        cursor: 'pointer',
-        fontSize: '16px'
-      }}
-    >
-      🔄 Recargar Página
-    </Button>
-  </div>
-);
-
 // Render function for ErrorBoundary fallback
-const renderFallback = (error: Error | null) => <DiagnosticFallback error={error} />;
+const renderFallback = (error: Error | null) => <StartupFailureNotice error={error} />;
 
 function App() {
   try {
@@ -359,7 +320,7 @@ function App() {
     );
   } catch (error) {
     logger.error('[App] Error in render:', error);
-    return <DiagnosticFallback error={error instanceof Error ? error : new Error(String(error))} />;
+    return <StartupFailureNotice error={error instanceof Error ? error : new Error(String(error))} />;
   }
 }
 
