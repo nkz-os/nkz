@@ -12,6 +12,9 @@ Outcomes per row:
   (see below), else (nothing written) by the round's `ack`, one call per round;
 - TransientProcessingError (database unavailable, handler not ready): `retry`
   with backoff; `claim_round` then holds that entity's later rows back;
+- CompressedChunkError (late data in a compressed chunk): with `defer_to`, the row
+  moves to that queue (`defer`) and the entity's later rows go on in this same pass;
+  without it (the late queue's own consumer), a transient failure like the above;
 - any other exception (a bug): `bury` to the dead table, no retry.
 
 A failed row (either kind) also skips that entity's rows in the later rounds of
@@ -37,12 +40,12 @@ import logging
 import math
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Set, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 import asyncpg
 from prometheus_client import Counter, Gauge
 
-from telemetry_worker.event_sink import InboxAck
+from telemetry_worker.event_sink import CompressedChunkError, InboxAck
 from telemetry_worker.inbox import InboxRow, NotificationInbox
 from telemetry_worker.notification_handler import TransientProcessingError, process_entities
 
@@ -107,6 +110,7 @@ ProcessFn = Callable[..., Awaitable[None]]
 class _Outcome:
     ok: bool
     transient: bool = False
+    deferred: bool = False  # moved to the late queue: neither acked, retried nor buried here
     error: str = ""
 
 
@@ -127,8 +131,10 @@ class InboxConsumer:
         claim_limit: int = 500,
         concurrency: int = 8,  # the sink pool (max 20) also serves /notify
         idle_s: float = 0.5,
+        defer_to: Optional[str] = None,  # where late rows go (LATE_QUEUE); None: retried here
     ):
         self._inbox = inbox
+        self._defer_to = defer_to
         self._lock_pool = lock_pool
         self._process = process
         self._claim_limit = claim_limit
@@ -175,12 +181,17 @@ class InboxConsumer:
             if not rows:
                 continue
             outcomes = await self._process_round(rows)
-            failed = [(r, o) for r, o in zip(rows, outcomes) if not o.ok]
+            failed = [(r, o) for r, o in zip(rows, outcomes) if not o.ok and not o.deferred]
             blocked.update((r.tenant_id, r.entity_id) for r, _ in failed)
             ok_ids = [r.id for r, o in zip(rows, outcomes) if o.ok]
             if ok_ids:
                 await self._inbox.ack(ok_ids)
                 acked += len(ok_ids)
+            # A deferred row's fate is recorded before the entity's next round: it left this
+            # queue, so its successors are not held back behind it.
+            for r, outcome in zip(rows, outcomes):
+                if outcome.deferred:
+                    await self._inbox.defer(r, self._defer_to, outcome.error)
             for r, outcome in failed:
                 if outcome.transient:
                     await self._inbox.retry(r, outcome.error)
@@ -235,6 +246,20 @@ class InboxConsumer:
                     extra={**context, "error": str(exc)},
                 )
                 return _Outcome(ok=False, transient=True, error=str(exc))
+            except CompressedChunkError as exc:
+                chunks = ",".join(exc.chunks) or "?"
+                if self._defer_to is None:
+                    logger.warning(
+                        f"inbox_row_transient_failure {_fmt(context)} error=compressed chunk: {chunks}",
+                        extra={**context, "error": f"compressed chunk: {chunks}"},
+                    )
+                    return _Outcome(ok=False, transient=True, error=f"compressed chunk: {chunks}")
+                logger.warning(
+                    f"inbox_row_deferred {_fmt(context)} to={self._defer_to} "
+                    f"observed_at={row.observed_at.isoformat()} chunks={chunks}",
+                    extra={**context, "to": self._defer_to, "chunks": chunks},
+                )
+                return _Outcome(ok=False, deferred=True, error=f"deferred: compressed chunk {chunks}")
             except Exception as exc:  # CancelledError is not an Exception: it propagates
                 logger.error(
                     f"inbox_row_permanent_failure {_fmt(context)} error={exc!r}",

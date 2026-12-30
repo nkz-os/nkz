@@ -546,3 +546,44 @@ def test_queues_are_isolated(dbname):
         return await other.claim_round(10), await other.stats()
 
     assert run(dbname, s) == ([], (0, 0.0))
+
+
+@db
+def test_defer_moves_the_row_to_the_late_queue_as_a_fresh_row(dbname):
+    """A late row (compressed chunk) leaves the live queue for the late one: attempts 0, ready now,
+    the reason kept; the live queue no longer serves it and the late queue does, in order."""
+    async def s(inbox, pool):
+        late = NotificationInbox(pool, queue="telemetry_late")
+        await inbox.enqueue("acme", [dm("E", T1)], None)
+        row = (await inbox.claim_round(10))[0][0]
+        await inbox.retry(row, "an earlier attempt")  # attempts 1, backing off
+        before = _sample("inbox_deferred_total", queue=inbox.queue, to="telemetry_late")
+        moved = await inbox.defer(row, "telemetry_late", "deferred: compressed chunk c1")
+        counted = _sample("inbox_deferred_total", queue=inbox.queue, to="telemetry_late") - before
+        rec = await pool.fetchrow(
+            "SELECT queue, attempts, available_at <= now() AS ready, last_error FROM notification_inbox WHERE id = $1",
+            row.id)
+        return (moved, counted, dict(rec), await inbox.claim_round(10),
+                [[r.id for r in rnd] for rnd in await late.claim_round(10)])
+
+    moved, counted, rec, live, late_rounds = run(dbname, s)
+    assert (moved, counted) == (True, 1)
+    assert rec == {"queue": "telemetry_late", "attempts": 0, "ready": True,
+                   "last_error": "deferred: compressed chunk c1"}
+    assert live == []
+    assert len(late_rounds) == 1 and len(late_rounds[0]) == 1
+
+
+@db
+def test_deferring_a_row_no_longer_in_the_queue_moves_and_counts_nothing(dbname):
+    """A row already written (its write took it out) or already moved: nothing to move."""
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T1)], None)
+        row = (await inbox.claim_round(10))[0][0]
+        await inbox.ack([row.id])
+        before = _sample("inbox_deferred_total", queue=inbox.queue, to="telemetry_late")
+        moved = await inbox.defer(row, "telemetry_late", "deferred: compressed chunk c1")
+        return moved, _sample("inbox_deferred_total", queue=inbox.queue, to="telemetry_late") - before, \
+            await pool.fetchval("SELECT count(*) FROM notification_inbox")
+
+    assert run(dbname, s) == (False, 0, 0)

@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -33,8 +34,11 @@ class FakeInbox:
         self.calls = []  # ("ack", ids) / ("retry", id, err) / ("bury", id, err)
         self.fail_claim = 0
         self.fail_ack = 0
+        self.fail_defer = 0
+        self.claimed_at = []  # time.monotonic() of each claim
 
     async def claim_round(self, limit):
+        self.claimed_at.append(time.monotonic())
         if self.fail_claim:
             self.fail_claim -= 1
             raise OSError("db down")
@@ -54,6 +58,13 @@ class FakeInbox:
 
     async def bury(self, r, error):
         self.calls.append(("bury", r.id, error))
+
+    async def defer(self, r, to_queue, error):
+        if self.fail_defer:
+            self.fail_defer -= 1
+            raise OSError("db down")
+        self.calls.append(("defer", r.id, to_queue, error))
+        return True
 
 
 class Recorder:
@@ -103,6 +114,79 @@ def test_transient_failure_retries_and_holds_back_only_that_entity():
     assert sorted(proc.rows()) == [1, 2, 4]
     # Per round: blocked set updated, successes acked, then failures retried; row 3 untouched.
     assert inbox.calls == [("ack", [2]), ("retry", 1, "pg down"), ("ack", [4])]
+
+
+def _late(*chunks):
+    from telemetry_worker.event_sink import CompressedChunkError
+
+    return CompressedChunkError("insert into a compressed chunk", chunks)
+
+
+def test_a_late_row_moves_to_the_late_queue_and_its_entity_live_rows_go_on():
+    """Late data in a compressed chunk: the row goes to the late queue at once, and the
+    entity's next rows are written in this same pass instead of waiting behind it."""
+    inbox = FakeInbox([[row(1, "E"), row(2, "F")], [row(3, "E", minute=1)]])
+    proc = Recorder(raises={1: _late("_timescaledb_internal._hyper_3_1_chunk", "_timescaledb_internal._hyper_9_2_chunk")})
+    acked = asyncio.run(consumer(inbox, proc, defer_to="telemetry_late").run_once())
+    assert acked == 2
+    assert sorted(proc.rows()) == [1, 2, 3]
+    assert inbox.calls == [
+        ("ack", [2]),
+        ("defer", 1, "telemetry_late",
+         "deferred: compressed chunk _timescaledb_internal._hyper_3_1_chunk,_timescaledb_internal._hyper_9_2_chunk"),
+        ("ack", [3]),
+    ]
+
+
+def test_a_failed_defer_stops_the_pass_and_records_nothing_after_it():
+    """The store fails while moving a late row: the pass stops there, as for a failed ack. Rows
+    already written stay written (their ack is in their write's transaction); the late row and a
+    failed row of the same round keep their state (no retry recorded, attempts untouched) and are
+    served again by a later pass: nothing lost, nothing written twice."""
+    inbox = FakeInbox([[row(1, "E"), row(2, "F"), row(3, "G")]])
+    inbox.fail_defer = 1
+    proc = Recorder(raises={1: _late("c1"), 3: TransientProcessingError("pg down")})
+    with pytest.raises(OSError):
+        asyncio.run(consumer(inbox, proc, defer_to="telemetry_late").run_once())
+    assert sorted(proc.rows()) == [1, 2, 3]
+    assert inbox.calls == [("ack", [2])]
+
+
+def test_after_a_failed_defer_the_loop_waits_before_serving_the_row_again():
+    """No hot loop: a failed pass is followed by the error sleep before the next claim, and the
+    row is then moved."""
+    inbox = FakeInbox([[row(1, "E")]], [[row(1, "E")]])
+    inbox.fail_defer = 1
+    proc = Recorder(raises={1: _late("c1")})
+
+    async def main():
+        c = fast(InboxConsumer(inbox, FakeLockPool(FakeConn()), process=proc, idle_s=0.01,
+                               defer_to="telemetry_late"))
+        c._error_sleep_s = 0.3
+        task = asyncio.create_task(c.run())
+        for _ in range(300):
+            await asyncio.sleep(0.01)
+            if any(call[0] == "defer" for call in inbox.calls):
+                break
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(main())
+    assert inbox.calls == [("defer", 1, "telemetry_late", "deferred: compressed chunk c1")]
+    assert proc.rows() == [1, 1]
+    assert inbox.claimed_at[1] - inbox.claimed_at[0] >= 0.3
+
+
+def test_without_a_late_queue_a_late_row_is_retried_and_holds_its_entity_back():
+    """A consumer with nowhere to move late rows (the late queue's own consumer) retries them with
+    the usual backoff; the entity's next rows wait, as for any transient failure."""
+    inbox = FakeInbox([[row(1, "E")], [row(2, "E", minute=1)]])
+    proc = Recorder(raises={1: _late("c1")})
+    acked = asyncio.run(consumer(inbox, proc).run_once())
+    assert acked == 0
+    assert proc.rows() == [1]
+    assert inbox.calls == [("retry", 1, "compressed chunk: c1")]
 
 
 def test_permanent_failure_buries_and_skips_entity_rest_of_batch():
@@ -231,6 +315,49 @@ def test_real_handler_filtered_entity_is_acked(monkeypatch):
                                       process=_real_handler(monkeypatch, prepare)).run_once())
     assert acked == 1
     assert inbox.calls == [("ack", [1])]
+
+
+def test_real_handler_late_entity_is_deferred_with_no_dedup_or_delta_state(monkeypatch):
+    """The sink reports late data: the row moves to the late queue and the handler records no dedup
+    key, no delta-filter last value and no replay state, so the late consumer still writes it."""
+    from telemetry_worker import notification_handler as nh
+    from telemetry_worker.event_sink import CompressedChunkError, TelemetryEvent
+
+    recorded = []
+
+    class Profiles:
+        def update_last_values(self, device_id, measurements):
+            recorded.append(("last_values", device_id))
+
+    class Dedup:
+        enabled = True
+
+        async def mark(self, **kw):
+            recorded.append(("dedup", kw["entity_id"]))
+
+        async def record_processed(self, *a):
+            recorded.append(("replay", a[1]))
+
+    class LateSink:
+        async def write(self, event, ack=None):
+            raise CompressedChunkError("insert into a compressed chunk", ("c1",))
+
+    async def prepare(entity, tenant_id, fallback_observed_at=None):
+        event = TelemetryEvent(tenant_id, T0, "dev-1", entity["id"], "DeviceMeasurement",
+                               {"measurements": {"v": 1}})
+        return nh._PreparedEvent(event=event, device_id="dev-1", measurements={"v": 1}, filtered={"v": 1})
+
+    monkeypatch.setattr(nh, "_settings", object())
+    monkeypatch.setattr(nh, "_profile_service", Profiles())
+    monkeypatch.setattr(nh, "_event_sink", LateSink())
+    monkeypatch.setattr(nh, "_dedup", Dedup())
+    monkeypatch.setattr(nh, "_prepare_entity", prepare)
+    inbox = FakeInbox([[row(1, "E")]])
+    acked = asyncio.run(InboxConsumer(inbox, lock_pool=None, process=nh.process_entities,
+                                      defer_to="telemetry_late").run_once())
+    assert acked == 0
+    assert inbox.calls == [("defer", 1, "telemetry_late", "deferred: compressed chunk c1")]
+    assert recorded == []
 
 
 # --- run (lock + loop), with a fake lock pool ------------------------------------

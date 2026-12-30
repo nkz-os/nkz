@@ -34,11 +34,18 @@ INBOX_RETRIED = Counter(
     "inbox_retried_total", "Rows put back with backoff after an infrastructure failure.", ["queue"])
 INBOX_DEAD = Counter(
     "inbox_dead_total", "Rows moved to the dead table (12th attempt or permanent failure).", ["queue"])
+INBOX_DEFERRED = Counter(
+    "inbox_deferred_total",
+    "Rows moved to another queue (late data in a compressed chunk, see InboxConsumer defer_to).",
+    ["queue", "to"])
 INBOX_ENQUEUE_DROPPED = Counter(
     "inbox_enqueue_dropped_total",
     "Notified entities not stored by a successful enqueue (malformed: no string id/type; "
     "unstorable: a value JSON/Postgres cannot hold).",
     ["queue", "reason"])
+
+# Late data in a compressed chunk waits here; the live queue's consumer never decompresses.
+LATE_QUEUE = "telemetry_late"
 
 MAX_ATTEMPTS = 12
 BACKOFF_CAP_SECONDS = 300
@@ -313,6 +320,23 @@ class NotificationInbox:
                     )
         # Counted after the transaction commits; a buried row is dead, not retried.
         (INBOX_DEAD if buried else INBOX_RETRIED).labels(queue=self._queue).inc()
+
+    async def defer(self, row: InboxRow, to_queue: str, reason: str) -> bool:
+        """Move the row to `to_queue` as a fresh row: attempts 0, ready now, `reason` as last_error.
+
+        Its id, payload and instants are kept, so that queue's consumer processes it like any row
+        of its own, in its entity's (observed_at, id) order. False (nothing counted) when the row
+        is no longer in this queue: already written, moved or buried.
+        """
+        status = await self._pool.execute(
+            "UPDATE notification_inbox SET queue = $3, attempts = 0, available_at = now(), last_error = $4 "
+            "WHERE queue = $1 AND id = $2",
+            self._queue, row.id, to_queue, reason,
+        )
+        moved = status == "UPDATE 1"
+        if moved:
+            INBOX_DEFERRED.labels(queue=self._queue, to=to_queue).inc()
+        return moved
 
     async def _bury(self, conn: asyncpg.Connection, row_id: int, error: str) -> bool:
         """Move the row to the dead table; False when it is no longer in the inbox."""
