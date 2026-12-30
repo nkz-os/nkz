@@ -103,6 +103,8 @@
   "save_changes": "Desar Canvis",
   "saved_successfully": "Desat correctament",
   "parcelAgroStatus": {
+    "loading": "Carregant l'estat agronòmic…",
+    "empty": "Sense dades agronòmiques per a aquesta parcel·la.",
     "load_error": "No s'ha pogut carregar l'estat agronòmic de la parcel·la. Torna-ho a provar més tard.",
     "title": "Condicions agronòmiques",
     "source_sensor": "Sensor",
@@ -1559,6 +1561,7 @@
     "support": "suport tècnic"
   },
   "parcelDetails": {
+    "unnamed": "Parcel·la sense nom",
     "select_title": "Selecciona una parcel·la",
     "select_hint": "Fes clic en una parcel·la del mapa per veure'n els detalls",
     "title": "Informació de la parcel·la",
@@ -1693,6 +1696,7 @@
     "view_terms": "Veure els termes i condicions"
   },
   "registration": {
+    "steps_label": "Passos del registre",
     "email": "Correu electrònic",
     "failed": "No s'ha pogut completar el registre",
     "unavailable": "El registre no està disponible en aquest moment. Torna-ho a provar més tard.",
@@ -2392,6 +2396,10 @@
       "delete_not_allowed": "No tens permís per eliminar-les: un equip registrat només l'elimina un administrador o un tècnic instal·lador.",
       "load_error": "No s'han pogut carregar els actius",
       "load_incomplete": "No s'han pogut carregar tots els actius.",
+      "column_name": "Nom",
+      "column_type": "Tipus",
+      "column_status": "Estat",
+      "column_location": "Ubicació",
       "delete_error": "Error en eliminar entitats",
       "export_empty": "No hi ha assets per exportar",
       "extra_parcels_one": "+{{count}} parcel·la",

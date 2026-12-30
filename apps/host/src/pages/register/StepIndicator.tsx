@@ -19,7 +19,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({ currentStep }) => 
   const { t } = useI18n();
 
   return (
-    <nav aria-label="Progress" className="flex items-center justify-between">
+    <nav aria-label={t('registration.steps_label')} className="flex items-center justify-between">
       {steps.map((s, idx) => {
         const isActive = s.step === currentStep;
         const isCompleted = s.step < currentStep;

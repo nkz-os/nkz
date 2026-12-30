@@ -1508,6 +1508,7 @@
     "support": "laguntza teknikoa"
   },
   "parcelDetails": {
+    "unnamed": "Izenik gabeko lursaila",
     "select_title": "Hautatu lursail bat",
     "select_hint": "Egin klik mapako lursail batean xehetasunak ikusteko",
     "title": "Lursailaren informazioa",
@@ -1642,6 +1643,7 @@
     "view_terms": "Ikusi erabilera-baldintzak"
   },
   "registration": {
+    "steps_label": "Erregistroaren urratsak",
     "email": "Posta elektronikoa",
     "failed": "Ezin izan da erregistroa osatu",
     "unavailable": "Erregistroa ez dago erabilgarri une honetan. Saiatu berriro geroago.",
@@ -2341,6 +2343,10 @@
       "delete_not_allowed": "Ez duzu horiek ezabatzeko baimenik: erregistratutako ekipo bat administratzaile batek edo teknikari instalatzaile batek bakarrik ezaba dezake.",
       "load_error": "Ezin izan dira aktiboak kargatu",
       "load_incomplete": "Ezin izan dira aktibo guztiak kargatu.",
+      "column_name": "Izena",
+      "column_type": "Mota",
+      "column_status": "Egoera",
+      "column_location": "Kokapena",
       "delete_error": "Errorea entitateak ezabatzean",
       "export_empty": "Ez dago esportatzeko asset-ik",
       "extra_parcels_one": "+{{count}} lursail",
@@ -2567,6 +2573,8 @@
   },
   "save_changes_error": "Errorea aldaketak gordetzean",
   "parcelAgroStatus": {
+    "loading": "Egoera agronomikoa kargatzen…",
+    "empty": "Ez dago datu agronomikorik lursail honetarako.",
     "load_error": "Ezin izan da lursailaren egoera agronomikoa kargatu. Saiatu berriro geroago.",
     "title": "Baldintza agronomikoak",
     "source_sensor": "Sentsorea",
