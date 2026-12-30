@@ -1574,6 +1574,8 @@
     "register_success_message": "Tu cuenta de prueba ha sido creada con éxito. Recibirás un correo con los detalles.",
     "org_id": "ID de Organización",
     "organization": "Organización",
+    "show_api_key": "Mostrar la clave de API",
+    "api_key_notice": "Solo hace falta para conectar dispositivos o programas. Guárdala si la vas a usar: esta pantalla no se vuelve a mostrar.",
     "register_title": "Prueba 45 días Gratis",
     "register_subtitle": "Únete a Nekazari y digitaliza tu explotación hoy mismo.",
     "title": "NKZ",

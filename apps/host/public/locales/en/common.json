@@ -1574,6 +1574,8 @@
     "register_success_message": "Your trial account has been created successfully. You will receive an email with the details.",
     "org_id": "Organization ID",
     "organization": "Organization",
+    "show_api_key": "Show the API key",
+    "api_key_notice": "Only needed to connect devices or programs. Save it if you will use it: this screen is not shown again.",
     "register_title": "Try Free for 45 Days",
     "register_subtitle": "Join Nekazari and digitize your farm today.",
     "account_details": "Your Account Details",

@@ -1628,6 +1628,8 @@
     "register_success_message": "A sua conta de teste foi criada com sucesso. Receberá um e-mail com os detalhes.",
     "org_id": "ID da organização",
     "organization": "Organização",
+    "show_api_key": "Mostrar a chave de API",
+    "api_key_notice": "Só é necessária para ligar dispositivos ou programas. Guarde-a se a for usar: este ecrã não volta a ser mostrado.",
     "register_title": "Experimente grátis durante 45 dias",
     "register_subtitle": "Junte-se à Nekazari e digitalize a sua exploração hoje mesmo.",
     "account_details": "Detalhes da sua conta",

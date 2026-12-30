@@ -1575,6 +1575,8 @@
     "register_success_message": "Zure proba-kontua behar bezala sortu da. Xehetasunekin posta elektroniko bat jasoko duzu.",
     "org_id": "Erakundearen IDa",
     "organization": "Erakundea",
+    "show_api_key": "Erakutsi API gakoa",
+    "api_key_notice": "Gailuak edo programak konektatzeko bakarrik behar da. Gorde erabiliko baduzu: pantaila hau ez da berriro erakutsiko.",
     "register_title": "Probatu 45 egunez doan",
     "register_subtitle": "Sartu Nekazarin eta digitalizatu zure ustiategia gaur bertan.",
     "account_details": "Zure kontuaren xehetasunak",

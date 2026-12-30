@@ -15,6 +15,8 @@ interface StepSuccessProps {
 export const StepSuccess: React.FC<StepSuccessProps> = ({ success, organizationName, isCodePath, onLogin }) => {
   const { t } = useI18n();
   const [countdown, setCountdown] = useState(3);
+  // The key is for devices and programs; most people never need it, so it stays folded.
+  const [keyShown, setKeyShown] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -62,6 +64,21 @@ export const StepSuccess: React.FC<StepSuccessProps> = ({ success, organizationN
             <p className="text-nkz-xs text-nkz-text-muted">{t('activation.plan') || 'Plan'}</p>
             <p className="text-nkz-sm font-medium text-nkz-text-primary capitalize">{success.plan}</p>
           </div>
+          {success.api_key && (
+            <div className="col-span-2">
+              {keyShown ? (
+                <>
+                  <p className="text-nkz-xs text-nkz-text-muted">{t('activation.api_key')}</p>
+                  <p className="text-nkz-xs font-mono text-nkz-text-secondary break-all">{success.api_key}</p>
+                </>
+              ) : (
+                <Button variant="ghost" size="sm" onClick={() => setKeyShown(true)}>
+                  {t('activation.show_api_key')}
+                </Button>
+              )}
+              <p className="mt-1 text-nkz-xs text-nkz-text-muted">{t('activation.api_key_notice')}</p>
+            </div>
+          )}
           {success.expires_at && (
             <div>
               <p className="text-nkz-xs text-nkz-text-muted">{t('activation.expires') || 'Expires'}</p>

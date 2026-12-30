@@ -1628,6 +1628,8 @@
     "register_success_message": "El teu compte de prova s'ha creat correctament. Rebràs un correu amb els detalls.",
     "org_id": "ID de l'organització",
     "organization": "Organització",
+    "show_api_key": "Mostra la clau d'API",
+    "api_key_notice": "Només cal per connectar dispositius o programes. Desa-la si l'has de fer servir: aquesta pantalla no es torna a mostrar.",
     "register_title": "Prova 45 dies gratis",
     "register_subtitle": "Uneix-te a Nekazari i digitalitza la teva explotació avui mateix.",
     "account_details": "Detalls del teu compte",
