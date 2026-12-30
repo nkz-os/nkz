@@ -14,6 +14,7 @@ from flask import Blueprint, jsonify, request
 from psycopg2.extras import RealDictCursor
 
 from common.active_tenants import ACTIVE_TENANT_IDS_SQL
+from entity_turn import EntityTurns
 from nkz_platform_sdk import SubscriptionRegistrar, SyncOrionClient
 from nkz_platform_sdk.notify_auth import (
     accept_master_from_env,
@@ -41,6 +42,10 @@ POSTGRES_URL = os.getenv('POSTGRES_URL', '')
 INTERNAL_SERVICE_SECRET = os.getenv('INTERNAL_SERVICE_SECRET', '')
 
 DEFAULT_TENANT = 'platform'
+
+# Readings of one device are written in arrival order: gunicorn threads would otherwise let
+# an older reading land last and stay as the current value.
+_device_turns = EntityTurns()
 
 
 # ── Subscription management ──────────────────────────────────────────
@@ -321,8 +326,9 @@ def handle_device_measurement_notification():
     handled = 0
     for entity in entities:
         if entity.get('type') in ('Device', 'ManufacturingMachine'):
-            if _handle_device_measurement_notification(tenant_id, entity):
-                handled += 1
+            with _device_turns.hold((tenant_id, entity.get('id'))):
+                if _handle_device_measurement_notification(tenant_id, entity):
+                    handled += 1
 
     logger.info(
         'Processed %d device/machine notifications for tenant=%s', handled, tenant_id,
