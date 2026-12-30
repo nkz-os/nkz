@@ -46,7 +46,7 @@ import asyncpg
 from prometheus_client import Counter, Gauge
 
 from telemetry_worker.event_sink import CompressedChunkError, InboxAck
-from telemetry_worker.inbox import InboxRow, NotificationInbox
+from telemetry_worker.inbox import INBOX_DEFERRED, InboxRow, NotificationInbox
 from telemetry_worker.notification_handler import TransientProcessingError, process_entities
 
 logger = logging.getLogger(__name__)
@@ -146,6 +146,10 @@ class InboxConsumer:
         self._lock_check_s = LOCK_CHECK_SECONDS
         self._stats_refresh_s = STATS_REFRESH_SECONDS
         self._holds_lock = False
+        if defer_to is not None:
+            # Exported at 0 from the start: increase() over a series that first appears at 1 is 0,
+            # so the first late row after a start would not reach an alert.
+            INBOX_DEFERRED.labels(queue=self._queue, to=defer_to)
 
     @property
     def holds_lock(self) -> bool:

@@ -901,3 +901,17 @@ def test_cancelling_a_holder_whose_connection_the_server_ended_stops_it(dbname):
             await asyncio.wait_for(data_pool.close(), 5)
 
     assert asyncio.run(main()) == "cancelled"
+
+
+def test_a_consumer_with_a_late_queue_exports_its_deferred_series_at_zero_from_the_start():
+    """The alert on increase(inbox_deferred_total[1h]) cannot see a series that appears already at 1
+    (no earlier sample): the first late row after a start, maybe the only one, would not alert.
+    The series exists at 0 as soon as the consumer does."""
+    from prometheus_client import REGISTRY
+
+    labels = {"queue": "q-zero", "to": "q-zero-late"}
+    assert REGISTRY.get_sample_value("inbox_deferred_total", labels) is None
+    consumer(FakeInbox(queue="q-zero"), Recorder(), defer_to="q-zero-late")
+    assert REGISTRY.get_sample_value("inbox_deferred_total", labels) == 0.0
+    consumer(FakeInbox(queue="q-none"), Recorder())  # no late queue: no series
+    assert REGISTRY.get_sample_value("inbox_deferred_total", {"queue": "q-none", "to": "None"}) is None
