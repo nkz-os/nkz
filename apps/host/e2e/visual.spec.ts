@@ -385,7 +385,7 @@ test.describe('Page visual baseline', () => {
         await page.getByRole('button', { name: 'Add' }).click();
         // Wizard modal's own heading (not the pre-existing "Assets" panel
         // heading behind it) — proves the modal has mounted.
-        await expect(page.getByRole('heading', { name: 'Create new entity' })).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByRole('heading', { name: 'Create new item' })).toBeVisible({ timeout: 10_000 });
         await page.waitForTimeout(300);
         await expect(page).toHaveScreenshot(`entity-wizard-${theme}.png`, { clip: CROPPED_CLIP });
       });

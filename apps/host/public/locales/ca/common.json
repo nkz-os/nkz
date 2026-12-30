@@ -17,12 +17,12 @@
     "title_blocked": "No es pot eliminar",
     "irreversible": "Aquesta acció no es pot desfer",
     "deps_found_title": "Dependències trobades",
-    "deps_found_intro": "Aquestes entitats tenen elements associats que cal eliminar o moure primer:",
+    "deps_found_intro": "Aquests elements en tenen d'altres associats que cal eliminar o moure primer:",
     "dep_count": "{{count}} {{type}} associats",
     "deps_blocked_hint": "Elimina o mou els elements dependents abans de continuar.",
     "deps_info_title": "Informació sobre dependències",
-    "deps_info_text": "S'han trobat elements associats. Quedaran orfes (apuntant a entitats que ja no existeixen).",
-    "about_to_delete": "Eliminaràs {{count}} entitats:",
+    "deps_info_text": "S'han trobat elements associats. Quedaran orfes (apuntant a elements que ja no existeixen).",
+    "about_to_delete": "Eliminaràs {{count}} elements:",
     "and_more": "... i {{count}} més",
     "type_to_confirm": "Escriu {{word}} per confirmar:",
     "confirm_word": "ELIMINAR",
@@ -422,10 +422,10 @@
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Robots totals",
     "active_count": "{{count}} actius",
-    "registered_entities": "Entitats registrades",
+    "registered_entities": "Elements registrats",
     "entities_summary": "{{parcels}} parcel·les · {{sensors}} sensors · {{robots}} robots",
     "updated_at": "Actualitzat {{time}}",
-    "view_all_entities": "Veure totes les entitats",
+    "view_all_entities": "Veure tots els elements",
     "first_parcel": {
       "title": "Crea la teva primera parcel·la",
       "body": "Dibuixa el contorn de la teva parcel·la al mapa. A partir d'ella veuràs el temps, el cultiu i els teus sensors.",
@@ -891,7 +891,7 @@
       "rowSpacing": "Espaiat de files (m)",
       "colSpacing": "Espaiat de columnes (m)",
       "bearing": "Orientació",
-      "total": "entitats a la graella",
+      "total": "elements a la graella",
       "clearAnchor": "Neteja",
       "title": "Mode Array",
       "description": "Col·loca el punt d'ancoratge i ajusta files, columnes, espaiat i orientació. La previsualització s'actualitza en temps real.",
@@ -912,13 +912,13 @@
       "read_error": "No s'ha pogut llegir el fitxer JSON. Comprova'n el format."
     },
     "sdm_guide": {
-      "title": "Guia d'entitats i dades SDM",
+      "title": "Guia d'elements i dades",
       "intro": "Nekazari utilitza l'estàndard internacional Smart Data Models (SDM) per garantir que totes les dades siguin compatibles entre sensors i aplicacions diferents.",
       "concepts_title": "Conceptes clau",
       "concept_sdm": "Smart Data Models: estàndard que defineix com s'han de dir els atributs (p. ex. 'temperature' en lloc de 'temp').",
       "concept_ngsi": "NGSI-LD: el llenguatge tècnic per a l'intercanvi de dades.",
       "flow_title": "Cicle de vida de la dada",
-      "step_1": "1. Definició: registres l'entitat (sensor, tractor, parcel·la) en aquest assistent.",
+      "step_1": "1. Definició: registres l'element (sensor, tractor, parcel·la) en aquest assistent.",
       "step_2": "2. Traducció: el sistema fa servir un 'Sensor Profile' per traduir les dades del sensor físic a l'estàndard.",
       "step_3": "3. Persistència: les dades es desen en temps real i també a l'històric per a l'anàlisi.",
       "benefits_title": "Avantatges",
@@ -936,7 +936,7 @@
       "datalogger": "Datalogger"
     },
     "validation": {
-      "type_required": "Selecciona un tipus d'entitat",
+      "type_required": "Selecciona un tipus d'element",
       "name_required": "El nom és obligatori",
       "device_profile_required": "El perfil de dispositiu és obligatori per als sensors IoT",
       "parcel_required": "Cal almenys una parcel·la per a un dispositiu",
@@ -955,14 +955,14 @@
     },
     "errors": {
       "incomplete_state": "Estat de l'assistent incomplet",
-      "create_failed": "Error en crear l'entitat"
+      "create_failed": "Error en crear l'element"
     },
-    "title": "Crea una entitat nova",
+    "title": "Crea un element nou",
     "back": "Enrere",
     "next": "Següent",
-    "create": "Crea l'entitat",
+    "create": "Crea l'element",
     "creating": "Creant...",
-    "creating_entity": "Creant l'entitat...",
+    "creating_entity": "Creant l'element...",
     "do_not_close": "No tanquis aquesta finestra, si us plau.",
     "categories": {
       "crops": "Cultius",
@@ -1015,7 +1015,7 @@
     },
     "macro": {
       "assets": {
-        "label": "Actius fixos",
+        "label": "Instal·lacions",
         "description": "Parcel·les, edificis, infraestructura"
       },
       "sensors": {
@@ -1031,7 +1031,7 @@
       "quick_access": "Accés ràpid",
       "new_parcel": "Crea una parcel·la nova",
       "new_parcel_hint": "AgriParcel · Parcel·la agrícola",
-      "other_types": "Altres tipus d'entitat",
+      "other_types": "Altres tipus d'element",
       "other_types_hint": "Cerca per nom, tipus o fabricant, o selecciona una categoria.",
       "search_placeholder": "Cerca: tractor, sensor d'humitat, Davis, John Deere...",
       "results_one": "{{count}} resultat per a \"{{term}}\"",
@@ -1054,11 +1054,11 @@
       "robot_note_before": "Després de crear el robot, ves a",
       "robot_note_link": "Gestió de dispositius",
       "robot_note_after": "per activar-ne l'accés a la xarxa SDN amb el Claim Code del xassís.",
-      "review_hint": "Revisa la informació i fes clic a «Crea l'entitat» per continuar."
+      "review_hint": "Revisa la informació i fes clic a «Crea l'element» per continuar."
     },
     "visualization": {
       "title": "Visualització",
-      "subtitle": "Configura com es veurà aquesta entitat al mapa i a les llistes.",
+      "subtitle": "Configura com es veurà aquest element al mapa i a les llistes.",
       "or_upload_icon": "o puja una icona personalitzada",
       "model_3d_optional": "Model 3D (opcional)",
       "visual_adjust": "Ajust visual",
@@ -1095,8 +1095,8 @@
       "anchor_required": "Col·loca almenys un punt d'ancoratge",
       "outside_parent": "La geometria no és dins del pare",
       "title_asset": "Geometria i ubicació",
-      "select_stamp_asset": "Selecciona l'actiu a pintar",
-      "select_array_asset": "Selecciona l'actiu a col·locar",
+      "select_stamp_asset": "Selecciona l'element a pintar",
+      "select_array_asset": "Selecciona l'element a col·locar",
       "model_required": "Selecciona un model 3D per continuar.",
       "geometry_type": "Tipus de geometria",
       "inside_parent_hint": "La geometria ha de quedar completament dins dels límits del pare.",
@@ -1105,8 +1105,8 @@
       "coordinates_invalid": "Introdueix una latitud (-90 a 90) i una longitud (-180 a 180) vàlides"
     },
     "asset": {
-      "title": "Dades de l'actiu",
-      "name_placeholder": "Nom de l'actiu",
+      "title": "Dades de l'element",
+      "name_placeholder": "Nom de l'element",
       "cadastral_data": "Dades cadastrals",
       "municipality": "Municipi",
       "municipality_placeholder": "Ex.: Vitoria-Gasteiz",
@@ -1117,7 +1117,7 @@
       "crop_type": "Tipus de cultiu",
       "crop_type_placeholder": "Ex.: Vinya, Cereal, Oliverar",
       "linked_parcel": "Parcel·la associada",
-      "linked_parcel_hint": "Vincula aquest actiu a una parcel·la existent perquè el mòdul AgriEnergy el gestioni.",
+      "linked_parcel_hint": "Vincula aquest element a una parcel·la existent perquè el mòdul AgriEnergy el gestioni.",
       "loading_parcels": "Carregant parcel·les...",
       "no_parcels": "No hi ha parcel·les creades. Pots vincular-la més tard.",
       "no_parcel_option": "Sense parcel·la (opcional)",
@@ -1134,7 +1134,7 @@
       "orientation": "Orientació",
       "orientation_ns": "Nord-Sud",
       "orientation_ew": "Est-Oest",
-      "create_as_subdivision": "Crea com a subdivisió d'una altra entitat existent"
+      "create_as_subdivision": "Crea com a subdivisió d'un altre element existent"
     },
     "iot": {
       "title": "Dades del sensor",
@@ -1170,14 +1170,14 @@
     },
     "parent": {
       "create_as_subdivision": "Crea com a subdivisió de...",
-      "select_placeholder": "Selecciona l'entitat pare (opcional)",
-      "search_placeholder": "Cerca entitats pare...",
-      "none": "Cap (entitat independent)",
+      "select_placeholder": "Selecciona l'element pare (opcional)",
+      "search_placeholder": "Cerca elements pare...",
+      "none": "Cap (element independent)",
       "loading": "Carregant...",
-      "no_matches": "No s'han trobat entitats coincidents",
-      "none_available": "No hi ha entitats pare disponibles",
-      "subdivision_note": "L'entitat nova es crearà com a subdivisió de «{{name}}».",
-      "subdivision_geometry_note": "La seva geometria ha de quedar completament dins dels límits de l'entitat pare.",
+      "no_matches": "No s'han trobat elements coincidents",
+      "none_available": "No hi ha elements pare disponibles",
+      "subdivision_note": "L'element nou es crearà com a subdivisió de «{{name}}».",
+      "subdivision_geometry_note": "La seva geometria ha de quedar completament dins dels límits de l'element pare.",
       "select_parcels": "Parcel·les que mesura el sensor",
       "select_parcels_placeholder": "Selecciona parcel·les",
       "selected_count": "Parcel·les seleccionades: {{count}}",
@@ -1201,11 +1201,11 @@
     "assets_browser": {
       "tab_library": "Biblioteca pública",
       "tab_upload": "Puja un model",
-      "search_placeholder": "Cerca actius (olivera, tractor...)",
+      "search_placeholder": "Cerca elements (olivera, tractor...)",
       "loading": "Carregant models...",
       "category_public": "Públic",
       "category_tenant": "La meva organització",
-      "empty": "No s'han trobat actius",
+      "empty": "No s'han trobat elements",
       "model_scale": "Escala del model: {{value}}x",
       "rotation": "Rotació (X, Y, Z)"
     },
@@ -1255,13 +1255,13 @@
     },
     "placement": {
       "single_title": "Col·locació individual",
-      "single_desc": "Col·loca entitats una a una. Ideal per a edificis, sensors o infraestructura específica.",
+      "single_desc": "Col·loca elements un a un. Ideal per a edificis, sensors o infraestructura específica.",
       "stamp_title": "Mode segell (pinzell)",
       "stamp_desc": "Pinta vegetació massiva amb instanciació a la GPU.",
       "stamp_requirement": "Requereix un model .glb optimitzat (Draco).",
       "stamp_vegetation_warning": "Aquest mode està pensat per a vegetació (arbres i cultius).",
       "array_title": "Mode matriu (quadrícula)",
-      "array_desc": "Col·loca entitats en una quadrícula regular. Ideal per a panells solars, vinyes o oliverars.",
+      "array_desc": "Col·loca elements en una quadrícula regular. Ideal per a panells solars, vinyes o oliverars.",
       "array_requirement": "Files × columnes amb espaiat i orientació ajustables."
     },
     "icons": {
@@ -1774,12 +1774,12 @@
   },
   "quota": {
     "parcel_count_exceeded": "S'ha assolit el límit de parcel·les",
-    "entities_total_exceeded": "S'ha assolit el límit total d'entitats",
+    "entities_total_exceeded": "S'ha assolit el límit total d'elements",
     "user_limit_exceeded": "S'ha assolit el límit d'usuaris",
     "upgrade_to_pro": "Actualitza a Pro per augmentar el límit",
     "upgrade_to_premium": "Actualitza a Premium per augmentar el límit",
     "max_parcels": "Màx. de parcel·les",
-    "max_entities_total": "Màx. d'entitats totals (només Basic)"
+    "max_entities_total": "Màx. d'elements totals (només Basic)"
   },
   "settings": {
     "title": "Configuració",
@@ -2011,12 +2011,12 @@
     "no_roles": "Sense rols assignats"
   },
   "editor": {
-    "load_error": "No s'ha pogut carregar l'entitat",
+    "load_error": "No s'ha pogut carregar l'element",
     "save_error": "No s'han pogut desar els canvis",
-    "title": "Edita l'entitat",
+    "title": "Edita l'element",
     "unsaved_changes": "Canvis sense desar",
     "confirm_discard": "Vols descartar els canvis?",
-    "select_entity": "Selecciona una entitat...",
+    "select_entity": "Selecciona un element...",
     "search_entity": "Cerca...",
     "no_results": "Sense resultats",
     "section": {
@@ -2069,7 +2069,7 @@
       "hasTrialSite": "Lloc d'assaig",
       "hasArticleSource": "Font de l'article",
       "refDeviceProfile": "Perfil de dispositiu",
-      "refParent": "Entitat pare",
+      "refParent": "Element pare",
       "icon2d": "Icona 2D",
       "ref3DModel": "Model 3D",
       "modelScale": "Escala del model",
@@ -2209,8 +2209,8 @@
     },
     "context": {
       "active_modules": "Els mòduls actius poden afegir controls adicionals aquí",
-      "no_entity": "Cap entitat seleccionada",
-      "select_entity": "Selecciona una entitat del mapa o de la llista per veure els seus detalls i opcions de control",
+      "no_entity": "Cap element seleccionat",
+      "select_entity": "Selecciona un element del mapa o de la llista per veure els seus detalls i opcions de control",
       "yes": "Sí",
       "no": "No",
       "elements_count": "{{count}} element(s)",
@@ -2375,18 +2375,18 @@
   },
   "entities": {
     "assets": {
-      "title": "Actius",
+      "title": "Elements",
       "search_placeholder": "Cerca per nom, tipus o ubicació...",
       "selected_count": "{{count}} seleccionat(s)",
       "deselect": "Desseleccionar",
       "export_csv": "CSV",
       "export_json": "JSON",
       "delete": "Eliminar",
-      "loading": "Carregant actius...",
-      "no_assets_filtered": "No s'han trobat actius amb aquests filtres",
-      "no_assets": "No hi ha actius registrats",
+      "loading": "Carregant elements...",
+      "no_assets_filtered": "No s'han trobat elements amb aquests filtres",
+      "no_assets": "No hi ha elements registrats",
       "clear_filters": "Netejar filtres",
-      "create_first": "Crear primer actiu",
+      "create_first": "Crea el primer element",
       "refresh": "Actualitzar",
       "filters": "Filtres",
       "view_list": "Vista llista",
@@ -2394,24 +2394,24 @@
       "view_grid": "Vista quadrícula",
       "add": "Afegir",
       "retry": "Tornar a intentar",
-      "delete_success": "{{count}} entitat(s) eliminada(es) correctament",
+      "delete_success": "{{count}} element(s) eliminat(s) correctament",
       "delete_incomplete": "Eliminades: {{deleted}}. Sense eliminar: {{failed}}.",
       "delete_not_allowed": "No tens permís per eliminar-les: un equip registrat només l'elimina un administrador o un tècnic instal·lador.",
-      "load_error": "No s'han pogut carregar els actius",
-      "load_incomplete": "No s'han pogut carregar tots els actius.",
+      "load_error": "No s'han pogut carregar els elements",
+      "load_incomplete": "No s'han pogut carregar tots els elements.",
       "column_name": "Nom",
       "column_type": "Tipus",
       "column_status": "Estat",
       "column_location": "Ubicació",
-      "delete_error": "Error en eliminar entitats",
-      "export_empty": "No hi ha assets per exportar",
+      "delete_error": "Error en eliminar elements",
+      "export_empty": "No hi ha elements per exportar",
       "extra_parcels_one": "+{{count}} parcel·la",
       "extra_parcels_other": "+{{count}} parcel·les",
       "tree": {
         "unassigned": "{{count}} sense assignar",
         "expand_all": "Desplega",
         "collapse_all": "Plega",
-        "empty": "No hi ha actius per mostrar"
+        "empty": "No hi ha elements per mostrar"
       },
       "assign": {
         "title": "Assigna a una parcel·la",
@@ -2500,7 +2500,7 @@
       "location": "Ubicació",
       "with_location": "Amb ubicació",
       "without_location": "Sense ubicació",
-      "asset_types": "Tipus d'Actiu"
+      "asset_types": "Tipus d'element"
     },
     "status": {
       "active": "Actiu",
