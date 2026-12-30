@@ -143,52 +143,55 @@ const getLivestockColor = (Cesium: any, activity?: string): any => {
 };
 
 /** Fallback UI shown when the browser cannot create a WebGL context */
+/** A sentence with one technical value in it, drawn as code where the translation places it. */
+const WithCode: React.FC<{ text: string; code: string }> = ({ text, code }) => {
+  const [before, after = ''] = text.split(CODE_SLOT);
+  return <>{before}<code className="bg-slate-700 px-1 rounded">{code}</code>{after}</>;
+};
+const CODE_SLOT = '\u0000';
+
 const WebGLFallback: React.FC = () => {
+  const { t } = useTranslation();
   const isFirefox = navigator.userAgent.includes('Firefox');
   const isChrome = navigator.userAgent.includes('Chrome');
 
   return (
     <div className="flex flex-col items-center justify-center h-full bg-slate-900 text-slate-300 p-8 gap-4">
       <MapIcon className="w-16 h-16 text-slate-500" />
-      <h3 className="text-lg font-semibold text-white">Mapa 3D no disponible</h3>
+      <h3 className="text-lg font-semibold text-white">{t('map.webgl_title')}</h3>
       <p className="text-sm text-center max-w-md text-slate-400">
-        Tu navegador no tiene WebGL activado, que es necesario para el visor 3D.
+        {t('map.webgl_message')}
       </p>
 
       <div className="bg-slate-800 rounded-lg p-4 text-sm max-w-md w-full space-y-3 border border-slate-700">
         {isFirefox && (
           <>
-            <p className="font-medium text-amber-400">Firefox — pasos para activar WebGL:</p>
+            <p className="font-medium text-amber-400">{t('map.webgl_firefox_title')}</p>
             <ol className="list-decimal list-inside space-y-1 text-slate-300">
-              <li>Escribe <code className="bg-slate-700 px-1 rounded">about:config</code> en la barra de direcciones</li>
-              <li>Busca <code className="bg-slate-700 px-1 rounded">webgl.disabled</code> → ponlo a <strong>false</strong></li>
-              <li>Busca <code className="bg-slate-700 px-1 rounded">webgl.enable-webgl2</code> → ponlo a <strong>true</strong></li>
-              <li>Busca <code className="bg-slate-700 px-1 rounded">WebglAllowWindowsNativeGl</code> → ponlo a <strong>true</strong></li>
-              <li>Recarga la página (no hace falta reiniciar Firefox)</li>
+              <li><WithCode text={t('map.webgl_step_address', { code: CODE_SLOT })} code="about:config" /></li>
+              <li><WithCode text={t('map.webgl_step_set', { code: CODE_SLOT, value: 'false' })} code="webgl.disabled" /></li>
+              <li><WithCode text={t('map.webgl_step_set', { code: CODE_SLOT, value: 'true' })} code="webgl.enable-webgl2" /></li>
+              <li><WithCode text={t('map.webgl_step_set', { code: CODE_SLOT, value: 'true' })} code="WebglAllowWindowsNativeGl" /></li>
+              <li>{t('map.webgl_step_reload')}</li>
             </ol>
           </>
         )}
         {isChrome && (
           <>
-            <p className="font-medium text-amber-400">Chrome — pasos para activar WebGL:</p>
+            <p className="font-medium text-amber-400">{t('map.webgl_chrome_title')}</p>
             <ol className="list-decimal list-inside space-y-1 text-slate-300">
-              <li>Escribe <code className="bg-slate-700 px-1 rounded">chrome://flags</code> en la barra de direcciones</li>
-              <li>Busca &quot;WebGL&quot; y activa las opciones</li>
-              <li>Reinicia Chrome</li>
+              <li><WithCode text={t('map.webgl_step_address', { code: CODE_SLOT })} code="chrome://flags" /></li>
+              <li>{t('map.webgl_chrome_search')}</li>
+              <li>{t('map.webgl_chrome_restart')}</li>
             </ol>
           </>
         )}
         {!isFirefox && !isChrome && (
-          <p className="text-slate-300">Prueba con un navegador diferente (Chrome, Edge) o comprueba la configuración de aceleración por hardware de tu navegador.</p>
+          <p className="text-slate-300">{t('map.webgl_other')}</p>
         )}
 
         <p className="text-xs text-slate-500 pt-2 border-t border-slate-700">
-          Tambien puedes comprobar tu GPU en{' '}
-          {isFirefox
-            ? <code className="bg-slate-700 px-1 rounded">about:support</code>
-            : <code className="bg-slate-700 px-1 rounded">chrome://gpu</code>
-          }
-          {' '}→ Graphics
+          <WithCode text={t('map.webgl_gpu', { code: CODE_SLOT })} code={isFirefox ? 'about:support' : 'chrome://gpu'} />
         </p>
       </div>
     </div>
@@ -1942,7 +1945,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
           <Button
             onClick={toggleFullscreen}
             className="p-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg shadow-lg transition-all border border-slate-600"
-            title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            title={isFullscreen ? t('map.exit_fullscreen') : t('map.fullscreen')}
           >
             {isFullscreen ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
           </Button>
@@ -1956,7 +1959,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
               logger.debug('Toggle 3D Terrain clicked');
             }}
             className={`p-2 rounded-lg shadow-lg transition-all border border-slate-600 ${enable3DTerrain ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-800 hover:bg-slate-700 text-slate-300'}`}
-            title={enable3DTerrain ? 'Desactivar relieve 3D' : 'Activar relieve 3D'}
+            title={enable3DTerrain ? t('map.relief_off') : t('map.relief_on')}
           >
             <Mountain size={20} />
           </Button>
@@ -1967,7 +1970,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
               type="button"
               onClick={() => setShowTerrainPicker(!showTerrainPicker)}
               className="p-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg shadow-lg transition-all border border-slate-600"
-              title="Seleccionar capas"
+              title={t('map.layers_title')}
             >
               <Layers size={20} />
             </Button>
@@ -1976,7 +1979,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
               <div className="absolute right-full top-0 mr-2 bg-slate-800 rounded-lg shadow-xl border border-slate-600 min-w-[220px] overflow-hidden z-20">
                 {/* Base Map Section */}
                 <div className="px-3 py-2 bg-slate-900/50 border-b border-slate-700">
-                  <p className="text-xs font-semibold text-slate-300">Mapa Base</p>
+                  <p className="text-xs font-semibold text-slate-300">{t('map.base_map')}</p>
                 </div>
                 <div className="p-1 border-b border-slate-700">
                   {/* Auto toggle */}
@@ -1988,37 +1991,37 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
                     }}
                     className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${layerAutoMode ? 'bg-blue-600/20 text-blue-400' : 'text-slate-300 hover:bg-slate-700'}`}
                   >
-                    <div className="font-medium">🌍 Auto</div>
-                    <div className="text-xs text-slate-500">Automático según región</div>
+                    <div className="font-medium">🌍 {t('map.auto')}</div>
+                    <div className="text-xs text-slate-500">{t('map.auto_desc')}</div>
                   </Button>
                   {/* Always-visible base layer options. Selecting one disables auto mode. */}
                   <Button variant="ghost"
                     onClick={() => { manualPickRef.current = true; setLayerAutoMode(false); setBaseLayer('osm'); }}
                     className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${baseLayer === 'osm' && !layerAutoMode ? 'bg-blue-600/20 text-blue-400' : 'text-slate-300 hover:bg-slate-700'}`}
                   >
-                    <div className="font-medium">Callejero (OSM)</div>
-                    <div className="text-xs text-slate-500">OpenStreetMap global</div>
+                    <div className="font-medium">{t('map.streets')}</div>
+                    <div className="text-xs text-slate-500">{t('map.streets_desc')}</div>
                   </Button>
                   <Button variant="ghost"
                     onClick={() => { manualPickRef.current = true; setLayerAutoMode(false); setBaseLayer('pnoa'); }}
                     className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${baseLayer === 'pnoa' && !layerAutoMode ? 'bg-blue-600/20 text-blue-400' : 'text-slate-300 hover:bg-slate-700'}`}
                   >
-                    <div className="font-medium">Ortofoto (PNOA)</div>
-                    <div className="text-xs text-slate-500">Alta resolución (España)</div>
+                    <div className="font-medium">{t('map.ortho')}</div>
+                    <div className="text-xs text-slate-500">{t('map.ortho_desc')}</div>
                   </Button>
                   <Button variant="ghost"
                     onClick={() => { manualPickRef.current = true; setLayerAutoMode(false); setBaseLayer('esri'); }}
                     className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${baseLayer === 'esri' && !layerAutoMode ? 'bg-blue-600/20 text-blue-400' : 'text-slate-300 hover:bg-slate-700'}`}
                   >
-                    <div className="font-medium">Satélite (Esri)</div>
-                    <div className="text-xs text-slate-500">Imágenes satelitales globales</div>
+                    <div className="font-medium">{t('map.satellite_esri')}</div>
+                    <div className="text-xs text-slate-500">{t('map.satellite_desc')}</div>
                   </Button>
                   {import.meta.env.VITE_CESIUM_ION_TOKEN && (
                     <Button variant="ghost"
                       onClick={() => { manualPickRef.current = true; setLayerAutoMode(false); setBaseLayer('cesium'); }}
                       className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${baseLayer === 'cesium' && !layerAutoMode ? 'bg-blue-600/20 text-blue-400' : 'text-slate-300 hover:bg-slate-700'}`}
                     >
-                      <div className="font-medium">Satélite (Cesium Ion)</div>
+                      <div className="font-medium">{t('map.satellite_cesium')}</div>
                       <div className="text-xs text-slate-500">Bing Maps Aerial (Premium)</div>
                     </Button>
                   )}
@@ -2039,17 +2042,17 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
                 {enable3DTerrain && (
                   <>
                     <div className="px-3 py-2 bg-slate-900/50 border-b border-slate-700">
-                      <p className="text-xs font-semibold text-slate-300">Modelo de Elevación</p>
+                      <p className="text-xs font-semibold text-slate-300">{t('map.elevation_model')}</p>
                     </div>
                     <div className="p-1">
                       {[
-                        { id: 'auto', name: 'Automático (Región)', desc: 'IDENA/IGN/Terrarium según cámara' },
-                        { id: 'idena', name: 'IDENA (Navarra)', desc: 'Alta precisión (MDT05)' },
-                        { id: 'ign', name: 'IGN (España)', desc: 'Cobertura nacional (MDT25)' },
-                        { id: 'terrarium', name: 'Terrarium (Global)', desc: 'AWS Open Data (~30m) — sin token' },
-                        { id: 'esri', name: 'Esri World (Global)', desc: 'ArcGIS Terrain3D (~24m) — sin token' },
+                        { id: 'auto', name: t('map.terrain_auto'), desc: t('map.terrain_auto_desc') },
+                        { id: 'idena', name: 'IDENA (Navarra)', desc: t('map.terrain_high_precision') },
+                        { id: 'ign', name: 'IGN', desc: t('map.terrain_national') },
+                        { id: 'terrarium', name: 'Terrarium', desc: t('map.terrain_open_data') },
+                        { id: 'esri', name: 'Esri World', desc: t('map.terrain_esri_desc') },
                         ...(import.meta.env.VITE_CESIUM_ION_TOKEN ? [
-                          { id: 'cesium_world', name: 'Cesium World (Global)', desc: 'Terreno mundial (~30m)' }
+                          { id: 'cesium_world', name: 'Cesium World', desc: t('map.terrain_world_desc') }
                         ] : [])
                       ].map((provider) => (
                         <Button variant="ghost"

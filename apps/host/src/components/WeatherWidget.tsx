@@ -705,7 +705,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <p className="font-semibold text-sm">
-                      {label} — {alert.alert_category || 'Meteorológica'}
+                      {label} — {alert.alert_category || t('weather.alert_category_default')}
                     </p>
                     {alert.description && (
                       <p className="text-xs mt-1 opacity-90 line-clamp-2">
@@ -828,7 +828,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             ) : (
               <div className="mt-4 p-3 bg-nkz-warning-soft border border-nkz-warning/30 rounded-lg">
                 <p className="text-xs text-nkz-warning-strong">
-                  ⚠️ Previsión no disponible. Los datos se están cargando en segundo plano.
+                  ⚠️ {t('weather.forecast_unavailable')}
                 </p>
               </div>
             )}

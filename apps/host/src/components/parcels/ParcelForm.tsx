@@ -8,6 +8,7 @@ import type { Parcel } from '@/types';
 import { calculatePolygonAreaHectares } from '@/utils/geo';
 import { useNotification } from '@/hooks/useNotification';
 import { Button, Input } from '@nekazari/ui-kit';
+import { useI18n } from '@/context/I18nContext';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface ParcelFormProps {
@@ -26,6 +27,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
     mode,
 }) => {
     const { showNotification } = useNotification();
+    const { t } = useI18n();
     const [formData, setFormData] = useState({
         name: initialData?.name || '',
         cadastralReference: initialData?.cadastralReference || '',
@@ -59,7 +61,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
 
         // Validate required fields
         if (!formData.cropType) {
-            showNotification({ type: 'error', message: 'Por favor, selecciona un tipo de cultivo' });
+            showNotification({ type: 'error', message: t('parcel_form.crop_required') });
             return;
         }
 
@@ -83,20 +85,20 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
     return (
         <form onSubmit={handleSubmit} className="p-6">
             <h2 className="text-xl font-bold text-nkz-text-primary mb-6">
-                {mode === 'create' ? 'Nueva Parcela' : 'Editar Parcela'}
+                {mode === 'create' ? t('parcel_form.title_create') : t('parcel_form.title_edit')}
             </h2>
 
             {/* Name */}
             <div className="mb-4">
                 <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                    Nombre de la Parcela <span className="text-nkz-danger-strong">*</span>
+                    {t('parcel_form.name')} <span className="text-nkz-danger-strong">*</span>
                 </label>
                 <Input
                     type="text"
                     value={formData.name || ''}
                     onChange={(e: any) => handleChange('name', e.target.value)}
                     className="w-full px-3 py-2 border border-nkz-border rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
-                    placeholder={formData.cadastralReference || "Ej: Mi Parcela 1"}
+                    placeholder={formData.cadastralReference || t('parcel_form.name_placeholder')}
                     required
                 />
             </div>
@@ -105,7 +107,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
             {formData.cadastralReference && (
                 <div className="mb-4">
                     <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                        Referencia Catastral
+                        {t('parcel_form.cadastral_reference')}
                     </label>
                     <Input
                         type="text"
@@ -122,7 +124,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                     {formData.municipality && (
                         <div>
                             <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                                Municipio
+                                {t('parcel_form.municipality')}
                             </label>
                             <Input
                                 type="text"
@@ -135,7 +137,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                     {formData.province && (
                         <div>
                             <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                                Provincia
+                                {t('parcel_form.province')}
                             </label>
                             <Input
                                 type="text"
@@ -151,7 +153,7 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
             {/* Crop Type */}
             <div className="mb-4">
                 <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                    Tipo de Cultivo <span className="text-nkz-danger-strong">*</span>
+                    {t('parcel_form.crop_type')} <span className="text-nkz-danger-strong">*</span>
                 </label>
                 <select
                     value={formData.cropType}
@@ -159,14 +161,14 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                     className="w-full px-3 py-2 border border-nkz-border rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
                     required
                 >
-                    <option value="">Selecciona un cultivo</option>
-                    <option value="vineyard">Viñedo</option>
-                    <option value="olive">Olivo</option>
-                    <option value="cereal">Cereal</option>
-                    <option value="vegetables">Hortalizas</option>
-                    <option value="fruit">Frutales</option>
-                    <option value="pasture">Pasto</option>
-                    <option value="other">Otro</option>
+                    <option value="">{t('parcel_form.crop_select')}</option>
+                    <option value="vineyard">{t('parcel_form.crop_vineyard')}</option>
+                    <option value="olive">{t('parcel_form.crop_olive')}</option>
+                    <option value="cereal">{t('parcel_form.crop_cereal')}</option>
+                    <option value="vegetables">{t('parcel_form.crop_vegetables')}</option>
+                    <option value="fruit">{t('parcel_form.crop_fruit')}</option>
+                    <option value="pasture">{t('parcel_form.crop_pasture')}</option>
+                    <option value="other">{t('parcel_form.crop_other')}</option>
                 </select>
             </div>
 
@@ -174,10 +176,10 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
             {geometry && (
                 <div className="mb-4">
                     <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                        Área Estimada
+                        {t('parcel_form.area')}
                     </label>
                     <div className="px-3 py-2 bg-nkz-bg-secondary border border-nkz-border rounded-md text-nkz-text-secondary">
-                        {area ? `${area} hectáreas` : 'Calculando...'}
+                        {area ? t('parcel_form.area_value', { area }) : t('parcel_form.calculating')}
                     </div>
                 </div>
             )}
@@ -185,15 +187,15 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
             {/* Notes */}
             <div className="mb-6">
                 <label className="block text-sm font-medium text-nkz-text-secondary mb-2">
-                    Notas
-                    <span className="text-nkz-muted ml-1">(Opcional)</span>
+                    {t('parcel_form.notes')}
+                    <span className="text-nkz-muted ml-1">({t('optional')})</span>
                 </label>
                 <textarea
                     value={formData.notes}
                     onChange={(e: any) => handleChange('notes', e.target.value)}
                     className="w-full px-3 py-2 border border-nkz-border rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
                     rows={3}
-                    placeholder="Información adicional sobre la parcela"
+                    placeholder={t('parcel_form.notes_placeholder')}
                 />
             </div>
 
@@ -209,14 +211,14 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                                 <svg className="h-5 w-5 text-nkz-success mr-2" fill="currentColor" viewBox="0 0 20 20">
                                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                                 </svg>
-                                <span className="text-sm text-nkz-success-strong">Geometría definida</span>
+                                <span className="text-sm text-nkz-success-strong">{t('parcel_form.geometry_defined')}</span>
                             </>
                         ) : (
                             <>
                                 <svg className="h-5 w-5 text-nkz-warning mr-2" fill="currentColor" viewBox="0 0 20 20">
                                     <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                                 </svg>
-                                <span className="text-sm text-nkz-warning-strong">Dibuja la parcela en el mapa</span>
+                                <span className="text-sm text-nkz-warning-strong">{t('parcel_form.geometry_missing')}</span>
                             </>
                         )}
                     </div>
@@ -230,14 +232,14 @@ export const ParcelForm: React.FC<ParcelFormProps> = ({
                     disabled={!geometry}
                     className="flex-1 px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-md hover:bg-nkz-accent-strong disabled:bg-gray-300 disabled:cursor-not-allowed font-medium transition-colors"
                 >
-                    {mode === 'create' ? 'Crear Parcela' : 'Guardar Cambios'}
+                    {mode === 'create' ? t('parcel_form.create') : t('parcel_form.save')}
                 </Button>
                 <Button
                     type="button"
                     onClick={onCancel}
                     className="px-4 py-2 bg-nkz-surface-sunken text-nkz-text-secondary rounded-md hover:bg-nkz-border font-medium transition-colors"
                 >
-                    Cancelar
+                    {t('cancel')}
                 </Button>
             </div>
         </form>
