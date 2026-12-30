@@ -63,6 +63,7 @@ def test_weather_municipality_search_stays_anonymous(client, monkeypatch):
     assert resp.status_code == 200
     assert sent[0]["X-Tenant-ID"] == "platform"
     assert "Authorization" not in sent[0]
+    assert "X-Auth-Signature" not in sent[0]
 
 
 def test_weather_municipality_search_with_tenantless_token_is_anonymous(client, monkeypatch):
@@ -71,9 +72,27 @@ def test_weather_municipality_search_with_tenantless_token_is_anonymous(client, 
     assert resp.status_code == 200
     assert sent[0]["X-Tenant-ID"] == "platform"
     assert "Authorization" not in sent[0]
+    assert "X-Auth-Signature" not in sent[0]
 
 
 def test_geocode_token_without_tenant_is_refused(client, monkeypatch):
     resp, sent = _forwarded(client, "/api/geocode?q=x", monkeypatch, WITHOUT_TENANT)
     assert resp.status_code == 403
     assert sent == []
+
+
+def test_weather_signature_verifies_for_the_token_tenant(client, monkeypatch):
+    """Real HMAC round trip: what the gateway signs is what a service verifies."""
+    import keycloak_auth
+    monkeypatch.setattr(keycloak_auth, "HMAC_SECRET", "test-secret")
+    monkeypatch.setattr(gw, "validate_keycloak_token", lambda token: dict(WITH_TENANT))
+    monkeypatch.setattr(gw, "_is_tenant_suspended", lambda tenant: False)
+    monkeypatch.setattr(gw, "rate_limit", lambda tenant: True)
+    monkeypatch.setattr(gw, "KEYCLOAK_AUTH_AVAILABLE", True)
+    monkeypatch.setattr(gw, "generate_hmac_signature", keycloak_auth.generate_hmac_signature)
+    with patch.object(gw.requests, "get", return_value=_upstream_ok()) as get:
+        resp = client.get("/api/weather/observations/latest", headers=AUTH)
+    sent = get.call_args.kwargs["headers"]
+    assert resp.status_code == 200
+    assert keycloak_auth.verify_hmac_signature(sent["X-Auth-Signature"], "t", "tenant-a")
+    assert not keycloak_auth.verify_hmac_signature(sent["X-Auth-Signature"], "t", "tenant-b")

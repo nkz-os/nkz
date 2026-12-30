@@ -4381,6 +4381,7 @@ def proxy_weather_requests(subpath):
     # trusted, because the gateway signs whatever tenant it forwards.
     if not tenant:
         if subpath != "municipalities/search":
+            logger.warning(f"Token without tenant refused on /api/weather/{subpath}")
             return jsonify({"error": "Tenant not present in token"}), 403
         # municipalities/search serves shared data: answer it as anonymous.
         tenant = "platform"
@@ -4410,8 +4411,8 @@ def proxy_weather_requests(subpath):
         if token:
             headers["Authorization"] = f"Bearer {token}"
 
-        # Add HMAC signature if available (entity-manager may require it for some endpoints)
-        if KEYCLOAK_AUTH_AVAILABLE:
+        # Sign only a tenant taken from a token; anonymous calls go unsigned.
+        if token and KEYCLOAK_AUTH_AVAILABLE:
             try:
                 signature = generate_hmac_signature(token, tenant)
                 if signature:
