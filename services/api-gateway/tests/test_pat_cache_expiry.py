@@ -94,3 +94,32 @@ def test_token_without_expiry_keeps_the_default_lifetime(env):
     env.validate_body = {"valid": True, "tenant_id": "tenant-a", "scopes": [], "expires_at": None}
     assert gateway_pat.resolve_pat_info(RAW, "http://webhook")
     assert env.redis.ttls[env.key] == gateway_pat.PAT_CACHE_TTL_SEC
+
+
+def test_fresh_answer_already_expired_is_refused_and_not_cached(env):
+    env.validate_body = {
+        "valid": True,
+        "tenant_id": "tenant-a",
+        "scopes": ["timeseries"],
+        "expires_at": _iso(timedelta(seconds=-1)),
+    }
+    assert gateway_pat.resolve_pat_info(RAW, "http://webhook") is None
+    assert env.key not in env.redis.store
+
+
+def test_redis_errors_fall_back_to_the_webhook_and_fail_closed(env):
+    def boom(key):
+        raise ConnectionError("redis down")
+
+    env.redis.get = boom
+    env.validate_body = {"valid": False}
+    assert gateway_pat.resolve_pat_info(RAW, "http://webhook") is None
+    assert env.calls == ["http://webhook/internal/validate-pat"]
+
+
+@pytest.mark.parametrize("cached", ["[]", "null", '"x"', "{bad json"])
+def test_unreadable_cached_value_is_not_trusted(env, cached):
+    env.redis.store[env.key] = cached
+    env.validate_body = {"valid": False}
+    assert gateway_pat.resolve_pat_info(RAW, "http://webhook") is None
+    assert env.calls == ["http://webhook/internal/validate-pat"]
