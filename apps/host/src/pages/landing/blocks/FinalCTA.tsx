@@ -15,7 +15,7 @@ export const FinalCTA: React.FC = () => {
         <h2
           className="text-white font-semibold mb-8"
           style={{
-            fontFamily: "'Inter', sans-serif",
+            fontFamily: 'var(--nkz-font-display)',
             fontSize: 'clamp(2rem, 5vw, 3rem)',
             lineHeight: 1.15,
             letterSpacing: '-0.02em',

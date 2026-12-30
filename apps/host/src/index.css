@@ -1,10 +1,12 @@
+@import './fonts/fonts.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   body {
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: var(--nkz-font-sans);
     font-feature-settings: "rlig" 1, "calt" 1;
     @apply transition-colors duration-200;
   }
@@ -112,7 +114,7 @@ div[class*="grid"]:not(.remote-module-container *) {
   }
 }
 
-/* Landing: JetBrains Mono utility */
+/* Landing: monospace utility */
 .font-mono-landing {
-  font-family: 'JetBrains Mono', 'IBM Plex Mono', 'ui-monospace', 'SF Mono', monospace;
+  font-family: var(--nkz-font-mono);
 }

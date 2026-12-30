@@ -34,7 +34,7 @@ export const HeroSection: React.FC = () => {
         <h1
           className="text-white font-semibold mb-6 max-w-[20ch]"
           style={{
-            fontFamily: "'Inter', sans-serif",
+            fontFamily: 'var(--nkz-font-display)',
             fontSize: 'clamp(2.25rem, 4.6vw, 4.25rem)',
             lineHeight: 1.05,
             letterSpacing: '-0.03em',
@@ -45,7 +45,7 @@ export const HeroSection: React.FC = () => {
         <p
           className="text-white/85 mb-10 max-w-[56ch]"
           style={{
-            fontFamily: "'Inter', sans-serif",
+            fontFamily: 'var(--nkz-font-display)',
             fontSize: 'clamp(1.05rem, 1.4vw, 1.25rem)',
             lineHeight: 1.5,
             fontWeight: 400,

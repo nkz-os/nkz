@@ -33,7 +33,7 @@ export const EcosystemModules: React.FC = () => {
         <h2
           className="text-nkz-text-primary font-semibold mb-4"
           style={{
-            fontFamily: "'Inter', sans-serif",
+            fontFamily: 'var(--nkz-font-display)',
             fontSize: 'clamp(2rem, 4vw, 3rem)',
             lineHeight: 1.15,
             letterSpacing: '-0.02em',
@@ -58,7 +58,7 @@ export const EcosystemModules: React.FC = () => {
               <div className="text-nkz-accent-strong mb-4">{mod.icon}</div>
               <h3
                 className="text-nkz-text-primary font-semibold mb-2"
-                style={{ fontFamily: "'Inter', sans-serif", fontSize: '18px' }}
+                style={{ fontFamily: 'var(--nkz-font-display)', fontSize: '18px' }}
               >
                 {mod.name}
               </h3>

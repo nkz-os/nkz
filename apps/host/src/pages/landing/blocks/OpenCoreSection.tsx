@@ -35,7 +35,7 @@ export const OpenCoreSection: React.FC = () => {
         <h2
           className="text-nkz-text-primary font-semibold mb-6 max-w-[20ch]"
           style={{
-            fontFamily: "'Inter', sans-serif",
+            fontFamily: 'var(--nkz-font-display)',
             fontSize: 'clamp(2rem, 4vw, 3rem)',
             lineHeight: 1.15,
             letterSpacing: '-0.02em',
@@ -56,7 +56,7 @@ export const OpenCoreSection: React.FC = () => {
             />
             <h3
               className="text-nkz-text-primary font-semibold mb-6"
-              style={{ fontFamily: "'Inter', sans-serif", fontSize: '22px' }}
+              style={{ fontFamily: 'var(--nkz-font-display)', fontSize: '22px' }}
             >
               {t('landing_v2.opencore_oss_title')}
             </h3>
@@ -83,7 +83,7 @@ export const OpenCoreSection: React.FC = () => {
           <div className="flex-1 md:pl-16 pt-8 md:pt-0 border-t md:border-t-0 border-nkz-border">
             <h3
               className="text-nkz-text-primary font-semibold mb-6"
-              style={{ fontFamily: "'Inter', sans-serif", fontSize: '22px' }}
+              style={{ fontFamily: 'var(--nkz-font-display)', fontSize: '22px' }}
             >
               {t('landing_v2.opencore_cloud_title')}
             </h3>
