@@ -4536,9 +4536,11 @@ def _forward_jd(inject_signature: bool):
         payload = validate_jwt_token(token)
         if not payload:
             return jsonify({"error": "Invalid or expired token"}), 401
-        tenant = extract_tenant_id(payload) or tenant
+        # The tenant comes only from the token: the gateway signs it below.
+        tenant = extract_tenant_id(payload)
         if not tenant:
-            return jsonify({"error": "missing tenant"}), 401
+            logger.warning(f"Token without tenant refused on {request.path}")
+            return jsonify({"error": "Tenant not present in token"}), 403
         if not rate_limit(tenant):
             return jsonify({"error": "Rate limit exceeded"}), 429
 

@@ -48,7 +48,28 @@ def test_jd_machines_requires_tenant(monkeypatch):
     ):
         resp = gw.proxy_jd_connect()
     status = resp[1] if isinstance(resp, tuple) else resp.status_code
-    assert status == 401
+    assert status == 403
+
+
+def test_jd_header_tenant_is_never_used(monkeypatch):
+    """A token without tenant must not borrow the client's X-Tenant-ID."""
+    import fiware_api_gateway as gw
+
+    captured = {}
+
+    def fake_request(method, url, headers=None, params=None, data=None, timeout=None):
+        captured.update(headers=headers)
+        return _Resp()
+
+    _patch_auth(monkeypatch, gw, tenant=None)
+    monkeypatch.setattr(gw.requests, "request", fake_request)
+    with gw.app.test_request_context(
+        "/api/jd/machines", method="GET", headers={"X-Tenant-ID": "tenant-b"}
+    ):
+        resp = gw.proxy_jd_connect()
+    status = resp[1] if isinstance(resp, tuple) else resp.status_code
+    assert status == 403
+    assert captured == {}
 
 
 def test_jd_callback_forwards_without_signature(monkeypatch):
