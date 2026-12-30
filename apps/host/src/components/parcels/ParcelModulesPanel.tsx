@@ -6,7 +6,7 @@
 // state machine: GET/POST /api/entities/parcels/{id}/modules[/{moduleId}/activate|deactivate].
 import { logger } from '@/utils/logger';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Layers, ChevronDown, ChevronUp } from 'lucide-react';
 import { Badge, Button, ListRow, SettingsList, SettingsItem, Switch, Spinner, Tooltip } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
@@ -38,39 +38,50 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
     // Backend (entity-manager) rejects activate/deactivate for other roles with 403.
     const canManage = hasAnyRole(['PlatformAdmin', 'TenantAdmin']);
 
-    const [activations, setActivations] = useState<Record<string, ParcelModuleActivation>>({});
+    // What was loaded is kept with the parcel it belongs to: another parcel starts empty.
+    const [loaded, setLoaded] = useState<{ parcelId: string; byModule: Record<string, ParcelModuleActivation> } | null>(null);
+    const activations = loaded?.parcelId === parcelId ? loaded.byModule : {};
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
-    const [busyModuleId, setBusyModuleId] = useState<string | null>(null);
+    // A change in progress belongs to the parcel it was asked for.
+    const [busy, setBusy] = useState<{ parcelId: string; moduleId: string } | null>(null);
+    // The parcel on screen and its latest load: an answer for anything else is dropped,
+    // so one parcel never shows the state of another.
+    const shownParcel = useRef(parcelId);
+    const latestLoad = useRef(0);
 
     // Only tenant-installed modules that declare a setup_parcel_url support
     // per-parcel activation (contract: entity-manager parcel_activation.dispatch_to_module).
     const activatableModules = modules.filter((m) => !!m.metadata?.setup_parcel_url);
 
     const loadActivations = useCallback(async () => {
-        if (!parcelId) return;
+        if (!parcelId || shownParcel.current !== parcelId) return;
+        const load = ++latestLoad.current;
+        const current = () => shownParcel.current === parcelId && latestLoad.current === load;
         setLoading(true);
         setLoadError(false);
         try {
             const rows = await parcelApi.getParcelModules(parcelId);
+            if (!current()) return;
             const map: Record<string, ParcelModuleActivation> = {};
             rows.forEach((row) => { map[row.module_id] = row; });
-            setActivations(map);
+            setLoaded({ parcelId, byModule: map });
         } catch (err) {
             logger.warn('[ParcelModulesPanel] Failed to load parcel modules:', err);
-            setLoadError(true);
+            if (current()) setLoadError(true);
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }, [parcelId]);
 
     useEffect(() => {
+        shownParcel.current = parcelId;
         loadActivations();
-    }, [loadActivations]);
+    }, [parcelId, loadActivations]);
 
     const handleToggle = async (moduleId: string, moduleLabel: string, nextEnabled: boolean) => {
-        setBusyModuleId(moduleId);
+        setBusy({ parcelId, moduleId });
         try {
             const result = nextEnabled
                 ? await parcelApi.activateParcelModule(parcelId, moduleId)
@@ -84,7 +95,7 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
             toast.error(t('parcelModules.setupFailed', { module: moduleLabel }));
         } finally {
             await loadActivations();
-            setBusyModuleId(null);
+            setBusy((now) => (now?.parcelId === parcelId && now.moduleId === moduleId ? null : now));
         }
     };
 
@@ -136,7 +147,7 @@ export const ParcelModulesPanel: React.FC<ParcelModulesPanelProps> = ({ parcelId
                                 // the user asked to activate it but it didn't work;
                                 // showing ON next to the error badge reads as broken.
                                 const enabled = (activation?.enabled ?? false) && status !== 'error';
-                                const isBusy = busyModuleId === m.id;
+                                const isBusy = busy?.parcelId === parcelId && busy.moduleId === m.id;
                                 const label = moduleLabel(m, language);
 
                                 const badge = status ? (
