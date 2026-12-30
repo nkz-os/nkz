@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 import psycopg2
 import requests
 from flask import Blueprint, jsonify, request
+from prometheus_client import Counter
 from psycopg2.extras import RealDictCursor
 
 from common.active_tenants import ACTIVE_TENANT_IDS_SQL
@@ -46,6 +47,20 @@ DEFAULT_TENANT = 'platform'
 # Readings of one device are written in arrival order: gunicorn threads would otherwise let
 # an older reading land last and stay as the current value.
 _device_turns = EntityTurns()
+
+# Bounds of a device's turn. The profile read inside it: connect and statement timeouts (it had
+# none). The wait for the turn: a reading that waited longer is written without its turn, counted
+# and logged, so one handler that hangs cannot hold every later reading of its device, each on a
+# gunicorn thread, until the API stops. The wait is above what a holder's bounded steps take (the
+# read, PROFILE_READ_*, two queries; the broker batch, one POST with the SDK's 30 s), so it only
+# fires when one hangs.
+PROFILE_READ_CONNECT_TIMEOUT_SECONDS = 5
+PROFILE_READ_STATEMENT_TIMEOUT_MS = 5000
+DEVICE_TURN_WAIT_SECONDS = 50
+DEVICE_TURN_TIMEOUTS = Counter(
+    'entity_manager_device_turn_timeouts_total',
+    'Device readings written without their turn: the wait for the one ahead passed its bound.',
+)
 
 
 # ── Subscription management ──────────────────────────────────────────
@@ -169,9 +184,10 @@ def _read_dm_writer_and_profile(
     if not POSTGRES_URL or not profile_code:
         return 'em', None
     try:
-        conn = psycopg2.connect(POSTGRES_URL)
+        conn = psycopg2.connect(POSTGRES_URL, connect_timeout=PROFILE_READ_CONNECT_TIMEOUT_SECONDS)
         try:
             cur = conn.cursor(cursor_factory=RealDictCursor)
+            cur.execute(f"SET statement_timeout = '{PROFILE_READ_STATEMENT_TIMEOUT_MS}ms'")
             writer = 'em'
             try:
                 cur.execute('SAVEPOINT dm_writer_read')
@@ -326,7 +342,14 @@ def handle_device_measurement_notification():
     handled = 0
     for entity in entities:
         if entity.get('type') in ('Device', 'ManufacturingMachine'):
-            with _device_turns.hold((tenant_id, entity.get('id'))):
+            with _device_turns.hold((tenant_id, entity.get('id')), timeout=DEVICE_TURN_WAIT_SECONDS) as in_turn:
+                if not in_turn:
+                    DEVICE_TURN_TIMEOUTS.inc()
+                    logger.warning(
+                        'device_turn_wait_timeout tenant=%s entity=%s waited_s=%s: written without its '
+                        'turn, an older reading of this device may land after it',
+                        tenant_id, entity.get('id'), DEVICE_TURN_WAIT_SECONDS,
+                    )
                 if _handle_device_measurement_notification(tenant_id, entity):
                     handled += 1
 
