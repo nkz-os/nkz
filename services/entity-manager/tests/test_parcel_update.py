@@ -61,7 +61,10 @@ def _resp(status):
 @pytest.fixture
 def orion():
     calls = {"patch": MagicMock(return_value=_resp(204)), "delete": MagicMock(return_value=_resp(204))}
-    with patch.object(entities.requests, "patch", calls["patch"]), \
+    stored = _resp(200)
+    stored.json.return_value = {"id": PARCEL, "type": "AgriParcel"}
+    with patch.object(entities.requests, "get", MagicMock(return_value=stored)), \
+            patch.object(entities.requests, "patch", calls["patch"]), \
             patch.object(entities.requests, "delete", calls["delete"]), \
             patch.object(entities, "inject_fiware_headers", lambda h, *a, **kw: dict(h)):
         yield calls

@@ -20,6 +20,7 @@ from common.auth_middleware import require_auth, inject_fiware_headers
 from common.api_errors import internal_error
 from db_helper import get_db_connection_with_tenant, return_db_connection, get_db_connection_simple
 from ngsi_read_guard import valid_identifier, valid_name
+from parcel_guard import PARCEL_TYPE, local_name
 from helpers.route_identifiers import is_stored_entity_id
 from helpers.geometry import geometry_area_ha
 
@@ -860,6 +861,45 @@ def _parcel_attribute_errors(attributes: dict, remove: list) -> Optional[tuple]:
     return None
 
 
+def _route_parcel_urn(parcel_id: str) -> str:
+    """The entity id a parcel route names, by UUID or as given."""
+    return _parcel_urn(parcel_id) if _UUID_RE.match(parcel_id) else parcel_id
+
+
+def _not_a_parcel(tenant: str, entity_id: str) -> Optional[tuple]:
+    """(message, status) unless the tenant stores this id as an AgriParcel; None when it does.
+
+    The stored type decides, whatever the shape of the id. An unreadable broker refuses the write.
+    """
+    try:
+        resp = requests.get(
+            f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}",
+            params={"options": "keyValues"},
+            headers=inject_fiware_headers({"Accept": "application/json"}, tenant),
+            timeout=10,
+        )
+        if resp.status_code == 404:
+            return "Parcel not found", 404
+        if resp.status_code == 400:
+            return "Invalid parcel id", 400
+        stored = resp.json().get("type") if resp.status_code == 200 else None
+    except (requests.RequestException, ValueError, AttributeError) as e:
+        logger.error("Parcel lookup failed: tenant=%s parcel=%s: %s", tenant, entity_id, e)
+        return "Parcel could not be checked", 502
+    if stored == PARCEL_TYPE:
+        return None
+    if stored is None:
+        logger.error("Parcel lookup failed: tenant=%s parcel=%s status=%s", tenant, entity_id, resp.status_code)
+        return "Parcel could not be checked", 502
+    if isinstance(stored, str) and local_name(stored) == PARCEL_TYPE:
+        # The platform @context was not applied; without it the child zones are not found either.
+        logger.error("Parcel type not compacted, check CONTEXT_URL: tenant=%s parcel=%s type=%s",
+                     tenant, entity_id, stored)
+        return "Parcel could not be checked", 502
+    logger.warning("Parcel route refused: tenant=%s entity=%s type=%s", tenant, entity_id, stored)
+    return "Not an AgriParcel", 400
+
+
 @entities_bp.route('/entities/parcels/<parcel_id>', methods=['PATCH'])
 @require_auth
 def update_parcel(parcel_id: str):
@@ -873,11 +913,7 @@ def update_parcel(parcel_id: str):
     tenant = g.tenant
     data = request.json or {}
 
-    # Resolve full URN if short UUID given
-    if _UUID_RE.match(parcel_id):
-        entity_id = _parcel_urn(parcel_id)
-    else:
-        entity_id = parcel_id
+    entity_id = _route_parcel_urn(parcel_id)
 
     # Build attribute fragment
     attrs = {}
@@ -909,6 +945,10 @@ def update_parcel(parcel_id: str):
 
     if not attrs and not remove:
         return jsonify({"error": "No attributes to update"}), 400
+
+    problem = _not_a_parcel(tenant, entity_id)
+    if problem:
+        return jsonify({"error": problem[0]}), problem[1]
 
     entity_url = f"{ORION_URL}/ngsi-ld/v1/entities/{entity_id}"
     if attrs:
@@ -944,10 +984,10 @@ def delete_parcel(parcel_id: str):
     """Delete an AgriParcel and cascade to its child zones."""
     tenant = g.tenant
 
-    if _UUID_RE.match(parcel_id):
-        entity_id = _parcel_urn(parcel_id)
-    else:
-        entity_id = parcel_id
+    entity_id = _route_parcel_urn(parcel_id)
+    problem = _not_a_parcel(tenant, entity_id)
+    if problem:
+        return jsonify({"error": problem[0]}), problem[1]
 
     headers = inject_fiware_headers({}, tenant)
 

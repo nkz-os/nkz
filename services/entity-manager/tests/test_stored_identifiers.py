@@ -65,7 +65,7 @@ def _paths(mock):
 @pytest.mark.parametrize("stored", STORED)
 def test_only_well_formed_zone_ids_are_deleted_with_their_parcel(stored):
     zones = [{"id": GOOD}, {"id": stored}]
-    get = MagicMock(return_value=_resp(200, zones))
+    get = MagicMock(side_effect=[_resp(200, {"id": PARCEL, "type": "AgriParcel"}), _resp(200, zones)])
     delete = MagicMock(return_value=_resp(204))
     with patch.object(entities.requests, "get", get), patch.object(entities.requests, "delete", delete), \
             patch.object(entities, "inject_fiware_headers", lambda h, *a, **kw: dict(h)):
