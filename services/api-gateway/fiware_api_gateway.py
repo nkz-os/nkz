@@ -3249,7 +3249,9 @@ def proxy_geocode():
     payload = validate_jwt_token(token)
     if not payload:
         return jsonify({"error": "Invalid token"}), 401
-    tenant = extract_tenant_id(payload) or request.headers.get("X-Tenant-ID", "platform")
+    tenant = extract_tenant_id(payload)
+    if not tenant:
+        return jsonify({"error": "Tenant not present in token"}), 403
     if not rate_limit(tenant):
         return jsonify({"error": "Rate limit exceeded"}), 429
     q = request.args.get("q", "").strip()
@@ -4375,10 +4377,14 @@ def proxy_weather_requests(subpath):
         )
         return jsonify({"error": "Missing or invalid authorization header"}), 401
 
-    # Use tenant from token if available, otherwise use X-Tenant-ID header or default
+    # The tenant comes only from the validated token; a client header is never
+    # trusted, because the gateway signs whatever tenant it forwards.
     if not tenant:
-        tenant = request.headers.get("X-Tenant-ID", "platform")
-        logger.info(f"Using tenant from X-Tenant-ID header or default: {tenant}")
+        if subpath != "municipalities/search":
+            return jsonify({"error": "Tenant not present in token"}), 403
+        # municipalities/search serves shared data: answer it as anonymous.
+        tenant = "platform"
+        token = None
 
     # Rate limit
     if not rate_limit(tenant):
