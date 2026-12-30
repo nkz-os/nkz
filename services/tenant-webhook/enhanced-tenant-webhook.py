@@ -1713,7 +1713,7 @@ class EnhancedTenantWebhookService:
                     cur.execute(
                         """
                         SELECT id FROM api_keys
-                        WHERE tenant_id = %s AND key_type = 'tenant' AND is_active = true
+                        WHERE tenant_id = %s AND key_type IS DISTINCT FROM 'pat' AND is_active = true
                         LIMIT 1
                     """,
                         (tenant_id,),
@@ -2953,6 +2953,20 @@ PAT_MANAGER_ROLES = frozenset({"TenantAdmin", "PlatformAdmin"})
 
 def _may_manage_pats() -> bool:
     return any(role in PAT_MANAGER_ROLES for role in (getattr(g, "roles", None) or []))
+
+
+def _revoke_user_pats(cursor, user_sub: str) -> int:
+    """Deactivate the personal access tokens a user created; returns how many.
+
+    The caller commits. Tokens without a recorded creator are not matched.
+    """
+    cursor.execute(
+        "UPDATE api_keys SET is_active = false, updated_at = CURRENT_TIMESTAMP "
+        "WHERE key_type = 'pat' AND is_active = true AND created_by_sub = %s",
+        (user_sub,),
+    )
+    count = cursor.rowcount
+    return count if isinstance(count, int) and count > 0 else 0
 
 
 @app.route("/api/tenant/api-keys", methods=["GET"])
@@ -4976,6 +4990,24 @@ def delete_user_directly(user_id: str):
             return jsonify({"error": "User not found"}), 404
 
         user_email = user_response.json().get("email")
+
+        # Revoke the user's personal access tokens first: if this fails, the
+        # user is not deleted, so no token outlives its creator.
+        conn = webhook_service.get_db_connection()
+        if not conn:
+            return jsonify({"error": "Database connection error"}), 500
+        try:
+            cursor = conn.cursor()
+            revoked = _revoke_user_pats(cursor, user_id)
+            conn.commit()
+            cursor.close()
+        except Exception as e:
+            conn.rollback()
+            logger.error("Revoking access tokens before user deletion failed: %s", e)
+            return jsonify({"error": "Failed to revoke the user's access tokens"}), 500
+        finally:
+            conn.close()
+        logger.info("Revoked %d personal access tokens of a deleted user", revoked)
 
         # Delete from Keycloak
         delete_response = requests.delete(user_url, headers=headers, timeout=10)
