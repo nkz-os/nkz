@@ -62,24 +62,38 @@ def get_weather_locations(
         return JSONResponse({"error": "Database error"}, status_code=500)
 
 
+# Default search radius when the caller sends none. Beyond it a centroid of the
+# catalog is not a credible answer for "which municipality is this point in".
+DEFAULT_MUNICIPALITY_RADIUS_KM = 25.0
+MAX_MUNICIPALITY_RADIUS_KM = 200.0
+# catalog_municipalities is keyed by the Spanish INE code: every row is in Spain.
+CATALOG_COUNTRY_CODE = "ES"
+
+
 @router.get("/municipality/near")
 def get_nearest_municipality(
     tenant_id: str = Depends(require_auth_optional),
-    latitude: Optional[float] = Query(None),
-    longitude: Optional[float] = Query(None),
-    max_distance_km: float = Query(50.0),
+    latitude: Optional[float] = Query(None, ge=-90, le=90),
+    longitude: Optional[float] = Query(None, ge=-180, le=180),
+    max_distance_km: float = Query(
+        DEFAULT_MUNICIPALITY_RADIUS_KM, gt=0, le=MAX_MUNICIPALITY_RADIUS_KM
+    ),
 ):
-    """Get nearest municipality to given coordinates.
+    """Nearest catalog municipality within ``max_distance_km`` of the coordinates.
 
-    Nearest municipality of the full catalog (centroid lat/lon), independent of
-    any weather data. ``max_distance_km`` is accepted for backwards
-    compatibility and ignored: a parcel far from any centroid still resolves to
-    a municipality instead of a hard 404 (which the host logs as an error).
+    Returns ``{"municipality": {...}}`` with ``country_code`` when a catalog
+    centroid lies within the radius, and ``{"municipality": null}`` (200) when
+    none does: no municipality is known for that point.
+
+    Known limit: the catalog holds Spanish municipalities only and the match is
+    by distance to the municipality centroid, not by boundary. A point outside
+    Spain but within the radius of a Spanish centroid (e.g. near the Pyrenean
+    border) still resolves to that Spanish municipality.
     """
     if not tenant_id:
         tenant_id = SHARED_TENANT
 
-    if not latitude or not longitude:
+    if latitude is None or longitude is None:
         return JSONResponse(
             {"error": "latitude and longitude are required"}, status_code=400
         )
@@ -89,32 +103,36 @@ def get_nearest_municipality(
             cur = conn.cursor(cursor_factory=RealDictCursor)
             cur.execute(
                 """
+                WITH p AS (
+                    SELECT ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography AS g
+                )
                 SELECT
                     ine_code, name, province, autonomous_community,
                     latitude, longitude,
                     ST_Distance(
                         ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography,
-                        ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+                        p.g
                     ) / 1000.0 as distance_km
-                FROM catalog_municipalities
+                FROM catalog_municipalities, p
                 WHERE latitude IS NOT NULL AND longitude IS NOT NULL
-                ORDER BY ST_Distance(
-                    ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography,
-                    ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
-                )
+                  AND ST_DWithin(
+                        ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography,
+                        p.g,
+                        %s * 1000.0
+                  )
+                ORDER BY distance_km
                 LIMIT 1
                 """,
-                (longitude, latitude, longitude, latitude),
+                (longitude, latitude, max_distance_km),
             )
             municipality = cur.fetchone()
             cur.close()
 
-        if municipality:
-            return {"municipality": dict(municipality)}
-        return JSONResponse(
-            {"error": "No municipality found"},
-            status_code=404,
-        )
+        if not municipality:
+            return {"municipality": None}
+        result = dict(municipality)
+        result["country_code"] = CATALOG_COUNTRY_CODE
+        return {"municipality": result}
     except Exception as e:
         logger.error(f"Error finding nearest municipality: {e}")
         return JSONResponse({"error": "Database error"}, status_code=500)
