@@ -550,7 +550,7 @@
         "desc": "For cooperatives, large estates and institutions.",
         "feat1": "Unlimited hectares and users",
         "feat2": "All modules (AI, LiDAR, etc.)",
-        "feat3": "Dedicated tenant isolation",
+        "feat3": "Dedicated isolation per organisation",
         "feat4": "SLA and account manager",
         "cta": "Contact sales"
       },

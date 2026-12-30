@@ -23,8 +23,9 @@ vi.mock('@/components/attribution/NkzAttribution', () => ({ NkzAttribution: () =
 import { CommercialLanding } from '../CommercialLanding';
 
 const LOCALES = ['es', 'en', 'ca', 'eu', 'fr', 'pt'];
-const landingTexts = (locale: string): Record<string, string> =>
-  JSON.parse(readFileSync(resolve(__dirname, `../../../../public/locales/${locale}/common.json`), 'utf8')).landing_v2;
+const common = (locale: string) =>
+  JSON.parse(readFileSync(resolve(__dirname, `../../../../public/locales/${locale}/common.json`), 'utf8'));
+const landingTexts = (locale: string): Record<string, string> => common(locale).landing_v2;
 
 describe('CommercialLanding', () => {
   beforeEach(() => { navigate.mockClear(); login.mockClear(); toggleTheme.mockClear(); });
@@ -58,6 +59,7 @@ describe('CommercialLanding', () => {
     for (const [key, value] of Object.entries(texts)) {
       expect(`${key}: ${value}`).not.toMatch(/tenant/i);
     }
+    expect(JSON.stringify(common(locale).landing.pricing)).not.toMatch(/tenant|locataire/i);
     for (const key of ['hero_h1', 'hero_sub', 'hero_cta_primary', 'cta_final_h2', 'cta_final_primary', 'opencore_cloud_cta']) {
       expect(texts[key]?.length ?? 0).toBeGreaterThan(5);
     }
