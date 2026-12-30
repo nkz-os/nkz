@@ -372,6 +372,11 @@
     "entities_summary": "{{parcels}} parcelas · {{sensors}} sensores · {{robots}} robots",
     "updated_at": "Actualizado {{time}}",
     "view_all_entities": "Ver todas las entidades",
+    "first_parcel": {
+      "title": "Crea tu primera parcela",
+      "body": "Dibuja el contorno de tu parcela en el mapa. A partir de ella verás el tiempo, el cultivo y tus sensores.",
+      "action": "Crear parcela"
+    },
     "no_parcels": "No hay parcelas registradas",
     "add_parcel": "Añadir parcela",
     "crop_not_specified": "Cultivo no especificado",
@@ -1568,6 +1573,9 @@
     "register_success_title": "¡Registro Completado!",
     "register_success_message": "Tu cuenta de prueba ha sido creada con éxito. Recibirás un correo con los detalles.",
     "org_id": "ID de Organización",
+    "organization": "Organización",
+    "show_api_key": "Mostrar la clave de API",
+    "api_key_notice": "Solo hace falta para conectar dispositivos o programas. Guárdala si la vas a usar: esta pantalla no se vuelve a mostrar.",
     "register_title": "Prueba 45 días Gratis",
     "register_subtitle": "Únete a Nekazari y digitaliza tu explotación hoy mismo.",
     "title": "NKZ",

@@ -6,13 +6,17 @@ import { CheckCircle } from 'lucide-react';
 
 interface StepSuccessProps {
   success: ActivationResponse;
+  /** What the person typed as the name of their organisation. */
+  organizationName: string;
   isCodePath: boolean;
   onLogin: () => void;
 }
 
-export const StepSuccess: React.FC<StepSuccessProps> = ({ success, isCodePath, onLogin }) => {
+export const StepSuccess: React.FC<StepSuccessProps> = ({ success, organizationName, isCodePath, onLogin }) => {
   const { t } = useI18n();
   const [countdown, setCountdown] = useState(3);
+  // The key is for devices and programs; most people never need it, so it stays folded.
+  const [keyShown, setKeyShown] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -50,20 +54,29 @@ export const StepSuccess: React.FC<StepSuccessProps> = ({ success, isCodePath, o
           {t('activation.account_details') || 'Your Account Details'}
         </h3>
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <p className="text-nkz-xs text-nkz-text-muted">
-              {t('activation.org_id') || 'Organization ID'}
-            </p>
-            <p className="text-nkz-sm font-mono text-nkz-text-primary">{success.tenant_id}</p>
-          </div>
+          {organizationName.trim() !== '' && (
+            <div>
+              <p className="text-nkz-xs text-nkz-text-muted">{t('activation.organization')}</p>
+              <p className="text-nkz-sm font-medium text-nkz-text-primary break-words">{organizationName}</p>
+            </div>
+          )}
           <div>
             <p className="text-nkz-xs text-nkz-text-muted">{t('activation.plan') || 'Plan'}</p>
             <p className="text-nkz-sm font-medium text-nkz-text-primary capitalize">{success.plan}</p>
           </div>
           {success.api_key && (
             <div className="col-span-2">
-              <p className="text-nkz-xs text-nkz-text-muted">{t('activation.api_key') || 'API Key'}</p>
-              <p className="text-nkz-xs font-mono text-nkz-text-secondary break-all">{success.api_key}</p>
+              {keyShown ? (
+                <>
+                  <p className="text-nkz-xs text-nkz-text-muted">{t('activation.api_key')}</p>
+                  <p className="text-nkz-xs font-mono text-nkz-text-secondary break-all">{success.api_key}</p>
+                </>
+              ) : (
+                <Button variant="ghost" size="sm" onClick={() => setKeyShown(true)}>
+                  {t('activation.show_api_key')}
+                </Button>
+              )}
+              <p className="mt-1 text-nkz-xs text-nkz-text-muted">{t('activation.api_key_notice')}</p>
             </div>
           )}
           {success.expires_at && (

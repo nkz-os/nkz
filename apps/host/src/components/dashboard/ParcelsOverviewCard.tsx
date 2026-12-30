@@ -7,9 +7,10 @@ import { Button } from '@nekazari/ui-kit';
 
 interface ParcelsOverviewCardProps {
   parcels: Parcel[];
+  onAdd: () => void;
 }
 
-export const ParcelsOverviewCard: React.FC<ParcelsOverviewCardProps> = ({ parcels }) => {
+export const ParcelsOverviewCard: React.FC<ParcelsOverviewCardProps> = ({ parcels, onAdd }) => {
   const { t } = useI18n();
 
   return (
@@ -26,7 +27,7 @@ export const ParcelsOverviewCard: React.FC<ParcelsOverviewCardProps> = ({ parcel
           <div className="text-center py-12">
             <MapPin className="w-16 h-16 text-nkz-border mx-auto mb-4" />
             <p className="text-nkz-muted mb-4">{t('dashboard.no_parcels')}</p>
-            <Button className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition flex items-center gap-2 mx-auto">
+            <Button onClick={onAdd} className="px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition flex items-center gap-2 mx-auto">
               <Plus className="w-4 h-4" />
               {t('dashboard.add_parcel')}
             </Button>

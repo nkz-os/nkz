@@ -426,6 +426,11 @@
     "entities_summary": "{{parcels}} parcelas · {{sensors}} sensores · {{robots}} robôs",
     "updated_at": "Atualizado {{time}}",
     "view_all_entities": "Ver todas as entidades",
+    "first_parcel": {
+      "title": "Crie a sua primeira parcela",
+      "body": "Desenhe o contorno da sua parcela no mapa. A partir dela verá o tempo, a cultura e os seus sensores.",
+      "action": "Criar parcela"
+    },
     "no_parcels": "Sem parcelas registadas",
     "add_parcel": "Adicionar parcela",
     "crop_not_specified": "Cultura não especificada",
@@ -1622,6 +1627,9 @@
     "register_success_title": "Registo concluído!",
     "register_success_message": "A sua conta de teste foi criada com sucesso. Receberá um e-mail com os detalhes.",
     "org_id": "ID da organização",
+    "organization": "Organização",
+    "show_api_key": "Mostrar a chave de API",
+    "api_key_notice": "Só é necessária para ligar dispositivos ou programas. Guarde-a se a for usar: este ecrã não volta a ser mostrado.",
     "register_title": "Experimente grátis durante 45 dias",
     "register_subtitle": "Junte-se à Nekazari e digitalize a sua exploração hoje mesmo.",
     "account_details": "Detalhes da sua conta",

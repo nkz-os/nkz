@@ -20,6 +20,8 @@ import { AgriculturalMachinesCard } from '@/components/dashboard/AgriculturalMac
 import { LivestockCard } from '@/components/dashboard/LivestockCard';
 import { WeatherStationsCard } from '@/components/dashboard/WeatherStationsCard';
 import { ParcelsOverviewCard } from '@/components/dashboard/ParcelsOverviewCard';
+import { FirstParcelCard } from '@/components/dashboard/FirstParcelCard';
+import { showFirstParcelCard } from '@/components/dashboard/firstParcel';
 import { useDashboardData, type DashboardCall } from '@/hooks/dashboard/useDashboardData';
 import { LoadFailedCard, RefreshFailedNote } from '@/components/dashboard/LoadFailedCard';
 import { getExpirationAlert } from '@/utils/keycloakHelpers';
@@ -61,6 +63,8 @@ export const DashboardImproved: React.FC = () => {
     setWizardInitialType(entityType);
     setShowEntityWizard(true);
   }, []);
+
+  const createParcel = useCallback(() => openWizard('AgriParcel'), [openWizard]);
 
   const activeRobots = robots.filter(r => r.status?.value === 'working').length;
 
@@ -115,6 +119,11 @@ export const DashboardImproved: React.FC = () => {
 
         {/* ── Tenant header ──────────────────────────────────────────────── */}
         <TenantInfoWidget weather={currentWeather} onRetryWeather={retryWeather} />
+
+        {/* ── First step for an account with no parcel ───────────────────── */}
+        {showFirstParcelCard({ isLoading, loaded: loaded.parcels, failed: failed.parcels, parcels: parcels.length }) && (
+          <FirstParcelCard onCreate={createParcel} />
+        )}
 
         {/* ── KPI row ────────────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -228,7 +237,7 @@ export const DashboardImproved: React.FC = () => {
             <LoadFailedCard title={t('dashboard.registered_parcels')} onRetry={retryFailed} />
           ) : (
             <div>
-              <ParcelsOverviewCard parcels={parcels} />
+              <ParcelsOverviewCard parcels={parcels} onAdd={createParcel} />
               {stale('parcels') && <RefreshFailedNote onRetry={retryFailed} />}
             </div>
           )}

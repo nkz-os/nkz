@@ -426,6 +426,11 @@
     "entities_summary": "{{parcels}} parcelles · {{sensors}} capteurs · {{robots}} robots",
     "updated_at": "Mis à jour {{time}}",
     "view_all_entities": "Voir toutes les entités",
+    "first_parcel": {
+      "title": "Créez votre première parcelle",
+      "body": "Dessinez le contour de votre parcelle sur la carte. À partir d'elle, vous verrez la météo, la culture et vos capteurs.",
+      "action": "Créer la parcelle"
+    },
     "no_parcels": "Aucune parcelle enregistrée",
     "add_parcel": "Ajouter une parcelle",
     "crop_not_specified": "Culture non précisée",
@@ -1622,6 +1627,9 @@
     "register_success_title": "Inscription terminée !",
     "register_success_message": "Votre compte d’essai a été créé avec succès. Vous recevrez un e-mail avec les détails.",
     "org_id": "ID de l’organisation",
+    "organization": "Organisation",
+    "show_api_key": "Afficher la clé d'API",
+    "api_key_notice": "Elle ne sert qu'à connecter des appareils ou des programmes. Conservez-la si vous comptez l'utiliser : cet écran ne s'affiche plus ensuite.",
     "register_title": "Essayez gratuitement pendant 45 jours",
     "register_subtitle": "Rejoignez Nekazari et numérisez votre exploitation dès aujourd’hui.",
     "account_details": "Détails de votre compte",
