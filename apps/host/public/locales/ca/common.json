@@ -2367,7 +2367,8 @@
       "title": "Veure al mapa",
       "show": "Mostra {{module}}",
       "hide": "Amaga {{module}}",
-      "options": "Opcions de capa"
+      "options": "Opcions de capa",
+      "hidden": "Ocults ({{n}})"
     }
   },
   "entities": {

@@ -2313,7 +2313,8 @@
       "title": "Ver en el mapa",
       "show": "Mostrar {{module}}",
       "hide": "Ocultar {{module}}",
-      "options": "Opciones de capa"
+      "options": "Opciones de capa",
+      "hidden": "Ocultos ({{n}})"
     }
   },
   "entities": {

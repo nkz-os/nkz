@@ -2314,7 +2314,8 @@
       "title": "Mapan ikusi",
       "show": "Erakutsi {{module}}",
       "hide": "Ezkutatu {{module}}",
-      "options": "Geruzaren aukerak"
+      "options": "Geruzaren aukerak",
+      "hidden": "Ezkutatuta ({{n}})"
     }
   },
   "entities": {

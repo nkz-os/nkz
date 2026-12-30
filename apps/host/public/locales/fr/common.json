@@ -2367,7 +2367,8 @@
       "title": "Afficher sur la carte",
       "show": "Afficher {{module}}",
       "hide": "Masquer {{module}}",
-      "options": "Options de couche"
+      "options": "Options de couche",
+      "hidden": "Masqués ({{n}})"
     }
   },
   "entities": {

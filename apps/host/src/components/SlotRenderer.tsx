@@ -16,6 +16,7 @@ import type { SlotType, SlotWidgetDefinition } from '@nekazari/sdk';
 import { useModules, ModuleDefinition } from '@/context/ModuleContext';
 import { Loader2 } from 'lucide-react';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
+import { ModulePanelBox, ModulePanelSettled } from './viewer/ModulePanelBox';
 import { logger } from '@/utils/logger';
 
 
@@ -33,6 +34,8 @@ interface SlotRendererProps {
     resetKeys?: any[];
     /** Render only the widgets of this module */
     moduleId?: string;
+    /** Give each module one way to be hidden next to its widgets (context panel only) */
+    moduleChrome?: boolean;
 }
 
 /** Loading fallback for lazy-loaded widgets */
@@ -154,6 +157,7 @@ const RemoteSlotWidget: React.FC<{
                 <div className="p-3 bg-nkz-danger-soft border border-red-200 rounded-lg text-sm text-nkz-danger-strong">
                     Failed to load {widget.component}: {error.message}
                 </div>
+                <ModulePanelSettled />
             </ModuleErrorBoundary>
         );
     }
@@ -169,6 +173,7 @@ const RemoteSlotWidget: React.FC<{
         >
             <Suspense fallback={<WidgetLoadingFallback />}>
                 <Component {...widgetProps} />
+                <ModulePanelSettled />
             </Suspense>
         </ModuleErrorBoundary>
     );
@@ -206,6 +211,7 @@ const WidgetRenderer: React.FC<{
             >
                 <Suspense fallback={<WidgetLoadingFallback />}>
                     <Component {...widgetProps} />
+                    <ModulePanelSettled />
                 </Suspense>
             </ModuleErrorBoundary>
         );
@@ -243,6 +249,7 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
     additionalProps,
     resetKeys,
     moduleId: onlyModuleId,
+    moduleChrome = false,
 }) => {
     const slotRegistry = useSlotRegistryOptional();
     const { modules } = useModules();
@@ -317,6 +324,11 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
                     {widgetsContent}
                 </ModuleProvider>
             );
+        }
+
+        // The host's own widgets are not a module the user can hide.
+        if (moduleChrome && module && moduleId !== 'core') {
+            contentToWrap = <ModulePanelBox module={module}>{contentToWrap}</ModulePanelBox>;
         }
 
         return (

@@ -2313,7 +2313,8 @@
       "title": "Show on the map",
       "show": "Show {{module}}",
       "hide": "Hide {{module}}",
-      "options": "Layer options"
+      "options": "Layer options",
+      "hidden": "Hidden ({{n}})"
     }
   },
   "entities": {
