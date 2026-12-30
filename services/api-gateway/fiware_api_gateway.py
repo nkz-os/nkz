@@ -4383,12 +4383,13 @@ def proxy_weather_requests(subpath):
         if subpath != "municipalities/search":
             logger.warning(f"Token without tenant refused on /api/weather/{subpath}")
             return jsonify({"error": "Tenant not present in token"}), 403
-        # municipalities/search serves shared data: answer it as anonymous.
-        tenant = "platform"
+        # municipalities/search serves shared data: answer it as anonymous,
+        # rate-limited per client address, never in a real tenant's bucket.
+        tenant = None
         token = None
 
     # Rate limit
-    if not rate_limit(tenant):
+    if not rate_limit(tenant or f"anonymous:{request.remote_addr or 'unknown'}"):
         logger.warning(
             f"Rate limit exceeded for tenant {tenant} on /api/weather/{subpath}"
         )
@@ -4403,10 +4404,9 @@ def proxy_weather_requests(subpath):
         target_url = f"{WEATHER_API_URL}/api/weather/{subpath}"
 
         # Prepare headers for entity-manager
-        headers = {
-            "Content-Type": request.content_type or "application/json",
-            "X-Tenant-ID": tenant,
-        }
+        headers = {"Content-Type": request.content_type or "application/json"}
+        if tenant:
+            headers["X-Tenant-ID"] = tenant
         # Only add Authorization header if we have a valid token
         if token:
             headers["Authorization"] = f"Bearer {token}"
@@ -4527,7 +4527,8 @@ def proxy_jd_connect():
 
 def _forward_jd(inject_signature: bool):
     """Forward /api/jd/* to nkz-module-jd-connect backend."""
-    tenant = request.headers.get("X-Tenant-ID", "")
+    tenant = ""
+    payload = None
     token = get_request_token()
 
     if inject_signature:
@@ -4544,13 +4545,14 @@ def _forward_jd(inject_signature: bool):
         if not rate_limit(tenant):
             return jsonify({"error": "Rate limit exceeded"}), 429
 
-    headers = {
-        "Content-Type": request.content_type or "application/json",
-        "X-Tenant-ID": tenant,
-        "X-User-ID": request.headers.get("X-User-ID", ""),
-    }
-    if token:
+    headers = {"Content-Type": request.content_type or "application/json"}
+    if inject_signature:
+        # Identity comes from the validated token, never from client headers.
+        headers["X-Tenant-ID"] = tenant
+        headers["X-User-ID"] = str(payload.get("sub") or "")
         headers["Authorization"] = f"Bearer {token}"
+    # The public OAuth callback forwards no client identity: the module takes
+    # the tenant from the signed OAuth state only.
     if inject_signature and KEYCLOAK_AUTH_AVAILABLE:
         try:
             signature = generate_hmac_signature(token, tenant)
