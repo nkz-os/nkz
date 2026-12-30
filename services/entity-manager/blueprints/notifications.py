@@ -86,6 +86,11 @@ PROFILE_READ_FAILURES = Counter(
     'entity_manager_profile_read_failures_total',
     'Device readings dropped because their sensor profile could not be read (not: had none).',
 )
+DM_WRITER_READ_FAILURES = Counter(
+    'entity_manager_dm_writer_read_failures_total',
+    'Device readings whose writer could not be read: written by entity-manager, a duplicate of the '
+    "IoT Agent's is preferred to a hole.",
+)
 # The answer to a notification whose profile could not be read. 2xx: the broker never redelivers,
 # so a non-2xx recovers nothing, and three in a row pause the subscription for every device of the
 # tenant (see the note on the broker above). The drop is counted and logged instead.
@@ -94,6 +99,12 @@ PROFILE_READ_FAILED_STATUS = 200
 
 class ProfileReadError(Exception):
     """The sensor profile could not be read (timeout, connection, query): not the same as none."""
+
+
+def _db_error(exc: Exception) -> str:
+    """Class and SQLSTATE of a database error, never its text: libpq quotes pieces of a malformed
+    connection string in its messages, password included."""
+    return f"{type(exc).__name__} sqlstate={getattr(exc, 'pgcode', None) or '-'}"
 
 
 # ── Subscription management ──────────────────────────────────────────
@@ -238,9 +249,10 @@ def _read_dm_writer_and_profile(
                 if row and row['dm_writer'] == 'iota':
                     writer = 'iota'
             except Exception as e:
+                DM_WRITER_READ_FAILURES.inc()
                 logger.warning(
-                    'Could not read dm_writer for %s (tenant=%s), treating as em: %s',
-                    entity_id, tenant_id, e,
+                    'dm_writer_read_failed tenant=%s entity=%s error=%s: written by entity-manager',
+                    tenant_id, entity_id, _db_error(e),
                 )
                 cur.execute('ROLLBACK TO SAVEPOINT dm_writer_read')
             if writer == 'iota':
@@ -262,7 +274,7 @@ def _read_dm_writer_and_profile(
         finally:
             conn.close()
     except Exception as e:
-        raise ProfileReadError(f'{type(e).__name__}: {e}') from e
+        raise ProfileReadError(_db_error(e)) from e
 
 
 def _handle_device_measurement_notification(tenant_id: str, entity: dict) -> bool:

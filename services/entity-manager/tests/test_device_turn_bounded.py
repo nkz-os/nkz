@@ -216,7 +216,7 @@ def test_a_profile_that_cannot_be_read_is_not_taken_for_a_missing_one():
         try:
             notif._read_dm_writer_and_profile('acme', 'urn:ngsi-ld:Device:acme:d1', 'code-1')
         except notif.ProfileReadError as exc:
-            assert 'timeout expired' in str(exc)
+            assert 'OperationalError' in str(exc) and 'timeout expired' not in str(exc)  # class, never text
         else:
             raise AssertionError('a failed read was taken for a missing profile')
 
@@ -234,7 +234,7 @@ def test_a_reading_whose_profile_cannot_be_read_is_counted_logged_and_answered_a
     from tests.test_device_reading_order import _post
 
     def unreadable(tenant, entity_id, code):
-        raise notif.ProfileReadError('canceling statement due to statement timeout')
+        raise notif.ProfileReadError('QueryCanceled sqlstate=57014')
 
     before = REGISTRY.get_sample_value(PROFILE_FAILURES) or 0.0
     with patch.object(notif, '_read_dm_writer_and_profile', unreadable), caplog.at_level(logging.WARNING):
@@ -242,7 +242,7 @@ def test_a_reading_whose_profile_cannot_be_read_is_counted_logged_and_answered_a
     assert status == notif.PROFILE_READ_FAILED_STATUS and 200 <= status < 300
     assert REGISTRY.get_sample_value(PROFILE_FAILURES) == before + 1
     [msg] = [r.getMessage() for r in caplog.records if 'profile_read_failed' in r.getMessage()]
-    assert 'tenant=acme' in msg and DEVICE_ENTITY['id'] in msg and 'statement timeout' in msg
+    assert 'tenant=acme' in msg and DEVICE_ENTITY['id'] in msg and 'sqlstate=57014' in msg
     assert not any('No sensor_profiles row' in r.getMessage() for r in caplog.records)
 
 
@@ -259,3 +259,58 @@ def test_the_profile_read_connection_detects_a_dead_peer():
     [kw] = calls
     assert kw['keepalives'] == 1 and kw['tcp_user_timeout'] > 0
     assert kw['keepalives_idle'] + kw['keepalives_interval'] * kw['keepalives_count'] <= 10
+
+
+def test_an_unreadable_profile_is_logged_without_the_connection_string(caplog):
+    """libpq quotes pieces of a malformed connection string in its errors, password included (a raw
+    '%' in it is enough): only the error class and the SQLSTATE are logged, on every notification."""
+    from tests.test_device_measurement_subscription import DEVICE_ENTITY
+
+    leaky = 'postgresql://em:fake%ZZpw@localhost/nekazari'  # not a real credential: a raw '%' breaks parsing
+    with patch.object(notif, 'POSTGRES_URL', leaky), caplog.at_level(logging.DEBUG):
+        status = _post({'data': [DEVICE_ENTITY]})
+    assert status == notif.PROFILE_READ_FAILED_STATUS
+    text = '\n'.join(r.getMessage() for r in caplog.records)
+    assert 'profile_read_failed' in text and 'ProgrammingError' in text
+    assert 'fake%ZZpw' not in text and 'ZZpw' not in text
+
+
+WRITER_FAILURES = 'entity_manager_dm_writer_read_failures_total'
+
+
+def test_a_writer_that_cannot_be_read_is_counted_and_written_as_entity_manager(caplog):
+    """The writer read fails (any error, e.g. a statement timeout): the reading is written by
+    entity-manager (a duplicate with the IoT Agent's is preferred to a hole), counted and logged."""
+    class _Cur:
+        def __init__(self):
+            self.sql = []
+
+        def execute(self, sql, params=None):
+            self.sql.append(sql)
+            if 'FROM iot_datalogger_devices' in sql:
+                raise RuntimeError('canceling statement due to statement timeout')
+
+        def fetchone(self):
+            return {'id': 1, 'sdm_entity_type': 'DeviceMeasurement', 'mapping': {}}
+
+        def close(self):
+            pass
+
+    cur = _Cur()
+
+    class _C:
+        def cursor(self, cursor_factory=None):
+            return cur
+
+        def close(self):
+            pass
+
+    before = REGISTRY.get_sample_value(WRITER_FAILURES) or 0.0
+    with patch.object(notif, 'POSTGRES_URL', 'postgresql://x@localhost/x'), \
+            patch.object(notif.psycopg2, 'connect', lambda dsn, **kw: _C()), caplog.at_level(logging.WARNING):
+        writer, profile = notif._read_dm_writer_and_profile('acme', 'urn:ngsi-ld:Device:acme:d1', 'code-1')
+    assert (writer, profile['id']) == ('em', 1)
+    assert 'ROLLBACK TO SAVEPOINT dm_writer_read' in cur.sql
+    assert REGISTRY.get_sample_value(WRITER_FAILURES) == before + 1
+    [msg] = [r.getMessage() for r in caplog.records if 'dm_writer_read_failed' in r.getMessage()]
+    assert 'tenant=acme' in msg and 'RuntimeError' in msg and 'statement timeout' not in msg

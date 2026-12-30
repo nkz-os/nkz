@@ -465,5 +465,5 @@ class TestDmWriterSkip:
         was handled as a device without a profile and dropped in silence."""
         p1 = patch.object(notif.psycopg2, "connect", side_effect=RuntimeError("down"))
         with p1, patch.object(notif, "POSTGRES_URL", "postgresql://x/y"):
-            with pytest.raises(notif.ProfileReadError, match="down"):
+            with pytest.raises(notif.ProfileReadError, match="RuntimeError"):
                 _handle_device_measurement_notification("acmefarm", DEVICE_ENTITY)
