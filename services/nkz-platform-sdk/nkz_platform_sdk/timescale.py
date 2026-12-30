@@ -29,6 +29,8 @@ from urllib.parse import urljoin
 
 import httpx
 
+from nkz_platform_sdk.orion import _path_id
+
 
 def _iso(value: str | datetime) -> str:
     if isinstance(value, datetime):
@@ -102,7 +104,7 @@ class TimescaleClient:
             "limit": limit,
         }
         resp = await self._client.get(
-            self._url(f"/api/timeseries/v2/entities/{entity_id}/data"),
+            self._url(f"/api/timeseries/v2/entities/{_path_id(entity_id)}/data"),
             params=params,
             headers=self._headers(),
         )

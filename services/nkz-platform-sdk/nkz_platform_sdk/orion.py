@@ -36,6 +36,14 @@ def _http_retries() -> int:
     return int(os.getenv("NKZ_HTTP_RETRIES", "3"))
 
 
+def _path_id(value: str) -> str:
+    """An id as one path segment. What a segment may hold is left as is, so a usual URN is unchanged.
+
+    Callers pass the id as stored, never already encoded.
+    """
+    return quote(value, safe=":@!$&'()*+,;=")
+
+
 class OrionClient:
     """NGSI-LD client scoped to a single tenant."""
 
@@ -103,7 +111,7 @@ class OrionClient:
     ) -> dict[str, Any]:
         params = {"options": options} if options else None
         resp = await self._client.get(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}"),
             params=params,
             headers=self._headers("application/json"),
         )
@@ -223,7 +231,7 @@ class OrionClient:
         # attrs fragments carry no @context, so the legal NGSI-LD combination
         # is application/json + Link header (ld+json without @context is a 400).
         resp = await self._client.patch(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}/attrs"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}/attrs"),
             json=attrs,
             headers=self._headers("application/json"),
         )
@@ -248,7 +256,7 @@ class OrionClient:
         # Fragments carry no @context -> application/json + Link.
         params = {} if overwrite else {"options": "noOverwrite"}
         resp = await self._client.post(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}/attrs"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}/attrs"),
             params=params,
             json=attrs,
             headers=self._headers("application/json"),
@@ -265,7 +273,7 @@ class OrionClient:
 
     async def delete_entity(self, entity_id: str) -> None:
         resp = await self._client.delete(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}"),
             headers=self._headers(),
         )
         resp.raise_for_status()
@@ -275,7 +283,7 @@ class OrionClient:
         (Link header), so a short term and its context aliases are the same attribute.
         Raises on 404 (attribute absent) like any other error."""
         resp = await self._client.delete(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}/attrs/{quote(attr, safe='')}"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}/attrs/{quote(attr, safe='')}"),
             headers=self._headers("application/json"),
         )
         resp.raise_for_status()
@@ -317,7 +325,7 @@ class OrionClient:
     async def get_subscription(self, subscription_id: str) -> dict[str, Any]:
         """Retrieve one NGSI-LD subscription by id."""
         resp = await self._client.get(
-            self._url(f"/ngsi-ld/v1/subscriptions/{subscription_id}"),
+            self._url(f"/ngsi-ld/v1/subscriptions/{_path_id(subscription_id)}"),
             headers=self._headers("application/json"),
         )
         resp.raise_for_status()
@@ -325,7 +333,7 @@ class OrionClient:
 
     async def delete_subscription(self, subscription_id: str) -> None:
         resp = await self._client.delete(
-            self._url(f"/ngsi-ld/v1/subscriptions/{subscription_id}"),
+            self._url(f"/ngsi-ld/v1/subscriptions/{_path_id(subscription_id)}"),
             headers=self._headers(),
         )
         resp.raise_for_status()
@@ -349,7 +357,7 @@ class OrionClient:
         not contain the subscription id: Orion-LD rejects it inside an update.
         """
         resp = await self._client.patch(
-            self._url(f"/ngsi-ld/v1/subscriptions/{subscription_id}"),
+            self._url(f"/ngsi-ld/v1/subscriptions/{_path_id(subscription_id)}"),
             json=fragment,
             headers=self._headers("application/json"),
         )
@@ -438,7 +446,7 @@ class SyncOrionClient:
     def get_entity(self, entity_id: str, options: str | None = None) -> dict[str, Any]:
         params = {"options": options} if options else None
         resp = self._session.get(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}"),
             params=params,
             headers=self._headers("application/json"),
             timeout=self.timeout,
@@ -463,7 +471,7 @@ class SyncOrionClient:
 
     def delete_entity(self, entity_id: str) -> None:
         resp = self._session.delete(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}"),
             headers=self._headers(),
             timeout=self.timeout,
         )
@@ -472,7 +480,7 @@ class SyncOrionClient:
     def delete_entity_attr(self, entity_id: str, attr: str) -> None:
         """Delete one attribute (see OrionClient.delete_entity_attr)."""
         resp = self._session.delete(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}/attrs/{quote(attr, safe='')}"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}/attrs/{quote(attr, safe='')}"),
             headers=self._headers("application/json"),
             timeout=self.timeout,
         )
@@ -535,7 +543,7 @@ class SyncOrionClient:
         # not updated (use append_entity_attrs to add new ones).
         # attrs fragments carry no @context -> application/json + Link header.
         resp = self._session.patch(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}/attrs"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}/attrs"),
             json=attrs,
             headers=self._headers("application/json"),
             timeout=self.timeout,
@@ -558,7 +566,7 @@ class SyncOrionClient:
         # POST /attrs appends new attributes; PATCH only touches existing ones.
         params = {} if overwrite else {"options": "noOverwrite"}
         resp = self._session.post(
-            self._url(f"/ngsi-ld/v1/entities/{entity_id}/attrs"),
+            self._url(f"/ngsi-ld/v1/entities/{_path_id(entity_id)}/attrs"),
             params=params,
             json=attrs,
             headers=self._headers("application/json"),
@@ -588,7 +596,7 @@ class SyncOrionClient:
     def get_subscription(self, subscription_id: str) -> dict[str, Any]:
         """Retrieve one NGSI-LD subscription by id."""
         resp = self._session.get(
-            self._url(f"/ngsi-ld/v1/subscriptions/{subscription_id}"),
+            self._url(f"/ngsi-ld/v1/subscriptions/{_path_id(subscription_id)}"),
             headers=self._headers("application/json"),
             timeout=self.timeout,
         )
@@ -632,7 +640,7 @@ class SyncOrionClient:
         See OrionClient.update_subscription — same contract.
         """
         resp = self._session.patch(
-            self._url(f"/ngsi-ld/v1/subscriptions/{subscription_id}"),
+            self._url(f"/ngsi-ld/v1/subscriptions/{_path_id(subscription_id)}"),
             json=fragment,
             headers=self._headers("application/json"),
             timeout=self.timeout,
@@ -641,7 +649,7 @@ class SyncOrionClient:
 
     def delete_subscription(self, subscription_id: str) -> None:
         resp = self._session.delete(
-            self._url(f"/ngsi-ld/v1/subscriptions/{subscription_id}"),
+            self._url(f"/ngsi-ld/v1/subscriptions/{_path_id(subscription_id)}"),
             headers=self._headers(),
             timeout=self.timeout,
         )
