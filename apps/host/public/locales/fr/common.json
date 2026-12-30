@@ -2350,7 +2350,9 @@
     "layersSubmenuOpen": "Ouvrir le sous-menu des couches",
     "layersSubmenuClose": "Fermer le sous-menu des couches",
     "modulesSection": {
-      "title": "Modules",
+      "title": "Afficher sur la carte",
+      "show": "Afficher {{module}}",
+      "hide": "Masquer {{module}}",
       "options": "Options de couche"
     }
   },

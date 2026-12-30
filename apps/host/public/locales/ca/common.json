@@ -2350,7 +2350,9 @@
     "layersSubmenuOpen": "Obre el submenú de capes",
     "layersSubmenuClose": "Tanca el submenú de capes",
     "modulesSection": {
-      "title": "Mòduls",
+      "title": "Veure al mapa",
+      "show": "Mostra {{module}}",
+      "hide": "Amaga {{module}}",
       "options": "Opcions de capa"
     }
   },

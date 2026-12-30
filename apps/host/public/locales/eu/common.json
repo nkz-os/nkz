@@ -2299,7 +2299,9 @@
     "layersSubmenuOpen": "Ireki geruzen azpimenua",
     "layersSubmenuClose": "Itxi geruzen azpimenua",
     "modulesSection": {
-      "title": "Moduluak",
+      "title": "Mapan ikusi",
+      "show": "Erakutsi {{module}}",
+      "hide": "Ezkutatu {{module}}",
       "options": "Geruzaren aukerak"
     }
   },

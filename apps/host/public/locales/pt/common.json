@@ -2350,7 +2350,9 @@
     "layersSubmenuOpen": "Abrir submenu de camadas",
     "layersSubmenuClose": "Fechar submenu de camadas",
     "modulesSection": {
-      "title": "Módulos",
+      "title": "Ver no mapa",
+      "show": "Mostrar {{module}}",
+      "hide": "Ocultar {{module}}",
       "options": "Opções da camada"
     }
   },

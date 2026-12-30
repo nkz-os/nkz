@@ -2298,7 +2298,9 @@
       "accept": "Accept"
     },
     "modulesSection": {
-      "title": "Modules",
+      "title": "Show on the map",
+      "show": "Show {{module}}",
+      "hide": "Hide {{module}}",
       "options": "Layer options"
     }
   },

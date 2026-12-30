@@ -2298,7 +2298,9 @@
       "accept": "Aceptar"
     },
     "modulesSection": {
-      "title": "Módulos",
+      "title": "Ver en el mapa",
+      "show": "Mostrar {{module}}",
+      "hide": "Ocultar {{module}}",
       "options": "Opciones de capa"
     }
   },
