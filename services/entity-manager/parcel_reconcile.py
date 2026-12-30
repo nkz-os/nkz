@@ -1,8 +1,8 @@
 """Parcel lifecycle reconcile engine.
 
-Diffs live AgriParcel ids in Orion against tenant_parcel_modules rows and
-known derived-entity types, then provisions / retries / tears down / sweeps.
-Truth is Orion; tenant_parcel_modules is convergence state.
+Diffs live AgriParcel ids in Orion against tenant_parcel_modules rows, then
+provisions / retries / tears down. Truth is Orion; tenant_parcel_modules is
+convergence state. It never deletes entities: each module owns its own data.
 
 HARD RULE (false-zero): if the live-parcel query is not HTTP 200, the tenant
 is SKIPPED. We never interpret an error as "zero parcels" — that would tear
@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 ORION_URL = os.getenv("ORION_URL", "http://orion-ld-service:1026")
 CONTEXT_URL = os.getenv("CONTEXT_URL", "")
 RECONCILE_INTERVAL_S = int(os.getenv("RECONCILE_INTERVAL_S", "25"))
-BACKSTOP_ENABLED = os.getenv("RECONCILE_BACKSTOP_ENABLED", "true").lower() == "true"
 TEARDOWN_MAX_RETRIES = int(os.getenv("TEARDOWN_MAX_RETRIES", "10"))
 ORION_TIMEOUT_S = 15
 PAGE_SIZE = 1000
@@ -79,7 +78,7 @@ def _tenant_has_agriparcel_type(tenant_id: str) -> bool:
 def get_live_parcel_ids(tenant_id: str):
     """Set of live AgriParcel URNs for the tenant, or None on ANY query error.
 
-    None means 'unknown' -> caller MUST skip teardown/backstop for this tenant.
+    None means 'unknown' -> caller MUST skip teardown for this tenant.
 
     SEMANTIC false-zero guard: a context-less ``?type=AgriParcel`` query expands to
     the default vocab and returns HTTP 200 with an EMPTY list (the entities live
@@ -105,8 +104,8 @@ def get_live_parcel_ids(tenant_id: str):
                 # NB: do NOT send attrs=id. Orion-LD treats `attrs` as an
                 # attribute filter, and since no AgriParcel has a property
                 # literally named "id" it returns ZERO entities -> a
-                # false-empty live set -> the backstop deletes every derived
-                # entity of every parcel (incident 2026-06-22). We only read
+                # false-empty live set -> every parcel of the tenant looks
+                # deleted (incident 2026-06-22). We only read
                 # e["id"], which is always present.
                 params={"type": "AgriParcel", "limit": PAGE_SIZE,
                         "offset": offset},
@@ -132,8 +131,8 @@ def get_live_parcel_ids(tenant_id: str):
         # Defense-in-depth false-zero guard: an EMPTY result is only trusted
         # when the tenant genuinely has no AgriParcel type. If the type IS
         # present but the query returned nothing, the query is lying (e.g. a
-        # bad projection/context) — returning {} here would make the backstop
-        # delete every derived entity. Return None (skip) instead.
+        # bad projection/context) — returning {} here would tear
+        # down every parcel. Return None (skip) instead.
         if not ids and _tenant_has_agriparcel_type(tenant_id):
             logger.error(
                 "Live-parcel query for %s returned 0 but AgriParcel type IS present"
@@ -283,119 +282,10 @@ def delete_row(tenant_id: str, parcel_id: str, module_id: str) -> None:
         conn.close()
 
 
-# Backstop registry. ref must resolve to an AgriParcel-typed reference.
-# Validate against `GET /ngsi-ld/v1/types` of the tenant before trusting it.
-DERIVED_TYPE_REGISTRY = [
-    {"type": "VegetationIndex", "ref_keys": ["hasAgriParcel"]},
-    {"type": "EOProduct", "ref_keys": ["hasAgriParcel"]},
-    {"type": "EOSatelliteImagery", "ref_keys": ["hasAgriParcel"]},
-    {"type": "CropHealthAssessment", "ref_keys": ["hasAgriParcel"]},
-    {"type": "CropHealthZoneAssessment", "ref_keys": ["hasAgriParcel"]},
-    {"type": "DataProcessingJob", "ref_keys": ["hasAgriParcel", "refAgriParcel"]},
-    {"type": "AgriParcelOperation", "ref_keys": ["hasAgriParcel", "refAgriParcel"]},
-    {"type": "DigitalAsset", "ref_keys": ["hasAgriParcel", "refAgriParcel"]},
-]
-
-
-def _attr_scalar(node):
-    """Extract object (Relationship) or value (Property) from a normalized attr."""
-    if isinstance(node, dict):
-        return node.get("object", node.get("value"))
-    return node
-
-
-def resolve_parcel_ref(entity: dict, spec: dict):
-    """Return the parcel URN this entity references, or None if not parcel-typed."""
-    req_type = spec.get("require_target_type")
-    if req_type:
-        tt = _attr_scalar(entity.get("targetEntityType"))
-        if tt != req_type:
-            return None
-    for key in spec["ref_keys"]:
-        if key in entity:
-            ref = _attr_scalar(entity[key])
-            if isinstance(ref, str) and ref:
-                return ref
-    return None
-
-
-def query_entities(tenant_id: str, etype: str) -> list:
-    """All entities of a type (normalized) for a tenant. [] on error (logged)."""
-    headers = _orion_headers(tenant_id)
-    out: list = []
-    offset = 0
-    try:
-        while True:
-            resp = requests.get(
-                f"{ORION_URL}/ngsi-ld/v1/entities",
-                params={"type": etype, "limit": PAGE_SIZE, "offset": offset},
-                headers=headers,
-                timeout=ORION_TIMEOUT_S,
-            )
-            if resp.status_code != 200:
-                logger.error("query_entities %s/%s -> %s", tenant_id, etype, resp.status_code)
-                return []
-            batch = resp.json()
-            if not isinstance(batch, list):
-                return []
-            out.extend(batch)
-            if len(batch) < PAGE_SIZE:
-                break
-            offset += PAGE_SIZE
-        return out
-    except requests.RequestException as exc:
-        logger.error("query_entities %s/%s failed: %s", tenant_id, etype, exc)
-        return []
-
-
-def find_backstop_orphans(tenant_id: str, live_ids: set, owned_parcel_ids: set) -> list:
-    """Ids of derived entities whose parcel-typed ref is neither live nor owned by a row."""
-    orphans: list = []
-    for spec in DERIVED_TYPE_REGISTRY:
-        for e in query_entities(tenant_id, spec["type"]):
-            ref = resolve_parcel_ref(e, spec)
-            if ref is None or ref in live_ids or ref in owned_parcel_ids:
-                continue
-            orphans.append(e["id"])
-    return orphans
-
-
-def delete_entities(tenant_id: str, ids: list) -> int:
-    """Batch-delete entities by id via entityOperations/delete. Returns count attempted."""
-    if not ids:
-        return 0
-    headers = _orion_headers(tenant_id)
-    headers["Content-Type"] = "application/json"
-    done = 0
-    for i in range(0, len(ids), 100):
-        chunk = ids[i:i + 100]
-        try:
-            resp = requests.post(
-                f"{ORION_URL}/ngsi-ld/v1/entityOperations/delete",
-                json=chunk, headers=headers, timeout=ORION_TIMEOUT_S,
-            )
-            if resp.status_code in (200, 204):
-                done += len(chunk)
-                logger.warning("Backstop deleted %d orphans for %s", len(chunk), tenant_id)
-            elif resp.status_code == 207:
-                # NGSI-LD batch partial success: some deleted, some failed (e.g.
-                # already-gone). Count as attempted; surface the body for triage.
-                done += len(chunk)
-                logger.warning(
-                    "Backstop partial delete (207) for %s: %s",
-                    tenant_id, resp.text[:300],
-                )
-            else:
-                logger.error("Backstop delete %s -> %s", tenant_id, resp.status_code)
-        except requests.RequestException as exc:
-            logger.error("Backstop delete failed for %s: %s", tenant_id, exc)
-    return done
-
-
 def reconcile_tenant(tenant_id: str) -> dict:
     """One convergence pass for a tenant. Idempotent."""
     metrics = {"tenant": tenant_id, "skipped": False, "provisioned": 0,
-               "retried": 0, "torn_down": 0, "orphans_deleted": 0, "errors": 0}
+               "retried": 0, "torn_down": 0, "errors": 0}
 
     live = get_live_parcel_ids(tenant_id)
     if live is None:  # false-zero guard — do nothing destructive
@@ -405,7 +295,6 @@ def reconcile_tenant(tenant_id: str) -> dict:
 
     rows = get_rows(tenant_id)
     row_index = {(r["parcel_id"], r["module_id"]): r for r in rows}
-    owned_parcel_ids = {r["parcel_id"] for r in rows}
     now = datetime.now(timezone.utc)
 
     # 3. PROVISION: auto_provision modules for live parcels with no row
@@ -455,11 +344,6 @@ def reconcile_tenant(tenant_id: str) -> dict:
                        f"teardown {status}", retry_count)
             metrics["errors"] += 1
 
-    # 6. BACKSTOP: legacy orphans with no owning row
-    if BACKSTOP_ENABLED:
-        orphans = find_backstop_orphans(tenant_id, live, owned_parcel_ids)
-        metrics["orphans_deleted"] = delete_entities(tenant_id, orphans)
-
     logger.info("Reconcile %s: %s", tenant_id, metrics)
     return metrics
 
@@ -501,8 +385,7 @@ def run_loop() -> None:
             "CONTEXT_URL is not set — every tenant will be SKIPPED by the false-zero"
             " guard and NOTHING will reconcile. Set CONTEXT_URL on the worker."
         )
-    logger.info("Parcel reconcile worker starting (interval=%ss, backstop=%s)",
-                RECONCILE_INTERVAL_S, BACKSTOP_ENABLED)
+    logger.info("Parcel reconcile worker starting (interval=%ss)", RECONCILE_INTERVAL_S)
     while True:
         run_once()
         time.sleep(RECONCILE_INTERVAL_S)
