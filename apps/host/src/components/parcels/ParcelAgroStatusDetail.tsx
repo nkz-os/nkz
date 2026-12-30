@@ -112,7 +112,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
     return (
       <div className="flex items-center gap-2 text-nkz-muted text-sm">
         <Loader2 className="w-4 h-4 animate-spin" />
-        Cargando estado agronómico...
+        {t('parcelAgroStatus.loading')}
       </div>
     );
   }
@@ -129,7 +129,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
   if (!status) {
     return (
       <div className="text-sm text-nkz-muted bg-nkz-bg-secondary border border-nkz-border rounded px-3 py-2">
-        Sin datos agronómicos para esta parcela.
+        {t('parcelAgroStatus.empty')}
       </div>
     );
   }

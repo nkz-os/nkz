@@ -262,7 +262,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                         </h3>
                         {/* Nombre del usuario (grande, arriba) */}
                         <p className="text-base font-semibold text-nkz-text-primary mt-1">
-                            {parcel.name || parcel.cadastralReference || 'Parcela sin nombre'}
+                            {parcel.name || parcel.cadastralReference || t('parcelDetails.unnamed')}
                         </p>
                         {/* ID interno (pequeño, abajo) */}
                         <p className="text-xs text-nkz-muted font-mono mt-1 break-all">
@@ -272,7 +272,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                     <Button variant="ghost"
                         onClick={onClose}
                         className="p-1 text-nkz-muted hover:text-nkz-text-secondary hover:bg-nkz-bg-secondary rounded transition-colors"
-                        title="Cerrar"
+                        title={t('close')}
                     >
                         <X className="w-5 h-5" />
                     </Button>

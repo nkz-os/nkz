@@ -1502,6 +1502,7 @@
     "support": "soporte técnico"
   },
   "parcelDetails": {
+    "unnamed": "Parcela sin nombre",
     "select_title": "Selecciona una parcela",
     "select_hint": "Haz clic en una parcela del mapa para ver sus detalles",
     "title": "Información de la parcela",
@@ -1636,6 +1637,7 @@
     "last_updated": "Última actualización: {{date}}"
   },
   "registration": {
+    "steps_label": "Pasos del registro",
     "email": "Correo electrónico",
     "failed": "No se ha podido completar el registro",
     "unavailable": "El registro no está disponible en este momento. Inténtalo más tarde.",
@@ -2333,6 +2335,10 @@
       "delete_not_allowed": "No tienes permiso para eliminarlas: un equipo registrado solo lo elimina un administrador o un técnico instalador.",
       "load_error": "No se han podido cargar los activos",
       "load_incomplete": "No se han podido cargar todos los activos.",
+      "column_name": "Nombre",
+      "column_type": "Tipo",
+      "column_status": "Estado",
+      "column_location": "Ubicación",
       "delete_error": "Error al eliminar entidades",
       "export_empty": "No hay assets para exportar",
       "extra_parcels_one": "+{{count}} parcela",
@@ -2498,6 +2504,8 @@
   "save_changes_error": "Error al guardar los cambios",
   "saved_successfully": "Guardado correctamente",
   "parcelAgroStatus": {
+    "loading": "Cargando el estado agronómico…",
+    "empty": "Sin datos agronómicos para esta parcela.",
     "load_error": "No se pudo cargar el estado agronómico de la parcela. Inténtalo de nuevo más tarde.",
     "title": "Condiciones agronómicas",
     "source_sensor": "Sensor",

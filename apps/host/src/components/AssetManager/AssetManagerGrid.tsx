@@ -559,21 +559,21 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
                   onClick={() => handleSortChange('name')}
                   className="flex-1 min-w-[180px] flex items-center gap-1 hover:text-nkz-text-primary text-left"
                 >
-                  Nombre {renderSortIcon('name')}
+                  {t('entities.assets.column_name')} {renderSortIcon('name')}
                 </Button>
 
                 <Button variant="ghost"
                   onClick={() => handleSortChange('type')}
                   className="w-28 flex-shrink-0 flex items-center gap-1 hover:text-nkz-text-primary"
                 >
-                  Tipo {renderSortIcon('type')}
+                  {t('entities.assets.column_type')} {renderSortIcon('type')}
                 </Button>
 
                 <Button variant="ghost"
                   onClick={() => handleSortChange('status')}
                   className="w-24 flex-shrink-0 flex items-center gap-1 hover:text-nkz-text-primary"
                 >
-                  Estado {renderSortIcon('status')}
+                  {t('entities.assets.column_status')} {renderSortIcon('status')}
                 </Button>
 
                 {!compact && (
@@ -581,7 +581,7 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
                     onClick={() => handleSortChange('municipality')}
                     className="w-32 flex-shrink-0 flex items-center gap-1 hover:text-nkz-text-primary hidden md:flex"
                   >
-                    Ubicación {renderSortIcon('municipality')}
+                    {t('entities.assets.column_location')} {renderSortIcon('municipality')}
                   </Button>
                 )}
 

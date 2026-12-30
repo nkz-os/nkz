@@ -103,6 +103,8 @@
   "save_changes": "Enregistrer les Modifications",
   "saved_successfully": "Enregistré avec succès",
   "parcelAgroStatus": {
+    "loading": "Chargement de l'état agronomique…",
+    "empty": "Aucune donnée agronomique pour cette parcelle.",
     "load_error": "L'état agronomique de la parcelle n'a pas pu être chargé. Réessayez plus tard.",
     "title": "Conditions agronomiques",
     "source_sensor": "Capteur",
@@ -1554,6 +1556,7 @@
     "support": "support technique"
   },
   "parcelDetails": {
+    "unnamed": "Parcelle sans nom",
     "select_title": "Sélectionnez une parcelle",
     "select_hint": "Cliquez sur une parcelle de la carte pour voir ses détails",
     "title": "Informations sur la parcelle",
@@ -1688,6 +1691,7 @@
     "view_terms": "Voir les conditions générales"
   },
   "registration": {
+    "steps_label": "Étapes de l'inscription",
     "email": "Adresse e-mail",
     "failed": "L'inscription n'a pas pu être finalisée",
     "unavailable": "L'inscription n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
@@ -2385,6 +2389,10 @@
       "delete_not_allowed": "Vous n'avez pas l'autorisation de les supprimer : un équipement enregistré ne peut être supprimé que par un administrateur ou un installateur.",
       "load_error": "Les actifs n'ont pas pu être chargés",
       "load_incomplete": "Tous les actifs n'ont pas pu être chargés.",
+      "column_name": "Nom",
+      "column_type": "Type",
+      "column_status": "État",
+      "column_location": "Emplacement",
       "delete_error": "Erreur lors de la suppression des entités",
       "export_empty": "Aucune ressource à exporter",
       "extra_parcels_one": "+{{count}} parcelle",

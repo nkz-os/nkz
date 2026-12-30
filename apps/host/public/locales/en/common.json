@@ -1502,6 +1502,7 @@
     "support": "technical support"
   },
   "parcelDetails": {
+    "unnamed": "Unnamed parcel",
     "select_title": "Select a parcel",
     "select_hint": "Click a parcel on the map to see its details",
     "title": "Parcel information",
@@ -1636,6 +1637,7 @@
     "view_terms": "View terms and conditions"
   },
   "registration": {
+    "steps_label": "Registration steps",
     "email": "Email address",
     "failed": "The registration could not be completed",
     "unavailable": "Registration is not available right now. Please try again later.",
@@ -2333,6 +2335,10 @@
       "delete_not_allowed": "You are not allowed to delete them: a registered device can only be deleted by an administrator or an installer.",
       "load_error": "The assets could not be loaded",
       "load_incomplete": "Not all the assets could be loaded.",
+      "column_name": "Name",
+      "column_type": "Type",
+      "column_status": "Status",
+      "column_location": "Location",
       "delete_error": "Error deleting entities",
       "export_empty": "There are no assets to export",
       "extra_parcels_one": "+{{count}} parcel",
@@ -2498,6 +2504,8 @@
   "save_changes_error": "Error saving changes",
   "saved_successfully": "Saved successfully",
   "parcelAgroStatus": {
+    "loading": "Loading the agronomic status…",
+    "empty": "No agronomic data for this parcel.",
     "load_error": "The agronomic status of this parcel could not be loaded. Try again later.",
     "title": "Agronomic conditions",
     "source_sensor": "Sensor",

@@ -103,6 +103,8 @@
   "save_changes": "Salvar Alterações",
   "saved_successfully": "Salvo com sucesso",
   "parcelAgroStatus": {
+    "loading": "A carregar o estado agronómico…",
+    "empty": "Sem dados agronómicos para esta parcela.",
     "load_error": "Não foi possível carregar o estado agronómico da parcela. Tente novamente mais tarde.",
     "title": "Condições agronómicas",
     "source_sensor": "Sensor",
@@ -1554,6 +1556,7 @@
     "support": "suporte técnico"
   },
   "parcelDetails": {
+    "unnamed": "Parcela sem nome",
     "select_title": "Selecione uma parcela",
     "select_hint": "Clique numa parcela do mapa para ver os detalhes",
     "title": "Informação da parcela",
@@ -1688,6 +1691,7 @@
     "view_terms": "Ver termos e condições"
   },
   "registration": {
+    "steps_label": "Passos do registo",
     "email": "Endereço de email",
     "failed": "Não foi possível concluir o registo",
     "unavailable": "O registo não está disponível neste momento. Tente novamente mais tarde.",
@@ -2385,6 +2389,10 @@
       "delete_not_allowed": "Não tem permissão para as eliminar: um equipamento registado só pode ser eliminado por um administrador ou um técnico instalador.",
       "load_error": "Não foi possível carregar os ativos",
       "load_incomplete": "Não foi possível carregar todos os ativos.",
+      "column_name": "Nome",
+      "column_type": "Tipo",
+      "column_status": "Estado",
+      "column_location": "Localização",
       "delete_error": "Erro ao excluir entidades",
       "export_empty": "Não há recursos para exportar",
       "extra_parcels_one": "+{{count}} parcela",
