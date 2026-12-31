@@ -60,12 +60,17 @@ def require_auth(f):
 
         try:
             payload = validate_keycloak_token(token)
+            # The tenant is the token's claim; a token without one is refused.
+            tenant = extract_tenant_id(payload)
+            if not tenant:
+                logger.warning("No tenant claim in the token for %s", request.path)
+                return jsonify({"message": "Tenant ID not found in token"}), 401
             if _signature_required() and not verify_hmac_signature(
-                request.headers.get("X-Auth-Signature", ""), token, extract_tenant_id(payload) or ""
+                request.headers.get("X-Auth-Signature", ""), token, tenant
             ):
                 return jsonify({"message": "Invalid or missing signature"}), 401
             g.user = payload.get("preferred_username", "unknown")
-            g.tenant = extract_tenant_id(payload) or "master"
+            g.tenant = tenant
             g.user_id = payload.get("sub")
             g.farmer_id = payload.get("sub")  # For compatibility
             g.user_roles = frozenset((payload.get("realm_access") or {}).get("roles") or ())
