@@ -126,6 +126,10 @@ def test_a_failed_outputs_change_of_a_converted_sensor_is_retried_by_the_outputs
         st.iota_update_fail_for.discard("dev-a")
         shown = status_of(c)
         assert (shown["adoptPending"], shown["deviceUpdatePending"]) == (False, True)
+        updates = st.iota_updates
+        taken = adopt(c, S_A)                       # not the conversion route's to finish
+        assert (taken.status_code, taken.get_json()["error"]) == (409, "device_update_pending")
+        assert st.iota_updates == updates
         r = change_outputs(c, outputs_body(st))
     assert r.status_code == 200, r.get_json()
     assert row(st, S_A)["device_update_pending"] is False
