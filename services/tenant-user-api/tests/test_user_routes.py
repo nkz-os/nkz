@@ -204,7 +204,8 @@ def test_deleting_a_user_revokes_their_tokens_before_the_account(call, monkeypat
     real_delete = kc.delete
     kc.delete = lambda url, **kw: order.append(("delete", url.split("/users/")[1])) or real_delete(url, **kw)
     assert call("delete", kc, revoke_stubbed=True).status_code == 200
-    assert order == [("revoke", "u1"), ("delete", "u1")]
+    # again after the account: a token created meanwhile is revoked too
+    assert order == [("revoke", "u1"), ("delete", "u1"), ("revoke", "u1")]
 
 
 def test_user_is_kept_when_their_tokens_cannot_be_revoked(call, monkeypatch):
@@ -259,3 +260,68 @@ def test_revocation_refuses_without_a_database(monkeypatch):
     monkeypatch.setattr(api, "POSTGRES_URL", "")
     with pytest.raises(RuntimeError):
         api._revoke_user_pats("u1")
+
+
+@pytest.mark.parametrize("target,status", [
+    ({"attributes": {"tenant_id": ["tenant-b"]}}, 403),
+    ({"attributes": OWN, "user_status": 404}, 404),
+    ({"attributes": OWN, "user_status": None}, 502),
+], ids=["other-tenant", "missing", "keycloak-down"])
+def test_a_refused_deletion_revokes_nothing(call, monkeypatch, target, status):
+    kc = Keycloak(TENANT_ADMIN, **target)
+    revoked = []
+    monkeypatch.setattr(api, "_revoke_user_pats", lambda uid: revoked.append(uid) or 0, raising=False)
+    resp = call("delete", kc, revoke_stubbed=True)
+    assert resp.status_code == status
+    assert revoked == [] and kc.writes == []
+
+
+@pytest.mark.parametrize("kc_status", [500, 403, 401])
+def test_a_failed_account_deletion_is_reported(call, monkeypatch, kc_status):
+    kc = Keycloak(TENANT_ADMIN, OWN)
+    kc.delete = lambda url, **kw: Resp(kc_status)
+    revoked = []
+    monkeypatch.setattr(api, "_revoke_user_pats", lambda uid: revoked.append(uid) or 0, raising=False)
+    resp = call("delete", kc, revoke_stubbed=True)
+    assert resp.status_code == 502
+    assert resp.get_json() == {"error": "Failed to delete the user"}
+    assert revoked == ["u1"]
+
+
+def test_an_account_already_gone_counts_as_deleted(call, monkeypatch):
+    kc = Keycloak(TENANT_ADMIN, OWN)
+    kc.delete = lambda url, **kw: Resp(404)
+    monkeypatch.setattr(api, "_revoke_user_pats", lambda uid: 0, raising=False)
+    assert call("delete", kc, revoke_stubbed=True).status_code == 200
+
+
+def test_a_failed_second_revocation_says_the_user_was_deleted(call, monkeypatch):
+    kc = Keycloak(TENANT_ADMIN, OWN)
+    calls = []
+
+    def revoke(uid):
+        calls.append(uid)
+        if len(calls) == 2:
+            raise RuntimeError("db down")
+        return 0
+
+    monkeypatch.setattr(api, "_revoke_user_pats", revoke, raising=False)
+    resp = call("delete", kc, revoke_stubbed=True)
+    assert resp.status_code == 500
+    assert resp.get_json()["deleted"] is True
+    assert [w[0] for w in kc.writes] == ["DELETE"]
+
+
+def test_an_unanswered_account_deletion_revokes_again_and_is_reported(call, monkeypatch):
+    kc = Keycloak(TENANT_ADMIN, OWN)
+
+    def no_answer(url, **kw):
+        raise api.requests.Timeout("no answer")
+
+    kc.delete = no_answer
+    revoked = []
+    monkeypatch.setattr(api, "_revoke_user_pats", lambda uid: revoked.append(uid) or 0, raising=False)
+    resp = call("delete", kc, revoke_stubbed=True)
+    assert resp.status_code == 502
+    assert resp.get_json() == {"error": "Failed to delete the user"}
+    assert revoked == ["u1", "u1"]

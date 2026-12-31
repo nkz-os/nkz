@@ -760,22 +760,45 @@ def delete_user(user_info: Dict[str, Any], tenant: str, user_id: str):
             return refused
 
         # Revoke the user's personal access tokens first: if this fails, the
-        # user is not deleted, so no token outlives its creator.
+        # user is not deleted.
         try:
             revoked = _revoke_user_pats(user_id)
         except Exception as e:
             logger.error("Revoking access tokens before user deletion failed: %s", e)
             return jsonify({'error': "Failed to revoke the user's access tokens"}), 500
-        logger.info("Revoked %d personal access tokens of a deleted user", revoked)
+        logger.info("Revoked %d personal access tokens before deleting a user", revoked)
 
         user_url = f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}"
-        # Delete user
-        requests.delete(
-            user_url,
-            headers={'Authorization': f'Bearer {admin_token}'},
-            timeout=10
-        )
-        
+        try:
+            resp = requests.delete(
+                user_url,
+                headers={'Authorization': f'Bearer {admin_token}'},
+                timeout=10
+            )
+        except requests.RequestException as e:
+            # The account may or may not be gone: revoke again either way.
+            logger.error("User %s deletion got no answer from Keycloak: %s", user_id, e)
+            try:
+                _revoke_user_pats(user_id)
+            except Exception as e2:
+                logger.error("Revoking access tokens of user %s again failed: %s", user_id, e2)
+            return jsonify({'error': 'Failed to delete the user'}), 502
+        # 404: the account is already gone, which is the requested end state.
+        if resp.status_code not in (204, 404):
+            logger.error("Keycloak refused the user deletion: HTTP %s", resp.status_code)
+            return jsonify({'error': 'Failed to delete the user'}), 502
+
+        # Revoke again after the deletion.
+        try:
+            late = _revoke_user_pats(user_id)
+        except Exception as e:
+            logger.error("User %s deleted, but revoking their access tokens again failed: %s",
+                         user_id, e)
+            return jsonify({'error': "The user was deleted, but revoking their access tokens "
+                                     "again failed", 'deleted': True}), 500
+        if late:
+            logger.warning("Revoked %d personal access tokens created during a user deletion", late)
+
         return jsonify({'success': True}), 200
         
     except Exception as e:
