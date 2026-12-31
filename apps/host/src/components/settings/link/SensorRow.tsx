@@ -22,6 +22,8 @@ export interface SensorRowProps {
   onRetryUpdate: (sensor: LinkSensor) => void;
   /** Set when the sensor can be given a profile of its own (it still uses a shared one). */
   onAdopt?: (sensor: LinkSensor) => void;
+  /** Set when a conversion of this sensor is half done: finishes it. */
+  onCompleteAdopt?: (sensor: LinkSensor) => void;
   /** Why the last conversion of this sensor did not happen; shown until the next attempt. */
   adoptProblem?: string;
   /** The parameters the status offers: the unit a mismatch expects is read from them. */
@@ -34,7 +36,7 @@ const WARNING = `${BADGE} bg-nkz-warning-soft text-nkz-warning-strong`;
 
 /** One sensor of the link: name, counts, badges and the actions its state allows. */
 export function SensorRow({
-  sensor, list, canAct, busy, assignedUnavailable, placeDisabled, onPlace, onEdit, onRetryUpdate, onAdopt, adoptProblem, parameters = [],
+  sensor, list, canAct, busy, assignedUnavailable, placeDisabled, onPlace, onEdit, onRetryUpdate, onAdopt, onCompleteAdopt, adoptProblem, parameters = [],
 }: SensorRowProps) {
   const { t, i18n } = useTranslation();
   const published = sensor.outputs.filter((o) => o.assigned !== null).length;
@@ -83,7 +85,7 @@ export function SensorRow({
                 {sensor.state === 'incomplete' ? t(`${LINK_KEY}.place.finish`) : t(`${LINK_KEY}.place.action`)}
               </Button>
             )}
-            {list === 'connected' && sensor.outputsEditable && (
+            {list === 'connected' && sensor.outputsEditable && !sensor.adoptPending && (
               <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onEdit(sensor)}>
                 {t(`${LINK_KEY}.edit.action`)}
               </Button>
@@ -112,7 +114,18 @@ export function SensorRow({
         </div>
       )}
       {adoptProblem && <p role="alert" className="text-sm text-nkz-warning-strong">{adoptProblem}</p>}
-      {sensor.deviceUpdatePending && (
+      {sensor.adoptPending && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-nkz-warning-strong">
+          <span>{t(`${LINK_KEY}.adopt.pending_note`)}</span>
+          {canAct && onCompleteAdopt && (
+            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onCompleteAdopt(sensor)}>
+              {t(`${LINK_KEY}.adopt.complete`)}
+            </Button>
+          )}
+        </div>
+      )}
+      {/* A half-done conversion is not an outputs change: resending the outputs would break it. */}
+      {sensor.deviceUpdatePending && !sensor.adoptPending && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-nkz-warning-strong">
           <span>{t(`${LINK_KEY}.device_update_pending`)}</span>
           {sensor.outputsEditable ? (

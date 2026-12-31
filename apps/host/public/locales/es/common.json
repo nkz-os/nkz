@@ -2936,6 +2936,8 @@
         "action": "Convertir a perfil propio",
         "title": "Convertir a perfil propio",
         "confirm": "El sensor «{{name}}» dejará de usar un perfil compartido y tendrá el suyo. Lo que publica el datalogger no cambia y no se pierde ninguna medida. Después podrás cambiar sus salidas desde aquí. Es definitivo: no se puede deshacer. ¿Continuar?",
+        "complete": "Completar la conversión",
+        "pending_note": "Su conversión a perfil propio quedó a medias.",
         "all": {
           "action": "Convertir todos",
           "title": "Convertir todos a perfil propio",
@@ -2953,6 +2955,8 @@
           "routing_changed": "El sensor se ha convertido, pero lo que publica el datalogger ha cambiado. Avisa a soporte."
         },
         "error": {
+          "adopt_pending": "Una conversión está a medias: complétala primero.",
+          "outputs_pending": "Tiene un cambio de salidas sin terminar: termínalo primero con «Reintentar».",
           "unchanged_routing": "No se puede convertir sin cambiar lo que publica el datalogger. No se ha cambiado nada: revisa el perfil compartido.",
           "busy": "Hay otro cambio en curso en ese sensor. Inténtalo de nuevo en unos segundos.",
           "support": "El estado de ese sensor no es coherente y no se ha convertido. Avisa a soporte.",

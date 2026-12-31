@@ -61,7 +61,7 @@ export function RoutingLine({ status, busy, onRetry, onEdit, onStop }: RoutingLi
                   className="flex flex-wrap items-center gap-2"
                 >
                   <span className="break-all">{t(`${LINK_KEY}.rejected.item`, { name, problem: detail.problem })}</span>
-                  {detail.outputUid && assignedSensor?.outputsEditable && (
+                  {detail.outputUid && assignedSensor?.outputsEditable && !assignedSensor.adoptPending && (
                     <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onEdit(assignedSensor)}>
                       {t(`${LINK_KEY}.edit.action`)}
                     </Button>

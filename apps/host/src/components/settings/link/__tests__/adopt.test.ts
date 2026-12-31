@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkSensor } from '@/services/dataloggersApi';
 import {
-  adoptable, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage, canAdopt,
+  adoptable, adoptAllMessage, adoptIsPending, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage, canAdopt,
 } from '../adopt';
 
 const K = 'dataloggers.link.adopt';
@@ -29,6 +29,17 @@ describe('when the button is offered', () => {
     const list = [sensor({ sensorUid: 'a' }), sensor({ sensorUid: 'b', outputsEditable: true }), sensor({ sensorUid: 'c' })];
     expect(adoptable(list, 'platform').map((s) => s.sensorUid)).toEqual(['a', 'c']);
     expect(adoptable(list, 'declared_only')).toEqual([]);
+  });
+});
+
+describe('a conversion left half done', () => {
+  it('is told by the field alone; a server that omits it means no', () => {
+    expect(adoptIsPending(sensor({ outputsEditable: true, deviceUpdatePending: true, adoptPending: true }))).toBe(true);
+    expect(adoptIsPending(sensor({ outputsEditable: true, deviceUpdatePending: true, adoptPending: false }))).toBe(false);
+    expect(adoptIsPending(sensor({ outputsEditable: true, deviceUpdatePending: true }))).toBe(false);
+  });
+  it('the refusal of an outputs change meanwhile has its own text', () => {
+    expect(adoptFailureMessage({ status: 409, error: 'adopt_pending', step: 'adopt' })).toEqual({ tone: 'error', key: `${K}.error.adopt_pending` });
   });
 });
 
@@ -120,10 +131,19 @@ describe('the whole logger', () => {
       failed('p', 'device_update_pending'),
     ]);
     expect(summary.failed).toEqual([]);
-    expect(summary.inProgress).toEqual([{ sensorUid: 'p', message: { tone: 'error', key: `${K}.error.busy` } }]);
+    expect(summary.inProgress).toEqual([{ sensorUid: 'p', message: { tone: 'warning', key: `${K}.error.outputs_pending` } }]);
     expect(adoptAllMessage(summary)).toEqual({ tone: 'warning', key: `${K}.all.in_progress` });
     // nothing converted and nothing failed: it is information, not an error
     expect(adoptAllMessage(adoptAllSummary([failed('p', 'device_update_pending')]))).toEqual({ tone: 'info', key: `${K}.all.in_progress` });
+  });
+  it('reads the `pending` entry (no status, no step) the same way', () => {
+    const summary = adoptAllSummary([
+      { ...done, sensorUid: 'a', result: 'adopted', routingUnchanged: true },
+      { sensorUid: 'p', result: 'pending', error: 'device_update_pending' },
+    ]);
+    expect(summary.failed).toEqual([]);
+    expect(summary.inProgress.map((r) => r.sensorUid)).toEqual(['p']);
+    expect(adoptAllMessage(summary).key).toBe(`${K}.all.in_progress`);
   });
   it('a real failure still wins over a sensor in progress', () => {
     const summary = adoptAllSummary([failed('p', 'device_update_pending'), failed('c', 'adopt_would_change_routing')]);

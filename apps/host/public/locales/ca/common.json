@@ -2936,6 +2936,8 @@
         "action": "Converteix a perfil propi",
         "title": "Converteix a perfil propi",
         "confirm": "El sensor «{{name}}» deixarà d'utilitzar un perfil compartit i tindrà el seu. El que publica el datalogger no canvia i no es perd cap mesura. Després podràs canviar-ne les sortides des d'aquí. És definitiu: no es pot desfer. Vols continuar?",
+        "complete": "Completa la conversió",
+        "pending_note": "La seva conversió a perfil propi ha quedat a mitges.",
         "all": {
           "action": "Converteix-los tots",
           "title": "Converteix-los tots a perfil propi",
@@ -2953,6 +2955,8 @@
           "routing_changed": "El sensor s'ha convertit, però el que publica el datalogger ha canviat. Avisa suport."
         },
         "error": {
+          "adopt_pending": "Hi ha una conversió a mitges: completa-la primer.",
+          "outputs_pending": "Té un canvi de sortides sense acabar: acaba'l primer amb «Torna-ho a provar».",
           "unchanged_routing": "No es pot convertir sense canviar el que publica el datalogger. No s'ha canviat res: revisa el perfil compartit.",
           "busy": "Hi ha un altre canvi en curs en aquest sensor. Torna-ho a provar d'aquí a uns segons.",
           "support": "L'estat d'aquest sensor no és coherent i no s'ha convertit. Avisa suport.",

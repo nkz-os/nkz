@@ -26,7 +26,7 @@ import {
   type LinkStatus,
 } from '@/services/dataloggersApi';
 import { adoptAllSensors, adoptSensor } from '@/services/dataloggersAdoptApi';
-import { adoptable, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage } from './link/adopt';
+import { adoptable, adoptIsPending, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage } from './link/adopt';
 import { LinkAlert } from './link/LinkAlert';
 import { DECLARATION_REASONS, enumKey, LINK_KEY } from './link/linkText';
 import { relativeTime } from './link/relativeTime';
@@ -127,6 +127,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
       return t(`${LINK_KEY}.error.output_invalid`, { name: found?.name ?? outputUid ?? '' });
     }
     if (code === 409 && error === 'not_paired') return t(`${LINK_KEY}.error.not_paired`);
+    if (code === 409 && error === 'adopt_pending') return t(`${LINK_KEY}.adopt.error.adopt_pending`);
     if (error === 'output_is_assigned') return t(`${LINK_KEY}.error.output_assigned`);
     if (step === 'routing') return t(`${LINK_KEY}.error.routing`);
     if (step === 'device_update') return t(`${LINK_KEY}.error.device_update`);
@@ -200,8 +201,9 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
       }
     }
   };
-  const onAdopt = async (sensor: LinkSensor) => {
-    if (!(await ask('adopt', { name: sensor.name }))) return;
+  // `confirmed`: finishing a conversion already confirmed asks nothing again.
+  const onAdopt = async (sensor: LinkSensor, confirmed = false) => {
+    if (!confirmed && !(await ask('adopt', { name: sensor.name }))) return;
     await runAdopt(async () => {
       setAdoptProblems(({ [sensor.sensorUid]: _dropped, ...rest }) => rest);
       try {
@@ -277,7 +279,8 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
               onEdit={(sensor) => onEdit(sensor, status.parameters)}
               onRetryUpdate={(sensor) => void onRetryUpdate(sensor)}
               onAdopt={toAdopt.includes(s) ? (sensor) => void onAdopt(sensor) : undefined}
-              adoptProblem={toAdopt.includes(s) ? adoptProblems[s.sensorUid] : undefined}
+              onCompleteAdopt={adoptIsPending(s) ? (sensor) => void onAdopt(sensor, true) : undefined}
+              adoptProblem={toAdopt.includes(s) || adoptIsPending(s) ? adoptProblems[s.sensorUid] : undefined}
               parameters={status.parameters}
             />
           ))}

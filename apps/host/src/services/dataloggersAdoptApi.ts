@@ -27,7 +27,14 @@ export interface AdoptFailed {
   step: string | null;
 }
 
-export type AdoptEntry = AdoptDone | AdoptFailed;
+/** A sensor the whole-logger call left alone: an outputs change of its own is not finished. */
+export interface AdoptWaiting {
+  sensorUid: string;
+  result: 'pending';
+  error: 'device_update_pending';
+}
+
+export type AdoptEntry = AdoptDone | AdoptFailed | AdoptWaiting;
 
 /** Convert one sensor. A failure leaves the button in place and the same call can be repeated. */
 export async function adoptSensor(id: string, sensorUid: string): Promise<AdoptDone> {

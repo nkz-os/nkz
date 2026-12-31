@@ -11,6 +11,11 @@ export function canAdopt(sensor: LinkSensor, routingState: LinkRoutingState | nu
     && !sensor.outputsEditable;
 }
 
+/** A conversion left half done: the same call finishes it; outputs are not edited or resent meanwhile. */
+export function adoptIsPending(sensor: LinkSensor): boolean {
+  return sensor.adoptPending === true;
+}
+
 export function adoptable(sensors: LinkSensor[], routingState: LinkRoutingState | null): LinkSensor[] {
   return sensors.filter((s) => canAdopt(s, routingState));
 }
@@ -35,7 +40,7 @@ export function adoptDoneMessage(done: AdoptDone): AdoptMessage {
 }
 
 /** `again`: repeating the same call is the way out. `reload`: the status changed. `support`: do not retry. */
-export type AdoptFailureKind = 'unchanged_routing' | 'busy' | 'support' | 'reload' | 'again' | 'forbidden' | 'too_long';
+export type AdoptFailureKind = 'unchanged_routing' | 'adopt_pending' | 'busy' | 'support' | 'reload' | 'again' | 'forbidden' | 'too_long';
 
 const BUSY = ['placement_in_progress', 'device_update_pending'];
 /** Steps whose 409 means another operation holds the sensor for now. */
@@ -54,6 +59,8 @@ export function adoptFailureKind(failure: { status: number | null; error: string
   if (status === 403) return 'forbidden';
   if (status === 409) {
     if (error === 'adopt_would_change_routing') return 'unchanged_routing';
+    // Answer of an outputs change while a conversion is half done.
+    if (error === 'adopt_pending') return 'adopt_pending';
     if (error !== null && SUPPORT.includes(error)) return 'support';
     if ((step !== null && BUSY_STEPS.includes(step)) || (error !== null && BUSY.includes(error))) return 'busy';
     if (error !== null && RELOAD.includes(error)) return 'reload';
@@ -82,11 +89,15 @@ export interface AdoptAllSummary {
 export function adoptAllSummary(entries: AdoptEntry[]): AdoptAllSummary {
   const summary: AdoptAllSummary = { adopted: 0, attention: 0, failed: [], inProgress: [] };
   for (const entry of entries) {
-    if (entry.result === 'failed') {
+    if (entry.result === 'pending') {
+      // An outputs change of this sensor is not finished: the server skips it, untouched.
+      summary.inProgress.push({ sensorUid: entry.sensorUid, message: { tone: 'warning', key: key('error.outputs_pending') } });
+    } else if (entry.result === 'failed') {
       const row = { sensorUid: entry.sensorUid, message: adoptFailureMessage(entry) };
-      // A sensor with an unconfirmed device update is skipped by the server, untouched.
-      if (entry.status === 409 && entry.error === 'device_update_pending') summary.inProgress.push(row);
-      else summary.failed.push(row);
+      // Servers before the `pending` entry report the same case as a 409 failure.
+      if (entry.status === 409 && entry.error === 'device_update_pending') {
+        summary.inProgress.push({ sensorUid: entry.sensorUid, message: { tone: 'warning', key: key('error.outputs_pending') } });
+      } else summary.failed.push(row);
     } else if (entry.result === 'adopted') {
       summary.adopted += 1;
       if (adoptDoneMessage(entry).tone !== 'success') summary.attention += 1;

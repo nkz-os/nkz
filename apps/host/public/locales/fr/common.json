@@ -2936,6 +2936,8 @@
         "action": "Convertir en profil propre",
         "title": "Convertir en profil propre",
         "confirm": "Le capteur « {{name}} » cessera d'utiliser un profil partagé et aura le sien. Ce que publie le datalogger ne change pas et aucune mesure n'est perdue. Vous pourrez ensuite modifier ses sorties ici. C'est définitif : cela ne peut pas être annulé. Continuer ?",
+        "complete": "Terminer la conversion",
+        "pending_note": "Sa conversion en profil propre est restée inachevée.",
         "all": {
           "action": "Tout convertir",
           "title": "Tout convertir en profil propre",
@@ -2953,6 +2955,8 @@
           "routing_changed": "Le capteur a été converti, mais ce que publie le datalogger a changé. Prévenez le support."
         },
         "error": {
+          "adopt_pending": "Une conversion est inachevée : terminez-la d'abord.",
+          "outputs_pending": "Un changement de sorties est inachevé : terminez-le d'abord avec « Réessayer ».",
           "unchanged_routing": "Impossible de convertir sans changer ce que publie le datalogger. Rien n'a été modifié : vérifiez le profil partagé.",
           "busy": "Un autre changement est en cours sur ce capteur. Réessayez dans quelques secondes.",
           "support": "L'état de ce capteur n'est pas cohérent et il n'a pas été converti. Prévenez le support.",

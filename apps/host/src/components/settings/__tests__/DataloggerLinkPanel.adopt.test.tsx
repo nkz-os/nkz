@@ -142,6 +142,35 @@ describe('converting one sensor', () => {
   });
 });
 
+describe('a conversion left half done', () => {
+  const HALF = sensor('h', 'Half converted', { outputsEditable: true, deviceUpdatePending: true, adoptPending: true, windowSeconds: 60 });
+  const OUTPUTS_HALF = sensor('o', 'Outputs half sent', { outputsEditable: true, deviceUpdatePending: true, adoptPending: false, windowSeconds: 60 });
+
+  it('offers to complete it, and neither retry nor changing its outputs', async () => {
+    await mount(status([HALF]));
+    expect(row('h').getByRole('button', { name: `${K}.complete` })).toBeTruthy();
+    expect(row('h').queryByRole('button', { name: 'dataloggers.link.retry' })).toBeNull();
+    expect(row('h').queryByRole('button', { name: 'dataloggers.link.edit.action' })).toBeNull();
+    expect(row('h').queryByRole('button', { name: `${K}.action` })).toBeNull();
+  });
+
+  it('completes it with the same call, without asking again', async () => {
+    adoptApi.adoptSensor.mockResolvedValue({ sensorUid: 'h', result: 'adopted', entityId: 'x', routingUnchanged: true });
+    await mount(status([HALF]));
+    fireEvent.click(row('h').getByRole('button', { name: `${K}.complete` }));
+    await waitFor(() => expect(adoptApi.adoptSensor).toHaveBeenCalledWith('logger-1', 'h'));
+    expect(confirm).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`${K}.result.adopted`));
+  });
+
+  it('an outputs change half sent keeps retry and its edit button, as before', async () => {
+    await mount(status([OUTPUTS_HALF]));
+    expect(row('o').getByRole('button', { name: 'dataloggers.link.retry' })).toBeTruthy();
+    expect(row('o').getByRole('button', { name: 'dataloggers.link.edit.action' })).toBeTruthy();
+    expect(row('o').queryByRole('button', { name: `${K}.complete` })).toBeNull();
+  });
+});
+
 describe('converting all', () => {
   it('asks with the number of sensors and reports what happened to each', async () => {
     adoptApi.adoptAllSensors.mockResolvedValue({
@@ -180,7 +209,7 @@ describe('converting all', () => {
     await mount(status([OLD_A, OLD_B]));
     fireEvent.click(screen.getByRole('button', { name: `${K}.all.action` }));
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(`${K}.all.in_progress {"adopted":1,"failed":0,"pending":1}`));
-    expect(row('b').getByRole('alert').textContent).toBe(`${K}.error.busy`);
+    expect(row('b').getByRole('alert').textContent).toBe(`${K}.error.outputs_pending`);
     expect(toast.error).not.toHaveBeenCalled();
   });
 

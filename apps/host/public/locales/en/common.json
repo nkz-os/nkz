@@ -2936,6 +2936,8 @@
         "action": "Convert to own profile",
         "title": "Convert to own profile",
         "confirm": "Sensor \"{{name}}\" will stop using a shared profile and get one of its own. What the datalogger publishes does not change and no measurement is lost. Afterwards you can change its outputs here. This is permanent: it cannot be undone. Continue?",
+        "complete": "Complete the conversion",
+        "pending_note": "Its conversion to own profile was left half done.",
         "all": {
           "action": "Convert all",
           "title": "Convert all to own profile",
@@ -2953,6 +2955,8 @@
           "routing_changed": "The sensor was converted, but what the datalogger publishes has changed. Contact support."
         },
         "error": {
+          "adopt_pending": "A conversion is half done: complete it first.",
+          "outputs_pending": "It has an unfinished outputs change: finish it first with \"Retry\".",
           "unchanged_routing": "It cannot be converted without changing what the datalogger publishes. Nothing was changed: review the shared profile.",
           "busy": "Another change is in progress on that sensor. Try again in a few seconds.",
           "support": "The state of that sensor is not consistent and it was not converted. Contact support.",
