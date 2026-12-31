@@ -426,10 +426,28 @@
     "entities_summary": "{{parcels}} parcel·les · {{sensors}} sensors · {{robots}} robots",
     "updated_at": "Actualitzat {{time}}",
     "view_all_entities": "Veure tots els elements",
-    "first_parcel": {
-      "title": "Crea la teva primera parcel·la",
-      "body": "Dibuixa el contorn de la teva parcel·la al mapa. A partir d'ella veuràs el temps, el cultiu i els teus sensors.",
-      "action": "Crea la parcel·la"
+    "first_steps": {
+      "title": "Primers passos",
+      "progress": "{{done}} de {{total}}",
+      "hide": "Amaga",
+      "done": "fet",
+      "parcel": {
+        "label": "Dibuixa la teva primera parcel·la",
+        "action": "Crea la parcel·la"
+      },
+      "weather": {
+        "label": "Mira el temps de la teva parcel·la",
+        "action": "Veure el temps",
+        "no_data": "Encara no hi ha dades del temps per a la teva parcel·la."
+      },
+      "sensor": {
+        "label": "Connecta un sensor",
+        "action": "Connectar un sensor",
+        "ask_admin": "Demana a qui administra la teva organització que connecti el primer sensor."
+      },
+      "team": {
+        "action": "Afegir el teu equip"
+      }
     },
     "no_parcels": "No hi ha parcel·les registrades",
     "add_parcel": "Afegir parcel·la",

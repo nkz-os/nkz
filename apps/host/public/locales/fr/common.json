@@ -426,10 +426,28 @@
     "entities_summary": "{{parcels}} parcelles · {{sensors}} capteurs · {{robots}} robots",
     "updated_at": "Mis à jour {{time}}",
     "view_all_entities": "Voir tous les éléments",
-    "first_parcel": {
-      "title": "Créez votre première parcelle",
-      "body": "Dessinez le contour de votre parcelle sur la carte. À partir d'elle, vous verrez la météo, la culture et vos capteurs.",
-      "action": "Créer la parcelle"
+    "first_steps": {
+      "title": "Premiers pas",
+      "progress": "{{done}} sur {{total}}",
+      "hide": "Masquer",
+      "done": "fait",
+      "parcel": {
+        "label": "Dessinez votre première parcelle",
+        "action": "Créer la parcelle"
+      },
+      "weather": {
+        "label": "Consultez la météo de votre parcelle",
+        "action": "Voir la météo",
+        "no_data": "Il n'y a pas encore de données météo pour votre parcelle."
+      },
+      "sensor": {
+        "label": "Connectez un capteur",
+        "action": "Connecter un capteur",
+        "ask_admin": "Demandez à la personne qui administre votre organisation de connecter le premier capteur."
+      },
+      "team": {
+        "action": "Ajouter votre équipe"
+      }
     },
     "no_parcels": "Aucune parcelle enregistrée",
     "add_parcel": "Ajouter une parcelle",

@@ -372,10 +372,28 @@
     "entities_summary": "{{parcels}} parcels · {{sensors}} sensors · {{robots}} robots",
     "updated_at": "Updated {{time}}",
     "view_all_entities": "View all items",
-    "first_parcel": {
-      "title": "Create your first parcel",
-      "body": "Draw the outline of your parcel on the map. From it you will see the weather, the crop and your sensors.",
-      "action": "Create parcel"
+    "first_steps": {
+      "title": "First steps",
+      "progress": "{{done}} of {{total}}",
+      "hide": "Hide",
+      "done": "done",
+      "parcel": {
+        "label": "Draw your first parcel",
+        "action": "Create parcel"
+      },
+      "weather": {
+        "label": "See the weather for your parcel",
+        "action": "See the weather",
+        "no_data": "There is no weather data for your parcel yet."
+      },
+      "sensor": {
+        "label": "Connect a sensor",
+        "action": "Connect a sensor",
+        "ask_admin": "Ask whoever administers your organisation to connect the first sensor."
+      },
+      "team": {
+        "action": "Add your team"
+      }
     },
     "no_parcels": "No parcels registered",
     "add_parcel": "Add parcel",

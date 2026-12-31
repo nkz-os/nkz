@@ -373,10 +373,28 @@
     "entities_summary": "{{parcels}} lursail · {{sensors}} sentsore · {{robots}} robot",
     "updated_at": "Eguneratua {{time}}",
     "view_all_entities": "Elementu guztiak ikusi",
-    "first_parcel": {
-      "title": "Sortu zure lehen lursaila",
-      "body": "Marraztu zure lursailaren ingurua mapan. Hortik aurrera eguraldia, laborea eta zure sentsoreak ikusiko dituzu.",
-      "action": "Sortu lursaila"
+    "first_steps": {
+      "title": "Lehen urratsak",
+      "progress": "{{total}}tik {{done}}",
+      "hide": "Ezkutatu",
+      "done": "eginda",
+      "parcel": {
+        "label": "Marraztu zure lehen lursaila",
+        "action": "Sortu lursaila"
+      },
+      "weather": {
+        "label": "Ikusi zure lursaileko eguraldia",
+        "action": "Ikusi eguraldia",
+        "no_data": "Oraindik ez dago eguraldi-daturik zure lursailerako."
+      },
+      "sensor": {
+        "label": "Konektatu sentsore bat",
+        "action": "Konektatu sentsore bat",
+        "ask_admin": "Eskatu zure erakundea administratzen duenari lehen sentsorea konektatzeko."
+      },
+      "team": {
+        "action": "Gehitu zure taldea"
+      }
     },
     "no_parcels": "Ez dago lursailik erregistratuta",
     "add_parcel": "Gehitu lursaila",

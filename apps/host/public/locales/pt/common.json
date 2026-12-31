@@ -426,10 +426,28 @@
     "entities_summary": "{{parcels}} parcelas · {{sensors}} sensores · {{robots}} robôs",
     "updated_at": "Atualizado {{time}}",
     "view_all_entities": "Ver todos os elementos",
-    "first_parcel": {
-      "title": "Crie a sua primeira parcela",
-      "body": "Desenhe o contorno da sua parcela no mapa. A partir dela verá o tempo, a cultura e os seus sensores.",
-      "action": "Criar parcela"
+    "first_steps": {
+      "title": "Primeiros passos",
+      "progress": "{{done}} de {{total}}",
+      "hide": "Ocultar",
+      "done": "feito",
+      "parcel": {
+        "label": "Desenhe a sua primeira parcela",
+        "action": "Criar parcela"
+      },
+      "weather": {
+        "label": "Veja o tempo da sua parcela",
+        "action": "Ver o tempo",
+        "no_data": "Ainda não há dados meteorológicos para a sua parcela."
+      },
+      "sensor": {
+        "label": "Ligue um sensor",
+        "action": "Ligar um sensor",
+        "ask_admin": "Peça a quem administra a sua organização que ligue o primeiro sensor."
+      },
+      "team": {
+        "action": "Adicionar a sua equipa"
+      }
     },
     "no_parcels": "Sem parcelas registadas",
     "add_parcel": "Adicionar parcela",
