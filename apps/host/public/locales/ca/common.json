@@ -482,6 +482,7 @@
       "area_in_use": "{{value}} ha {{limit}}",
       "area_coverage": "Cobertura",
       "updated": "Dades actualitzades {{time}}",
+      "updated_recently": "fa poc",
       "plan_label": "Pla: {{plan}}"
     },
     "progress": {

@@ -3,6 +3,7 @@ import { CalendarClock, ShieldCheck, Zap, Users, Bot, Gauge, MapPin, RefreshCw }
 import type { TenantLimits, TenantUsageStats } from '@/types';
 import { ProgressBar } from './ProgressBar';
 import { useI18n } from '@/context/I18nContext';
+import { intlLocale } from '@/utils/dateLocale';
 
 interface PlanSummaryCardProps {
   planType?: string | null;
@@ -61,7 +62,7 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
   usage,
   updatedAt,
 }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const expiration = formatExpiration(t, daysRemaining);
   const planName = formatPlanName(t, planType ?? limits?.planType ?? undefined);
   const robotsInUse = usage?.robots ?? 0;
@@ -92,7 +93,7 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
             <span className={expiration.tone}>{expiration.label}</span>
           </div>
           {expiresAt && (
-            <span className="hidden md:block text-nkz-text-secondary">({new Date(expiresAt).toLocaleDateString('es-ES')})</span>
+            <span className="hidden md:block text-nkz-text-secondary">({new Date(expiresAt).toLocaleDateString(intlLocale(language))})</span>
           )}
         </div>
       </div>
@@ -162,7 +163,7 @@ export const PlanSummaryCard: React.FC<PlanSummaryCardProps> = ({
         <div className="flex items-center gap-2">
           <RefreshCw className="w-3 h-3" />
           <span>
-            {t('dashboard.plan.updated', { time: updatedAt ? new Date(updatedAt).toLocaleString('es-ES') : 'recientemente' })}
+            {t('dashboard.plan.updated', { time: updatedAt ? new Date(updatedAt).toLocaleString(intlLocale(language)) : t('dashboard.plan.updated_recently') })}
           </span>
         </div>
         <span>{t('dashboard.plan.plan_label', { plan: planName })}</span>

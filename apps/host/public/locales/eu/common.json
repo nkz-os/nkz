@@ -429,6 +429,7 @@
       "area_in_use": "{{value}} ha {{limit}}",
       "area_coverage": "Estaldura",
       "updated": "Datuak eguneratu {{time}}",
+      "updated_recently": "duela gutxi",
       "plan_label": "Plana: {{plan}}"
     },
     "progress": {

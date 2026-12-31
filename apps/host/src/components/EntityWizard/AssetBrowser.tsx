@@ -100,7 +100,6 @@ export const AssetBrowser: React.FC<AssetBrowserProps> = ({
                 const toCard = (a: any, category: string, index: number) => ({
                     key: `${category}-${a.key || a.id || index}`,
                     url: a.url,
-                    thumbnail: '/assets/icons/default-model.png',
                     name: a.filename || a.name || (a.id || '').split('/').pop() || '',
                     category,
                 });
@@ -188,7 +187,6 @@ export const AssetBrowser: React.FC<AssetBrowserProps> = ({
                                     <div className="flex-1 w-full bg-nkz-bg-secondary relative">
                                         <model-viewer
                                             src={asset.url}
-                                            poster="/assets/icons/default-model.png"
                                             alt={asset.name}
                                             auto-rotate
                                             camera-controls
