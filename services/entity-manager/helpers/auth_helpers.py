@@ -15,17 +15,6 @@ def _get_user_roles():
     return roles
 
 
-# Import entity-specific functions from local auth_middleware if they exist
-try:
-    from auth_middleware import require_entity_ownership
-except ImportError:
-    def require_entity_ownership(*args, **kwargs):
-        def decorator(f):
-            return f
-
-        return decorator
-
-
 def log_entity_operation(*args, **kwargs):
     """Log an entity operation. Accepts any args (called with 6 positional args from entities.py)."""
     pass
