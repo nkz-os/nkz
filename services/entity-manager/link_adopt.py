@@ -7,22 +7,29 @@ SHARED profile it was registered with, and the routing document matches each out
 (`link_confirm`), so that an edit of the shared profile no longer reaches it.
 
 The conversion never changes what the logger publishes: the instance profile is a copy of the shared
-one whose `metadata.linkOutputs` names, for each output, the measurement the legacy rule matched today.
-Before anything is written the entries the routing document would carry for the sensor are computed
-both ways (`link_routing.sensor_entries`); if they differ in any output, key, statistics or window the
-answer is 409 `adopt_would_change_routing` and nothing is written.
+one whose `metadata.linkOutputs` names, for each stored output of the sensor (declared now or not), the
+measurement the legacy rule matches with its stored `legacy.key`. Before anything is written the entries
+the routing document would carry for the sensor are computed both ways (`link_routing.sensor_entries`),
+for the declared outputs and for every stored one (an output that comes back to the declaration); if
+they differ in any output, key, statistics or window the answer is 409 `adopt_would_change_routing`
+and nothing is written. After the conversion the instance profile is the truth, as for a placed
+sensor: a later change of an output's `legacy.key` no longer moves it, and a new output is mapped
+through `change_outputs`.
 
 Order of `adopt_sensor`, under the placement lock of the sensor (`link_confirm._placement_lock`,
-non-blocking: 409 `placement_in_progress`) and then the shared writer-move lock
-(`dataloggers.profile_change_lock`), and what a failure leaves behind:
+non-blocking: 409 `placement_in_progress`), the shared writer-move lock
+(`dataloggers.profile_change_lock`) and the Device's own profile lock (`dataloggers.device_profile_lock`,
+non-blocking: 409 `device_profile`; `change_device_profile` takes it too, so the profile of a Device
+recognised from before pairing cannot change during its conversion), and what a failure leaves behind:
 
   1. read and check (nothing written on a refusal): the logger is in `platform` state, the sensor is
-     `connected` with its Device, the Device is linked to THIS logger, the broker names its profile and
+     `connected` and declared with its Device, the Device is linked to THIS logger, the broker names its profile and
      that profile is a shared one, the instance code is a valid DeviceModel id, and the routing entries
      come out the same;
-  2. one transaction: the instance profile (`inst-<externalId>`, copy of the shared one) and its
-     history row, and on the sensor row `profile_code` with `device_update_pending = true` (only while
-     `profile_code` is still empty: 409 `sensor_changed` otherwise). From here no routing document is
+  2. one transaction: the link row is locked (the declaration PUT takes the same lock) and the sensor
+     row and its outputs are read again, 409 `sensor_changed` if anything moved since step 1; then the
+     instance profile (`inst-<externalId>`, copy of the shared one) and its history row, and on the
+     sensor row `profile_code` with `device_update_pending = true`. From here no routing document is
      built for the logger until step 4 clears the flag: the logger is told nothing new meanwhile;
   3. the Device goes to the instance profile (`dataloggers.adopt_device_profile`: its DeviceModel, the
      IoT Agent attributes, then the profile on the entity; the agent attributes are put back if the
@@ -32,14 +39,16 @@ non-blocking: 409 `placement_in_progress`) and then the shared writer-move lock
   4. clear the flag once the Device is confirmed on it, then rebuild the routing document. The answer
      says whether the rebuilt entries of the sensor are the ones it had (`routingUnchanged`).
 
-A sensor already converted (its `profile_code` is the instance profile of its Device and no update is
-pending) answers `already_adopted` and writes nothing, so `adopt_all` can be repeated. `adopt_all`
+A sensor already converted (its `profile_code` is the instance profile of its Device, no update is
+pending and the broker shows the Device on it; otherwise 409 `device_profile_mismatch`) answers
+`already_adopted` and writes nothing, so `adopt_all` can be repeated. `adopt_all`
 converts the connected sensors of the logger one after another; a failure of one is reported in its
 result and neither undoes the others nor stops the rest.
 
 Every conversion is logged once with tenant, datalogger, sensor, the profile codes and the result.
 """
 import logging
+from contextlib import ExitStack
 from typing import Optional
 
 from psycopg2.extras import Json, RealDictCursor
@@ -85,15 +94,20 @@ def _log(tenant: str, dl_id: str, sensor_uid: str, from_code, to_code, outcome: 
 # -- reads -----------------------------------------------------------------
 
 @dataloggers.in_step("db", "Database error")
-def _outputs(tenant: str, dl_id: str, sensor_uid: str) -> list:
-    """The declared outputs of the sensor with their `legacy_key` (the rows `link_routing.build` reads)."""
+def _outputs(tenant: str, dl_id: str, sensor_uid: str, declared_only: bool = True) -> list:
+    """The outputs of the sensor with their `legacy_key` (the rows `link_routing.build` reads); with
+    `declared_only=False` also those that left the declaration (they keep their last `legacy_key`)."""
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        cur.execute("SELECT sensor_uid, output_uid, legacy_key, declared FROM iot_datalogger_declared_outputs "
-                    "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
-        rows = [r for r in cur.fetchall() if r["sensor_uid"] == sensor_uid and r["declared"]]
+        rows = _sensor_outputs(cur, tenant, dl_id, sensor_uid)
         conn.rollback()
-    return rows
+    return [r for r in rows if r["declared"] or not declared_only]
+
+
+def _sensor_outputs(cur, tenant: str, dl_id: str, sensor_uid: str) -> list:
+    cur.execute("SELECT sensor_uid, output_uid, legacy_key, declared FROM iot_datalogger_declared_outputs "
+                "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
+    return sorted((dict(r) for r in cur.fetchall() if r["sensor_uid"] == sensor_uid), key=lambda r: r["output_uid"])
 
 
 @dataloggers.in_step("db", "Database error")
@@ -120,34 +134,39 @@ def _broker_code(tenant: str, urn: str) -> str:
     return code
 
 
-def _link_outputs(shared: dict, outputs: list, entries: list) -> dict:
-    """{output uid: sdmAttribute} of the measurement the legacy rule matches, for the routed outputs.
+def _link_outputs(shared: dict, outputs: list) -> dict:
+    """{output uid: sdmAttribute} of the measurement the legacy rule matches, for EVERY stored output of
+    the sensor, declared now or not: an output that comes back to the declaration is routed as the
+    legacy rule would have routed it. Two outputs on one measurement both name it; `sensor_entries`
+    lets the first (by uid) claim it either way, so the same output wins.
 
     A measurement matched by key that has no `sdmAttribute` cannot be named: its output is left out,
     and the comparison in `_plan` refuses the conversion.
     """
-    by_uid = {o["output_uid"]: o for o in outputs}
     mapping = {}
-    for entry in entries:
-        uid = entry["outputUid"]
-        m = link_routing.match_measurement(shared, uid, by_uid[uid].get("legacy_key"), False)
+    for out in outputs:
+        m = link_routing.match_measurement(shared, out["output_uid"], out.get("legacy_key"), False)
         attribute = (m or {}).get("sdmAttribute")
         if attribute:
-            mapping[uid] = attribute
+            mapping[out["output_uid"]] = attribute
     return mapping
 
 
 def _plan(tenant: str, dl_id: str, sensor: dict, shared_code: str) -> tuple:
-    """(the instance profile row to store, the sensor's entries); 409 when it would change the routing."""
+    """(the instance profile row to store, the sensor's entries now, the output rows it was planned on);
+    409 when it would change the routing, now or once an output that left the declaration comes back."""
     sensor_uid, urn = sensor["sensor_uid"], sensor["device_urn"]
     shared = dataloggers.read_profile(tenant, shared_code)
     if not shared:
         raise ApiError(502, "Device profile unavailable", "routing")
+    if shared.get("instance_device_urn") == urn:
+        raise ApiError(409, "Device is on an instance profile of its own", "profile")
     if shared.get("instance_device_urn"):
         raise ApiError(409, "Profile belongs to another device", "profile")
-    outputs = _outputs(tenant, dl_id, sensor_uid)
+    stored = _outputs(tenant, dl_id, sensor_uid, declared_only=False)
+    outputs = [o for o in stored if o["declared"]]
     before = link_routing.sensor_entries(shared, sensor_uid, outputs, False)
-    link_outputs = _link_outputs(shared, outputs, before)
+    link_outputs = _link_outputs(shared, stored)
     code = instance_code(sensor["external_id"])
     copied = {c: shared.get(c) for c in _COPIED}
     # ASSUMPTION: the instance DeviceModel names the same model as the shared one; without a model name
@@ -157,19 +176,26 @@ def _plan(tenant: str, dl_id: str, sensor: dict, shared_code: str) -> tuple:
                "instance_device_urn": urn, "mapping": shared.get("mapping") or {},
                "metadata": {"linkOutputs": link_outputs, "adoptedFrom": shared_code}}
     after = link_routing.sensor_entries(profile, sensor_uid, outputs, True)
-    if after != before or link_routing._window(profile) != link_routing._window(shared):
+    every_before = link_routing.sensor_entries(shared, sensor_uid, stored, False)
+    every_after = link_routing.sensor_entries(profile, sensor_uid, stored, True)
+    if after != before or every_after != every_before \
+            or link_routing._window(profile) != link_routing._window(shared):
         logger.warning("conversion refused, the routing would change: tenant=%s datalogger=%s sensor=%s "
                        "profile=%s", tenant, dl_id, sensor_uid, shared_code)
         raise ApiError(409, "adopt_would_change_routing")
     device_models.profile_attrs(tenant, profile)      # 400 when the code cannot be a DeviceModel id
-    return profile, before
+    return profile, before, stored
 
 
 # -- writes ----------------------------------------------------------------
 
 @dataloggers.in_step("db", "Database error")
-def _store(tenant: str, dl_id: str, sensor_uid: str, profile: dict, user: str) -> None:
-    """Step 2: the instance profile, its history row and the sensor's code with the pending flag, at once."""
+def _store(tenant: str, dl_id: str, sensor_uid: str, profile: dict, user: str, planned: list) -> None:
+    """Step 2: the instance profile, its history row and the sensor's code with the pending flag, at once.
+
+    The link row is locked first (the declaration PUT takes the same lock) and the sensor and its
+    outputs are read again: anything changed since `_plan` read them is 409 `sensor_changed`.
+    """
     code, urn = profile["code"], profile["instance_device_urn"]
     existing = dataloggers.read_profile(tenant, code)
     if existing:
@@ -179,6 +205,21 @@ def _store(tenant: str, dl_id: str, sensor_uid: str, profile: dict, user: str) -
               *(profile.get(c) for c in _COPIED))
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT routing_state FROM iot_datalogger_links "
+                    "WHERE datalogger_id = %s AND tenant_id = %s FOR UPDATE", (dl_id, tenant))
+        link = cur.fetchone()
+        cur.execute("SELECT sensor_uid, state, declared, external_id, profile_code "
+                    "FROM iot_datalogger_declared_sensors "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s FOR UPDATE",
+                    (dl_id, tenant, sensor_uid))
+        row = next((r for r in cur.fetchall() if r["sensor_uid"] == sensor_uid), None)
+        same = ((link or {}).get("routing_state") == "platform" and row is not None
+                and row["state"] == "connected" and row["declared"] and row["profile_code"] is None
+                and f"inst-{row['external_id']}" == code
+                and _sensor_outputs(cur, tenant, dl_id, sensor_uid) == planned)
+        if not same:
+            conn.rollback()
+            raise ApiError(409, "sensor_changed")
         cur.execute(f"INSERT INTO sensor_profiles ({', '.join(columns)}) "
                     f"VALUES ({', '.join(['%s'] * len(columns))})", values)
         cur.execute("INSERT INTO sensor_profile_history (tenant_id, code, mapping, changed_by) "
@@ -186,10 +227,7 @@ def _store(tenant: str, dl_id: str, sensor_uid: str, profile: dict, user: str) -
         cur.execute("UPDATE iot_datalogger_declared_sensors SET profile_code = %s, device_update_pending = true "
                     "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s AND profile_code IS NULL",
                     (code, dl_id, tenant, sensor_uid))
-        if cur.rowcount != 1:
-            conn.rollback()
-            raise ApiError(409, "sensor_changed")
-        conn.commit()
+        conn.commit()      # the row is locked and was re-read above: the UPDATE matches it
 
 
 # -- the operation ---------------------------------------------------------
@@ -217,12 +255,18 @@ def adopt_sensor(tenant: str, dl_id: str, sensor_uid: str, user: str) -> dict:
 
 
 def _adopt_locked(tenant: str, dl_id: str, sensor_uid: str, user: str, trace: dict) -> dict:
-    with dataloggers.profile_change_lock(tenant) as lock:
-        # Read under both locks: the sensor row, the Device link and the profile cannot change meanwhile.
+    with ExitStack() as stack:
+        lock = stack.enter_context(dataloggers.profile_change_lock(tenant))
+        # Read under the placement and shared locks; the Device's own lock (taken by every profile
+        # change of a Device) keeps its profile from changing until the switch is done.
         sensor, _ = link_confirm._sensor_of_active_link(tenant, dl_id, sensor_uid)
         urn, external_id = sensor["device_urn"], sensor["external_id"]
         if sensor["state"] != "connected" or not urn or not external_id:
             raise ApiError(409, "sensor_not_connected")
+        if not sensor["declared"]:
+            # Not routed now; its outputs are not declared either: converting it would map nothing.
+            raise ApiError(409, "sensor_not_declared")
+        stack.enter_context(dataloggers.device_profile_lock(tenant, urn))
         link = dataloggers.device_link(tenant, urn)
         if not link or str(link.get("datalogger_id")) != str(dl_id):
             raise ApiError(409, "device_not_on_datalogger")
@@ -234,6 +278,12 @@ def _adopt_locked(tenant: str, dl_id: str, sensor_uid: str, user: str, trace: di
             from_code = (own.get("metadata") or {}).get("adoptedFrom")
             trace.update({"from": from_code, "to": code})
             if not _pending(tenant, dl_id, sensor_uid):
+                on_device = _broker_code(tenant, urn)
+                if on_device != code:
+                    logger.critical("INCONSISTENCY: a converted sensor's Device is on another profile: "
+                                    "tenant=%s datalogger=%s sensor=%s expected=%s found=%s",
+                                    tenant, dl_id, sensor_uid, code, on_device)
+                    raise ApiError(409, "device_profile_mismatch")
                 return _result(sensor_uid, ALREADY, urn, from_code, code)
             if not from_code:
                 # Pending because of another operation on a sensor the link placed (`change_outputs`):
@@ -243,10 +293,10 @@ def _adopt_locked(tenant: str, dl_id: str, sensor_uid: str, user: str, trace: di
         else:
             from_code = _broker_code(tenant, urn)
             trace["from"] = from_code
-            profile, before = _plan(tenant, dl_id, sensor, from_code)
+            profile, before, planned = _plan(tenant, dl_id, sensor, from_code)
             code = profile["code"]
             trace["to"] = code
-            _store(tenant, dl_id, sensor_uid, profile, user)
+            _store(tenant, dl_id, sensor_uid, profile, user, planned)
         try:
             dataloggers.adopt_device_profile(tenant, urn, code, lock)
         except Exception:

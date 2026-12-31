@@ -421,18 +421,96 @@ def test_a_routing_that_changed_after_all_is_reported(monkeypatch, caplog):
     assert any("INCONSISTENCY" in m and f"sensor={S_A}" in m for m in caplog.messages)
 
 
-def test_an_output_no_longer_declared_is_left_out_of_the_instance_profile(monkeypatch):
+def test_an_output_that_left_the_declaration_is_routed_as_before_when_it_comes_back(monkeypatch):
     st = world()
-    smaller = decl_for_legacy()
-    temp = smaller["sensors"][0]["outputs"][0]["outputUid"]
+    full = decl_for_legacy()
+    smaller = copy.deepcopy(full)
     smaller["sensors"][0]["outputs"] = smaller["sensors"][0]["outputs"][:1]
     with legacy_env(st, monkeypatch) as (c, w):
         put(c)
+        legacy_entries = entries(st, "dev-a")
         put(c, smaller)
         r = adopt(c, S_A)
-    assert r.status_code == 200, r.get_json()
+        assert r.status_code == 200, r.get_json()
+        put(c, full)                                          # the output comes back
     assert r.get_json()["routingUnchanged"] is True
-    assert set(st.profiles[INST_A]["metadata"]["linkOutputs"]) == {temp}
+    assert len(st.profiles[INST_A]["metadata"]["linkOutputs"]) == 2
+    assert entries(st, "dev-a") == legacy_entries             # what the legacy rule would publish
+
+
+def test_a_sensor_that_left_the_declaration_is_not_converted(monkeypatch):
+    st = world()
+    smaller = decl_for_legacy()
+    smaller["sensors"] = [s for s in smaller["sensors"] if s["sensorUid"] != S_A]
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        put(c, smaller)
+        assert row(st, S_A)["state"] == "connected" and not row(st, S_A)["declared"]
+        r = adopt(c, S_A)
+    assert (r.status_code, r.get_json()["error"]) == (409, "sensor_not_declared")
+    assert untouched(st) and st.iota_updates == 0
+
+
+def test_a_declaration_stored_between_the_plan_and_the_store_is_not_overwritten(monkeypatch):
+    st = world()
+    real = link_adopt._plan
+
+    def plan_then_declaration(*a):
+        out = real(*a)
+        # what a declaration PUT committing now would leave: another legacy key on one output
+        changed = next(o for (dl, uid, _), o in sorted(st.declared_outputs.items()) if uid == S_A)
+        changed["legacy_key"] = "changed"
+        return out
+
+    with legacy_env(st, monkeypatch) as (c, w), patch.object(link_adopt, "_plan", plan_then_declaration):
+        put(c)
+        r = adopt(c, S_A)
+    assert (r.status_code, r.get_json()["error"]) == (409, "sensor_changed")
+    assert untouched(st) and st.iota_updates == 0
+
+
+def test_a_device_whose_profile_is_being_changed_is_not_converted(monkeypatch, device_lock):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        device_lock.plan = ["busy"]
+        r = adopt(c, S_A)
+    assert (r.status_code, r.get_json()["step"]) == (409, "device_profile")
+    assert untouched(st) and st.iota_updates == 0
+    assert device_lock.lock_queries() == [("exclusive", "device-profile", f"{TENANT}:{DEV_A}")]
+
+
+def test_a_profile_change_of_a_device_takes_its_own_lock(monkeypatch, device_lock):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        device_lock.plan = ["busy"]
+        r = c.put(f"/api/sensors/devices/{DEV_A}/profile", headers=AUTH,
+                  content_type="application/json", data='{"profile": "q"}')
+    assert (r.status_code, r.get_json()["step"]) == (409, "device_profile")
+    assert st.iota_updates == 0
+    assert device_lock.lock_queries() == [("exclusive", "device-profile", f"{TENANT}:{DEV_A}")]
+
+
+def test_already_adopted_checks_the_device_in_the_broker(monkeypatch, caplog):
+    st = world()
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        assert adopt(c, S_A).status_code == 200
+        w.orion.entities[DEV_A]["refDeviceModel"]["object"] = f"urn:ngsi-ld:DeviceModel:{TENANT}:p"
+        r = adopt(c, S_A)
+    assert (r.status_code, r.get_json()["error"]) == (409, "device_profile_mismatch")
+    assert any("INCONSISTENCY" in m and f"sensor={S_A}" in m for m in caplog.messages)
+
+
+def test_a_device_on_a_leftover_instance_profile_of_its_own_is_named(monkeypatch):
+    st = world()
+    st.profiles["p"]["instance_device_urn"] = DEV_A
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c)
+        r = adopt(c, S_A)
+    assert (r.status_code, r.get_json()["error"]) == (409, "Device is on an instance profile of its own")
+    assert untouched(st)
 
 
 def test_a_switch_whose_answer_is_lost_keeps_the_sensor_pending_and_the_same_call_resumes(monkeypatch):
@@ -488,3 +566,45 @@ def test_the_sensor_is_read_under_the_shared_lock(monkeypatch):
                 patch.object(link_confirm, "_sensor_of_active_link", read):
             assert adopt(c, S_A).status_code == 200
     assert order[:2] == ["lock", "read"]
+
+
+def test_a_resumed_conversion_compares_the_declared_outputs_only(monkeypatch):
+    st = world()
+    smaller = decl_for_legacy()
+    smaller["sensors"][0]["outputs"] = smaller["sensors"][0]["outputs"][:1]
+    real = link_confirm._clear_device_update_pending
+    calls = []
+
+    def clear_once_fails(*a):
+        calls.append(a)
+        if len(calls) == 1:
+            raise ApiError(502, "Database error", "db")
+        return real(*a)
+
+    with legacy_env(st, monkeypatch) as (c, w), \
+            patch.object(link_confirm, "_clear_device_update_pending", clear_once_fails):
+        put(c)
+        put(c, smaller)
+        assert adopt(c, S_A).status_code == 502
+        again = adopt(c, S_A)
+    assert (again.get_json()["result"], again.get_json()["routingUnchanged"]) == ("adopted", True)
+
+
+def test_an_output_that_would_route_differently_when_it_comes_back_refuses_the_conversion(monkeypatch):
+    """Undeclared now, so today's document is the same either way; back in the declaration the legacy
+    rule would pick the measurement by its key, the instance profile the first by parameter."""
+    st = world()
+    st.profiles["p"]["mapping"]["measurements"] = [
+        {"type": "a", "incomingKey": "k1", "sdmAttribute": "airTemperature", "unit": "°C"},
+        {"type": "b", "incomingKey": "k2", "sdmAttribute": "airTemperature", "unit": "°C"},
+        {"type": "h", "incomingKey": "h", "sdmAttribute": "relativeHumidity", "unit": "%"}]
+    full = decl_for_legacy()
+    full["sensors"][0]["outputs"][0]["legacy"]["key"] = "k2"
+    smaller = copy.deepcopy(full)
+    smaller["sensors"][0]["outputs"] = smaller["sensors"][0]["outputs"][1:]
+    with legacy_env(st, monkeypatch) as (c, w):
+        put(c, full)
+        put(c, smaller)
+        r = adopt(c, S_A)
+    assert (r.status_code, r.get_json()) == (409, {"error": "adopt_would_change_routing"})
+    assert untouched(st)

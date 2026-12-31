@@ -17,6 +17,7 @@ from contextlib import ExitStack, contextmanager
 from functools import wraps
 from typing import Callable, Iterable, List, Optional
 
+import psycopg2
 import requests
 from psycopg2.extras import RealDictCursor
 
@@ -1262,6 +1263,41 @@ def _push_from_last_state(tenant: str, urn: str, external_id: str, old_code: Opt
         _attributes_for_state(last_state, tenant, urn, external_id, old_code, old_ms))
 
 
+DEVICE_PROFILE_LOCK_CLASS = "device-profile"
+
+
+def _connect_device_lock():
+    """The dedicated connection of `device_profile_lock` (the writer-move lock's connector)."""
+    return writer_move_lock._connect()
+
+
+@contextmanager
+def device_profile_lock(tenant: str, urn: str):
+    """Exclusive, non-blocking lock of one Device's profile, held for the body (closing its connection
+    releases it): a change of the profile and a datalogger-link conversion of the same Device never
+    run at once. Busy is 409 `device_profile`; a lock that cannot be taken or queried is 502 `db`."""
+    try:
+        conn = _connect_device_lock()
+    except writer_move_lock.LockUnavailable:
+        raise ApiError(502, 'Database error', 'db') from None
+    try:
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT pg_try_advisory_lock(hashtext(%s), hashtext(%s))",
+                            (DEVICE_PROFILE_LOCK_CLASS, f"{tenant}:{urn}"))
+                got = bool(cur.fetchone()[0])
+            conn.commit()
+        except psycopg2.Error as exc:
+            writer_move_lock._rollback(conn)
+            logger.error("device profile lock query failed: %s", type(exc).__name__)
+            raise ApiError(502, 'Database error', 'db') from None
+        if not got:
+            raise ApiError(409, 'The profile of this device is being changed; try again', 'device_profile')
+        yield
+    finally:
+        writer_move_lock._close(conn)
+
+
 def change_device_profile(tenant: str, urn: str, code: str) -> None:
     """Re-provision the IoT Agent attributes, then write the profile on the entity; undo the first
     if the second fails. A Device's DeviceModel comes before both (idempotent, never undone): a
@@ -1280,14 +1316,14 @@ def change_device_profile(tenant: str, urn: str, code: str) -> None:
     entity are both on the new profile by then, and repeating the call finishes the job.
     """
     external_id = parse_device_urn(tenant, urn)   # reads nothing
-    with profile_change_lock(tenant) as lock:
+    with profile_change_lock(tenant) as lock, device_profile_lock(tenant, urn):
         _change_device_profile_locked(tenant, urn, code, external_id, lock)
 
 
 def adopt_device_profile(tenant: str, urn: str, code: str, lock) -> None:
     """`change_device_profile` for a Device its datalogger declares, onto ITS OWN instance profile
     only (the datalogger link converting a sensor recognised from before pairing). The caller holds
-    `profile_change_lock` (`lock`)."""
+    `profile_change_lock` (`lock`) and `device_profile_lock` of `urn`."""
     external_id = parse_device_urn(tenant, urn)
     _change_device_profile_locked(tenant, urn, code, external_id, lock, own_instance=True)
 

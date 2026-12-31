@@ -139,8 +139,10 @@ def sensor(w):
 
 
 def plan(w):
+    """(profile, entries, a store that uses the plan's output rows)."""
     row = dict(zip(("sensor_uid", "external_id", "device_urn"), ("s1", "dev-a", URN)))
-    return link_adopt._plan(TENANT, w["dl"], row, "p")
+    profile, entries, planned = link_adopt._plan(TENANT, w["dl"], row, "p")
+    return profile, entries, lambda: link_adopt._store(TENANT, w["dl"], "s1", profile, "installer-1", planned)
 
 
 def test_the_reads_run_on_the_real_tables(world):
@@ -150,9 +152,9 @@ def test_the_reads_run_on_the_real_tables(world):
 
 
 def test_the_instance_profile_is_a_copy_stored_with_its_sensor_at_once(world):
-    profile, entries = plan(world)
+    profile, entries, store = plan(world)
     assert [e["outputUid"] for e in entries] == ["o1", "o2"]
-    link_adopt._store(TENANT, world["dl"], "s1", profile, "installer-1")
+    store()
     stored = dataloggers.read_profile(TENANT, CODE)
     assert stored["instance_device_urn"] == URN and stored["mapping"] == MAPPING
     assert stored["brand_name"] == "ACME" and stored["model_name"] == "p" and stored["name"] == "Air probe"
@@ -166,11 +168,11 @@ def test_the_instance_profile_is_a_copy_stored_with_its_sensor_at_once(world):
 
 
 def test_a_sensor_changed_meanwhile_leaves_no_profile_and_no_history(world):
-    profile, _ = plan(world)
+    _, _, store = plan(world)
     world["q"]("UPDATE iot_datalogger_declared_sensors SET profile_code = 'someone-else' "
                "WHERE sensor_uid = 's1' RETURNING 1")
     with pytest.raises(ApiError) as exc:
-        link_adopt._store(TENANT, world["dl"], "s1", profile, "installer-1")
+        store()
     assert (exc.value.status, exc.value.message) == (409, "sensor_changed")
     assert world["q"]("SELECT count(*) FROM sensor_profiles WHERE code = %s", CODE) == [(0,)]
     assert world["q"]("SELECT count(*) FROM sensor_profile_history") == [(0,)]
@@ -181,24 +183,24 @@ def test_one_instance_profile_per_device(world):
 
     world["q"]("INSERT INTO sensor_profiles (tenant_id, code, name, sdm_entity_type, mapping, instance_device_urn) "
                "VALUES (%s, 'inst-other', 'x', 'Device', %s, %s) RETURNING 1", TENANT, Json(MAPPING), URN)
-    profile, _ = plan(world)
+    _, _, store = plan(world)
     with pytest.raises(ApiError) as exc:
-        link_adopt._store(TENANT, world["dl"], "s1", profile, "installer-1")
+        store()
     assert (exc.value.status, exc.value.step) == (502, "db")
     assert sensor(world)[3:] == (None, False)
 
 
 def test_the_undo_puts_the_sensor_back_and_drops_only_its_profile(world):
-    profile, _ = plan(world)
-    link_adopt._store(TENANT, world["dl"], "s1", profile, "installer-1")
+    _, _, store = plan(world)
+    store()
     link_adopt._undo_unless_switched(TENANT, world["dl"], "s1", URN, CODE, "p")
     assert sensor(world)[3:] == (None, False)
     assert world["q"]("SELECT code FROM sensor_profiles ORDER BY code") == [("p",)]
 
 
 def test_the_undo_keeps_the_sensor_pending_when_the_device_moved_on(world):
-    profile, _ = plan(world)
-    link_adopt._store(TENANT, world["dl"], "s1", profile, "installer-1")
+    _, _, store = plan(world)
+    store()
     with patch.object(link_routing, "device_profile_codes", lambda t, urns: {u: CODE for u in urns}):
         link_adopt._undo_unless_switched(TENANT, world["dl"], "s1", URN, CODE, "p")
     assert sensor(world)[3:] == (CODE, True)
@@ -212,7 +214,63 @@ def test_another_tenant_sees_nothing_to_convert(world):
 
 
 def test_the_payload_is_json_the_column_reads_back(world):
-    profile, _ = plan(world)
-    link_adopt._store(TENANT, world["dl"], "s1", profile, "installer-1")
+    _, _, store = plan(world)
+    store()
     raw = world["q"]("SELECT mapping::text FROM sensor_profiles WHERE code = %s", CODE)[0][0]
     assert json.loads(raw) == MAPPING
+
+
+def test_a_declaration_committed_after_the_plan_is_seen_under_the_link_lock(world):
+    _, _, store = plan(world)
+    world["q"]("UPDATE iot_datalogger_declared_outputs SET legacy_key = 'changed' "
+               "WHERE output_uid = 'o2' RETURNING 1")
+    with pytest.raises(ApiError) as exc:
+        store()
+    assert exc.value.message == "sensor_changed"
+    assert world["q"]("SELECT count(*) FROM sensor_profiles WHERE code = %s", CODE) == [(0,)]
+
+
+def test_the_store_waits_for_a_declaration_holding_the_link_row(world, url):
+    """The declaration PUT holds the link row FOR UPDATE: the store waits, then sees its outputs."""
+    import threading
+
+    import psycopg2
+
+    _, _, store = plan(world)
+    holder = psycopg2.connect(url)
+    cur = holder.cursor()
+    cur.execute("SELECT 1 FROM iot_datalogger_links WHERE datalogger_id = %s FOR UPDATE", (world["dl"],))
+    cur.execute("UPDATE iot_datalogger_declared_outputs SET declared = false WHERE output_uid = 'o2'")
+    outcome = {}
+
+    def run():
+        try:
+            store()
+            outcome["result"] = "stored"
+        except ApiError as exc:
+            outcome["result"] = exc.message
+
+    t = threading.Thread(target=run)
+    t.start()
+    t.join(1.5)
+    assert t.is_alive()                                   # blocked on the link row
+    holder.commit()
+    holder.close()
+    t.join(10)
+    assert outcome == {"result": "sensor_changed"}
+
+
+def test_the_device_profile_lock_excludes_the_same_device_only(url):
+    import psycopg2
+
+    with patch.object(dataloggers, "_connect_device_lock", lambda: psycopg2.connect(url)):
+        with dataloggers.device_profile_lock(TENANT, URN):
+            with pytest.raises(ApiError) as exc, dataloggers.device_profile_lock(TENANT, URN):
+                pass
+            assert (exc.value.status, exc.value.step) == (409, "device_profile")
+            with dataloggers.device_profile_lock(TENANT, URN + "-other"):
+                pass
+            with dataloggers.device_profile_lock(OTHER, URN):          # keyed on the tenant too
+                pass
+        with dataloggers.device_profile_lock(TENANT, URN):             # released on exit
+            pass
