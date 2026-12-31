@@ -589,3 +589,19 @@ def test_two_redemptions_of_one_code_the_one_that_waits_is_told_the_code_is_spen
     assert isinstance(out["B"], ApiError), out["B"]
     assert (out["B"].status, out["B"].message) == (401, "pairing_failed")
     assert out["A"]["mqtt"]["password"]
+
+
+def test_a_code_that_keeps_the_password_completes_after_a_first_step_too_slow_for_a_rotation(world):
+    _redeem(_code(world, issue=True)["code"])  # paired once, so a keep-password code is allowed
+    _add_device(world)
+    code = _code(world, issue=False)["code"]
+    clock = _Clock()
+
+    def slow_apikey(tenant):
+        clock.offset += link_store.PAIR_DEADLINE_S - link_store.CONSUME_NEEDS_S + 2.0
+        return "apikey1"
+
+    with patch.object(link_store, "_clock", clock), patch.object(dataloggers, "get_apikey", slow_apikey):
+        body = _redeem(code)
+    assert body["mqtt"]["password"] is None
+    assert _code_row(world)[0] is not None
