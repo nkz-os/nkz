@@ -93,14 +93,14 @@ export const WeatherStationsList: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
-                    <Thermometer className="w-3.5 h-3.5 text-orange-500" />
+                    <Thermometer className="w-3.5 h-3.5 text-nkz-text-secondary" />
                     {t('weather.temperature')}
                   </span>
                   <span className="font-medium text-nkz-text-primary">{s.temperature === undefined ? '—' : `${s.temperature.toFixed(1)}°C`}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
-                    <Droplets className="w-3.5 h-3.5 text-blue-500" />
+                    <Droplets className="w-3.5 h-3.5 text-nkz-text-secondary" />
                     {t('weather.humidity')}
                   </span>
                   <span className="font-medium text-nkz-text-primary">{s.humidity === undefined ? '—' : `${s.humidity.toFixed(0)}%`}</span>

@@ -6,17 +6,13 @@
 
 import React from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import { ChevronRight, Home, Leaf } from 'lucide-react';
-import { getNavigationItemByPath } from '@/config/navigation';
+import { ChevronRight } from 'lucide-react';
 import { useI18n } from '@/context/I18nContext';
-import { moduleLabel, type ModuleTextSource } from '@/utils/moduleI18n';
 import { useModules } from '@/context/ModuleContext';
+import { generateBreadcrumbsFromPath, type BreadcrumbItem } from './breadcrumbPath';
 
-export interface BreadcrumbItem {
-  label: string;
-  path: string;
-  icon?: React.ComponentType<{ className?: string }>;
-}
+export type { BreadcrumbItem };
+
 
 interface BreadcrumbProps {
   /** Custom breadcrumb items (overrides auto-generation) */
@@ -27,68 +23,6 @@ interface BreadcrumbProps {
   className?: string;
 }
 
-/**
- * Generate breadcrumb items from current route
- * Supports both static navigation items and dynamic addon modules
- */
-const generateBreadcrumbsFromPath = (
-  pathname: string,
-  modules: Array<ModuleTextSource & { id: string; routePath: string; metadata?: { icon?: string } }> = [],
-  lang?: string
-): BreadcrumbItem[] => {
-  const segments = pathname.split('/').filter(Boolean);
-  const items: BreadcrumbItem[] = [];
-
-  // Always start with dashboard
-  items.push({
-    label: 'dashboard.title',
-    path: '/dashboard',
-    icon: Home,
-  });
-
-  // Build path segments
-  let currentPath = '';
-  for (const segment of segments) {
-    currentPath += `/${segment}`;
-    
-    // Skip dashboard since we already added it
-    if (currentPath === '/dashboard') {
-      continue;
-    }
-
-    // First, try to find navigation item for this path (static core/admin items)
-    const navItem = getNavigationItemByPath(currentPath);
-    
-    if (navItem) {
-      items.push({
-        label: navItem.label,
-        path: navItem.path,
-        icon: navItem.icon,
-      });
-    } else {
-      // If not found in static navigation, try to find in dynamic modules
-      const module = modules.find(
-        m => m.routePath === currentPath || currentPath.startsWith(m.routePath + '/')
-      );
-      
-      if (module) {
-        items.push({
-          label: moduleLabel(module, lang),
-          path: module.routePath,
-          icon: Leaf, // Default icon for modules
-        });
-      } else {
-        // If not found anywhere, use segment as label (capitalized)
-        items.push({
-          label: segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, ' '),
-          path: currentPath,
-        });
-      }
-    }
-  }
-
-  return items;
-};
 
 export const Breadcrumb: React.FC<BreadcrumbProps> = ({
   items,

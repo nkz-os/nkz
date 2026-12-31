@@ -676,7 +676,6 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           <div className="mb-4 p-4 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-nkz-danger-strong flex-shrink-0 mt-0.5" />
             <div className="flex-1">
-              <p className="text-nkz-danger-strong text-sm font-medium">Error</p>
               <p className="text-nkz-danger-strong text-sm">{error}</p>
             </div>
           </div>
