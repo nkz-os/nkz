@@ -371,18 +371,6 @@ def admin_tenant_inventory(tenant_id):
         logger.error(traceback.format_exc())
         return internal_error(e, 'admin')
 
-# === Lines 4783-4792 from entity_management_api.py ===
-def _ensure_platform_settings_table(cur):
-    """Create the platform settings table if needed."""
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS platform_settings (
-            key TEXT PRIMARY KEY,
-            value_json JSONB NOT NULL,
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_by TEXT
-        )
-    """)
-
 # === Lines 4795-4831 from entity_management_api.py ===
 @admin_bp.route('/api/public/platform-settings', methods=['GET'])
 def get_public_platform_settings():
@@ -446,7 +434,6 @@ def update_platform_landing_mode():
     try:
         conn = get_db_connection_simple()
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        _ensure_platform_settings_table(cur)
         cur.execute(
             """
             INSERT INTO platform_settings (key, value_json, updated_by)
