@@ -14,7 +14,8 @@ export interface AdoptDone {
   /** Only with `adopted`. False means what the logger publishes changed, which must not happen. */
   routingUnchanged?: boolean;
   /** The sensor IS converted, but the logger's routing document could not be rebuilt yet. */
-  routingError?: { status: number; error: string; step: string };
+  /** `error` is the server's message, not a code. */
+  routingError?: { status: number; error: string; step: string | null };
 }
 
 /** One sensor of a whole-logger conversion that was not converted. */

@@ -160,6 +160,21 @@ describe('converting all', () => {
     expect(row('a').queryByRole('alert')).toBeNull();
   });
 
+  it('offers to finish a pending conversion, which only the whole-logger call can do', async () => {
+    // own profile already set (no per-sensor button) and the device update not confirmed
+    const half = sensor('h', 'Half converted', { outputsEditable: true, deviceUpdatePending: true });
+    adoptApi.adoptAllSensors.mockResolvedValue({
+      dataloggerId: 'logger-1', sensors: [{ sensorUid: 'h', result: 'adopted', entityId: 'x', routingUnchanged: true }],
+    });
+    await mount(status([half]));
+    expect(row('h').queryByRole('button', { name: `${K}.action` })).toBeNull();
+    expect(screen.queryByRole('button', { name: `${K}.all.action` })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: `${K}.finish.action` }));
+    await waitFor(() => expect(adoptApi.adoptAllSensors).toHaveBeenCalledWith('logger-1'));
+    expect(confirm.mock.calls[0][0]).toMatchObject({ title: `${K}.finish.title`, tone: 'danger' });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`${K}.all.done {"adopted":1,"failed":0}`));
+  });
+
   it('a refusal of the whole call is an error', async () => {
     adoptApi.adoptAllSensors.mockRejectedValue(refusal(409, { error: 'link_not_active' }));
     await mount(status([OLD_A, OLD_B]));

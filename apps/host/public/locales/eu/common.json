@@ -2945,6 +2945,11 @@
           "partial": "Bihurtuta: {{adopted}}. Bihurtu gabe: {{failed}}. Ikusi arrazoia sentsore bakoitzean.",
           "nothing": "Sentsore guztiek bazuten jada beren profil propioa."
         },
+        "finish": {
+          "action": "Amaitu zain dagoen bihurketa",
+          "title": "Amaitu zain dagoen bihurketa",
+          "confirm": "Sentsore batzuek amaitu gabeko aldaketa bat dute. Konektatutako sentsore guztiak berrikusiko dira: erdizka geratu den profil propiorako bihurketa amaituko da eta oraindik profil partekatua erabiltzen dutenak bihurtuko dira. Datalogger-ak argitaratzen duena ez da aldatzen. Behin betikoa da: ezin da desegin. Jarraitu?"
+        },
         "result": {
           "adopted": "Sentsoreak badu jada bere profil propioa.",
           "already_adopted": "Sentsoreak bazuen lehendik bere profil propioa.",

@@ -38,6 +38,10 @@ export function adoptDoneMessage(done: AdoptDone): AdoptMessage {
 export type AdoptFailureKind = 'unchanged_routing' | 'busy' | 'support' | 'reload' | 'again' | 'forbidden' | 'too_long';
 
 const BUSY = ['placement_in_progress', 'device_update_pending'];
+/** Steps whose 409 means another operation holds the sensor for now. */
+const BUSY_STEPS = ['device_profile', 'writer_move'];
+// The three sentences below are compared exactly because the server gives them no code (they all
+// arrive with step `profile`). Anything it words differently falls to `again`.
 const SUPPORT = ['device_profile_mismatch', 'Device is on an instance profile of its own', 'device_not_on_datalogger'];
 const RELOAD = [
   'link_not_active', 'sensor_not_connected', 'instance_profile_missing', 'sensor_changed',
@@ -51,7 +55,7 @@ export function adoptFailureKind(failure: { status: number | null; error: string
   if (status === 409) {
     if (error === 'adopt_would_change_routing') return 'unchanged_routing';
     if (error !== null && SUPPORT.includes(error)) return 'support';
-    if (step === 'device_profile' || (error !== null && BUSY.includes(error))) return 'busy';
+    if ((step !== null && BUSY_STEPS.includes(step)) || (error !== null && BUSY.includes(error))) return 'busy';
     if (error !== null && RELOAD.includes(error)) return 'reload';
   }
   if (status === 404) return 'reload';
@@ -84,6 +88,17 @@ export function adoptAllSummary(entries: AdoptEntry[]): AdoptAllSummary {
     }
   }
   return summary;
+}
+
+/**
+ * The whole-logger action. `finish`: a connected sensor has a device update pending, which may be a
+ * conversion left half done; only the whole-logger call goes over every connected sensor and finishes it.
+ * `all`: two or more sensors to convert and nothing pending.
+ */
+export function adoptAllAction(sensors: LinkSensor[], routingState: LinkRoutingState | null): 'all' | 'finish' | null {
+  if (routingState !== 'platform') return null;
+  if (sensors.some((s) => s.state === 'connected' && s.deviceUrn !== null && s.deviceUpdatePending)) return 'finish';
+  return adoptable(sensors, routingState).length >= 2 ? 'all' : null;
 }
 
 /** The one line shown after converting every sensor. */

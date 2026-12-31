@@ -2945,6 +2945,11 @@
           "partial": "Convertits: {{adopted}}. Sense convertir: {{failed}}. Mira'n el motiu a cada sensor.",
           "nothing": "Tots els sensors ja tenien el seu perfil propi."
         },
+        "finish": {
+          "action": "Acaba la conversió pendent",
+          "title": "Acaba la conversió pendent",
+          "confirm": "Hi ha sensors amb un canvi sense acabar. Es repassaran tots els sensors connectats: s'acabarà la conversió a perfil propi que hagi quedat a mitges i es convertiran els que encara utilitzin un perfil compartit. El que publica el datalogger no canvia. És definitiu: no es pot desfer. Vols continuar?"
+        },
         "result": {
           "adopted": "El sensor ja té el seu perfil propi.",
           "already_adopted": "El sensor ja tenia el seu perfil propi.",

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkSensor } from '@/services/dataloggersApi';
 import {
-  adoptable, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage, canAdopt,
+  adoptable, adoptAllAction, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage, canAdopt,
 } from '../adopt';
 
 const K = 'dataloggers.link.adopt';
@@ -32,6 +32,24 @@ describe('when the button is offered', () => {
   });
 });
 
+describe('the whole-logger action', () => {
+  it('is «convert all» with two or more sensors to convert', () => {
+    expect(adoptAllAction([sensor({ sensorUid: 'a' })], 'platform')).toBeNull();
+    expect(adoptAllAction([sensor({ sensorUid: 'a' }), sensor({ sensorUid: 'b' })], 'platform')).toBe('all');
+  });
+  it('is «finish» when a connected sensor has an update pending, even with nothing left to convert', () => {
+    // a conversion left half done: own profile already set, device update not confirmed
+    const half = sensor({ sensorUid: 'h', outputsEditable: true, deviceUpdatePending: true });
+    expect(adoptAllAction([half], 'platform')).toBe('finish');
+    expect(adoptAllAction([half, sensor({ sensorUid: 'a' }), sensor({ sensorUid: 'b' })], 'platform')).toBe('finish');
+  });
+  it('is not offered while the platform does not route the logger, nor for a sensor without a device', () => {
+    const half = sensor({ sensorUid: 'h', outputsEditable: true, deviceUpdatePending: true });
+    expect(adoptAllAction([half], 'declared_only')).toBeNull();
+    expect(adoptAllAction([sensor({ state: 'incomplete', deviceUrn: null, deviceUpdatePending: true })], 'platform')).toBeNull();
+  });
+});
+
 describe('a 200 answer', () => {
   it('adopted is a success', () => {
     expect(adoptDoneMessage({ ...done, result: 'adopted', routingUnchanged: true })).toEqual({ tone: 'success', key: `${K}.result.adopted` });
@@ -42,6 +60,8 @@ describe('a 200 answer', () => {
   it('a routing error after converting is a warning, not a failure', () => {
     expect(adoptDoneMessage({ ...done, result: 'adopted', routingUnchanged: true, routingError }))
       .toEqual({ tone: 'warning', key: `${K}.result.routing_later` });
+    expect(adoptDoneMessage({ ...done, result: 'adopted', routingUnchanged: true, routingError: { status: 502, error: 'Routing could not be rebuilt', step: null } }).tone)
+      .toBe('warning');
   });
   it('changed routing is an error even though the sensor was converted', () => {
     expect(adoptDoneMessage({ ...done, result: 'adopted', routingUnchanged: false, routingError }))
@@ -58,6 +78,7 @@ describe('a refusal', () => {
     expect(kind(409, 'whatever', 'device_profile')).toBe('busy');
     expect(kind(409, 'placement_in_progress')).toBe('busy');
     expect(kind(409, 'device_update_pending')).toBe('busy');
+    expect(kind(409, 'Sensors are being moved; try again in a few minutes', 'writer_move')).toBe('busy');
   });
   it('does not invite a retry when the state is inconsistent', () => {
     expect(kind(409, 'device_profile_mismatch')).toBe('support');

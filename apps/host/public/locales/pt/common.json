@@ -2945,6 +2945,11 @@
           "partial": "Convertidos: {{adopted}}. Por converter: {{failed}}. Vê o motivo em cada sensor.",
           "nothing": "Todos os sensores já tinham o seu perfil próprio."
         },
+        "finish": {
+          "action": "Terminar conversão pendente",
+          "title": "Terminar conversão pendente",
+          "confirm": "Há sensores com uma alteração por terminar. Todos os sensores ligados serão revistos: será terminada a conversão para perfil próprio que tenha ficado a meio e serão convertidos os que ainda usem um perfil partilhado. O que o datalogger publica não muda. É definitivo: não pode ser desfeito. Continuar?"
+        },
         "result": {
           "adopted": "O sensor já tem o seu perfil próprio.",
           "already_adopted": "O sensor já tinha o seu perfil próprio.",
