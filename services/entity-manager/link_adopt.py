@@ -65,6 +65,7 @@ logger = logging.getLogger(__name__)
 ADOPTED = "adopted"
 ALREADY = "already_adopted"
 FAILED = "failed"
+PENDING = "pending"     # «todos»: another operation (an outputs change) is pending on the sensor
 
 # The profile columns copied from the shared profile (name and maker included): the DeviceModel of the
 # instance profile says what the shared one said.
@@ -175,7 +176,8 @@ def _plan(tenant: str, dl_id: str, sensor: dict, shared_code: str) -> tuple:
     copied["model_name"] = shared.get("model_name") or shared_code
     profile = {**copied, "code": code, "sdm_entity_type": "Device",
                "instance_device_urn": urn, "mapping": shared.get("mapping") or {},
-               "metadata": {"linkOutputs": link_outputs, "adoptedFrom": shared_code}}
+               "metadata": {"linkOutputs": link_outputs, "adoptedFrom": shared_code,
+                            dataloggers.ADOPT_IN_PROGRESS: True}}
     after = link_routing.sensor_entries(profile, sensor_uid, outputs, True)
     every_before = link_routing.sensor_entries(shared, sensor_uid, stored, False)
     every_after = link_routing.sensor_entries(profile, sensor_uid, stored, True)
@@ -283,9 +285,9 @@ def _adopt_locked(tenant: str, dl_id: str, sensor_uid: str, user: str, trace: di
                                     tenant, dl_id, sensor_uid, code, on_device)
                     raise ApiError(409, "device_profile_mismatch")
                 return _result(sensor_uid, ALREADY, urn, from_code, code)
-            if not from_code:
-                # Pending because of another operation on a sensor the link placed (`change_outputs`):
-                # that operation resumes it, not this one.
+            if not (own.get("metadata") or {}).get(dataloggers.ADOPT_IN_PROGRESS):
+                # Pending because of another operation (an outputs change of a sensor the link placed,
+                # or of a converted one): that operation resumes it, not this one.
                 raise ApiError(409, "device_update_pending")
             before = link_routing.sensor_entries(own, sensor_uid, _outputs(tenant, dl_id, sensor_uid), True)
         else:
@@ -300,7 +302,7 @@ def _adopt_locked(tenant: str, dl_id: str, sensor_uid: str, user: str, trace: di
         except Exception:
             _undo_unless_switched(tenant, dl_id, sensor_uid, urn, code, from_code)
             raise
-    link_confirm._clear_device_update_pending(tenant, dl_id, sensor_uid)   # only now may a build tell the logger
+    _finish(tenant, dl_id, sensor_uid, code)       # only now may a build tell the logger
     try:
         doc = link_routing.rebuild(tenant, dl_id, user)
     except Exception as exc:
@@ -319,6 +321,19 @@ def _adopt_locked(tenant: str, dl_id: str, sensor_uid: str, user: str, trace: di
         logger.critical("INCONSISTENCY: the routing of a converted sensor changed: tenant=%s datalogger=%s "
                         "sensor=%s", tenant, dl_id, sensor_uid)
     return _result(sensor_uid, ADOPTED, urn, from_code, code, unchanged)
+
+
+@dataloggers.in_step("db", "Database error")
+def _finish(tenant: str, dl_id: str, sensor_uid: str, code: str) -> None:
+    """The Device is on its profile: the pending flag and the conversion mark go in one transaction."""
+    with get_db_connection_with_tenant(tenant) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("UPDATE iot_datalogger_declared_sensors SET device_update_pending = false "
+                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
+                    (dl_id, tenant, sensor_uid))
+        cur.execute("UPDATE sensor_profiles SET metadata = metadata - %s WHERE code = %s AND tenant_id = %s",
+                    (dataloggers.ADOPT_IN_PROGRESS, code, tenant))
+        conn.commit()
 
 
 def _undo_unless_switched(tenant: str, dl_id: str, sensor_uid: str, urn: str, code: str,
@@ -382,6 +397,10 @@ def adopt_all(tenant: str, dl_id: str, user: str) -> dict:
         try:
             results.append(adopt_sensor(tenant, dl_id, sensor_uid, user))
         except ApiError as exc:          # adopt_sensor turns any other error into a 500 ApiError
+            if exc.status == 409 and exc.message == "device_update_pending":
+                # Not a failure: an outputs change is pending on it, and the outputs route resumes it.
+                results.append({"sensorUid": sensor_uid, "result": PENDING, "error": exc.message})
+                continue
             results.append({"sensorUid": sensor_uid, "result": FAILED, "status": exc.status,
                             "error": exc.message, "step": exc.step})
     return {"dataloggerId": str(dl_id), "sensors": results}

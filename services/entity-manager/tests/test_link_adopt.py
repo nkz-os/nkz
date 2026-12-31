@@ -202,7 +202,7 @@ def test_a_switch_that_fails_before_the_broker_write_is_undone(monkeypatch):
 
 def test_a_failure_after_the_switch_keeps_the_sensor_pending_and_the_same_call_resumes(monkeypatch):
     st = world()
-    real = link_confirm._clear_device_update_pending
+    real = link_adopt._finish
     calls = []
 
     def clear_once_fails(*a):
@@ -212,7 +212,7 @@ def test_a_failure_after_the_switch_keeps_the_sensor_pending_and_the_same_call_r
         return real(*a)
 
     with legacy_env(st, monkeypatch) as (c, w), \
-            patch.object(link_confirm, "_clear_device_update_pending", clear_once_fails):
+            patch.object(link_adopt, "_finish", clear_once_fails):
         put(c)
         before = copy.deepcopy(stored(st))
         r = adopt(c, S_A)
@@ -579,7 +579,7 @@ def test_a_resumed_conversion_compares_the_declared_outputs_only(monkeypatch):
     st = world()
     smaller = decl_for_legacy()
     smaller["sensors"][0]["outputs"] = smaller["sensors"][0]["outputs"][:1]
-    real = link_confirm._clear_device_update_pending
+    real = link_adopt._finish
     calls = []
 
     def clear_once_fails(*a):
@@ -589,7 +589,7 @@ def test_a_resumed_conversion_compares_the_declared_outputs_only(monkeypatch):
         return real(*a)
 
     with legacy_env(st, monkeypatch) as (c, w), \
-            patch.object(link_confirm, "_clear_device_update_pending", clear_once_fails):
+            patch.object(link_adopt, "_finish", clear_once_fails):
         put(c)
         put(c, smaller)
         assert adopt(c, S_A).status_code == 502

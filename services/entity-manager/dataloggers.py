@@ -1281,6 +1281,10 @@ def _push_from_last_state(tenant: str, urn: str, external_id: str, old_code: Opt
 
 
 DEVICE_PROFILE_LOCK_CLASS = "device-profile"
+# Set in the instance profile's metadata while a conversion to it is half done (`link_adopt`), cleared
+# with the sensor's pending flag in one transaction: it tells a half-done conversion from a half-done
+# outputs change, which both leave `device_update_pending` set.
+ADOPT_IN_PROGRESS = "adoptInProgress"
 
 
 def _connect_device_lock():
