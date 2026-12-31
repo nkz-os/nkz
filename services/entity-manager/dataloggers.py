@@ -19,6 +19,7 @@ from typing import Callable, Iterable, List, Optional
 
 import psycopg2
 import requests
+from psycopg2 import errors as pg_errors
 from psycopg2.extras import RealDictCursor
 
 from common import iot_agent, mqtt_dynsec, mqtt_endpoint
@@ -633,31 +634,47 @@ def reconcile_datalogger_acl(tenant: str, dl_id: str, client=None, mutate=None) 
 
 
 @in_step('mqtt_account', 'Could not change the MQTT password')
-def rotate_datalogger(tenant: str, dl_id: str) -> dict:
+def rotate_datalogger(tenant: str, dl_id: str, lock_timeout: Optional[str] = None,
+                      rebuild_missing_account: bool = True) -> dict:
+    """A new MQTT password for the logger. With `lock_timeout`, no lock wait lasts longer: a busy
+    tenant or logger row answers 503 `lock`, nothing changed. Without `rebuild_missing_account`, a
+    broker that lost the account answers 502 instead of the four-command rebuild (the pairing path,
+    bounded in time)."""
     dl_id = _dl_id(dl_id)
     client = _dynsec()
     password = secrets.token_urlsafe(24)
-    with get_db_connection_with_tenant(tenant) as conn:
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-        require_active_tenant(cur, tenant)
-        row = _row(cur, tenant, dl_id, lock=True)
-        username = row['mqtt_username']
-        try:
-            mqtt_dynsec.set_password(client, username, password)
-        except Exception as exc:
-            if _broker_error(exc) != _CLIENT_NOT_FOUND:
-                conn.rollback()
-                logger.error("set_password failed: datalogger=%s error=%s", username, type(exc).__name__)
-                raise ApiError(502, 'Could not change the MQTT password', 'mqtt_account')
-            _recreate_account(cur, conn, tenant, dl_id, username, password, client,
-                              revoked=row['status'] == 'revoked', row=row)
-        cur.execute("UPDATE iot_dataloggers SET credentials_rotated_at = now() "
-                    "WHERE id = %s AND tenant_id = %s", (dl_id, tenant))
-        try:
-            conn.commit()
-        except Exception as exc:
-            # The broker already holds the new password; the timestamp is metadata only.
-            logger.error("rotation timestamp not saved: datalogger=%s error=%s", username, type(exc).__name__)
+    try:
+        with get_db_connection_with_tenant(tenant) as conn:
+            cur = conn.cursor(cursor_factory=RealDictCursor)
+            if lock_timeout is not None:
+                cur.execute("SELECT set_config('lock_timeout', %s, true)", (lock_timeout,))
+            require_active_tenant(cur, tenant)
+            row = _row(cur, tenant, dl_id, lock=True)
+            username = row['mqtt_username']
+            try:
+                mqtt_dynsec.set_password(client, username, password)
+            except Exception as exc:
+                if _broker_error(exc) != _CLIENT_NOT_FOUND:
+                    conn.rollback()
+                    logger.error("set_password failed: datalogger=%s error=%s", username, type(exc).__name__)
+                    raise ApiError(502, 'Could not change the MQTT password', 'mqtt_account')
+                if not rebuild_missing_account:
+                    conn.rollback()
+                    logger.error("set_password failed, the broker lost the account and it is not rebuilt "
+                                 "here: datalogger=%s", username)
+                    raise ApiError(502, 'Could not change the MQTT password', 'mqtt_account')
+                _recreate_account(cur, conn, tenant, dl_id, username, password, client,
+                                  revoked=row['status'] == 'revoked', row=row)
+            cur.execute("UPDATE iot_dataloggers SET credentials_rotated_at = now() "
+                        "WHERE id = %s AND tenant_id = %s", (dl_id, tenant))
+            try:
+                conn.commit()
+            except Exception as exc:
+                # The broker already holds the new password; the timestamp is metadata only.
+                logger.error("rotation timestamp not saved: datalogger=%s error=%s", username, type(exc).__name__)
+    except pg_errors.LockNotAvailable:
+        logger.warning("rotation stopped, datalogger busy: datalogger=%s", dl_id)
+        raise ApiError(503, 'Datalogger busy, try again', 'lock') from None
     gateways.start_projection(tenant, [dl_id])
     return {'password': password}
 

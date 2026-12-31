@@ -42,6 +42,9 @@ class FakeState:
         self.missing_clients = set()
         self.role_topics = {}
         self.fail = {}
+        # Row locks of iot_dataloggers taken so far; those whose number is in fail["row_lock_at"]
+        # answer like PostgreSQL when lock_timeout ends the wait (`LockNotAvailable`).
+        self.row_locks = 0
         self.iota_update_fail_for = set()
         self.after_update = None  # callback(n) after the n-th IoT Agent update (simulates a race)
         self.iota_updates = 0
@@ -112,6 +115,12 @@ class _Cursor:
                 import psycopg2.errors
                 raise psycopg2.errors.UndefinedColumn("no such column")
         held = self.conn.state.held.setdefault(id(self.conn), set())
+        if ("FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql) and "FROM iot_dataloggers" in sql:
+            self.conn.state.row_locks += 1
+            if self.conn.state.row_locks in self.conn.state.fail.get("row_lock_at", ()):
+                import psycopg2.errors
+                log.append(("sql", "lock_not_available"))  # the real helper then rolls back
+                raise psycopg2.errors.LockNotAvailable("lock timeout")
         if "FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql:
             held.add("row")
         if "pg_advisory_xact_lock" in sql:
@@ -122,7 +131,8 @@ class _Cursor:
                 raise psycopg2.errors.LockNotAvailable("lock timeout")
             held.add(kind)
         elif sql.startswith("SELECT set_config('lock_timeout'"):
-            log.append(("sql", "lock_timeout", params[0]))
+            local = sql.rstrip(")").replace(" ", "").endswith(",true")
+            log.append(("sql", "lock_timeout" if local else "lock_timeout_session", params[0]))
         elif sql.startswith("SELECT set_config('app."):
             name = re.match(r"SELECT set_config\('(app\.[a-z_]+)'", sql).group(1)
             local = sql.rstrip(")").endswith("true")
@@ -192,7 +202,7 @@ class _Cursor:
                 elif "'active'" in sql:
                     row["status"] = "active"
                 else:
-                    row["credentials_rotated_at"] = "now"
+                    row["credentials_rotated_at"] = datetime.now(timezone.utc)
                 self._rowcount = 1
         elif sql.startswith("DELETE FROM iot_dataloggers"):
             row = w["dataloggers"].get(str(params[0]))
@@ -289,9 +299,15 @@ class _Cursor:
             row = w["links"].get(str(params[0]))
             self._rows = [{"routing_state": row["routing_state"]}] \
                 if row and row["tenant_id"] == params[1] else []
-        elif sql.startswith("SELECT mqtt_password_reissue_required FROM iot_datalogger_links WHERE datalogger_id = %s"):
+        elif sql.startswith("SELECT mqtt_password_reissue_required, paired_at FROM iot_datalogger_links "
+                            "WHERE datalogger_id = %s"):
             row = w["links"].get(str(params[0]))
-            self._rows = [{"mqtt_password_reissue_required": row["mqtt_password_reissue_required"]}] \
+            self._rows = [{"mqtt_password_reissue_required": row["mqtt_password_reissue_required"],
+                           "paired_at": row.get("paired_at")}] \
+                if row and row["tenant_id"] == params[1] else []
+        elif sql.startswith("SELECT credentials_rotated_at FROM iot_dataloggers WHERE id = %s AND tenant_id = %s"):
+            row = w["dataloggers"].get(str(params[0]))
+            self._rows = [{"credentials_rotated_at": row.get("credentials_rotated_at")}] \
                 if row and row["tenant_id"] == params[1] else []
         elif sql.startswith("UPDATE iot_datalogger_links SET mqtt_password_reissue_required = true WHERE datalogger_id = %s"):
             row = w["links"].get(str(params[0]))
@@ -329,17 +345,19 @@ class _Cursor:
                     r["used_at"] = None
                     self._rowcount += 1
         elif sql.startswith("SELECT 1 FROM iot_datalogger_pairing_codes WHERE id = %s"):
-            assert "used_at IS NOT NULL AND expires_at = %s AND expires_at > clock_timestamp()" in sql
-            now = datetime.now(timezone.utc)
+            assert ("used_at IS NOT NULL AND expires_at = %s "
+                    "AND expires_at > clock_timestamp() - make_interval(secs => %s)") in sql
+            since = datetime.now(timezone.utc) - timedelta(seconds=params[3])
             self._rows = [{"?column?": 1} for r in w["pairing_codes"].values()
                           if r["id"] == str(params[0]) and r["tenant_id"] == params[1]
-                          and r["used_at"] is not None and r["expires_at"] == params[2] and r["expires_at"] > now]
+                          and r["used_at"] is not None and r["expires_at"] == params[2] and r["expires_at"] > since]
         elif sql.startswith("UPDATE iot_datalogger_pairing_codes SET expires_at = now()"):
-            assert "used_at IS NOT NULL AND expires_at > now()" in sql
+            assert "used_at IS NOT NULL AND expires_at > now() - make_interval(secs => %s)" in sql
             now = datetime.now(timezone.utc)
+            since = now - timedelta(seconds=params[2])
             for r in w["pairing_codes"].values():
                 if str(r["datalogger_id"]) == str(params[0]) and r["tenant_id"] == params[1] \
-                        and r["used_at"] is not None and r["expires_at"] > now:
+                        and r["used_at"] is not None and r["expires_at"] > since:
                     r["expires_at"] = now
                     self._rowcount += 1
         elif sql.startswith("SELECT datalogger_id FROM iot_datalogger_credentials WHERE datalogger_id = %s"):
@@ -365,7 +383,8 @@ class _Cursor:
                 row = w["links"][str(dl)] = dict(datalogger_id=str(dl), tenant_id=tenant,
                                                  routing_state=state,
                                                  mqtt_password_reissue_required=False)
-            row.update(install_id=install, software=getattr(software, "adapted", software))
+            row.update(install_id=install, software=getattr(software, "adapted", software),
+                       paired_at=datetime.now(timezone.utc))
             row["mqtt_password_reissue_required"] = row["mqtt_password_reissue_required"] and not issued
             self._rows = [{"routing_state": row["routing_state"]}]
         elif sql.startswith("SELECT declaration_hash, declaration_error FROM iot_datalogger_links"):

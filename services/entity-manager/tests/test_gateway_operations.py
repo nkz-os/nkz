@@ -95,7 +95,7 @@ OPS = {
                lambda s: s["dataloggers"][DL]["status"] == "revoked", [DL]),
     "rotate": (lambda: base_state(), _rotate,
                lambda st: (st.missing_clients.add(ROLE), st.fail.update(create_account=True)),
-               lambda s: s["dataloggers"][DL]["credentials_rotated_at"] == "now", [DL]),
+               lambda s: s["dataloggers"][DL]["credentials_rotated_at"] is not None, [DL]),
     "register": (lambda: base_state(sensors=()), _register, lambda st: st.fail.update(provision=True),
                  lambda s: [d["device_urn"] for d in s["devices"]] == [S1], [DL]),
     "move": (lambda: base_state(second=True), _move, lambda st: st.fail.update(set_role_topics=True),
