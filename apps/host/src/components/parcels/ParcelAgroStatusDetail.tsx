@@ -4,6 +4,7 @@ import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout
 import api, { type AgroStatusResponse } from '@/services/api';
 import { logger } from '@/utils/logger';
 import { safeFixed } from '@/utils/format';
+import { DATE_TIME, formatDate } from '@/utils/dateLocale';
 
 
 interface ParcelAgroStatusDetailProps {
@@ -249,7 +250,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           </div>
           {status.timestamp && (
             <p className="text-xs text-nkz-muted mt-2 text-right">
-              {t('parcelAgroStatus.updated', { when: new Date(status.timestamp).toLocaleString(i18n?.language) })}
+              {t('parcelAgroStatus.updated', { when: formatDate(status.timestamp, i18n?.language, DATE_TIME) })}
             </p>
           )}
         </div>

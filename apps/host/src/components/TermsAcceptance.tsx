@@ -9,6 +9,7 @@ import { FileText, Loader2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-r
 import { sanitizeTermsHtml } from '@/utils/sanitize';
 import { logger } from '@/utils/logger';
 import { Button, Input } from '@nekazari/ui-kit';
+import { DATE, formatDate as writeDate } from '@/utils/dateLocale';
 
 
 interface TermsAcceptanceProps {
@@ -67,7 +68,7 @@ export const TermsAcceptance: React.FC<TermsAcceptanceProps> = ({
 
   const formatDate = (dateString: string) => {
     try {
-      return new Date(dateString).toLocaleDateString(language === 'es' ? 'es-ES' : language);
+      return writeDate(dateString, language, DATE);
     } catch {
       return dateString;
     }

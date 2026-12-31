@@ -9,6 +9,7 @@ import api from '@/services/api';
 import { logger } from '@/utils/logger';
 import { useI18n } from '@/context/I18nContext';
 import { failureReason, type FailureReason } from '@/utils/requestFailure';
+import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
 
 interface WeatherStationReading {
   id: string;
@@ -114,9 +115,7 @@ export const WeatherStationsList: React.FC = () => {
               </div>
               {s.lastObserved && (
                 <p className="text-xs text-nkz-muted mt-2">
-                  {new Date(s.lastObserved).toLocaleString([language, 'es'], {
-                    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-                  })}
+                  {formatDate(s.lastObserved, language, SHORT_DAY_TIME)}
                 </p>
               )}
             </div>

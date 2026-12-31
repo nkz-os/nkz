@@ -12,7 +12,7 @@ import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { Button, Input } from '@nekazari/ui-kit';
-import { intlLocale } from '@/utils/dateLocale';
+import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface WeatherData {
@@ -714,12 +714,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                       </p>
                     )}
                     <p className="text-xs mt-1 opacity-75">
-                      {new Date(alert.effective_from).toLocaleString(intlLocale(language), {
-                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-                      })}
-                      {alert.effective_to && ` — ${new Date(alert.effective_to).toLocaleString(intlLocale(language), {
-                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-                      })}`}
+                      {formatDate(alert.effective_from, language, SHORT_DAY_TIME)}
+                      {alert.effective_to && ` — ${formatDate(alert.effective_to, language, SHORT_DAY_TIME)}`}
                     </p>
                   </div>
                 </div>
@@ -812,7 +808,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   {forecast.slice(0, 5).map((day, idx) => (
                     <div key={idx} className="bg-nkz-bg-secondary rounded-lg p-3 text-center">
                       <p className="text-xs text-nkz-text-secondary mb-2">
-                        {new Date(day.fecha).toLocaleDateString(intlLocale(language), { weekday: 'short', day: 'numeric' })}
+                        {formatDate(day.fecha, language, WEEKDAY_DAY)}
                       </p>
                       <div className="flex items-center justify-center gap-2 mb-2">
                         <span className="text-lg font-bold text-nkz-text-primary">{day.t_maxima?.toFixed(0) || 'N/A'}°</span>

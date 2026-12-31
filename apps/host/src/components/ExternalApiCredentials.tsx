@@ -25,6 +25,7 @@ import {
   ExternalLink,
   RefreshCw
 } from 'lucide-react';
+import { DATE, formatDate } from '@/utils/dateLocale';
 
 interface ApiCredential {
   id: string;
@@ -56,7 +57,7 @@ interface ApiCredentialForm {
 
 export const ExternalApiCredentials: React.FC = () => {
   const { user, getToken } = useAuth();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const confirm = useConfirm();
   const [credentials, setCredentials] = useState<ApiCredential[]>([]);
   const [loading, setLoading] = useState(false);
@@ -544,7 +545,7 @@ export const ExternalApiCredentials: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-nkz-muted">
                     {credential.last_used_at
-                      ? new Date(credential.last_used_at).toLocaleDateString('es-ES')
+                      ? formatDate(credential.last_used_at, language, DATE)
                       : 'Nunca'}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">

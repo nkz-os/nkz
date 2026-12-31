@@ -21,12 +21,13 @@ import { useCookieConsent } from '@/context/CookieConsentContext';
 import { logger } from '@/utils/logger';
 import { Button, Input } from '@nekazari/ui-kit';
 import { failureMessage } from '@/utils/requestFailure';
+import { DATE, formatDate } from '@/utils/dateLocale';
 
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const Settings: React.FC = () => {
   const { user, tenantId, tenantName, tenantProfile, hasRole, hasAnyRole } = useAuth();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { openPreferences } = useCookieConsent();
 
   const canModifySettings = hasAnyRole(['PlatformAdmin', 'TenantAdmin']);
@@ -273,7 +274,7 @@ export const Settings: React.FC = () => {
                 <label className="text-sm font-medium text-nkz-muted">{t('settings.subscription.expires', { defaultValue: 'Expires' })}</label>
                 <p className="text-nkz-text-primary">
                   {tenantProfile.expires_at
-                    ? new Date(tenantProfile.expires_at).toLocaleDateString()
+                    ? formatDate(tenantProfile.expires_at, language, DATE)
                     : 'N/A'}
                 </p>
               </div>

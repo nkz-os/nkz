@@ -38,11 +38,12 @@ import { EntityWizard } from '@/components/EntityWizard';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { SlotRenderer } from '@/components/SlotRenderer';
 import { Button } from '@nekazari/ui-kit';
+import { DATE, TIME_MINUTES, formatDate } from '@/utils/dateLocale';
 
 export const DashboardImproved: React.FC = () => {
   const navigate = useNavigate();
   const { hasAnyRole, user } = useAuth();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
 
   const canManageDevices = hasAnyRole(['PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant']);
 
@@ -104,7 +105,7 @@ export const DashboardImproved: React.FC = () => {
               <p className="font-medium">{t(expirationAlert.i18nKey, expirationAlert.i18nValues)}</p>
               {expirationInfo?.expires_at && (
                 <span className="ml-2 text-sm opacity-75">
-                  {t('dashboard.expiration_date', { date: new Date(expirationInfo.expires_at).toLocaleDateString() })}
+                  {t('dashboard.expiration_date', { date: formatDate(expirationInfo.expires_at, language, DATE) })}
                 </span>
               )}
             </div>
@@ -198,7 +199,7 @@ export const DashboardImproved: React.FC = () => {
             description={anyListFailed ? t('dashboard.load_failed') : t('dashboard.entities_summary', { parcels: String(parcels.length), sensors: String(sensors.length), robots: String(robots.length) })}
             icon={Layers}
             footer={lastUsageUpdate
-              ? t('dashboard.updated_at', { time: new Date(lastUsageUpdate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) })
+              ? t('dashboard.updated_at', { time: formatDate(lastUsageUpdate, language, TIME_MINUTES) })
               : undefined}
           >
             <Button variant="ghost"

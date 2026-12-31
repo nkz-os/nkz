@@ -4,6 +4,7 @@ import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { Clock, Cloud, CloudRain, Wind } from 'lucide-react';
 import type { CurrentConditions } from '@/components/WeatherWidget';
+import { LONG_DAY, TIME_MINUTES, formatDate } from '@/utils/dateLocale';
 
 /** Shown in place of a value the observation does not carry. */
 const NO_VALUE = '—';
@@ -27,8 +28,6 @@ interface TenantInfoWidgetProps {
 export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onRetryWeather }) => {
     const { user, tenantName } = useAuth();
     const { t, language } = useI18n();
-    // Browsers without data for the page language (Basque, in Chrome) fall back to Spanish, not to the browser default.
-    const dateLocales = [language, 'es'];
     // The role shown is the highest one the user knows by name, never an internal role id.
     const knownRole = ['PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant', 'Farmer'].find((r) => user?.roles?.includes(r));
     const [time, setTime] = useState(new Date());
@@ -69,11 +68,11 @@ export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onR
                     {/* Time */}
                     <div className="text-right hidden md:block">
                         <div className="text-3xl font-bold text-nkz-text-primary font-mono">
-                            {time.toLocaleTimeString(dateLocales, { hour: '2-digit', minute: '2-digit' })}
+                            {formatDate(time, language, TIME_MINUTES)}
                         </div>
                         <div className="text-nkz-muted flex items-center justify-end gap-1">
                             <Clock className="w-4 h-4" />
-                            {time.toLocaleDateString(dateLocales, { weekday: 'long', day: 'numeric', month: 'long' })}
+                            {formatDate(time, language, LONG_DAY)}
                         </div>
                     </div>
 

@@ -41,6 +41,7 @@ import {
 import { isGatewayDevice } from '@/utils/deviceIds';
 import { SensorReadings } from './SensorReadings';
 import { openEntityEditor } from '@/components/EntityEditor/events';
+import { DATE_TIME, formatDate, TIME_MINUTES, TIME_SECONDS } from '@/utils/dateLocale';
 
 interface CoreContextPanelProps {
     entityData?: any;
@@ -51,7 +52,7 @@ interface CoreContextPanelProps {
 // =============================================================================
 
 const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode }> = ({ entityData, children }) => {
-    const { t } = useI18n();
+    const { t, language } = useI18n();
     // Filter out technical/internal fields
     const ignoredFields = [
         'id', 'type', '@context', '@id',
@@ -182,7 +183,7 @@ const SensorDetailsPanel: React.FC<{ entityData: any; children?: React.ReactNode
                                     </span>
                                     {attr.observedAt && (
                                         <span className="text-[10px] text-nkz-text-muted">
-                                            {new Date(attr.observedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                            {formatDate(attr.observedAt, language, TIME_MINUTES)}
                                         </span>
                                     )}
                                 </div>
@@ -492,7 +493,7 @@ const CoreContextPanel: React.FC<CoreContextPanelProps> = ({ entityData }) => {
                                                 </span>
                                                 {attr.observedAt && (
                                                     <p className="text-xs text-nkz-text-muted mt-0.5">
-                                                        {new Date(attr.observedAt).toLocaleString('es-ES')}
+                                                        {formatDate(attr.observedAt, language, DATE_TIME)}
                                                     </p>
                                                 )}
                                             </div>
@@ -574,7 +575,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
     entityName: _entityName,
     entityData,
 }) => {
-    const { t } = useI18n();
+    const { t, language } = useI18n();
     // A weather station reports every few minutes at best: asking the broker once a minute is enough.
     const isStation = entityType === 'WeatherStation' || entityType === 'WeatherObserved';
     const {
@@ -660,11 +661,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                     <div className={`w-2 h-2 rounded-full ${isConnected || hasEntityData ? 'bg-nkz-success animate-pulse' : 'bg-gray-400'}`} />
                     {displayTimestamp && (
                         <span className="text-xs text-nkz-text-muted">
-                            {new Date(displayTimestamp).toLocaleTimeString('es-ES', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                second: '2-digit'
-                            })}
+                            {formatDate(displayTimestamp, language, TIME_SECONDS)}
                         </span>
                     )}
                     <Button variant="ghost"
