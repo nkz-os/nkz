@@ -15,7 +15,7 @@ from flask import Blueprint, jsonify, request
 from prometheus_client import Counter
 from psycopg2.extras import RealDictCursor
 
-from common.active_tenants import ACTIVE_TENANT_IDS_SQL
+from common.active_tenants import read_active_tenant_ids
 from entity_turn import EntityTurns
 from nkz_platform_sdk import SubscriptionRegistrar, SyncOrionClient
 from nkz_platform_sdk.notify_auth import (
@@ -42,8 +42,6 @@ DEVICE_MEASUREMENT_NOTIFICATION_URL = (
 )
 POSTGRES_URL = os.getenv('POSTGRES_URL', '')
 INTERNAL_SERVICE_SECRET = os.getenv('INTERNAL_SERVICE_SECRET', '')
-
-DEFAULT_TENANT = 'platform'
 
 # Readings of one device are written in arrival order: gunicorn threads would otherwise let
 # an older reading land last and stay as the current value.
@@ -111,22 +109,16 @@ def _db_error(exc: Exception) -> str:
 # ── Subscription management ──────────────────────────────────────────
 
 
+class ActiveTenantsUnreadable(Exception):
+    """The active tenants could not be read: nothing is healed, never for a guessed tenant."""
+
+
 def _get_active_tenants() -> list:
-    if not POSTGRES_URL:
-        return [DEFAULT_TENANT]
+    """The active tenants, read with a bound. The error carries no database text (see _db_error)."""
     try:
-        conn = psycopg2.connect(POSTGRES_URL)
-        try:
-            cur = conn.cursor()
-            cur.execute(ACTIVE_TENANT_IDS_SQL)
-            rows = cur.fetchall()
-            cur.close()
-            return [r[0] for r in rows]
-        finally:
-            conn.close()
+        return read_active_tenant_ids(POSTGRES_URL)
     except Exception as e:
-        logger.error('Error querying active tenants: %s', e)
-        return [DEFAULT_TENANT]
+        raise ActiveTenantsUnreadable(_db_error(e)) from None
 
 
 # ── Device/ManufacturingMachine -> DeviceMeasurement subscriptions ────
@@ -169,8 +161,9 @@ def registrar_auth_kwargs() -> dict:
 def ensure_device_measurement_subscriptions(tenants: Optional[List[str]] = None):
     """Ensure the Device/ManufacturingMachine subscriptions exist.
 
-    Default: every active tenant (startup heal). Pass `tenants` to ensure just those,
-    e.g. right after a sensor is registered.
+    Default: every active tenant (startup heal); raises ActiveTenantsUnreadable, before
+    writing anything, when they cannot be read. Pass `tenants` to ensure just those, e.g.
+    right after a sensor is registered.
     """
     tenants = list(tenants) if tenants is not None else _get_active_tenants()
     registrar = SubscriptionRegistrar(
