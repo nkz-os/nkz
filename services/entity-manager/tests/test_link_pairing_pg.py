@@ -6,6 +6,10 @@ and 125 (applied from the repository, FORCE ROW LEVEL SECURITY), and drops both 
 
 Only the outside services are doubles: the IoT Agent apikey, the broker endpoint and the dynsec
 client. The SQL, the row locks, the lock timeouts and the clock are PostgreSQL's own.
+
+No CI job sets LINK_PAIRING_PG_URL, so these run only where a developer starts a server. The
+behaviour CI must hold (busy answers, giving the code back, the deadline, the forcing rule) is also
+pinned on the fake database in test_link_pairing_bounds.py.
 """
 import os
 import pathlib
@@ -19,10 +23,14 @@ import psycopg2
 import pytest
 from psycopg2 import extensions
 
-import dataloggers
-import link_auth
-import link_store
-from dataloggers import ApiError
+# Same import order as every other entity-manager test: the fakes stub `common` before the service
+# modules load, whichever file pytest collects first.
+import tests.telemetry_fakes  # noqa: E402,F401
+
+import dataloggers  # noqa: E402
+import link_auth  # noqa: E402
+import link_store  # noqa: E402
+from dataloggers import ApiError  # noqa: E402
 
 ADMIN_URL = os.environ.get("LINK_PAIRING_PG_URL")
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="LINK_PAIRING_PG_URL not set")
@@ -314,10 +322,11 @@ def test_consuming_a_code_does_not_wait_past_its_lock_timeout_and_leaves_it_unus
     assert _redeem(code)["credential"].startswith("nkz_dl_")
 
 
-def test_storing_the_credential_does_not_wait_past_its_lock_timeout_and_gives_the_code_back(world):
-    code = _code(world)["code"]
+def _rotate_then_hold_row(world, seconds):
+    """A rotation wrapper: after the password changed, another session holds the logger row for
+    `seconds` (as a screen rotation or an ACL reconcile does across its broker commands)."""
     real_rotate = dataloggers.rotate_datalogger
-    holder = {}
+    held = []
 
     def rotate_then_hold(tenant, dl_id, **kw):
         out = real_rotate(tenant, dl_id, **kw)
@@ -325,21 +334,48 @@ def test_storing_the_credential_does_not_wait_past_its_lock_timeout_and_gives_th
         cur = other.cursor()
         cur.execute("SELECT set_current_tenant(%s)", (TENANT,))
         cur.execute("SELECT 1 FROM public.iot_dataloggers WHERE id = %s FOR UPDATE", (dl_id,))
-        holder["conn"] = other
-        threading.Timer(12, other.rollback).start()   # released long after any bound
+        timer = threading.Timer(seconds, other.rollback)
+        held.append((other, timer))
+        timer.start()
         return out
 
-    with patch.object(dataloggers, "rotate_datalogger", rotate_then_hold):
-        th, out = _timed(lambda: _redeem(code), 11)
+    return rotate_then_hold, held
+
+
+def test_after_the_rotation_the_last_step_waits_for_a_busy_row_and_completes(world):
+    code = _code(world)["code"]
+    rotate, held = _rotate_then_hold_row(world, 4)
+    with patch.object(dataloggers, "rotate_datalogger", rotate):
+        body = _redeem(code)
+    other, timer = held[0]
+    timer.join()
+    other.close()
+    assert body["credential"].startswith("nkz_dl_") and body["mqtt"]["password"]
+
+
+def test_a_row_busy_past_the_deadline_after_the_rotation_is_a_spent_code_not_busy(world, monkeypatch):
+    monkeypatch.setattr(link_store, "PAIR_DEADLINE_S", link_store.CONSUME_NEEDS_S + 1.0)
+    code = _code(world)["code"]
+    rotate, held = _rotate_then_hold_row(world, 60)
+    with patch.object(dataloggers, "rotate_datalogger", rotate):
+        th, out = _timed(lambda: _redeem(code), link_store.PAIR_DEADLINE_S + 8)
     alive = th.is_alive()
+    other, timer = held[0]
+    timer.cancel()
+    other.rollback()
     th.join()
-    holder["conn"].close()
-    assert not alive, "redemption still waiting on the logger row after 11 s"
-    assert isinstance(out["value"], Exception)
-    assert out["seconds"] < 10
+    other.close()
+    assert not alive, "redemption still waiting past the deadline"
+    assert isinstance(out["value"], ApiError)
+    # The code could not be given back (the same row is held): never «retry with the same code».
+    assert (out["value"].status, out["value"].message) == (401, "pairing_failed")
+    assert _code_row(world)[0] is not None
+    # The password changed and no pairing landed: the next code forces a new one (D2-1).
+    _add_device(world)
+    assert _code(world)["issueMqttPassword"] is True
 
 
-# -- the time gate after step 1 and the account rebuild kept out of the redemption ----------------
+# -- the deadline before the code is used, and the account rebuild kept out of the redemption --------
 
 def test_a_slow_first_step_answers_503_without_consuming_the_code(world):
     code = _code(world)["code"]
@@ -364,3 +400,20 @@ def test_a_lost_broker_account_is_not_rebuilt_inside_the_redemption(world):
     assert failed.value.status == 502 and failed.value.step == "mqtt_account"
     assert world["dynsec"].commands == ["setClientPassword"]   # no delete/create of the account
     assert _code_row(world)[0] is None                         # given back: retry after the repair
+
+
+# -- written down as it is: a completed redemption whose answer never reached the logger -------------
+
+def test_a_completed_redemption_whose_answer_is_lost_is_not_forced_on_the_next_code(world):
+    """Measures, does not fix (the queue time before the request reaches the service is not bounded, see the module docstring of link_store): the request
+    completed in this service but the logger never read the answer (the gateway had already cut at
+    30 s). The broker holds a password nobody received. Step 4 stamps paired_at after step 3 stamped
+    the rotation, so the forcing rule (D2-1) does not see it: once the logger has devices, the next
+    code keeps the password unless the installer asks for a new one."""
+    body = _redeem(_code(world, issue=True)["code"])
+    assert body["mqtt"]["password"]  # issued, and lost on the way back
+    _add_device(world)
+    nxt = _code(world)
+    assert nxt["defaultIssueMqttPassword"] is False
+    assert nxt["issueMqttPassword"] is False  # NOT forced: recovered only when the installer asks
+    assert _code(world, issue=True)["issueMqttPassword"] is True  # the installer's way out

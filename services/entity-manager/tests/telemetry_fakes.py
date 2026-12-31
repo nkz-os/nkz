@@ -42,6 +42,9 @@ class FakeState:
         self.missing_clients = set()
         self.role_topics = {}
         self.fail = {}
+        # Row locks of iot_dataloggers taken so far; those whose number is in fail["row_lock_at"]
+        # answer like PostgreSQL when lock_timeout ends the wait (`LockNotAvailable`).
+        self.row_locks = 0
         self.iota_update_fail_for = set()
         self.after_update = None  # callback(n) after the n-th IoT Agent update (simulates a race)
         self.iota_updates = 0
@@ -112,6 +115,11 @@ class _Cursor:
                 import psycopg2.errors
                 raise psycopg2.errors.UndefinedColumn("no such column")
         held = self.conn.state.held.setdefault(id(self.conn), set())
+        if ("FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql) and "FROM iot_dataloggers" in sql:
+            self.conn.state.row_locks += 1
+            if self.conn.state.row_locks in self.conn.state.fail.get("row_lock_at", ()):
+                import psycopg2.errors
+                raise psycopg2.errors.LockNotAvailable("lock timeout")
         if "FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql:
             held.add("row")
         if "pg_advisory_xact_lock" in sql:

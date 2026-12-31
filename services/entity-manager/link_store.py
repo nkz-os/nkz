@@ -23,8 +23,14 @@ runs, or whose code was expired in place before step 4 (see `_still_consumed`), 
 giving the code back.
 
 Bounded in time, so the answer comes before the gateway and the logger give up (see
-FIRST_STEP_BUDGET_S): a slow step 1 or a busy logger row before step 2 answers 503
-`pairing_busy` with the code unused; a busy row later gives the code back and answers the same.
+PAIR_DEADLINE_S). Until the rotation of step 3 the redemption can stop cleanly: too little time left
+or a busy logger row answers 503 `pairing_busy` and the code is usable again. After it, the last
+step gets the rest of the deadline. 503 is only answered when the code really was given back;
+otherwise the answer is `pairing_failed` and the installer asks for a new code. The clock starts
+when the request reaches this service: time queued before that is not seen here, so a redemption
+that waited too long can still complete after the gateway gave up, with the new password lost.
+The next code does not force a new password in that case (the pairing landed after the rotation):
+the installer has to ask for one.
 
 Every failure of a code, whatever the reason, is the same `pairing_failed`. A database error is
 never turned into that answer: it propagates and the route answers 5xx.
@@ -62,13 +68,21 @@ logger = logging.getLogger(__name__)
 
 _MAX_FIELD = 128
 
-# A redemption answers before the gateway and the logger give up (30 s each), so a slow one is never
-# finished in the dark with the code used. Worst case with these bounds: step 1 at most
-# FIRST_STEP_BUDGET_S, each lock wait at most PAIR_LOCK_TIMEOUT, the password change at most two
-# broker waits of 5 s: about 21 s, about 26 s when the code is then given back.
-FIRST_STEP_BUDGET_S = 5.0
-PAIR_LOCK_TIMEOUT = "2s"
-GIVE_BACK_LOCK_TIMEOUT = "5s"
+# One absolute deadline for the redemption, counted from the moment it reaches this service, so it
+# answers before the gateway and the logger give up (30 s each). The rotation of step 3 is the point
+# of no return: before it the redemption stops with the code unused (503 `pairing_busy`); after it the
+# last step gets whatever time is left. What the rotation can take: the tenant's advisory lock and the
+# logger row (LOCK_WAIT_S each) and one broker command (connect, subscribe and response, 5 s each).
+# Not bounded here: the database connection itself, name resolution, and time spent queued before the
+# request reaches this service.
+PAIR_DEADLINE_S = 25.0
+LOCK_WAIT_S = 2.0
+BROKER_COMMAND_S = 15.0
+STORE_NEEDS_S = 2.0
+ROTATE_NEEDS_S = 2 * LOCK_WAIT_S + BROKER_COMMAND_S
+CONSUME_NEEDS_S = ROTATE_NEEDS_S + STORE_NEEDS_S
+GIVE_BACK_LOCK_S = 5.0
+_clock = time.monotonic
 # A consumed code stays this redemption's code for this long after its natural end, so a slow
 # redemption that consumed it in its last seconds is not refused by the clock. Larger than the worst
 # case above. The same grace in `_expire_consumed_codes` keeps a new code, an unpair or a revoke
@@ -86,9 +100,17 @@ def _busy(step: str) -> ApiError:
     return ApiError(503, "pairing_busy", step)
 
 
-def _lock_timeout(cur, value: str) -> None:
-    """In the caller's transaction: no lock wait (row or advisory) lasts longer than `value`."""
-    cur.execute("SELECT set_config('lock_timeout', %s, true)", (value,))
+def _lock_timeout(cur, seconds: float) -> None:
+    """In the caller's transaction: no lock wait (row or advisory) lasts longer than `seconds`."""
+    cur.execute("SELECT set_config('lock_timeout', %s, true)", (_ms(seconds),))
+
+
+def _ms(seconds: float) -> str:
+    return f"{max(int(seconds * 1000), 1)}ms"
+
+
+def _left(started: float) -> float:
+    return PAIR_DEADLINE_S - (_clock() - started)
 
 
 def _uuid(value) -> str:
@@ -224,7 +246,7 @@ def _unexpired(value) -> bool:
     return value > datetime.now(timezone.utc)
 
 
-def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> bool:
+def _give_back(tenant: str, code_id: str, dl_id: str, step: str, lock_s: float = GIVE_BACK_LOCK_S) -> bool:
     """Make the code usable again after a later step failed; never raises.
 
     Serialised with the expiry: the transaction first takes the logger row lock that
@@ -237,7 +259,7 @@ def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> bool:
     try:
         with get_db_connection_with_tenant(tenant) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
-            _lock_timeout(cur, GIVE_BACK_LOCK_TIMEOUT)
+            _lock_timeout(cur, lock_s)
             reopened = False
             if _datalogger(cur, tenant, dl_id):
                 cur.execute("UPDATE iot_datalogger_pairing_codes SET used_at = NULL "
@@ -267,12 +289,12 @@ def _still_consumed(cur, tenant: str, code_id: str, expires_at) -> bool:
     return cur.fetchone() is not None
 
 
-def _consume(tenant: str, code_id: str, dl_id: str, mqtt_username) -> tuple:
+def _consume(tenant: str, code_id: str, dl_id: str, mqtt_username, lock_s: float) -> tuple:
     """Step 2, one transaction: (logger row, issue a new password?) once the code is this
-    redemption's. Lock waits end at PAIR_LOCK_TIMEOUT (`LockNotAvailable`, nothing changed)."""
+    redemption's. Lock waits end after `lock_s` (`LockNotAvailable`, nothing changed)."""
     with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        _lock_timeout(cur, PAIR_LOCK_TIMEOUT)
+        _lock_timeout(cur, lock_s)
         dl = _datalogger(cur, tenant, dl_id)
         if not dl or dl["status"] != "active":
             conn.rollback()
@@ -292,8 +314,20 @@ def _consume(tenant: str, code_id: str, dl_id: str, mqtt_username) -> tuple:
     return dl, issue
 
 
+def _give_back_lock(started: float) -> float:
+    return max(min(GIVE_BACK_LOCK_S, _left(started)), 1.0)
+
+
+def _stopped(tenant: str, code_id: str, dl_id: str, at: str, why: str, started: float) -> ApiError:
+    """The redemption stops at `at`: 503 «retry with the same code» only when the code is usable
+    again; when it could not be given back, the same refusal as any spent code (a new code)."""
+    if _give_back(tenant, code_id, dl_id, at, _give_back_lock(started)):
+        return _busy(why)
+    return _pairing_failed()
+
+
 def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
-    started = time.monotonic()
+    started = _clock()
     request = _checked_request(code_text, install_id, mqtt_username, software)
     if request is None:
         raise _pairing_failed()
@@ -318,41 +352,47 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     if not endpoint.get("configured"):
         raise ApiError(502, "MQTT endpoint not configured", "mqtt_endpoint")
     apikey = dataloggers.get_apikey(tenant)
-    if time.monotonic() - started > FIRST_STEP_BUDGET_S:
-        # The rest could not be finished before the gateway gives up: stop with the code unused.
-        logger.warning("pairing stopped before the code was used, first step too slow: datalogger=%s", dl_id)
-        raise _busy("deadline")
 
-    # Step 2: consume the code.
+    # Step 2: consume the code, only when the rest still fits in the deadline.
+    left = _left(started)
+    if left - CONSUME_NEEDS_S < 0.1:
+        logger.warning("pairing stopped before the code was used, too little time left: datalogger=%s", dl_id)
+        raise _busy("deadline")
     try:
-        dl, issue = _consume(tenant, code_id, dl_id, mqtt_username)
+        dl, issue = _consume(tenant, code_id, dl_id, mqtt_username, min(LOCK_WAIT_S, left - CONSUME_NEEDS_S))
     except pg_errors.LockNotAvailable:
         logger.warning("pairing stopped before the code was used, datalogger row busy: datalogger=%s", dl_id)
         raise _busy("lock") from None
     username = dl["mqtt_username"]
 
-    # Step 3: a new MQTT password, only by the winner. A broker that lost the account is not
-    # repaired here (four more broker commands): the code is given back and the screen's rotation
-    # rebuilds the account.
+    # Step 3: a new MQTT password, only by the winner; the point of no return. It starts only when
+    # it and the last step still fit. A broker that lost the account is not repaired here (four more
+    # broker commands): the code is given back and the screen's rotation rebuilds the account.
     password = None
     if issue:
+        lock_s = min(LOCK_WAIT_S, (_left(started) - BROKER_COMMAND_S - STORE_NEEDS_S) / 2)
+        if lock_s < 0.1:
+            raise _stopped(tenant, code_id, dl_id, "rotate", "deadline", started)
         try:
-            password = dataloggers.rotate_datalogger(tenant, dl_id, lock_timeout=PAIR_LOCK_TIMEOUT,
+            password = dataloggers.rotate_datalogger(tenant, dl_id, lock_timeout=_ms(lock_s),
                                                      rebuild_missing_account=False)["password"]
-        except pg_errors.LockNotAvailable:
-            _give_back(tenant, code_id, dl_id, "rotate")
-            raise _busy("lock") from None
+        except ApiError as exc:
+            if exc.status == 503 and exc.step == "lock":
+                raise _stopped(tenant, code_id, dl_id, "rotate", "lock", started) from None
+            _give_back(tenant, code_id, dl_id, "rotate", _give_back_lock(started))
+            raise
         except Exception:
-            _give_back(tenant, code_id, dl_id, "rotate")
+            _give_back(tenant, code_id, dl_id, "rotate", _give_back_lock(started))
             raise
 
-    # Step 4: credential and link.
+    # Step 4: credential and link, with whatever time is left (two lock waits at most: the logger
+    # row and the link row).
     credential, credential_hash = link_auth.new_credential()
     refused = False
     try:
         with get_db_connection_with_tenant(tenant) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
-            _lock_timeout(cur, PAIR_LOCK_TIMEOUT)
+            _lock_timeout(cur, max(_left(started) / 2, 0.5))
             current = _datalogger(cur, tenant, dl_id)
             if not current or current["status"] != "active":
                 conn.rollback()
@@ -381,10 +421,9 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
                 routing_state = cur.fetchone()["routing_state"]
                 conn.commit()
     except pg_errors.LockNotAvailable:
-        _give_back(tenant, code_id, dl_id, "store")
-        raise _busy("lock") from None
+        raise _stopped(tenant, code_id, dl_id, "store", "lock", started) from None
     except Exception:
-        _give_back(tenant, code_id, dl_id, "store")
+        _give_back(tenant, code_id, dl_id, "store", _give_back_lock(started))
         raise
     if refused:
         raise _pairing_failed()
