@@ -2370,8 +2370,9 @@
     "modulesSection": {
       "title": "Afficher sur la carte",
       "show": "Afficher {{module}}",
-      "hide": "Masquer {{module}}",
-      "options": "Options de couche"
+      "hide": "Masquer {{module}} de la carte et du panneau",
+      "options": "Options de couche",
+      "hidden": "Masqués de la carte et du panneau ({{n}})"
     }
   },
   "entities": {

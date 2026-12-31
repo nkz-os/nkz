@@ -1,5 +1,6 @@
 // Viewer shells
 export { SlotShell, SlotShellCompact } from './viewer/SlotShell';
+export { SlotChromeContext, type SlotChromeValue } from './viewer/SlotChrome';
 export { ModuleGroup } from './viewer/ModuleGroup';
 export { SidebarShell, type SidebarState, type SidebarLabels } from './viewer/SidebarShell';
 

@@ -11,6 +11,7 @@ import { EntityWizard } from '@/components/EntityWizard';
 import { PlacementToolbar } from '@/components/EntityWizard/PlacementToolbar';
 import { ViewerHeader } from '@/components/viewer/ViewerHeader';
 import { ViewerModulesSection } from '@/components/viewer/ViewerModulesSection';
+import { HiddenModulesRow } from '@/components/viewer/HiddenModulesRow';
 import { SlotRenderer } from '@/components/SlotRenderer';
 import { MapToolbar } from '@/components/viewer/MapToolbar';
 import { MapDrawingOverlay } from '@/components/viewer/MapDrawingOverlay';
@@ -714,9 +715,11 @@ const UnifiedViewerInner: React.FC = () => {
                                 <SlotRenderer
                                     slot="context-panel"
                                     className="flex flex-col gap-3"
+                                    moduleChrome
                                     additionalProps={{ entityData: selectedEntityForMap }}
                                     resetKeys={selectedEntityId ? [selectedEntityId] : []}
                                 />
+                                <HiddenModulesRow />
                             </div>
                         </Suspense>
                     )}

@@ -2370,8 +2370,9 @@
     "modulesSection": {
       "title": "Veure al mapa",
       "show": "Mostra {{module}}",
-      "hide": "Amaga {{module}}",
-      "options": "Opcions de capa"
+      "hide": "Amaga {{module}} del mapa i del panell",
+      "options": "Opcions de capa",
+      "hidden": "Ocults del mapa i del panell ({{n}})"
     }
   },
   "entities": {

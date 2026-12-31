@@ -16,6 +16,8 @@ import type { SlotType, SlotWidgetDefinition } from '@nekazari/sdk';
 import { useModules, ModuleDefinition } from '@/context/ModuleContext';
 import { Loader2 } from 'lucide-react';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
+import { ModulePanelBox, ModulePanelSettled } from './viewer/ModulePanelBox';
+import { useModulePanelSettle } from './viewer/modulePanelSettle';
 import { logger } from '@/utils/logger';
 
 
@@ -33,6 +35,8 @@ interface SlotRendererProps {
     resetKeys?: any[];
     /** Render only the widgets of this module */
     moduleId?: string;
+    /** Give each module one way to be hidden next to its widgets (context panel only) */
+    moduleChrome?: boolean;
 }
 
 /** Loading fallback for lazy-loaded widgets */
@@ -108,6 +112,8 @@ const RemoteSlotWidget: React.FC<{
     const [Component, setComponent] = useState<React.ComponentType<any> | null>(null);
     const [error, setError] = useState<Error | null>(null);
     const { aliasFor, applyModuleRegistration } = useModules();
+    // A widget that throws never mounts its settle mark; its error card is on screen all the same.
+    const settleOnError = useModulePanelSettle();
 
     useEffect(() => {
         let cancelled = false;
@@ -154,6 +160,7 @@ const RemoteSlotWidget: React.FC<{
                 <div className="p-3 bg-nkz-danger-soft border border-red-200 rounded-lg text-sm text-nkz-danger-strong">
                     Failed to load {widget.component}: {error.message}
                 </div>
+                <ModulePanelSettled />
             </ModuleErrorBoundary>
         );
     }
@@ -165,10 +172,14 @@ const RemoteSlotWidget: React.FC<{
             moduleId={moduleId}
             moduleName={moduleName}
             resetKeys={resetKeys}
-            onError={(e, info) => logger.error(`[SlotRenderer] Remote widget ${widget.id} failed:`, e, info)}
+            onError={(e, info) => {
+                logger.error(`[SlotRenderer] Remote widget ${widget.id} failed:`, e, info);
+                settleOnError?.();
+            }}
         >
             <Suspense fallback={<WidgetLoadingFallback />}>
                 <Component {...widgetProps} />
+                <ModulePanelSettled />
             </Suspense>
         </ModuleErrorBoundary>
     );
@@ -184,6 +195,7 @@ const WidgetRenderer: React.FC<{
 }> = ({ widget, slot, module, additionalProps, resetKeys }) => {
     const moduleId = useMemo(() => getModuleIdFromWidget(widget), [widget]);
     const moduleName = useMemo(() => getModuleNameFromWidget(widget), [widget]);
+    const settleOnError = useModulePanelSettle();
 
     // Combine props - don't pass viewer context here, let components use useViewer() directly
     // This avoids the issue of SlotRenderer needing ViewerProvider
@@ -202,10 +214,12 @@ const WidgetRenderer: React.FC<{
                 resetKeys={resetKeys}
                 onError={(error, errorInfo) => {
                     logger.error(`[WidgetRenderer] Widget ${widget.id} failed:`, error, errorInfo);
+                    settleOnError?.();
                 }}
             >
                 <Suspense fallback={<WidgetLoadingFallback />}>
                     <Component {...widgetProps} />
+                    <ModulePanelSettled />
                 </Suspense>
             </ModuleErrorBoundary>
         );
@@ -243,6 +257,7 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
     additionalProps,
     resetKeys,
     moduleId: onlyModuleId,
+    moduleChrome = false,
 }) => {
     const slotRegistry = useSlotRegistryOptional();
     const { modules } = useModules();
@@ -317,6 +332,11 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
                     {widgetsContent}
                 </ModuleProvider>
             );
+        }
+
+        // The host's own widgets are not a module the user can hide.
+        if (moduleChrome && module && moduleId !== 'core') {
+            contentToWrap = <ModulePanelBox module={module}>{contentToWrap}</ModulePanelBox>;
         }
 
         return (

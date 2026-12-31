@@ -10,6 +10,7 @@ import React, { Component } from 'react';
 import clsx from 'clsx';
 import { AccentScope, type Accent } from '@nekazari/design-tokens';
 import { Panel, IconButton } from '@nekazari/ui-kit';
+import { SlotChromeContext } from './SlotChrome';
 
 // ---------------------------------------------------------------------------
 // ModuleErrorBoundary — class component required for React error boundaries
@@ -91,13 +92,23 @@ function SlotShell({
   className,
 }: SlotShellProps) {
   const [collapsed, setCollapsed] = React.useState(defaultCollapsed);
+  const hasHeader = Boolean(title || icon || collapsible);
 
-  const content = (
-    <Panel variant="solid" className={clsx('rounded-xl shadow-nkz-md bg-nkz-surface border border-nkz-border', className)}>
-      {(title || icon || collapsible) && (
-        <Panel.Header>
-          <Panel.Title icon={icon}>{title}</Panel.Title>
-          {collapsible && (
+  // The host may offer "hide this module". A frame with a header claims the
+  // offer before the first paint, so the host never paints its own header
+  // above this one; the first claim of the module carries the control.
+  const chrome = React.useContext(SlotChromeContext);
+  const [showEye, setShowEye] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (!chrome || !hasHeader) return undefined;
+    const release = chrome.claim(setShowEye);
+    return () => {
+      release();
+      setShowEye(false);
+    };
+  }, [chrome, hasHeader]);
+
+  const collapseButton = (
             <IconButton
               aria-label={collapsed ? 'Expand' : 'Collapse'}
               onClick={() => setCollapsed((c) => !c)}
@@ -123,6 +134,35 @@ function SlotShell({
                 />
               </svg>
             </IconButton>
+  );
+
+  const content = (
+    <Panel variant="solid" className={clsx('rounded-xl shadow-nkz-md bg-nkz-surface border border-nkz-border', className)}>
+      {hasHeader && (
+        <Panel.Header>
+          <Panel.Title icon={icon}>{title}</Panel.Title>
+          {chrome && showEye ? (
+            <div className="flex items-center gap-nkz-tight">
+            <IconButton aria-label={chrome.hideLabel} onClick={chrome.onHide} size="sm">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </IconButton>
+              {collapsible && collapseButton}
+            </div>
+          ) : (
+            collapsible && collapseButton
           )}
         </Panel.Header>
       )}
