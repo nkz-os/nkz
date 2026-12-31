@@ -807,7 +807,7 @@
     "forecast_unavailable": "Previsió no disponible. Les dades s'estan carregant en segon pla.",
     "alert_category_default": "Meteorològica",
     "page_title": "Informació meteorològica",
-    "page_subtitle": "Dades meteorològiques d'AEMET per a la teva explotació",
+    "page_subtitle": "Dades meteorològiques per a la teva explotació",
     "gdd": "GDD",
     "gdd_base_10": "base 10°C",
     "et0": "ET₀",

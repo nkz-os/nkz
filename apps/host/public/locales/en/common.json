@@ -753,7 +753,7 @@
     "forecast_unavailable": "Forecast not available. The data is loading in the background.",
     "alert_category_default": "Weather",
     "page_title": "Weather Information",
-    "page_subtitle": "AEMET weather data for your farm",
+    "page_subtitle": "Weather data for your farm",
     "widget_title": "Weather Information",
     "widget_subtitle_current": "Current location",
     "widget_subtitle_select": "Select municipality",

@@ -753,7 +753,7 @@
     "forecast_unavailable": "Previsión no disponible. Los datos se están cargando en segundo plano.",
     "alert_category_default": "Meteorológica",
     "page_title": "Información Meteorológica",
-    "page_subtitle": "Datos meteorológicos de AEMET para tu explotación",
+    "page_subtitle": "Datos meteorológicos para tu explotación",
     "widget_title": "Información Meteorológica",
     "widget_subtitle_current": "Ubicación actual",
     "widget_subtitle_select": "Selecciona municipio",
