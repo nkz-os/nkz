@@ -557,8 +557,14 @@ def _change_outputs_locked(tenant: str, dl_id: str, sensor_uid: str, body: dict,
         profile = dataloggers.read_profile(tenant, code)
         if not profile or profile.get("instance_device_urn") != urn:
             raise ApiError(409, "instance_profile_missing")
+        metadata = profile.get("metadata") or {}
+        if metadata.get(dataloggers.ADOPT_IN_PROGRESS):
+            # A conversion to this profile is half done: the conversion route finishes it. Rewriting the
+            # profile here would change what the conversion keeps and leave neither route able to end.
+            raise ApiError(409, "adopt_pending", "adopt")
         profile_name, mapping, link_outputs = _profile_content(tenant, profile["name"], specs, window)
-        columns = {"mapping": Json(mapping), "metadata": Json({"linkOutputs": link_outputs})}
+        # Only the outputs are this route's: every other metadata key (`adoptedFrom`) stays.
+        columns = {"mapping": Json(mapping), "metadata": Json({**metadata, "linkOutputs": link_outputs})}
 
         def mark_pending(cur) -> None:     # in the transaction that saves the profile
             cur.execute("UPDATE iot_datalogger_declared_sensors SET device_update_pending = true "

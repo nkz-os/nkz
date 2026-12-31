@@ -164,12 +164,22 @@ def test_the_instance_profile_is_a_copy_stored_with_its_sensor_at_once(world):
     assert stored["instance_device_urn"] == URN and stored["mapping"] == MAPPING
     assert stored["brand_name"] == "ACME" and stored["model_name"] == "p" and stored["name"] == "Air probe"
     assert stored["metadata"] == {"linkOutputs": {"o1": "airTemperature", "o2": "relativeHumidity"},
-                                  "adoptedFrom": "p"}
+                                  "adoptedFrom": "p", "adoptInProgress": True}   # half done until step 4
     assert world["q"]("SELECT tenant_id, changed_by FROM sensor_profile_history WHERE code = %s", CODE) == \
         [(TENANT, "installer-1")]
     assert sensor(world)[3:] == (CODE, True)
     # what `build` makes of it is what the legacy rule made
     assert link_routing.sensor_entries(stored, "s1", link_adopt._outputs(TENANT, world["dl"], "s1"), True) == entries
+
+
+def test_finishing_clears_the_flag_and_the_mark_and_keeps_the_rest(world):
+    _, _, store = plan(world)
+    store()
+    link_adopt._finish(TENANT, world["dl"], "s1", CODE)
+    stored = dataloggers.read_profile(TENANT, CODE)
+    assert stored["metadata"] == {"linkOutputs": {"o1": "airTemperature", "o2": "relativeHumidity"},
+                                  "adoptedFrom": "p"}
+    assert sensor(world)[3:] == (CODE, False)
 
 
 def test_a_sensor_changed_meanwhile_leaves_no_profile_and_no_history(world):

@@ -974,6 +974,9 @@ def link_status(tenant: str, dl_id: str) -> dict:
                          "readOnly": sensor["read_only"], "resumedAt": _iso(sensor["resumed_at"]),
                          "externalId": sensor["external_id"], "deviceUrn": sensor["device_urn"],
                          "deviceUpdatePending": bool(sensor.get("device_update_pending")),
+                         "adoptPending": bool(sensor.get("device_update_pending")) and bool(sensor["profile_code"])
+                         and bool(((profiles.get(sensor["profile_code"]) or {}).get("metadata") or {})
+                                  .get(dataloggers.ADOPT_IN_PROGRESS)),
                          "windowSeconds": _window(profiles.get(sensor["profile_code"]))
                          if sensor["profile_code"] else None,
                          "outputsEditable": sensor["state"] == "connected" and bool(sensor["profile_code"])

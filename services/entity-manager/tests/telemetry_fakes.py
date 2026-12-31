@@ -250,6 +250,13 @@ class _Cursor:
             self.conn.state.profiles[code] = row
             self._rows = [{"code": code}]
             self._rowcount = 1
+        elif sql.startswith("UPDATE sensor_profiles SET metadata = metadata - %s"):
+            key, code, tenant = params     # jsonb minus a key: the other keys stay
+            row = self.conn.state.profiles.get(code)
+            if row and row.get("tenant_id") == tenant:
+                row["metadata"] = {k: v for k, v in (getattr(row.get("metadata"), "adapted", row.get("metadata"))
+                                                     or {}).items() if k != key}
+                self._rowcount = 1
         elif sql.startswith("UPDATE sensor_profiles"):
             *values, code, tenant = params
             assignments = re.search(r" SET (.*?) WHERE ", sql).group(1).split(", ")
