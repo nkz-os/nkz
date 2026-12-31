@@ -254,6 +254,7 @@ export interface AlertEntity {
   refEntity?: string;
   refEntityType?: string;
   probabilityScore?: number;
+  /** When the alert was issued: `dateIssued`, or `observedAt` on older alerts. */
   observedAt?: string;
   status?: string;
 }
@@ -267,7 +268,14 @@ function alertAttrValue(e: unknown, name: string): unknown {
   return a;
 }
 
-function normalizeAlert(e: unknown): AlertEntity {
+/** A date as the broker gives it: a plain string or `{"@type": "DateTime", "@value": "…"}`. */
+function alertDate(v: unknown): string | undefined {
+  if (typeof v === 'string') return v || undefined;
+  const inner = (v as Record<string, unknown> | null | undefined)?.['@value'];
+  return typeof inner === 'string' && inner ? inner : undefined;
+}
+
+export function normalizeAlert(e: unknown): AlertEntity {
   const rec = (e ?? {}) as Record<string, any>;
   return {
     id: rec.id ?? '',
@@ -278,7 +286,10 @@ function normalizeAlert(e: unknown): AlertEntity {
     refEntity: alertAttrValue(e, 'refEntity') as string | undefined,
     refEntityType: alertAttrValue(e, 'refEntityType') as string | undefined,
     probabilityScore: alertAttrValue(e, 'probabilityScore') as number | undefined,
-    observedAt: (alertAttrValue(e, 'observedAt') ?? rec.observedAt) as string | undefined,
+    // The standard attribute is `dateIssued`; older alerts carry `observedAt`. Both are read.
+    observedAt: alertDate(alertAttrValue(e, 'dateIssued'))
+      ?? alertDate(alertAttrValue(e, 'observedAt'))
+      ?? alertDate(rec.observedAt),
     status: alertAttrValue(e, 'status') as string | undefined,
   };
 }
