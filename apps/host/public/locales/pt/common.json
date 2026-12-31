@@ -2932,6 +2932,35 @@
       "device_update_pending_legacy": "Guarde de novo o seu perfil em Perfis de sensor.",
       "device_update_cannot_repeat": "Esta alteração não pode ser repetida tal como está: use «Alterar saídas» neste sensor.",
       "device_update_blocked": "As alterações deste datalogger aguardam por {{names}}.",
+      "adopt": {
+        "action": "Converter para perfil próprio",
+        "title": "Converter para perfil próprio",
+        "confirm": "O sensor «{{name}}» deixará de usar um perfil partilhado e terá o seu. O que o datalogger publica não muda e não se perde nenhuma medição. Depois poderás alterar as suas saídas aqui. É definitivo: não pode ser desfeito. Continuar?",
+        "all": {
+          "action": "Converter todos",
+          "title": "Converter todos para perfil próprio",
+          "confirm": "{{total}} sensores deixarão de usar um perfil partilhado e cada um terá o seu. O que o datalogger publica não muda e não se perde nenhuma medição. É definitivo: não pode ser desfeito. Continuar?",
+          "done": "Convertidos: {{adopted}}.",
+          "attention": "Convertidos: {{adopted}}. O datalogger receberá a configuração atualizada na próxima atualização.",
+          "partial": "Convertidos: {{adopted}}. Por converter: {{failed}}. Vê o motivo em cada sensor.",
+          "nothing": "Todos os sensores já tinham o seu perfil próprio."
+        },
+        "result": {
+          "adopted": "O sensor já tem o seu perfil próprio.",
+          "already_adopted": "O sensor já tinha o seu perfil próprio.",
+          "routing_later": "O sensor já tem o seu perfil próprio. O datalogger receberá a configuração atualizada na próxima atualização.",
+          "routing_changed": "O sensor foi convertido, mas o que o datalogger publica mudou. Avisa o suporte."
+        },
+        "error": {
+          "unchanged_routing": "Não é possível converter sem mudar o que o datalogger publica. Nada foi alterado: revê o perfil partilhado.",
+          "busy": "Há outra alteração em curso nesse sensor. Tenta de novo dentro de alguns segundos.",
+          "support": "O estado desse sensor não é coerente e não foi convertido. Avisa o suporte.",
+          "reload": "O estado do sensor mudou e não foi convertido. Os dados foram lidos de novo.",
+          "again": "Não foi possível concluir a conversão. Podes repeti-la.",
+          "forbidden": "Não tens permissão para converter sensores.",
+          "too_long": "O identificador do sensor é demasiado longo para lhe dar um perfil próprio."
+        }
+      },
       "unpair": {
         "action": "Desemparelhar",
         "title": "Desemparelhar datalogger",

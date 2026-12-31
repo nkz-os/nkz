@@ -20,6 +20,10 @@ export interface SensorRowProps {
   onPlace: (sensor: LinkSensor) => void;
   onEdit: (sensor: LinkSensor) => void;
   onRetryUpdate: (sensor: LinkSensor) => void;
+  /** Set when the sensor can be given a profile of its own (it still uses a shared one). */
+  onAdopt?: (sensor: LinkSensor) => void;
+  /** Why the last conversion of this sensor did not happen; shown until the next attempt. */
+  adoptProblem?: string;
   /** The parameters the status offers: the unit a mismatch expects is read from them. */
   parameters?: Parameter[];
 }
@@ -30,7 +34,7 @@ const WARNING = `${BADGE} bg-nkz-warning-soft text-nkz-warning-strong`;
 
 /** One sensor of the link: name, counts, badges and the actions its state allows. */
 export function SensorRow({
-  sensor, list, canAct, busy, assignedUnavailable, placeDisabled, onPlace, onEdit, onRetryUpdate, parameters = [],
+  sensor, list, canAct, busy, assignedUnavailable, placeDisabled, onPlace, onEdit, onRetryUpdate, onAdopt, adoptProblem, parameters = [],
 }: SensorRowProps) {
   const { t, i18n } = useTranslation();
   const published = sensor.outputs.filter((o) => o.assigned !== null).length;
@@ -84,6 +88,11 @@ export function SensorRow({
                 {t(`${LINK_KEY}.edit.action`)}
               </Button>
             )}
+            {list === 'connected' && onAdopt && (
+              <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onAdopt(sensor)}>
+                {t(`${LINK_KEY}.adopt.action`)}
+              </Button>
+            )}
           </span>
         )}
       </div>
@@ -102,6 +111,7 @@ export function SensorRow({
           ))}
         </div>
       )}
+      {adoptProblem && <p role="alert" className="text-sm text-nkz-warning-strong">{adoptProblem}</p>}
       {sensor.deviceUpdatePending && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-nkz-warning-strong">
           <span>{t(`${LINK_KEY}.device_update_pending`)}</span>

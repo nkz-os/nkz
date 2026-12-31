@@ -2932,6 +2932,35 @@
       "device_update_pending_legacy": "Gorde berriro bere profila Sentsore-profiletan.",
       "device_update_cannot_repeat": "Aldaketa hau ezin da hala-hala errepikatu: erabili sentsore honetako «Irteerak aldatu».",
       "device_update_blocked": "Datalogger honen aldaketek {{names}} itxaroten dute.",
+      "adopt": {
+        "action": "Bihurtu profil propiora",
+        "title": "Bihurtu profil propiora",
+        "confirm": "«{{name}}» sentsoreak profil partekatua erabiltzeari utziko dio eta berea izango du. Datalogger-ak argitaratzen duena ez da aldatzen eta ez da neurketarik galtzen. Ondoren, hemendik aldatu ahal izango dituzu bere irteerak. Behin betikoa da: ezin da desegin. Jarraitu?",
+        "all": {
+          "action": "Bihurtu denak",
+          "title": "Bihurtu denak profil propiora",
+          "confirm": "{{total}} sentsorek profil partekatua erabiltzeari utziko diote eta bakoitzak berea izango du. Datalogger-ak argitaratzen duena ez da aldatzen eta ez da neurketarik galtzen. Behin betikoa da: ezin da desegin. Jarraitu?",
+          "done": "Bihurtuta: {{adopted}}.",
+          "attention": "Bihurtuta: {{adopted}}. Datalogger-ak hurrengo eguneratzean jasoko du konfigurazio eguneratua.",
+          "partial": "Bihurtuta: {{adopted}}. Bihurtu gabe: {{failed}}. Ikusi arrazoia sentsore bakoitzean.",
+          "nothing": "Sentsore guztiek bazuten jada beren profil propioa."
+        },
+        "result": {
+          "adopted": "Sentsoreak badu jada bere profil propioa.",
+          "already_adopted": "Sentsoreak bazuen lehendik bere profil propioa.",
+          "routing_later": "Sentsoreak badu jada bere profil propioa. Datalogger-ak hurrengo eguneratzean jasoko du konfigurazio eguneratua.",
+          "routing_changed": "Sentsorea bihurtu da, baina datalogger-ak argitaratzen duena aldatu egin da. Jakinarazi laguntza-zerbitzuari."
+        },
+        "error": {
+          "unchanged_routing": "Ezin da bihurtu datalogger-ak argitaratzen duena aldatu gabe. Ez da ezer aldatu: berrikusi profil partekatua.",
+          "busy": "Beste aldaketa bat abian da sentsore horretan. Saiatu berriro segundo batzuk barru.",
+          "support": "Sentsore horren egoera ez da koherentea eta ez da bihurtu. Jakinarazi laguntza-zerbitzuari.",
+          "reload": "Sentsorearen egoera aldatu egin da eta ez da bihurtu. Datuak berriro irakurri dira.",
+          "again": "Ezin izan da bihurketa osatu. Errepika dezakezu.",
+          "forbidden": "Ez duzu sentsoreak bihurtzeko baimenik.",
+          "too_long": "Sentsorearen identifikatzailea luzeegia da profil propioa emateko."
+        }
+      },
       "unpair": {
         "action": "Parekatzea desegin",
         "title": "Datalogger-aren parekatzea desegin",

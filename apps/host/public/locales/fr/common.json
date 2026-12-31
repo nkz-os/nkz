@@ -2932,6 +2932,35 @@
       "device_update_pending_legacy": "Enregistrez de nouveau son profil dans Profils de capteur.",
       "device_update_cannot_repeat": "Ce changement ne peut pas être répété tel quel : utilisez « Modifier les sorties » sur ce capteur.",
       "device_update_blocked": "Les changements de ce datalogger attendent {{names}}.",
+      "adopt": {
+        "action": "Convertir en profil propre",
+        "title": "Convertir en profil propre",
+        "confirm": "Le capteur « {{name}} » cessera d'utiliser un profil partagé et aura le sien. Ce que publie le datalogger ne change pas et aucune mesure n'est perdue. Vous pourrez ensuite modifier ses sorties ici. C'est définitif : cela ne peut pas être annulé. Continuer ?",
+        "all": {
+          "action": "Tout convertir",
+          "title": "Tout convertir en profil propre",
+          "confirm": "{{total}} capteurs cesseront d'utiliser un profil partagé et chacun aura le sien. Ce que publie le datalogger ne change pas et aucune mesure n'est perdue. C'est définitif : cela ne peut pas être annulé. Continuer ?",
+          "done": "Convertis : {{adopted}}.",
+          "attention": "Convertis : {{adopted}}. Le datalogger recevra sa configuration à jour à la prochaine mise à jour.",
+          "partial": "Convertis : {{adopted}}. Non convertis : {{failed}}. Voyez le motif sur chaque capteur.",
+          "nothing": "Tous les capteurs avaient déjà leur propre profil."
+        },
+        "result": {
+          "adopted": "Le capteur a maintenant son propre profil.",
+          "already_adopted": "Le capteur avait déjà son propre profil.",
+          "routing_later": "Le capteur a maintenant son propre profil. Le datalogger recevra sa configuration à jour à la prochaine mise à jour.",
+          "routing_changed": "Le capteur a été converti, mais ce que publie le datalogger a changé. Prévenez le support."
+        },
+        "error": {
+          "unchanged_routing": "Impossible de convertir sans changer ce que publie le datalogger. Rien n'a été modifié : vérifiez le profil partagé.",
+          "busy": "Un autre changement est en cours sur ce capteur. Réessayez dans quelques secondes.",
+          "support": "L'état de ce capteur n'est pas cohérent et il n'a pas été converti. Prévenez le support.",
+          "reload": "L'état du capteur a changé et il n'a pas été converti. Les données ont été relues.",
+          "again": "La conversion n'a pas pu être terminée. Vous pouvez la répéter.",
+          "forbidden": "Vous n'avez pas la permission de convertir des capteurs.",
+          "too_long": "L'identifiant du capteur est trop long pour lui donner un profil propre."
+        }
+      },
       "unpair": {
         "action": "Désappairer",
         "title": "Désappairer le datalogger",

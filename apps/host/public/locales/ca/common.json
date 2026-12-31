@@ -2932,6 +2932,35 @@
       "device_update_pending_legacy": "Desa de nou el seu perfil a Perfils de sensor.",
       "device_update_cannot_repeat": "Aquest canvi no es pot repetir tal qual: fes servir «Canviar sortides» en aquest sensor.",
       "device_update_blocked": "Els canvis d'aquest datalogger esperen {{names}}.",
+      "adopt": {
+        "action": "Converteix a perfil propi",
+        "title": "Converteix a perfil propi",
+        "confirm": "El sensor «{{name}}» deixarà d'utilitzar un perfil compartit i tindrà el seu. El que publica el datalogger no canvia i no es perd cap mesura. Després podràs canviar-ne les sortides des d'aquí. És definitiu: no es pot desfer. Vols continuar?",
+        "all": {
+          "action": "Converteix-los tots",
+          "title": "Converteix-los tots a perfil propi",
+          "confirm": "{{total}} sensors deixaran d'utilitzar un perfil compartit i cadascun tindrà el seu. El que publica el datalogger no canvia i no es perd cap mesura. És definitiu: no es pot desfer. Vols continuar?",
+          "done": "Convertits: {{adopted}}.",
+          "attention": "Convertits: {{adopted}}. El datalogger rebrà la configuració al dia en la propera actualització.",
+          "partial": "Convertits: {{adopted}}. Sense convertir: {{failed}}. Mira'n el motiu a cada sensor.",
+          "nothing": "Tots els sensors ja tenien el seu perfil propi."
+        },
+        "result": {
+          "adopted": "El sensor ja té el seu perfil propi.",
+          "already_adopted": "El sensor ja tenia el seu perfil propi.",
+          "routing_later": "El sensor ja té el seu perfil propi. El datalogger rebrà la configuració al dia en la propera actualització.",
+          "routing_changed": "El sensor s'ha convertit, però el que publica el datalogger ha canviat. Avisa suport."
+        },
+        "error": {
+          "unchanged_routing": "No es pot convertir sense canviar el que publica el datalogger. No s'ha canviat res: revisa el perfil compartit.",
+          "busy": "Hi ha un altre canvi en curs en aquest sensor. Torna-ho a provar d'aquí a uns segons.",
+          "support": "L'estat d'aquest sensor no és coherent i no s'ha convertit. Avisa suport.",
+          "reload": "L'estat del sensor ha canviat i no s'ha convertit. S'han tornat a llegir les dades.",
+          "again": "No s'ha pogut completar la conversió. La pots repetir.",
+          "forbidden": "No tens permís per convertir sensors.",
+          "too_long": "L'identificador del sensor és massa llarg per donar-li un perfil propi."
+        }
+      },
       "unpair": {
         "action": "Desaparellar",
         "title": "Desaparellar datalogger",

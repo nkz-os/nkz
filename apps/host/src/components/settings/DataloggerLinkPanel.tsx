@@ -25,6 +25,8 @@ import {
   type LinkSensor,
   type LinkStatus,
 } from '@/services/dataloggersApi';
+import { adoptAllSensors, adoptSensor } from '@/services/dataloggersAdoptApi';
+import { adoptable, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage } from './link/adopt';
 import { LinkAlert } from './link/LinkAlert';
 import { DECLARATION_REASONS, enumKey, LINK_KEY } from './link/linkText';
 import { relativeTime } from './link/relativeTime';
@@ -56,6 +58,8 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
   // 403 or 404: this user or logger has no link to show.
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Why a sensor was not converted to its own profile, by sensorUid; cleared on the next attempt.
+  const [adoptProblems, setAdoptProblems] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<Record<'new' | 'connected', boolean>>({ new: false, connected: false });
   const mounted = useRef(true);
   const inFlight = useRef(false);
@@ -184,6 +188,58 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
       t(`${LINK_KEY}.retry_success`),
     );
 
+  // Converting has several good and bad answers, so it does not go through `act`.
+  const runAdopt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      if (mounted.current) {
+        setBusy(false);
+        void refresh(true);
+      }
+    }
+  };
+  const onAdopt = async (sensor: LinkSensor) => {
+    if (!(await ask('adopt', { name: sensor.name }))) return;
+    await runAdopt(async () => {
+      setAdoptProblems(({ [sensor.sensorUid]: _dropped, ...rest }) => rest);
+      try {
+        const message = adoptDoneMessage(await adoptSensor(dataloggerId, sensor.sensorUid));
+        if (mounted.current) toast[message.tone](t(message.key));
+      } catch (err) {
+        if (!mounted.current) return;
+        const failure = apiErrorBody(err);
+        const text = t(adoptFailureMessage(failure).key);
+        toast.error(text);
+        // A changed status is read again and explains itself; anything else stays on the row.
+        if (adoptFailureKind(failure) !== 'reload') setAdoptProblems((p) => ({ ...p, [sensor.sensorUid]: text }));
+      }
+    });
+  };
+  const onAdoptAll = async (count: number) => {
+    const ok = await confirm({
+      title: t(`${LINK_KEY}.adopt.all.title`),
+      message: t(`${LINK_KEY}.adopt.all.confirm`, { total: count }),
+      confirmLabel: t(`${LINK_KEY}.adopt.all.action`),
+      cancelLabel: t('cancel'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    await runAdopt(async () => {
+      setAdoptProblems({});
+      try {
+        const summary = adoptAllSummary((await adoptAllSensors(dataloggerId)).sensors);
+        if (!mounted.current) return;
+        const message = adoptAllMessage(summary);
+        toast[message.tone](t(message.key, { adopted: summary.adopted, failed: summary.failed.length }));
+        setAdoptProblems(Object.fromEntries(summary.failed.map((f) => [f.sensorUid, t(f.message.key)])));
+      } catch (err) {
+        if (mounted.current) toast.error(t(adoptFailureMessage(apiErrorBody(err)).key));
+      }
+    });
+  };
+
   if (gone) return null;
   if (!status) return refreshFailed ? <p className="text-sm text-nkz-warning-strong">{t(`${LINK_KEY}.load_failed`)}</p> : null;
   if (status.routingState === null) return null;
@@ -193,6 +249,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
   const newSensors = status.sensors.filter((s) => s.state !== 'connected');
   const connected = status.sensors.filter((s) => s.state === 'connected');
   const waiting = status.sensors.filter((s) => s.deviceUpdatePending);
+  const toAdopt = canAct ? adoptable(status.sensors, status.routingState) : [];
 
   const seen = (() => {
     const when = status.lastSeenAt ? parseISO(status.lastSeenAt) : null;
@@ -219,6 +276,8 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
               onPlace={(sensor) => onPlace(sensor, status.parameters)}
               onEdit={(sensor) => onEdit(sensor, status.parameters)}
               onRetryUpdate={(sensor) => void onRetryUpdate(sensor)}
+              onAdopt={toAdopt.includes(s) ? (sensor) => void onAdopt(sensor) : undefined}
+              adoptProblem={adoptProblems[s.sensorUid]}
               parameters={status.parameters}
             />
           ))}
@@ -298,9 +357,23 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
 
       {connected.length > 0 && (
         <section className="space-y-2">
-          <h4 className="text-sm font-medium text-nkz-text-primary">
-            {t(`${LINK_KEY}.connected_sensors`, { count: connected.length })}
-          </h4>
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-medium text-nkz-text-primary">
+              {t(`${LINK_KEY}.connected_sensors`, { count: connected.length })}
+            </h4>
+            {toAdopt.length >= 2 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="ml-auto"
+                disabled={busy}
+                onClick={() => void onAdoptAll(toAdopt.length)}
+              >
+                {t(`${LINK_KEY}.adopt.all.action`)}
+              </Button>
+            )}
+          </div>
           {renderList('connected', connected)}
         </section>
       )}
