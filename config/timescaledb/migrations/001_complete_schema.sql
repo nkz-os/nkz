@@ -251,19 +251,6 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO postgres;
 -- =============================================================================
 -- 11. Initial Data
 -- =============================================================================
--- Insert default admin API key
-INSERT INTO api_keys (key_hash, name, description, tenant_id, key_type, scopes, permissions, is_active)
-VALUES (
-    encode(digest('admin-default-key', 'sha256'), 'hex'),
-    'Admin Default Key',
-    'Default admin key for system access',
-    'admin',
-    'admin',
-    '{"read": true, "write": true, "admin": true}'::jsonb,
-    '{"read": true, "write": true, "admin": true}'::jsonb,
-    true
-) ON CONFLICT DO NOTHING;
-
 -- Insert default tenant
 INSERT INTO tenants (tenant_id, tenant_name, plan_type, status, max_users, max_robots, max_sensors)
 VALUES (
