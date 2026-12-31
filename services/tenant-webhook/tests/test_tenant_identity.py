@@ -137,7 +137,7 @@ class TestEnsureTenantRecord:
         assert _ensure(webhook_module, db, OWNER, "second", match="none") == "second"
         assert db.updated == []
 
-    @pytest.mark.parametrize("name", ["platform", "Shared", "default", "master"])
+    @pytest.mark.parametrize("name", ["platform", "Shared", "default", "master", "public", "Public"])
     def test_reserved_ids(self, webhook_module, name):
         with pytest.raises(webhook_module.TenantExistsError):
             _ensure(webhook_module, FakeDb(), "a@example.test", name, match="new_account")
