@@ -123,9 +123,10 @@ def obtain_gateway_service_jwt() -> Optional[str]:
 def _seconds_left(expires_at: Any) -> Optional[float]:
     """Seconds until expires_at; None when the token has no expiry.
 
-    A value that cannot be read counts as already expired.
+    Only a null expiry means none; any other value that cannot be read
+    counts as already expired.
     """
-    if not expires_at:
+    if expires_at is None:
         return None
     try:
         dt = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
@@ -155,10 +156,16 @@ def resolve_pat_info(raw_pat: str, webhook_base: str) -> Optional[dict]:
             cached = r.get(key)
             if cached:
                 info = json.loads(cached)
-                if not _is_expired(info):
+                if not (isinstance(info, dict) and isinstance(info.get("tenant_id"), str)
+                        and info["tenant_id"]):
+                    # Not an entry this module wrote: drop it and validate again.
+                    logger.warning("Discarding a malformed PAT cache entry")
+                    r.delete(key)
+                elif not _is_expired(info):
                     return info
-                r.delete(key)
-                return None
+                else:
+                    r.delete(key)
+                    return None
         except Exception as e:
             logger.warning("Redis GET PAT cache failed (degrading to HTTP): %s", e)
 

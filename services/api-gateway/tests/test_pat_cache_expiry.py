@@ -61,7 +61,8 @@ def _iso(delta):
     return (datetime.now(timezone.utc) + delta).isoformat()
 
 
-@pytest.mark.parametrize("expires_at", [_iso(timedelta(seconds=-5)), "not-a-date"])
+@pytest.mark.parametrize("expires_at", [_iso(timedelta(seconds=-5)), "not-a-date",
+                                        "", 0, False, [], {}])
 def test_expired_or_unreadable_cached_entry_is_refused_and_dropped(env, expires_at):
     env.redis.store[env.key] = json.dumps(
         {"tenant_id": "tenant-a", "scopes": ["timeseries"], "expires_at": expires_at}
@@ -122,4 +123,14 @@ def test_unreadable_cached_value_is_not_trusted(env, cached):
     env.redis.store[env.key] = cached
     env.validate_body = {"valid": False}
     assert gateway_pat.resolve_pat_info(RAW, "http://webhook") is None
+    assert env.calls == ["http://webhook/internal/validate-pat"]
+
+
+@pytest.mark.parametrize("cached", ["[]", "null", '"x"', '{"scopes": []}', '{"tenant_id": ""}',
+                                    '{"tenant_id": 7}'])
+def test_a_malformed_cached_entry_is_dropped_and_checked_again(env, cached):
+    env.redis.store[env.key] = cached
+    env.validate_body = {"valid": True, "tenant_id": "tenant-a", "scopes": [], "expires_at": None}
+    assert gateway_pat.resolve_pat_info(RAW, "http://webhook")["tenant_id"] == "tenant-a"
+    assert env.redis.deleted == [env.key]
     assert env.calls == ["http://webhook/internal/validate-pat"]
