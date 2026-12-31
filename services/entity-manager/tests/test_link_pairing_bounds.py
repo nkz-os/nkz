@@ -287,3 +287,69 @@ def test_a_code_that_keeps_the_password_still_stops_when_even_its_own_steps_do_n
         r = pair(c, new_code(c, {"issueMqttPassword": False})["code"], username=USER)
     assert (r.status_code, r.get_json()) == (503, {"error": "pairing_busy", "step": "deadline"})
     assert all(row["used_at"] is None for row in _codes(st))
+
+
+def test_out_of_time_before_using_a_code_another_redemption_used_is_a_spent_code(monkeypatch):
+    st = seeded()
+    clock = _Clock()
+    real_apikey = dataloggers.get_apikey
+
+    def slow_and_beaten(tenant):
+        clock.offset += link_store.PAIR_DEADLINE_S  # meanwhile the other redemption used the code
+        for row in st.pairing_codes.values():
+            row["used_at"] = row["expires_at"]
+        return real_apikey(tenant)
+
+    with linked(st, monkeypatch), patch.object(link_store, "_clock", clock), \
+            patch.object(dataloggers, "get_apikey", slow_and_beaten):
+        c = app_client()
+        r = pair(c, new_code(c)["code"])
+    assert (r.status_code, r.get_json()) == (401, {"error": "pairing_failed"})
+
+
+def test_a_busy_row_when_the_code_expired_meanwhile_is_a_spent_code(monkeypatch):
+    import psycopg2.errors
+    from datetime import datetime, timedelta, timezone
+    st = seeded()
+
+    def expired_while_waiting(*args, **kwargs):
+        for row in st.pairing_codes.values():
+            row["expires_at"] = datetime.now(timezone.utc) - timedelta(minutes=5)
+        raise psycopg2.errors.LockNotAvailable("lock timeout")
+
+    with linked(st, monkeypatch), patch.object(link_store, "_consume", expired_while_waiting):
+        c = app_client()
+        r = pair(c, new_code(c)["code"])
+    assert (r.status_code, r.get_json()) == (401, {"error": "pairing_failed"})
+
+
+def test_the_last_step_waits_no_longer_than_half_the_time_left(monkeypatch):
+    st = seeded()
+    clock = _Clock()
+    real_rotate = dataloggers.rotate_datalogger
+    left_after_rotation = 6.0
+
+    def slow_rotate(*args, **kwargs):
+        out = real_rotate(*args, **kwargs)
+        clock.offset = link_store.PAIR_DEADLINE_S - left_after_rotation - (time.monotonic() - started[0])
+        return out
+
+    started = []
+    real_clock_start = link_store._clock
+
+    def clock_with_start():
+        if not started:
+            started.append(real_clock_start())
+        return clock()
+
+    with linked(st, monkeypatch), patch.object(link_store, "_clock", clock_with_start), \
+            patch.object(dataloggers, "rotate_datalogger", slow_rotate):
+        c = app_client()
+        code = new_code(c)["code"]
+        start = len(st.log)
+        assert pair(c, code).status_code == 200
+    entries = list(st.log)[start:]
+    rotation_set = [i for i, e in enumerate(entries) if e[:2] == ("dynsec", "set_password")][0]
+    step4 = [e for e in entries[rotation_set:] if e[:2] == ("sql", "lock_timeout")]
+    assert step4, "the last step set no lock_timeout"
+    assert int(step4[0][2][:-2]) <= (left_after_rotation / 2 + 0.2) * 1000, step4[0]

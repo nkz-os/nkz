@@ -554,7 +554,7 @@ def test_two_redemptions_of_one_code_the_one_that_waits_is_told_the_code_is_spen
     """B passes step 1 before A uses the code; A holds the row in the broker command; B's wait
     ends. B must not be told to retry the same code."""
     code = _code(world)["code"]
-    a_in_broker, release = threading.Event(), threading.Event()
+    b_past_lookup, a_in_broker, release = threading.Event(), threading.Event(), threading.Event()
     real_run = world["dynsec"].run
 
     def slow_run(commands):
@@ -565,6 +565,7 @@ def test_two_redemptions_of_one_code_the_one_that_waits_is_told_the_code_is_spen
 
     def apikey(tenant):
         if threading.current_thread().name == "B":
+            b_past_lookup.set()
             a_in_broker.wait(10)
         return "apikey1"
 
@@ -579,7 +580,7 @@ def test_two_redemptions_of_one_code_the_one_that_waits_is_told_the_code_is_spen
     with patch.object(world["dynsec"], "run", slow_run), patch.object(dataloggers, "get_apikey", apikey):
         b = threading.Thread(target=run, args=("B",), name="B")
         b.start()
-        time.sleep(0.3)  # B is past the lookup and waits in step 1
+        assert b_past_lookup.wait(10)  # B found the code unused and waits in step 1
         a = threading.Thread(target=run, args=("A",), name="A")
         a.start()
         b.join(link_store.PAIR_DEADLINE_S)
@@ -589,6 +590,7 @@ def test_two_redemptions_of_one_code_the_one_that_waits_is_told_the_code_is_spen
     assert isinstance(out["B"], ApiError), out["B"]
     assert (out["B"].status, out["B"].message) == (401, "pairing_failed")
     assert out["A"]["mqtt"]["password"]
+    assert a_in_broker.is_set()
 
 
 def test_a_code_that_keeps_the_password_completes_after_a_first_step_too_slow_for_a_rotation(world):

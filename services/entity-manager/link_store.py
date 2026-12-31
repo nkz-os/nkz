@@ -315,6 +315,17 @@ def _consume(tenant: str, code_id: str, dl_id: str, mqtt_username, lock_s: float
     return dl, issue
 
 
+def _busy_unless_spent(code_hash: str, dl_id: str, why: str) -> ApiError:
+    """Stopped before this redemption used the code: «retry with the same code» only while the code is
+    still usable. Another redemption of the same code may have used it meanwhile (one that commits
+    right after this read is not seen)."""
+    again = link_auth.lookup_by_hash("iot_datalogger_pairing_codes", "code_hash", code_hash)
+    if not again or again.get("used_at") is not None or not _unexpired(again.get("expires_at")):
+        logger.warning("pairing refused, the code is no longer usable: datalogger=%s step=%s", dl_id, why)
+        return _pairing_failed()
+    return _busy(why)
+
+
 def _give_back_lock(started: float) -> float:
     return max(min(GIVE_BACK_LOCK_S, _left(started)), 1.0)
 
@@ -359,19 +370,12 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     left = _left(started)
     if left - needs < 0.1:
         logger.warning("pairing stopped before the code was used, too little time left: datalogger=%s", dl_id)
-        raise _busy("deadline")
+        raise _busy_unless_spent(code_hash, dl_id, "deadline")
     try:
         dl, issue = _consume(tenant, code_id, dl_id, mqtt_username, min(LOCK_WAIT_S, left - needs))
     except pg_errors.LockNotAvailable:
-        # The row may be held by another redemption of this same code: «retry» only while the code
-        # is still unused (a redemption that commits right after this read is not seen).
-        again = link_auth.lookup_by_hash("iot_datalogger_pairing_codes", "code_hash", code_hash)
-        if not again or again.get("used_at") is not None or not _unexpired(again.get("expires_at")):
-            logger.warning("pairing refused, datalogger row busy and the code no longer usable: datalogger=%s",
-                           dl_id)
-            raise _pairing_failed() from None
         logger.warning("pairing stopped before the code was used, datalogger row busy: datalogger=%s", dl_id)
-        raise _busy("lock") from None
+        raise _busy_unless_spent(code_hash, dl_id, "lock") from None
     username = dl["mqtt_username"]
 
     # Step 3: a new MQTT password, only by the winner; the point of no return. It starts only when
