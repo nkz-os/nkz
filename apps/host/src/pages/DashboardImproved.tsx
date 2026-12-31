@@ -4,7 +4,7 @@
 // Operational view: weather + agroclimate, active risks, entity inventory.
 // All data is real. No hardcoded content.
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useI18n } from '@/context/I18nContext';
@@ -20,8 +20,8 @@ import { AgriculturalMachinesCard } from '@/components/dashboard/AgriculturalMac
 import { LivestockCard } from '@/components/dashboard/LivestockCard';
 import { WeatherStationsCard } from '@/components/dashboard/WeatherStationsCard';
 import { ParcelsOverviewCard } from '@/components/dashboard/ParcelsOverviewCard';
-import { FirstParcelCard } from '@/components/dashboard/FirstParcelCard';
-import { showFirstParcelCard } from '@/components/dashboard/firstParcel';
+import { FirstStepsCard } from '@/components/dashboard/FirstStepsCard';
+import { firstSteps, firstStepsHidden, hideFirstSteps } from '@/components/dashboard/firstSteps';
 import { useDashboardData, type DashboardCall } from '@/hooks/dashboard/useDashboardData';
 import { LoadFailedCard, RefreshFailedNote } from '@/components/dashboard/LoadFailedCard';
 import { getExpirationAlert } from '@/utils/keycloakHelpers';
@@ -67,6 +67,16 @@ export const DashboardImproved: React.FC = () => {
 
   const createParcel = useCallback(() => openWizard('AgriParcel'), [openWizard]);
 
+  const canManageUsers = hasAnyRole(['PlatformAdmin', 'TenantAdmin']);
+  const [stepsHidden, setStepsHidden] = useState(() => firstStepsHidden(user?.tenant, user?.id));
+  useEffect(() => {
+    setStepsHidden(firstStepsHidden(user?.tenant, user?.id));
+  }, [user?.tenant, user?.id]);
+  const hideSteps = useCallback(() => {
+    hideFirstSteps(user?.tenant, user?.id);
+    setStepsHidden(true);
+  }, [user?.tenant, user?.id]);
+
   const activeRobots = robots.filter(r => r.status?.value === 'working').length;
 
   const usageStats = tenantUsage?.usage;
@@ -87,6 +97,14 @@ export const DashboardImproved: React.FC = () => {
   const anyListFailed =
     down('robots') || down('sensors') || down('parcels') ||
     down('machines') || down('livestock') || down('weatherStations');
+
+  const startingSteps = firstSteps({
+    isLoading,
+    parcels: { loaded: loaded.parcels, failed: failed.parcels, count: parcels.length },
+    sensors: { loaded: loaded.sensors, failed: failed.sensors, count: sensors.length },
+    weather: currentWeather.state,
+    hidden: stepsHidden,
+  });
 
   const expirationAlert = getExpirationAlert(expirationInfo, {
     roles: user?.roles,
@@ -121,9 +139,18 @@ export const DashboardImproved: React.FC = () => {
         {/* ── Tenant header ──────────────────────────────────────────────── */}
         <TenantInfoWidget weather={currentWeather} onRetryWeather={retryWeather} />
 
-        {/* ── First step for an account with no parcel ───────────────────── */}
-        {showFirstParcelCard({ isLoading, loaded: loaded.parcels, failed: failed.parcels, parcels: parcels.length }) && (
-          <FirstParcelCard onCreate={createParcel} />
+        {/* ── First steps of an account that is starting ─────────────────── */}
+        {startingSteps && (
+          <FirstStepsCard
+            steps={startingSteps}
+            canConnectSensor={canManageDevices}
+            canInviteTeam={canManageUsers}
+            onCreateParcel={createParcel}
+            onSeeWeather={() => navigate('/weather')}
+            onConnectSensor={() => navigate('/sensors')}
+            onInviteTeam={() => navigate('/settings')}
+            onHide={hideSteps}
+          />
         )}
 
         {/* ── KPI row ────────────────────────────────────────────────────── */}

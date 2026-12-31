@@ -372,10 +372,28 @@
     "entities_summary": "{{parcels}} parcelas · {{sensors}} sensores · {{robots}} robots",
     "updated_at": "Actualizado {{time}}",
     "view_all_entities": "Ver todos los elementos",
-    "first_parcel": {
-      "title": "Crea tu primera parcela",
-      "body": "Dibuja el contorno de tu parcela en el mapa. A partir de ella verás el tiempo, el cultivo y tus sensores.",
-      "action": "Crear parcela"
+    "first_steps": {
+      "title": "Primeros pasos",
+      "progress": "{{done}} de {{total}}",
+      "hide": "Ocultar",
+      "done": "hecho",
+      "parcel": {
+        "label": "Dibuja tu primera parcela",
+        "action": "Crear parcela"
+      },
+      "weather": {
+        "label": "Mira el tiempo de tu parcela",
+        "action": "Ver el tiempo",
+        "no_data": "Aún no hay datos de tiempo para tu parcela."
+      },
+      "sensor": {
+        "label": "Conecta un sensor",
+        "action": "Conectar un sensor",
+        "ask_admin": "Pide a quien administra tu organización que conecte el primer sensor."
+      },
+      "team": {
+        "action": "Añadir a tu equipo"
+      }
     },
     "no_parcels": "No hay parcelas registradas",
     "add_parcel": "Añadir parcela",
