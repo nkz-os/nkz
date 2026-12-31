@@ -63,8 +63,9 @@ BROKER_NOTIFICATION_TIMEOUT_SECONDS = 5
 # devices in it, so the turn adds at most DEVICE_TURN_WAIT_BUDGET_SECONDS to the answer. A device
 # whose turn is not free by then is written without its turn, counted and logged: nothing is
 # dropped, an older reading may land after it. Threads parked on the turn: at most one per hung
-# device, for at most 1 s at a time; 2 workers x 2 threads run out only if four devices hang at
-# once and each sends again within the second.
+# device, for at most 1 s at a time. With the image default (2 workers x 2 threads) they run out
+# only if four devices hang at once and each sends again within the second; a deployment that runs
+# a single worker with a single thread never waits for a turn, because no other request runs.
 DEVICE_TURN_WAIT_BUDGET_SECONDS = 1.0
 
 # The profile read: bounds against a hang, not a fit within the broker's budget (a read that
