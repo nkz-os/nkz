@@ -366,6 +366,7 @@ def test_a_row_busy_past_the_deadline_after_the_rotation_is_a_spent_code_not_bus
     th.join()
     other.close()
     assert not alive, "redemption still waiting past the deadline"
+    assert out["seconds"] <= link_store.PAIR_DEADLINE_S + 2  # the last step waits only for the time left
     assert isinstance(out["value"], ApiError)
     # The code could not be given back (the same row is held): never «retry with the same code».
     assert (out["value"].status, out["value"].message) == (401, "pairing_failed")
@@ -607,3 +608,35 @@ def test_a_code_that_keeps_the_password_completes_after_a_first_step_too_slow_fo
         body = _redeem(code)
     assert body["mqtt"]["password"] is None
     assert _code_row(world)[0] is not None
+
+
+
+def _while_first_step(world, sql, clock=None, jump=0.0):
+    """Step 1's apikey read is where another redemption, or the clock, overtakes this one."""
+    def apikey(tenant):
+        world["db"].execute(sql, (world["dl"],))
+        if clock is not None:
+            clock.offset += jump
+        return "apikey1"
+    return apikey
+
+
+def test_out_of_time_before_using_a_code_another_redemption_used_is_a_spent_code(world):
+    code = _code(world)["code"]
+    clock = _Clock()
+    used = "UPDATE public.iot_datalogger_pairing_codes SET used_at = now() WHERE datalogger_id = %s"
+    with patch.object(link_store, "_clock", clock), \
+            patch.object(dataloggers, "get_apikey", _while_first_step(world, used, clock, link_store.PAIR_DEADLINE_S)):
+        with pytest.raises(ApiError) as exc:
+            _redeem(code)
+    assert (exc.value.status, exc.value.message) == (401, "pairing_failed")
+
+
+def test_a_busy_row_when_the_code_expired_meanwhile_is_a_spent_code(world):
+    code = _code(world)["code"]
+    expired = ("UPDATE public.iot_datalogger_pairing_codes SET expires_at = now() - interval '5 minutes' "
+               "WHERE datalogger_id = %s")
+    with patch.object(dataloggers, "get_apikey", _while_first_step(world, expired)), _logger_row_held(world):
+        with pytest.raises(ApiError) as exc:
+            _redeem(code)
+    assert (exc.value.status, exc.value.message) == (401, "pairing_failed")
