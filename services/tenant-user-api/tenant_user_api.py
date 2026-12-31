@@ -463,6 +463,33 @@ def _refuse_target(user_info: Dict[str, Any], tenant: str, user_id: str, admin_t
     return jsonify({'error': 'Insufficient permissions'}), 403
 
 
+def _revoke_user_pats(user_id: str) -> int:
+    """Deactivate the personal access tokens the user created; returns how many.
+
+    Raises when the database is not configured or the update fails. Tokens
+    without a recorded creator are not matched.
+    """
+    if not POSTGRES_URL:
+        raise RuntimeError("database not configured")
+    conn = psycopg2.connect(POSTGRES_URL)
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE api_keys SET is_active = false, updated_at = CURRENT_TIMESTAMP "
+            "WHERE key_type = 'pat' AND is_active = true AND created_by_sub = %s",
+            (user_id,),
+        )
+        count = cur.rowcount
+        conn.commit()
+        cur.close()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return count if isinstance(count, int) and count > 0 else 0
+
+
 @app.route('/internal/tenants/<tenant>/users', methods=['GET'])
 def internal_list_users_by_role(tenant: str):
     """Internal: users of a tenant holding any of ?roles=A,B (service-to-service)."""
@@ -732,14 +759,46 @@ def delete_user(user_info: Dict[str, Any], tenant: str, user_id: str):
         if refused:
             return refused
 
+        # Revoke the user's personal access tokens first: if this fails, the
+        # user is not deleted.
+        try:
+            revoked = _revoke_user_pats(user_id)
+        except Exception as e:
+            logger.error("Revoking access tokens before user deletion failed: %s", e)
+            return jsonify({'error': "Failed to revoke the user's access tokens"}), 500
+        logger.info("Revoked %d personal access tokens before deleting a user", revoked)
+
         user_url = f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}"
-        # Delete user
-        requests.delete(
-            user_url,
-            headers={'Authorization': f'Bearer {admin_token}'},
-            timeout=10
-        )
-        
+        try:
+            resp = requests.delete(
+                user_url,
+                headers={'Authorization': f'Bearer {admin_token}'},
+                timeout=10
+            )
+        except requests.RequestException as e:
+            # The account may or may not be gone: revoke again either way.
+            logger.error("User %s deletion got no answer from Keycloak: %s", user_id, e)
+            try:
+                _revoke_user_pats(user_id)
+            except Exception as e2:
+                logger.error("Revoking access tokens of user %s again failed: %s", user_id, e2)
+            return jsonify({'error': 'Failed to delete the user'}), 502
+        # 404: the account is already gone, which is the requested end state.
+        if resp.status_code not in (204, 404):
+            logger.error("Keycloak refused the user deletion: HTTP %s", resp.status_code)
+            return jsonify({'error': 'Failed to delete the user'}), 502
+
+        # Revoke again after the deletion.
+        try:
+            late = _revoke_user_pats(user_id)
+        except Exception as e:
+            logger.error("User %s deleted, but revoking their access tokens again failed: %s",
+                         user_id, e)
+            return jsonify({'error': "The user was deleted, but revoking their access tokens "
+                                     "again failed", 'deleted': True}), 500
+        if late:
+            logger.warning("Revoked %d personal access tokens created during a user deletion", late)
+
         return jsonify({'success': True}), 200
         
     except Exception as e:
