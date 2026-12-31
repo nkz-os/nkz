@@ -3249,7 +3249,9 @@ def proxy_geocode():
     payload = validate_jwt_token(token)
     if not payload:
         return jsonify({"error": "Invalid token"}), 401
-    tenant = extract_tenant_id(payload) or request.headers.get("X-Tenant-ID", "platform")
+    tenant = extract_tenant_id(payload)
+    if not tenant:
+        return jsonify({"error": "Tenant not present in token"}), 403
     if not rate_limit(tenant):
         return jsonify({"error": "Rate limit exceeded"}), 429
     q = request.args.get("q", "").strip()
@@ -4375,13 +4377,19 @@ def proxy_weather_requests(subpath):
         )
         return jsonify({"error": "Missing or invalid authorization header"}), 401
 
-    # Use tenant from token if available, otherwise use X-Tenant-ID header or default
+    # The tenant comes only from the validated token; a client header is never
+    # trusted, because the gateway signs whatever tenant it forwards.
     if not tenant:
-        tenant = request.headers.get("X-Tenant-ID", "platform")
-        logger.info(f"Using tenant from X-Tenant-ID header or default: {tenant}")
+        if subpath != "municipalities/search":
+            logger.warning(f"Token without tenant refused on /api/weather/{subpath}")
+            return jsonify({"error": "Tenant not present in token"}), 403
+        # municipalities/search serves shared data: answer it as anonymous,
+        # rate-limited per client address, never in a real tenant's bucket.
+        tenant = None
+        token = None
 
     # Rate limit
-    if not rate_limit(tenant):
+    if not rate_limit(tenant or f"anonymous:{request.remote_addr or 'unknown'}"):
         logger.warning(
             f"Rate limit exceeded for tenant {tenant} on /api/weather/{subpath}"
         )
@@ -4396,16 +4404,15 @@ def proxy_weather_requests(subpath):
         target_url = f"{WEATHER_API_URL}/api/weather/{subpath}"
 
         # Prepare headers for entity-manager
-        headers = {
-            "Content-Type": request.content_type or "application/json",
-            "X-Tenant-ID": tenant,
-        }
+        headers = {"Content-Type": request.content_type or "application/json"}
+        if tenant:
+            headers["X-Tenant-ID"] = tenant
         # Only add Authorization header if we have a valid token
         if token:
             headers["Authorization"] = f"Bearer {token}"
 
-        # Add HMAC signature if available (entity-manager may require it for some endpoints)
-        if KEYCLOAK_AUTH_AVAILABLE:
+        # Sign only a tenant taken from a token; anonymous calls go unsigned.
+        if token and KEYCLOAK_AUTH_AVAILABLE:
             try:
                 signature = generate_hmac_signature(token, tenant)
                 if signature:
@@ -4520,7 +4527,8 @@ def proxy_jd_connect():
 
 def _forward_jd(inject_signature: bool):
     """Forward /api/jd/* to nkz-module-jd-connect backend."""
-    tenant = request.headers.get("X-Tenant-ID", "")
+    tenant = ""
+    payload = None
     token = get_request_token()
 
     if inject_signature:
@@ -4529,19 +4537,22 @@ def _forward_jd(inject_signature: bool):
         payload = validate_jwt_token(token)
         if not payload:
             return jsonify({"error": "Invalid or expired token"}), 401
-        tenant = extract_tenant_id(payload) or tenant
+        # The tenant comes only from the token: the gateway signs it below.
+        tenant = extract_tenant_id(payload)
         if not tenant:
-            return jsonify({"error": "missing tenant"}), 401
+            logger.warning(f"Token without tenant refused on {request.path}")
+            return jsonify({"error": "Tenant not present in token"}), 403
         if not rate_limit(tenant):
             return jsonify({"error": "Rate limit exceeded"}), 429
 
-    headers = {
-        "Content-Type": request.content_type or "application/json",
-        "X-Tenant-ID": tenant,
-        "X-User-ID": request.headers.get("X-User-ID", ""),
-    }
-    if token:
+    headers = {"Content-Type": request.content_type or "application/json"}
+    if inject_signature:
+        # Identity comes from the validated token, never from client headers.
+        headers["X-Tenant-ID"] = tenant
+        headers["X-User-ID"] = str(payload.get("sub") or "")
         headers["Authorization"] = f"Bearer {token}"
+    # The public OAuth callback forwards no client identity: the module takes
+    # the tenant from the signed OAuth state only.
     if inject_signature and KEYCLOAK_AUTH_AVAILABLE:
         try:
             signature = generate_hmac_signature(token, tenant)
@@ -4743,7 +4754,11 @@ def list_profiles():
         cur = conn.cursor(cursor_factory=RealDictCursor)
 
         device_type = request.args.get("device_type")
-        tenant_id = request.args.get("tenant_id")
+        # Only a PlatformAdmin may pick the tenant; everyone else is scoped
+        # to the tenant in their token below.
+        tenant_id = (
+            request.args.get("tenant_id") if has_role("PlatformAdmin", payload) else None
+        )
 
         query = """
             SELECT id::text, device_type, device_id, tenant_id::text,
@@ -4804,6 +4819,21 @@ def list_profiles():
         return internal_error(e, "gateway_profiles_list")
 
 
+def _profile_tenant_uuid(payload) -> str | None:
+    """The caller's own tenant as a processing-profile key, or None.
+
+    processing_profiles.tenant_id is a UUID; a tenant id that is not one has
+    no tenant-scoped profiles.
+    """
+    import uuid
+
+    tenant = extract_tenant_id(payload)
+    try:
+        return str(uuid.UUID(tenant)) if tenant else None
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 @app.route("/api/v1/profiles", methods=["POST"])
 def create_profile():
     """Create a new processing profile."""
@@ -4827,6 +4857,15 @@ def create_profile():
             if field not in data:
                 return jsonify({"error": f"Missing required field: {field}"}), 400
 
+        # Only a PlatformAdmin may choose the tenant or create a global
+        # (tenant-less) profile; anyone else creates for their own tenant.
+        if has_role("PlatformAdmin", payload):
+            profile_tenant = data.get("tenant_id")
+        else:
+            profile_tenant = _profile_tenant_uuid(payload)
+            if not profile_tenant:
+                return jsonify({"error": "Tenant-scoped profiles are not available"}), 403
+
         # Use global POSTGRES_URL
         conn = psycopg2.connect(POSTGRES_URL)
         cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -4843,7 +4882,7 @@ def create_profile():
             (
                 data["device_type"],
                 data.get("device_id"),
-                data.get("tenant_id"),
+                profile_tenant,
                 data["name"],
                 data.get("description"),
                 json.dumps(data["config"]),
@@ -4910,11 +4949,20 @@ def update_profile(profile_id):
 
         updates.append("updated_at = NOW()")
         values.append(profile_id)
+        where = "id = %s::uuid"
+        # A non-PlatformAdmin may change only its own tenant's profiles, never
+        # global ones (tenant_id IS NULL) or another tenant's.
+        if not has_role("PlatformAdmin", payload):
+            own = _profile_tenant_uuid(payload)
+            if not own:
+                return jsonify({"error": "Profile not found"}), 404
+            where += " AND tenant_id = %s::uuid"
+            values.append(own)
 
         query = f"""
             UPDATE processing_profiles
             SET {", ".join(updates)}
-            WHERE id = %s::uuid
+            WHERE {where}
             RETURNING id::text
         """
 
