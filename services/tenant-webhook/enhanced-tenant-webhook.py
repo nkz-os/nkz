@@ -1712,8 +1712,8 @@ class EnhancedTenantWebhookService:
                     # Check if API key already exists for this tenant
                     cur.execute(
                         """
-                        SELECT id FROM api_keys 
-                        WHERE tenant_id = %s AND is_active = true
+                        SELECT id FROM api_keys
+                        WHERE tenant_id = %s AND key_type IS DISTINCT FROM 'pat' AND is_active = true
                         LIMIT 1
                     """,
                         (tenant_id,),
@@ -2947,6 +2947,49 @@ def internal_validate_pat():
         return jsonify({"error": "Internal error"}), 500
 
 
+# Roles that may list, create and revoke the tenant's personal access tokens.
+PAT_MANAGER_ROLES = frozenset({"TenantAdmin", "PlatformAdmin"})
+
+
+def _may_manage_pats() -> bool:
+    return any(role in PAT_MANAGER_ROLES for role in (getattr(g, "roles", None) or []))
+
+
+def _account_is_active(user_sub: str) -> bool:
+    """Whether the identity service still holds user_sub as an enabled account.
+
+    Raises when the identity service cannot be read.
+    """
+    token = webhook_service.get_keycloak_token()
+    if not token:
+        raise RuntimeError("no admin token")
+    resp = requests.get(
+        f"{webhook_service._get_keycloak_base_url()}/admin/realms/{KEYCLOAK_REALM}/users/{user_sub}",
+        headers={"Authorization": f"Bearer {token}"},
+        # Short, so a slow identity service fails the request before the gateway gives up.
+        timeout=(3, 4),
+    )
+    if resp.status_code == 404:
+        return False
+    if resp.status_code != 200:
+        raise RuntimeError(f"user lookup returned {resp.status_code}")
+    return resp.json().get("enabled") is True
+
+
+def _revoke_user_pats(cursor, user_sub: str) -> int:
+    """Deactivate the personal access tokens a user created; returns how many.
+
+    The caller commits. Tokens without a recorded creator are not matched.
+    """
+    cursor.execute(
+        "UPDATE api_keys SET is_active = false, updated_at = CURRENT_TIMESTAMP "
+        "WHERE key_type = 'pat' AND is_active = true AND created_by_sub = %s",
+        (user_sub,),
+    )
+    count = cursor.rowcount
+    return count if isinstance(count, int) and count > 0 else 0
+
+
 @app.route("/api/tenant/api-keys", methods=["GET"])
 @require_keycloak_auth
 def list_tenant_personal_access_tokens():
@@ -2954,6 +2997,8 @@ def list_tenant_personal_access_tokens():
     tenant_id = g.tenant_id
     if not tenant_id:
         return jsonify({"error": "Tenant context required"}), 403
+    if not _may_manage_pats():
+        return jsonify({"error": "Insufficient permissions"}), 403
     if not POSTGRES_URL:
         return jsonify({"error": "Database not configured"}), 500
     conn = webhook_service.get_db_connection()
@@ -2967,9 +3012,10 @@ def list_tenant_personal_access_tokens():
             SELECT id, name, description, is_active, created_at, expires_at,
                    created_by_sub, scopes
             FROM api_keys
-            WHERE key_type = 'pat'
+            WHERE key_type = 'pat' AND tenant_id = %s
             ORDER BY created_at DESC
-            """
+            """,
+            (tenant_id,),
         )
         rows = cur.fetchall()
         cur.close()
@@ -3014,6 +3060,8 @@ def create_tenant_personal_access_token():
     tenant_id = g.tenant_id
     if not tenant_id:
         return jsonify({"error": "Tenant context required"}), 403
+    if not _may_manage_pats():
+        return jsonify({"error": "Insufficient permissions"}), 403
     if not POSTGRES_URL:
         return jsonify({"error": "Database not configured"}), 500
     data = request.get_json(silent=True) or {}
@@ -3050,6 +3098,15 @@ def create_tenant_personal_access_token():
     raw_token = f"nkz_pat_{secrets.token_urlsafe(32)}"
     key_hash = api_key_digest(raw_token)
     creator_sub = (g.current_user or {}).get("sub")
+    # A token is created only for an enabled account with a recorded subject.
+    if not creator_sub:
+        return jsonify({"error": "Insufficient permissions"}), 403
+    try:
+        if not _account_is_active(creator_sub):
+            return jsonify({"error": "Insufficient permissions"}), 403
+    except Exception as e:
+        logger.error("Checking the token creator's account failed: %s", e)
+        return jsonify({"error": "Could not verify the account"}), 502
 
     conn = webhook_service.get_db_connection()
     if not conn:
@@ -3104,6 +3161,8 @@ def revoke_tenant_personal_access_token(key_id: str):
     tenant_id = g.tenant_id
     if not tenant_id:
         return jsonify({"error": "Tenant context required"}), 403
+    if not _may_manage_pats():
+        return jsonify({"error": "Insufficient permissions"}), 403
     try:
         UUID(key_id)
     except ValueError:
@@ -4962,6 +5021,24 @@ def delete_user_directly(user_id: str):
 
         user_email = user_response.json().get("email")
 
+        # Revoke the user's personal access tokens first: if this fails, the
+        # user is not deleted.
+        conn = webhook_service.get_db_connection()
+        if not conn:
+            return jsonify({"error": "Database connection error"}), 500
+        try:
+            cursor = conn.cursor()
+            revoked = _revoke_user_pats(cursor, user_id)
+            conn.commit()
+            cursor.close()
+        except Exception as e:
+            conn.rollback()
+            logger.error("Revoking access tokens before user deletion failed: %s", e)
+            return jsonify({"error": "Failed to revoke the user's access tokens"}), 500
+        finally:
+            conn.close()
+        logger.info("Revoked %d personal access tokens of a deleted user", revoked)
+
         # Delete from Keycloak
         delete_response = requests.delete(user_url, headers=headers, timeout=10)
         if delete_response.status_code not in [200, 204]:
@@ -5678,7 +5755,6 @@ def activate_tenant():  # noqa: C901
                     "farmer_name": tenant_name or email.split("@")[0],
                     "farm_name": tenant_name,
                     "tenant_id": tenant_id,
-                    "api_key": api_key,
                 },
                 purpose="welcome",
             )
@@ -6878,7 +6954,6 @@ def register_tenant():
                         ),
                         "farm_name": organization_name,
                         "tenant_id": tenant_id,
-                        "api_key": api_key,
                     },
                     purpose="welcome",
                 )
