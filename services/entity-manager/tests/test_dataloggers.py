@@ -181,7 +181,7 @@ def test_rotate_returns_a_new_password_once(caplog):
         r = _post(client(), f"/api/sensors/dataloggers/{dl}/rotate")
     assert r.status_code == 200
     pw = r.get_json()["password"]
-    assert len(pw) >= 32 and pw not in caplog.text and pw not in json.dumps(st.dataloggers)
+    assert len(pw) >= 32 and pw not in caplog.text and pw not in json.dumps(st.dataloggers, default=str)
     assert ("dynsec", "set_password", "dl_aaaaaaaaaaaaaaaa") in st.log
 
 

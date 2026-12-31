@@ -22,6 +22,10 @@ step ever leaves the logger without a way to pair again. A datalogger revoked wh
 runs, or whose code was expired in place before step 4 (see `_still_consumed`), is refused without
 giving the code back.
 
+Bounded in time, so the answer comes before the gateway and the logger give up (see
+FIRST_STEP_BUDGET_S): a slow step 1 or a busy logger row before step 2 answers 503
+`pairing_busy` with the code unused; a busy row later gives the code back and answers the same.
+
 Every failure of a code, whatever the reason, is the same `pairing_failed`. A database error is
 never turned into that answer: it propagates and the route answers 5xx.
 
@@ -36,10 +40,12 @@ Nothing here logs a code, a credential, a hash or a password.
 """
 import hmac
 import logging
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+from psycopg2 import errors as pg_errors
 from psycopg2.extras import Json, RealDictCursor
 
 import dataloggers
@@ -56,9 +62,33 @@ logger = logging.getLogger(__name__)
 
 _MAX_FIELD = 128
 
+# A redemption answers before the gateway and the logger give up (30 s each), so a slow one is never
+# finished in the dark with the code used. Worst case with these bounds: step 1 at most
+# FIRST_STEP_BUDGET_S, each lock wait at most PAIR_LOCK_TIMEOUT, the password change at most two
+# broker waits of 5 s: about 21 s, about 26 s when the code is then given back.
+FIRST_STEP_BUDGET_S = 5.0
+PAIR_LOCK_TIMEOUT = "2s"
+GIVE_BACK_LOCK_TIMEOUT = "5s"
+# A consumed code stays this redemption's code for this long after its natural end, so a slow
+# redemption that consumed it in its last seconds is not refused by the clock. Larger than the worst
+# case above. The same grace in `_expire_consumed_codes` keeps a new code, an unpair or a revoke
+# after the natural end able to stop it.
+EXPIRY_GRACE_S = 120
+
 
 def _pairing_failed() -> ApiError:
     return ApiError(401, "pairing_failed")
+
+
+def _busy(step: str) -> ApiError:
+    """503: the redemption stopped before it could be finished in time; the code is unused, so the
+    logger retries with the same one."""
+    return ApiError(503, "pairing_busy", step)
+
+
+def _lock_timeout(cur, value: str) -> None:
+    """In the caller's transaction: no lock wait (row or advisory) lasts longer than `value`."""
+    cur.execute("SELECT set_config('lock_timeout', %s, true)", (value,))
 
 
 def _uuid(value) -> str:
@@ -94,7 +124,10 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
     The default is to issue a new MQTT password when the logger publishes nothing yet, and to
     keep the current one otherwise. A logger that was revoked always gets a new password
     (`mqtt_password_reissue_required`, set by `drop_credential(revoked=True)`): the old one
-    may be in unknown hands. A plain loss of the credential does not force it.
+    may be in unknown hands. So does a logger whose broker password changed after its last pairing
+    (`_rotated_since_paired`): a redemption that rotated and was then refused, or a rotation from the
+    screen, may have left the logger with a password the broker no longer takes. A plain loss of the
+    credential does not force it.
     """
     dl_id = _uuid(dl_id)
     code, code_hash = link_auth.new_pairing_code()
@@ -106,10 +139,13 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
             raise ApiError(404, "Datalogger not found")
         if row["status"] != "active":
             raise ApiError(409, "Datalogger is revoked")
-        cur.execute("SELECT mqtt_password_reissue_required FROM iot_datalogger_links "
+        cur.execute("SELECT mqtt_password_reissue_required, paired_at FROM iot_datalogger_links "
                     "WHERE datalogger_id = %s AND tenant_id = %s", (dl_id, tenant))
         link = cur.fetchone()
-        forced = bool(link and link["mqtt_password_reissue_required"])
+        cur.execute("SELECT credentials_rotated_at FROM iot_dataloggers WHERE id = %s AND tenant_id = %s",
+                    (dl_id, tenant))
+        rotated_at = cur.fetchone()["credentials_rotated_at"]
+        forced = bool(link and link["mqtt_password_reissue_required"]) or _rotated_since_paired(rotated_at, link)
         default = not _has_devices(cur, tenant, dl_id)
         issue = True if forced else (default if issue_mqtt_password is None else bool(issue_mqtt_password))
         cur.execute("DELETE FROM iot_datalogger_pairing_codes "
@@ -125,12 +161,22 @@ def create_pairing_code(tenant: str, dl_id: str, issue_mqtt_password: Optional[b
             "issueMqttPassword": issue, "defaultIssueMqttPassword": default}
 
 
+def _rotated_since_paired(rotated_at, link: Optional[dict]) -> bool:
+    """The broker password changed after the last pairing landed, or on a logger never paired."""
+    if rotated_at is None:
+        return False
+    paired_at = link.get("paired_at") if link else None
+    return paired_at is None or rotated_at > paired_at
+
+
 def _expire_consumed_codes(cur, tenant: str, dl_id: str) -> None:
     """In the caller's transaction: consumed codes of the logger that are still within their
-    lifetime expire now. The row stays as the trace of a redemption."""
+    lifetime, or ended less than EXPIRY_GRACE_S ago, expire now (a code past its natural end gets a
+    new `expires_at`, so `_still_consumed` no longer matches it). The row stays as the trace of a
+    redemption."""
     cur.execute("UPDATE iot_datalogger_pairing_codes SET expires_at = now() "
                 "WHERE datalogger_id = %s AND tenant_id = %s AND used_at IS NOT NULL "
-                "AND expires_at > now()", (dl_id, tenant))
+                "AND expires_at > now() - make_interval(secs => %s)", (dl_id, tenant, EXPIRY_GRACE_S))
 
 
 def drop_credential(cur, tenant: str, dl_id: str, revoked: bool = False) -> None:
@@ -191,6 +237,7 @@ def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> bool:
     try:
         with get_db_connection_with_tenant(tenant) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
+            _lock_timeout(cur, GIVE_BACK_LOCK_TIMEOUT)
             reopened = False
             if _datalogger(cur, tenant, dl_id):
                 cur.execute("UPDATE iot_datalogger_pairing_codes SET used_at = NULL "
@@ -212,14 +259,41 @@ def _give_back(tenant: str, code_id: str, dl_id: str, step: str) -> bool:
 
 def _still_consumed(cur, tenant: str, code_id: str, expires_at) -> bool:
     """Under the logger row lock: the code is still this redemption's consumed code (same
-    `expires_at` as when it was read) and has not expired by the wall clock."""
+    `expires_at` as when it was read) and ended less than EXPIRY_GRACE_S ago by the wall clock."""
     cur.execute("SELECT 1 FROM iot_datalogger_pairing_codes WHERE id = %s AND tenant_id = %s "
-                "AND used_at IS NOT NULL AND expires_at = %s AND expires_at > clock_timestamp()",
-                (code_id, tenant, expires_at))
+                "AND used_at IS NOT NULL AND expires_at = %s "
+                "AND expires_at > clock_timestamp() - make_interval(secs => %s)",
+                (code_id, tenant, expires_at, EXPIRY_GRACE_S))
     return cur.fetchone() is not None
 
 
+def _consume(tenant: str, code_id: str, dl_id: str, mqtt_username) -> tuple:
+    """Step 2, one transaction: (logger row, issue a new password?) once the code is this
+    redemption's. Lock waits end at PAIR_LOCK_TIMEOUT (`LockNotAvailable`, nothing changed)."""
+    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        _lock_timeout(cur, PAIR_LOCK_TIMEOUT)
+        dl = _datalogger(cur, tenant, dl_id)
+        if not dl or dl["status"] != "active":
+            conn.rollback()
+            raise _pairing_failed()
+        cur.execute("UPDATE iot_datalogger_pairing_codes SET used_at = now() "
+                    "WHERE id = %s AND tenant_id = %s AND used_at IS NULL AND expires_at > now() "
+                    "RETURNING issue_mqtt_password", (code_id, tenant))
+        won = cur.fetchone()
+        if not won:
+            conn.rollback()
+            raise _pairing_failed()
+        issue = bool(won["issue_mqtt_password"])
+        if not issue and mqtt_username != dl["mqtt_username"]:
+            conn.rollback()  # undoes the consumption: a valid code, the wrong logger
+            raise ApiError(409, "mqtt_username_mismatch")
+        conn.commit()
+    return dl, issue
+
+
 def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
+    started = time.monotonic()
     request = _checked_request(code_text, install_id, mqtt_username, software)
     if request is None:
         raise _pairing_failed()
@@ -244,33 +318,30 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     if not endpoint.get("configured"):
         raise ApiError(502, "MQTT endpoint not configured", "mqtt_endpoint")
     apikey = dataloggers.get_apikey(tenant)
+    if time.monotonic() - started > FIRST_STEP_BUDGET_S:
+        # The rest could not be finished before the gateway gives up: stop with the code unused.
+        logger.warning("pairing stopped before the code was used, first step too slow: datalogger=%s", dl_id)
+        raise _busy("deadline")
 
     # Step 2: consume the code.
-    with link_db.refusing_after(get_db_connection_with_tenant(tenant)) as conn:
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-        dl = _datalogger(cur, tenant, dl_id)
-        if not dl or dl["status"] != "active":
-            conn.rollback()
-            raise _pairing_failed()
-        cur.execute("UPDATE iot_datalogger_pairing_codes SET used_at = now() "
-                    "WHERE id = %s AND tenant_id = %s AND used_at IS NULL AND expires_at > now() "
-                    "RETURNING issue_mqtt_password", (code_id, tenant))
-        won = cur.fetchone()
-        if not won:
-            conn.rollback()
-            raise _pairing_failed()
-        issue = bool(won["issue_mqtt_password"])
-        if not issue and mqtt_username != dl["mqtt_username"]:
-            conn.rollback()  # undoes the consumption: a valid code, the wrong logger
-            raise ApiError(409, "mqtt_username_mismatch")
-        conn.commit()
+    try:
+        dl, issue = _consume(tenant, code_id, dl_id, mqtt_username)
+    except pg_errors.LockNotAvailable:
+        logger.warning("pairing stopped before the code was used, datalogger row busy: datalogger=%s", dl_id)
+        raise _busy("lock") from None
     username = dl["mqtt_username"]
 
-    # Step 3: a new MQTT password, only by the winner.
+    # Step 3: a new MQTT password, only by the winner. A broker that lost the account is not
+    # repaired here (four more broker commands): the code is given back and the screen's rotation
+    # rebuilds the account.
     password = None
     if issue:
         try:
-            password = dataloggers.rotate_datalogger(tenant, dl_id)["password"]
+            password = dataloggers.rotate_datalogger(tenant, dl_id, lock_timeout=PAIR_LOCK_TIMEOUT,
+                                                     rebuild_missing_account=False)["password"]
+        except pg_errors.LockNotAvailable:
+            _give_back(tenant, code_id, dl_id, "rotate")
+            raise _busy("lock") from None
         except Exception:
             _give_back(tenant, code_id, dl_id, "rotate")
             raise
@@ -281,6 +352,7 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     try:
         with get_db_connection_with_tenant(tenant) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
+            _lock_timeout(cur, PAIR_LOCK_TIMEOUT)
             current = _datalogger(cur, tenant, dl_id)
             if not current or current["status"] != "active":
                 conn.rollback()
@@ -308,6 +380,9 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
                             (dl_id, tenant, install_id, Json(software), state, issue))
                 routing_state = cur.fetchone()["routing_state"]
                 conn.commit()
+    except pg_errors.LockNotAvailable:
+        _give_back(tenant, code_id, dl_id, "store")
+        raise _busy("lock") from None
     except Exception:
         _give_back(tenant, code_id, dl_id, "store")
         raise

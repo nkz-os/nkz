@@ -424,7 +424,7 @@ def test_logs_never_carry_the_secrets(monkeypatch, caplog):
 
 def _redemption_that_fails_midway(c, code, between):
     """Redeem `code`; after its consumption, run `between()` and fail the password step."""
-    def interfere(tenant, dl_id):
+    def interfere(tenant, dl_id, **_bounds):
         between()
         raise dataloggers.ApiError(502, "Could not change the MQTT password", "mqtt_account")
     with patch.object(dataloggers, "rotate_datalogger", side_effect=interfere):
@@ -509,7 +509,7 @@ def test_issuing_and_unpairing_leave_the_trace_of_a_redemption(monkeypatch):
 
 def _redemption_that_succeeds_midway(c, code, between, username=None):
     """Redeem `code`; after its consumption, run `between()`, then the password step succeeds."""
-    def interfere(tenant, dl_id):
+    def interfere(tenant, dl_id, **_bounds):
         between()
         return {"password": "rotated-test-password"}
     with patch.object(dataloggers, "rotate_datalogger", side_effect=interfere):

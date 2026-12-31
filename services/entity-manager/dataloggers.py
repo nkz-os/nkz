@@ -632,12 +632,18 @@ def reconcile_datalogger_acl(tenant: str, dl_id: str, client=None, mutate=None) 
 
 
 @in_step('mqtt_account', 'Could not change the MQTT password')
-def rotate_datalogger(tenant: str, dl_id: str) -> dict:
+def rotate_datalogger(tenant: str, dl_id: str, lock_timeout: Optional[str] = None,
+                      rebuild_missing_account: bool = True) -> dict:
+    """A new MQTT password for the logger. With `lock_timeout`, no lock wait lasts longer
+    (`LockNotAvailable`, nothing changed). Without `rebuild_missing_account`, a broker that lost the
+    account answers 502 instead of the four-command rebuild (the pairing path, bounded in time)."""
     dl_id = _dl_id(dl_id)
     client = _dynsec()
     password = secrets.token_urlsafe(24)
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
+        if lock_timeout is not None:
+            cur.execute("SELECT set_config('lock_timeout', %s, true)", (lock_timeout,))
         require_active_tenant(cur, tenant)
         row = _row(cur, tenant, dl_id, lock=True)
         username = row['mqtt_username']
@@ -647,6 +653,11 @@ def rotate_datalogger(tenant: str, dl_id: str) -> dict:
             if _broker_error(exc) != _CLIENT_NOT_FOUND:
                 conn.rollback()
                 logger.error("set_password failed: datalogger=%s error=%s", username, type(exc).__name__)
+                raise ApiError(502, 'Could not change the MQTT password', 'mqtt_account')
+            if not rebuild_missing_account:
+                conn.rollback()
+                logger.error("set_password failed, the broker lost the account and it is not rebuilt "
+                             "here: datalogger=%s", username)
                 raise ApiError(502, 'Could not change the MQTT password', 'mqtt_account')
             _recreate_account(cur, conn, tenant, dl_id, username, password, client,
                               revoked=row['status'] == 'revoked', row=row)

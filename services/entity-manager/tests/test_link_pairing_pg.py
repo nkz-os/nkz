@@ -1,0 +1,366 @@
+"""Pairing-code redemption against a real PostgreSQL (throwaway server).
+
+Skipped unless LINK_PAIRING_PG_URL is set to a SUPERUSER url of a server that may be written to.
+The test creates its own database and a NON-superuser role that owns the tables of migrations 109
+and 125 (applied from the repository, FORCE ROW LEVEL SECURITY), and drops both at the end.
+
+Only the outside services are doubles: the IoT Agent apikey, the broker endpoint and the dynsec
+client. The SQL, the row locks, the lock timeouts and the clock are PostgreSQL's own.
+"""
+import os
+import pathlib
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+from unittest.mock import patch
+
+import psycopg2
+import pytest
+from psycopg2 import extensions
+
+import dataloggers
+import link_auth
+import link_store
+from dataloggers import ApiError
+
+ADMIN_URL = os.environ.get("LINK_PAIRING_PG_URL")
+pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="LINK_PAIRING_PG_URL not set")
+
+TENANT = "acme"
+USER = "dl_aaaaaaaaaaaaaaaa"
+ROLE_PASSWORD = "role-" + uuid.uuid4().hex
+MIGRATIONS = pathlib.Path(__file__).resolve().parents[3] / "config" / "timescaledb" / "migrations"
+
+PRELUDE = """
+CREATE FUNCTION set_current_tenant(tenant TEXT) RETURNS VOID AS $$
+BEGIN PERFORM set_config('app.current_tenant', tenant, false); END; $$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION set_current_tenant(TEXT) TO {role};
+CREATE TABLE public.tenants (tenant_id text PRIMARY KEY, deleted_at timestamptz);
+ALTER TABLE public.tenants OWNER TO {role};
+CREATE TABLE public.sensor_profiles (id serial PRIMARY KEY, tenant_id text NOT NULL);
+ALTER TABLE public.sensor_profiles OWNER TO {role};
+"""
+
+
+def _admin(dbname=None):
+    conn = psycopg2.connect(extensions.make_dsn(ADMIN_URL, **({"dbname": dbname} if dbname else {})))
+    conn.autocommit = True
+    return conn
+
+
+@pytest.fixture(scope="module")
+def pg():
+    suffix = uuid.uuid4().hex[:10]
+    dbname, role = f"pair_test_{suffix}", f"pair_role_{suffix}"
+    admin = _admin()
+    cur = admin.cursor()
+    cur.execute(f"CREATE ROLE {role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %s", (ROLE_PASSWORD,))
+    cur.execute(f"CREATE DATABASE {dbname} OWNER {role}")
+    db = _admin(dbname)
+    db.cursor().execute(PRELUDE.format(role=role))
+    for name in ("109_iot_dataloggers.sql", "125_datalogger_link.sql"):
+        db.cursor().execute((MIGRATIONS / name).read_text().replace("nkz_core", role))
+    role_url = extensions.make_dsn(ADMIN_URL, dbname=dbname, user=role, password=ROLE_PASSWORD)
+    try:
+        yield {"db": db, "role_url": role_url, "role": role}
+    finally:
+        db.close()
+        cur.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s", (dbname,))
+        cur.execute(f"DROP DATABASE IF EXISTS {dbname}")
+        cur.execute(f"DROP ROLE IF EXISTS {role}")
+        admin.close()
+
+
+class _BrokerError(Exception):
+    """Shaped like `mqtt_dynsec.DynsecError`: `dataloggers` reads only its `error`. Own class, because
+    other test files replace the `common` package in sys.modules."""
+
+    def __init__(self, error):
+        super().__init__(error)
+        self.error = error
+
+
+class _Dynsec:
+    """The broker's dynsec plugin: records commands; `missing` answers like a lost client."""
+
+    def __init__(self):
+        self.commands = []
+        self.missing = False
+
+    def run(self, commands):
+        self.commands.extend(c["command"] for c in commands)
+        if self.missing and commands[0]["command"] == "setClientPassword":
+            raise _BrokerError("Client not found")
+        return [{} for _ in commands]
+
+
+@pytest.fixture
+def world(pg):
+    """A clean logger of `acme` and every outside service replaced; the database is real."""
+    db = pg["db"].cursor()
+    db.execute("TRUNCATE public.iot_dataloggers, public.tenants CASCADE")
+    db.execute("INSERT INTO public.tenants (tenant_id) VALUES (%s)", (TENANT,))
+    db.execute("INSERT INTO public.iot_dataloggers (tenant_id, name, kind, mqtt_username) "
+               "VALUES (%s, 'bench', 'datak', %s) RETURNING id", (TENANT, USER))
+    dl_id = str(db.fetchone()[0])
+
+    @contextmanager
+    def tenant_conn(tenant):
+        conn = psycopg2.connect(pg["role_url"])
+        try:
+            conn.cursor().execute("SELECT set_current_tenant(%s)", (tenant,))
+            yield conn
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def simple_conn():
+        return psycopg2.connect(pg["role_url"])
+
+    dynsec = _Dynsec()
+    with patch.object(link_store, "get_db_connection_with_tenant", tenant_conn), \
+            patch.object(dataloggers, "get_db_connection_with_tenant", tenant_conn), \
+            patch.object(link_auth, "get_db_connection_simple", simple_conn), \
+            patch.object(link_auth, "return_db_connection", lambda conn: conn.close()), \
+            patch.object(dataloggers, "_dynsec", lambda: dynsec), \
+            patch.object(dataloggers.mqtt_dynsec, "set_password",
+                         lambda c, name, pw: c.run([{"command": "setClientPassword", "username": name}])), \
+            patch.object(dataloggers.mqtt_dynsec, "delete_account",
+                         lambda c, name: c.run([{"command": "deleteClient", "username": name}])), \
+            patch.object(dataloggers.mqtt_dynsec, "create_account",
+                         lambda c, name, pw: c.run([{"command": "createClient", "username": name}])), \
+            patch.object(dataloggers.mqtt_dynsec, "set_role_topics",
+                         lambda c, name, topics: c.run([{"command": "setRoleTopics", "username": name}])), \
+            patch.object(dataloggers, "get_apikey", lambda tenant: "apikey1"), \
+            patch.object(dataloggers, "mqtt_endpoint_for_devices",
+                         lambda: {"configured": True, "host": "broker.invalid", "port": 8883}), \
+            patch.object(dataloggers.gateways, "start_projection", lambda *a, **k: False):
+        yield {"dl": dl_id, "db": db, "dynsec": dynsec, "pg": pg}
+
+
+def _code(world, issue=None):
+    return link_store.create_pairing_code(TENANT, world["dl"], issue, "u1")
+
+
+def _redeem(code, install="inst-1", username=USER):
+    return link_store.redeem_pairing_code(code, install, username, {"name": "datak", "version": "1.0"})
+
+
+def _code_row(world):
+    world["db"].execute("SELECT used_at, expires_at FROM public.iot_datalogger_pairing_codes "
+                        "WHERE datalogger_id = %s ORDER BY created_at DESC LIMIT 1", (world["dl"],))
+    return world["db"].fetchone()
+
+
+def _add_device(world):
+    world["db"].execute("INSERT INTO public.iot_datalogger_devices (datalogger_id, tenant_id, device_urn, "
+                        "external_id) VALUES (%s, %s, 'urn:ngsi-ld:Device:acme:s1', 's1')",
+                        (world["dl"], TENANT))
+
+
+@contextmanager
+def _logger_row_held(world):
+    """Another session holds the logger row (as a rotation does across its broker commands)."""
+    other = psycopg2.connect(world["pg"]["role_url"])
+    cur = other.cursor()
+    cur.execute("SELECT set_current_tenant(%s)", (TENANT,))
+    cur.execute("SELECT 1 FROM public.iot_dataloggers WHERE id = %s FOR UPDATE", (world["dl"],))
+    try:
+        yield
+    finally:
+        other.rollback()
+        other.close()
+
+
+def _timed(fn, release_after):
+    """Run `fn` in a thread; (result or exception, seconds). The caller's lock goes at `release_after`."""
+    out = {}
+
+    def run():
+        t0 = time.monotonic()
+        try:
+            out["value"] = fn()
+        except Exception as exc:  # noqa: BLE001 - the test inspects it
+            out["value"] = exc
+        out["seconds"] = time.monotonic() - t0
+
+    th = threading.Thread(target=run)
+    th.start()
+    th.join(release_after)
+    return th, out
+
+
+def test_the_role_is_not_a_superuser(pg):
+    cur = pg["db"].cursor()
+    cur.execute("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = %s", (pg["role"],))
+    assert cur.fetchone() == (False, False)
+
+
+def test_negative_control_a_plain_pairing_completes(world):
+    body = _redeem(_code(world)["code"])
+    assert body["mqtt"]["password"] and body["credential"].startswith("nkz_dl_")
+    assert world["dynsec"].commands == ["setClientPassword"]
+
+
+# -- D2-1: a rotation whose redemption is then refused forces a new password next time ------------
+
+def _refused_after_rotation(world):
+    """Issue-password code; after the rotation, the installer asks for a new code (default choice)."""
+    code = _code(world, issue=True)["code"]
+    real_rotate = dataloggers.rotate_datalogger
+    later = {}
+
+    def rotate_then_new_code(tenant, dl_id, **kw):
+        out = real_rotate(tenant, dl_id, **kw)
+        later["code"] = _code(world)  # supersedes the code in flight
+        return out
+
+    with patch.object(dataloggers, "rotate_datalogger", rotate_then_new_code):
+        with pytest.raises(ApiError) as refused:
+            _redeem(code)
+    assert refused.value.message == "pairing_failed"
+    return later["code"]
+
+
+def test_refused_after_rotation_forces_a_new_password_on_a_paired_logger(world):
+    _redeem(_code(world)["code"])          # paired once
+    _add_device(world)                     # now it publishes: the default is to keep the password
+    assert _code(world)["issueMqttPassword"] is False
+    nxt = _refused_after_rotation(world)
+    assert nxt["issueMqttPassword"] is True
+    assert _code(world)["issueMqttPassword"] is True   # and it stays forced until a pairing lands
+
+
+def test_refused_after_rotation_forces_a_new_password_without_a_link_row(world):
+    _add_device(world)                     # a logger that publishes but was never paired
+    assert _code(world)["issueMqttPassword"] is False
+    nxt = _refused_after_rotation(world)
+    assert nxt["issueMqttPassword"] is True
+
+
+def test_negative_control_a_completed_rotation_does_not_force_the_next_code(world):
+    _add_device(world)
+    body = _redeem(_code(world, issue=True)["code"])
+    assert body["mqtt"]["password"]
+    assert _code(world)["issueMqttPassword"] is False
+
+
+# -- D2-2: a slow redemption of a code in its last seconds is not refused by the clock -------------
+
+def test_a_slow_redemption_near_the_end_of_the_code_lifetime_completes(world):
+    code = _code(world)["code"]
+    world["db"].execute("UPDATE public.iot_datalogger_pairing_codes SET expires_at = now() + interval '1 second' "
+                        "WHERE datalogger_id = %s", (world["dl"],))
+    real_rotate = dataloggers.rotate_datalogger
+
+    def slow_rotate(tenant, dl_id, **kw):
+        time.sleep(2)                      # the code expires by the clock meanwhile
+        return real_rotate(tenant, dl_id, **kw)
+
+    with patch.object(dataloggers, "rotate_datalogger", slow_rotate):
+        body = _redeem(code)
+    assert body["credential"].startswith("nkz_dl_")
+
+
+def test_an_unpair_after_the_natural_expiry_still_stops_the_redemption(world):
+    _redeem(_code(world)["code"])
+    code = _code(world)["code"]
+    world["db"].execute("UPDATE public.iot_datalogger_pairing_codes SET expires_at = now() + interval '1 second' "
+                        "WHERE datalogger_id = %s AND used_at IS NULL", (world["dl"],))
+    real_rotate = dataloggers.rotate_datalogger
+
+    def rotate_then_unpair(tenant, dl_id, **kw):
+        out = real_rotate(tenant, dl_id, **kw)
+        time.sleep(1.5)                    # past the natural expiry
+        link_store.unpair(TENANT, world["dl"])
+        return out
+
+    with patch.object(dataloggers, "rotate_datalogger", rotate_then_unpair):
+        with pytest.raises(ApiError) as refused:
+            _redeem(code)
+    assert refused.value.message == "pairing_failed"
+    world["db"].execute("SELECT count(*) FROM public.iot_datalogger_credentials WHERE datalogger_id = %s",
+                        (world["dl"],))
+    assert world["db"].fetchone()[0] == 0          # the unpair stands: no credential came back
+
+
+# -- D2-3 and the lock waits: bounded, so the answer comes before the gateway's 30 s -------------
+
+def test_give_back_does_not_wait_past_its_lock_timeout(world):
+    _code(world)
+    world["db"].execute("UPDATE public.iot_datalogger_pairing_codes SET used_at = now() "
+                        "WHERE datalogger_id = %s RETURNING id", (world["dl"],))
+    code_id = str(world["db"].fetchone()[0])
+    with _logger_row_held(world):
+        th, out = _timed(lambda: link_store._give_back(TENANT, code_id, world["dl"], "rotate"), 9)
+        assert not th.is_alive(), "give back still waiting on the logger row after 9 s"
+    th.join()
+    assert out["value"] is False and out["seconds"] < 8
+    assert _code_row(world)[0] is not None          # not re-opened: the installer asks for a new code
+
+
+def test_consuming_a_code_does_not_wait_past_its_lock_timeout_and_leaves_it_unused(world):
+    code = _code(world)["code"]
+    with _logger_row_held(world):
+        th, out = _timed(lambda: _redeem(code), 9)
+        assert not th.is_alive(), "redemption still waiting on the logger row after 9 s"
+    th.join()
+    assert isinstance(out["value"], ApiError) and out["value"].status == 503
+    assert out["seconds"] < 6
+    assert _code_row(world)[0] is None              # same code works again
+    assert _redeem(code)["credential"].startswith("nkz_dl_")
+
+
+def test_storing_the_credential_does_not_wait_past_its_lock_timeout_and_gives_the_code_back(world):
+    code = _code(world)["code"]
+    real_rotate = dataloggers.rotate_datalogger
+    holder = {}
+
+    def rotate_then_hold(tenant, dl_id, **kw):
+        out = real_rotate(tenant, dl_id, **kw)
+        other = psycopg2.connect(world["pg"]["role_url"])
+        cur = other.cursor()
+        cur.execute("SELECT set_current_tenant(%s)", (TENANT,))
+        cur.execute("SELECT 1 FROM public.iot_dataloggers WHERE id = %s FOR UPDATE", (dl_id,))
+        holder["conn"] = other
+        threading.Timer(12, other.rollback).start()   # released long after any bound
+        return out
+
+    with patch.object(dataloggers, "rotate_datalogger", rotate_then_hold):
+        th, out = _timed(lambda: _redeem(code), 11)
+    alive = th.is_alive()
+    th.join()
+    holder["conn"].close()
+    assert not alive, "redemption still waiting on the logger row after 11 s"
+    assert isinstance(out["value"], Exception)
+    assert out["seconds"] < 10
+
+
+# -- the time gate after step 1 and the account rebuild kept out of the redemption ----------------
+
+def test_a_slow_first_step_answers_503_without_consuming_the_code(world):
+    code = _code(world)["code"]
+
+    def slow_apikey(tenant):
+        time.sleep(5.5)
+        return "apikey1"
+
+    with patch.object(dataloggers, "get_apikey", slow_apikey):
+        with pytest.raises(ApiError) as busy:
+            _redeem(code)
+    assert busy.value.status == 503
+    assert _code_row(world)[0] is None
+    assert world["dynsec"].commands == []
+
+
+def test_a_lost_broker_account_is_not_rebuilt_inside_the_redemption(world):
+    code = _code(world)["code"]
+    world["dynsec"].missing = True
+    with pytest.raises(ApiError) as failed:
+        _redeem(code)
+    assert failed.value.status == 502 and failed.value.step == "mqtt_account"
+    assert world["dynsec"].commands == ["setClientPassword"]   # no delete/create of the account
+    assert _code_row(world)[0] is None                         # given back: retry after the repair
