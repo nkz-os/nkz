@@ -277,7 +277,7 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
               onEdit={(sensor) => onEdit(sensor, status.parameters)}
               onRetryUpdate={(sensor) => void onRetryUpdate(sensor)}
               onAdopt={toAdopt.includes(s) ? (sensor) => void onAdopt(sensor) : undefined}
-              adoptProblem={adoptProblems[s.sensorUid]}
+              adoptProblem={toAdopt.includes(s) ? adoptProblems[s.sensorUid] : undefined}
               parameters={status.parameters}
             />
           ))}

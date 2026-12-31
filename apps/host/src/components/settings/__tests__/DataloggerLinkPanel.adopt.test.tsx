@@ -123,6 +123,17 @@ describe('converting one sensor', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('the reason leaves the row once the sensor has its own profile', async () => {
+    adoptApi.adoptSensor.mockRejectedValue(refusal(409, { error: 'placement_in_progress' }));
+    await mount(status([OLD_A]));
+    // the read after the attempt finds the sensor already converted by the other operation
+    api.getLinkStatus.mockResolvedValue(status([{ ...OLD_A, outputsEditable: true }]));
+    fireEvent.click(row('a').getByRole('button', { name: `${K}.action` }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${K}.error.busy`));
+    await waitFor(() => expect(row('a').queryByRole('button', { name: `${K}.action` })).toBeNull());
+    expect(row('a').queryByRole('alert')).toBeNull();
+  });
+
   it('another change in progress asks to try again shortly', async () => {
     adoptApi.adoptSensor.mockRejectedValue(refusal(409, { error: 'Device profile change in progress', step: 'device_profile' }));
     await mount(status([OLD_A]));
