@@ -1362,6 +1362,7 @@ def update_sensor_profile(code):
             raise dataloggers.ApiError(404, 'Profile not found')
         if row.get('tenant_id') is None:
             raise dataloggers.ApiError(403, 'Global profiles are read-only')
+        _refuse_if_routed_by_a_paired_logger(tenant, code)
         maker = _update_profile_row(tenant, code, columns)
         if not maker:
             raise dataloggers.ApiError(404, 'Profile not found')
@@ -1376,6 +1377,35 @@ def update_sensor_profile(code):
             tenant, [*result.get('reprovisioned', ()), *result.get('failed', ())], _actor())
     return jsonify({'code': code, 'name': name, 'mapping': mapping, **_maker_json(maker),
                     **result}), 200
+
+
+def _refuse_if_routed_by_a_paired_logger(tenant: str, code: str) -> None:
+    """409 when a logger in `platform` state routes a Device on this shared profile.
+
+    The edit re-provisions every Device on the profile and then tells their loggers the new keys; a
+    Device the IoT Agent failed to update would still be told, and its readings lost until the profile
+    is saved again. Such sensors are converted to their own profile first (the datalogger link).
+    Read under the shared writer-move lock: a logger that turns to `platform` right after this read
+    (activate, or a declaration that recognises older sensors) is not seen.
+
+    A tenant with no logger in `platform` state is not checked further (nothing reads the broker).
+    Otherwise the Devices on the profile come from the broker; when it cannot be read the edit is
+    refused (502), because saving would then tell every paired logger new keys for Devices the agent
+    was never updated for.
+    """
+    if not dataloggers.platform_loggers(tenant):
+        return
+    try:
+        urns = [d['device_urn'] for d in dataloggers.links_on_profile(tenant, code)]
+    except dataloggers.ApiError:
+        raise
+    except Exception as exc:
+        logger.error("profile %s: devices could not be listed before the edit: %s", code, type(exc).__name__)
+        raise dataloggers.ApiError(502, 'Context broker error', 'orion') from None
+    if urns and dataloggers.platform_loggers_of_devices(tenant, urns):
+        raise dataloggers.ApiError(
+            409, 'Profile is used by sensors of a paired datalogger; convert them to their own profile first',
+            'link')
 
 
 def _update_profile_row(tenant: str, code: str, columns: dict, history_user: Optional[str] = None,
