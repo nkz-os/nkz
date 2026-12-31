@@ -438,17 +438,24 @@ def test_an_output_that_left_the_declaration_is_routed_as_before_when_it_comes_b
     assert entries(st, "dev-a") == legacy_entries             # what the legacy rule would publish
 
 
-def test_a_sensor_that_left_the_declaration_is_not_converted(monkeypatch):
+def test_a_sensor_that_left_the_declaration_is_converted_and_routed_as_before_when_it_comes_back(monkeypatch):
+    """The shared-profile guard counts it, so it must be convertible (else the edit has no way out)."""
     st = world()
-    smaller = decl_for_legacy()
+    full = decl_for_legacy()
+    smaller = copy.deepcopy(full)
     smaller["sensors"] = [s for s in smaller["sensors"] if s["sensorUid"] != S_A]
     with legacy_env(st, monkeypatch) as (c, w):
         put(c)
+        legacy_entries = entries(st, "dev-a")
         put(c, smaller)
         assert row(st, S_A)["state"] == "connected" and not row(st, S_A)["declared"]
-        r = adopt(c, S_A)
-    assert (r.status_code, r.get_json()["error"]) == (409, "sensor_not_declared")
-    assert untouched(st) and st.iota_updates == 0
+        assert edit_profile(c, "p", renamed_key()).status_code == 409   # the guard counts it
+        listed = [s["sensorUid"] for s in adopt_all(c).get_json()["sensors"]]
+        assert S_A in listed
+        assert edit_profile(c, "p", renamed_key()).status_code == 200   # lifted once converted
+        put(c, full)                                                     # it comes back
+    assert len(st.profiles[INST_A]["metadata"]["linkOutputs"]) == 2
+    assert entries(st, "dev-a") == legacy_entries
 
 
 def test_a_declaration_stored_between_the_plan_and_the_store_is_not_overwritten(monkeypatch):

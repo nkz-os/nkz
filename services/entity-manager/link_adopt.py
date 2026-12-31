@@ -23,7 +23,8 @@ non-blocking: 409 `device_profile`; `change_device_profile` takes it too, so the
 recognised from before pairing cannot change during its conversion), and what a failure leaves behind:
 
   1. read and check (nothing written on a refusal): the logger is in `platform` state, the sensor is
-     `connected` and declared with its Device, the Device is linked to THIS logger, the broker names its profile and
+     `connected` with its Device (declared now or not: one that left the declaration is not routed
+     now, and its stored outputs are mapped for when it comes back), the Device is linked to THIS logger, the broker names its profile and
      that profile is a shared one, the instance code is a valid DeviceModel id, and the routing entries
      come out the same;
   2. one transaction: the link row is locked (the declaration PUT takes the same lock) and the sensor
@@ -214,7 +215,7 @@ def _store(tenant: str, dl_id: str, sensor_uid: str, profile: dict, user: str, p
                     (dl_id, tenant, sensor_uid))
         row = next((r for r in cur.fetchall() if r["sensor_uid"] == sensor_uid), None)
         same = ((link or {}).get("routing_state") == "platform" and row is not None
-                and row["state"] == "connected" and row["declared"] and row["profile_code"] is None
+                and row["state"] == "connected" and row["profile_code"] is None
                 and f"inst-{row['external_id']}" == code
                 and _sensor_outputs(cur, tenant, dl_id, sensor_uid) == planned)
         if not same:
@@ -263,9 +264,6 @@ def _adopt_locked(tenant: str, dl_id: str, sensor_uid: str, user: str, trace: di
         urn, external_id = sensor["device_urn"], sensor["external_id"]
         if sensor["state"] != "connected" or not urn or not external_id:
             raise ApiError(409, "sensor_not_connected")
-        if not sensor["declared"]:
-            # Not routed now; its outputs are not declared either: converting it would map nothing.
-            raise ApiError(409, "sensor_not_declared")
         stack.enter_context(dataloggers.device_profile_lock(tenant, urn))
         link = dataloggers.device_link(tenant, urn)
         if not link or str(link.get("datalogger_id")) != str(dl_id):
@@ -371,7 +369,9 @@ def _connected_sensors(tenant: str, dl_id: str) -> list:
         conn.rollback()
     if (link or {}).get("routing_state") != "platform":
         raise ApiError(409, "link_not_active")
-    return sorted(r["sensor_uid"] for r in rows if r["declared"] and r["state"] == "connected" and r["device_urn"])
+    # The sensors the shared-profile guard counts (`dataloggers.platform_loggers_of_devices`): connected
+    # with a Device, declared now or not, so that converting them all always lifts the guard.
+    return sorted(r["sensor_uid"] for r in rows if r["state"] == "connected" and r["device_urn"])
 
 
 def adopt_all(tenant: str, dl_id: str, user: str) -> dict:
