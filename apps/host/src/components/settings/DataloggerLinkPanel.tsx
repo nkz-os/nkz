@@ -26,7 +26,7 @@ import {
   type LinkStatus,
 } from '@/services/dataloggersApi';
 import { adoptAllSensors, adoptSensor } from '@/services/dataloggersAdoptApi';
-import { adoptable, adoptAllAction, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage } from './link/adopt';
+import { adoptable, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage } from './link/adopt';
 import { LinkAlert } from './link/LinkAlert';
 import { DECLARATION_REASONS, enumKey, LINK_KEY } from './link/linkText';
 import { relativeTime } from './link/relativeTime';
@@ -217,11 +217,11 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
       }
     });
   };
-  const onAdoptAll = async (action: 'all' | 'finish', count: number) => {
+  const onAdoptAll = async (count: number) => {
     const ok = await confirm({
-      title: t(`${LINK_KEY}.adopt.${action}.title`),
-      message: t(`${LINK_KEY}.adopt.${action}.confirm`, { total: count }),
-      confirmLabel: t(`${LINK_KEY}.adopt.${action}.action`),
+      title: t(`${LINK_KEY}.adopt.all.title`),
+      message: t(`${LINK_KEY}.adopt.all.confirm`, { total: count }),
+      confirmLabel: t(`${LINK_KEY}.adopt.all.action`),
       cancelLabel: t('cancel'),
       tone: 'danger',
     });
@@ -232,8 +232,8 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
         const summary = adoptAllSummary((await adoptAllSensors(dataloggerId)).sensors);
         if (!mounted.current) return;
         const message = adoptAllMessage(summary);
-        toast[message.tone](t(message.key, { adopted: summary.adopted, failed: summary.failed.length }));
-        setAdoptProblems(Object.fromEntries(summary.failed.map((f) => [f.sensorUid, t(f.message.key)])));
+        toast[message.tone](t(message.key, { adopted: summary.adopted, failed: summary.failed.length, pending: summary.inProgress.length }));
+        setAdoptProblems(Object.fromEntries([...summary.failed, ...summary.inProgress].map((f) => [f.sensorUid, t(f.message.key)])));
       } catch (err) {
         if (mounted.current) toast.error(t(adoptFailureMessage(apiErrorBody(err)).key));
       }
@@ -250,7 +250,6 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
   const connected = status.sensors.filter((s) => s.state === 'connected');
   const waiting = status.sensors.filter((s) => s.deviceUpdatePending);
   const toAdopt = canAct ? adoptable(status.sensors, status.routingState) : [];
-  const allAction = canAct ? adoptAllAction(status.sensors, status.routingState) : null;
 
   const seen = (() => {
     const when = status.lastSeenAt ? parseISO(status.lastSeenAt) : null;
@@ -362,16 +361,16 @@ export function DataloggerLinkPanel({ dataloggerId, onPlace, onEdit, reloadToken
             <h4 className="text-sm font-medium text-nkz-text-primary">
               {t(`${LINK_KEY}.connected_sensors`, { count: connected.length })}
             </h4>
-            {allAction && (
+            {toAdopt.length >= 2 && (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 className="ml-auto"
                 disabled={busy}
-                onClick={() => void onAdoptAll(allAction, toAdopt.length)}
+                onClick={() => void onAdoptAll(toAdopt.length)}
               >
-                {t(`${LINK_KEY}.adopt.${allAction}.action`)}
+                {t(`${LINK_KEY}.adopt.all.action`)}
               </Button>
             )}
           </div>

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkSensor } from '@/services/dataloggersApi';
 import {
-  adoptable, adoptAllAction, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage, canAdopt,
+  adoptable, adoptAllMessage, adoptAllSummary, adoptDoneMessage, adoptFailureKind, adoptFailureMessage, canAdopt,
 } from '../adopt';
 
 const K = 'dataloggers.link.adopt';
@@ -29,24 +29,6 @@ describe('when the button is offered', () => {
     const list = [sensor({ sensorUid: 'a' }), sensor({ sensorUid: 'b', outputsEditable: true }), sensor({ sensorUid: 'c' })];
     expect(adoptable(list, 'platform').map((s) => s.sensorUid)).toEqual(['a', 'c']);
     expect(adoptable(list, 'declared_only')).toEqual([]);
-  });
-});
-
-describe('the whole-logger action', () => {
-  it('is «convert all» with two or more sensors to convert', () => {
-    expect(adoptAllAction([sensor({ sensorUid: 'a' })], 'platform')).toBeNull();
-    expect(adoptAllAction([sensor({ sensorUid: 'a' }), sensor({ sensorUid: 'b' })], 'platform')).toBe('all');
-  });
-  it('is «finish» when a connected sensor has an update pending, even with nothing left to convert', () => {
-    // a conversion left half done: own profile already set, device update not confirmed
-    const half = sensor({ sensorUid: 'h', outputsEditable: true, deviceUpdatePending: true });
-    expect(adoptAllAction([half], 'platform')).toBe('finish');
-    expect(adoptAllAction([half, sensor({ sensorUid: 'a' }), sensor({ sensorUid: 'b' })], 'platform')).toBe('finish');
-  });
-  it('is not offered while the platform does not route the logger, nor for a sensor without a device', () => {
-    const half = sensor({ sensorUid: 'h', outputsEditable: true, deviceUpdatePending: true });
-    expect(adoptAllAction([half], 'declared_only')).toBeNull();
-    expect(adoptAllAction([sensor({ state: 'incomplete', deviceUrn: null, deviceUpdatePending: true })], 'platform')).toBeNull();
   });
 });
 
@@ -131,6 +113,21 @@ describe('the whole logger', () => {
   it('warns when a converted sensor carries a routing error', () => {
     expect(adoptAllMessage(adoptAllSummary([{ ...done, result: 'adopted', routingUnchanged: true, routingError }])))
       .toEqual({ tone: 'warning', key: `${K}.all.attention` });
+  });
+  it('counts a sensor with an unconfirmed device update as in progress, not as a failure', () => {
+    const summary = adoptAllSummary([
+      { ...done, sensorUid: 'a', result: 'adopted', routingUnchanged: true },
+      failed('p', 'device_update_pending'),
+    ]);
+    expect(summary.failed).toEqual([]);
+    expect(summary.inProgress).toEqual([{ sensorUid: 'p', message: { tone: 'error', key: `${K}.error.busy` } }]);
+    expect(adoptAllMessage(summary)).toEqual({ tone: 'warning', key: `${K}.all.in_progress` });
+    // nothing converted and nothing failed: it is information, not an error
+    expect(adoptAllMessage(adoptAllSummary([failed('p', 'device_update_pending')]))).toEqual({ tone: 'info', key: `${K}.all.in_progress` });
+  });
+  it('a real failure still wins over a sensor in progress', () => {
+    const summary = adoptAllSummary([failed('p', 'device_update_pending'), failed('c', 'adopt_would_change_routing')]);
+    expect(adoptAllMessage(summary)).toEqual({ tone: 'error', key: `${K}.all.partial` });
   });
   it('says so when there was nothing to convert', () => {
     expect(adoptAllMessage(adoptAllSummary([{ ...done, result: 'already_adopted' }]))).toEqual({ tone: 'info', key: `${K}.all.nothing` });

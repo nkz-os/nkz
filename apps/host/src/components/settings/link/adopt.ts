@@ -74,14 +74,19 @@ export interface AdoptAllSummary {
   /** Sensors that changed, but with a warning or the routing error to show. */
   attention: number;
   failed: { sensorUid: string; message: AdoptMessage }[];
+  /** Sensors left alone because another change of theirs is not finished; not a failure of this call. */
+  inProgress: { sensorUid: string; message: AdoptMessage }[];
 }
 
 /** The whole-logger answer in numbers; sensors that already had their own profile are not counted. */
 export function adoptAllSummary(entries: AdoptEntry[]): AdoptAllSummary {
-  const summary: AdoptAllSummary = { adopted: 0, attention: 0, failed: [] };
+  const summary: AdoptAllSummary = { adopted: 0, attention: 0, failed: [], inProgress: [] };
   for (const entry of entries) {
     if (entry.result === 'failed') {
-      summary.failed.push({ sensorUid: entry.sensorUid, message: adoptFailureMessage(entry) });
+      const row = { sensorUid: entry.sensorUid, message: adoptFailureMessage(entry) };
+      // A sensor with an unconfirmed device update is skipped by the server, untouched.
+      if (entry.status === 409 && entry.error === 'device_update_pending') summary.inProgress.push(row);
+      else summary.failed.push(row);
     } else if (entry.result === 'adopted') {
       summary.adopted += 1;
       if (adoptDoneMessage(entry).tone !== 'success') summary.attention += 1;
@@ -90,20 +95,10 @@ export function adoptAllSummary(entries: AdoptEntry[]): AdoptAllSummary {
   return summary;
 }
 
-/**
- * The whole-logger action. `finish`: a connected sensor has a device update pending, which may be a
- * conversion left half done; only the whole-logger call goes over every connected sensor and finishes it.
- * `all`: two or more sensors to convert and nothing pending.
- */
-export function adoptAllAction(sensors: LinkSensor[], routingState: LinkRoutingState | null): 'all' | 'finish' | null {
-  if (routingState !== 'platform') return null;
-  if (sensors.some((s) => s.state === 'connected' && s.deviceUrn !== null && s.deviceUpdatePending)) return 'finish';
-  return adoptable(sensors, routingState).length >= 2 ? 'all' : null;
-}
-
 /** The one line shown after converting every sensor. */
 export function adoptAllMessage(summary: AdoptAllSummary): AdoptMessage {
   if (summary.failed.length > 0) return { tone: summary.adopted > 0 ? 'warning' : 'error', key: key('all.partial') };
+  if (summary.inProgress.length > 0) return { tone: summary.adopted > 0 ? 'warning' : 'info', key: key('all.in_progress') };
   if (summary.attention > 0) return { tone: 'warning', key: key('all.attention') };
   if (summary.adopted === 0) return { tone: 'info', key: key('all.nothing') };
   return { tone: 'success', key: key('all.done') };

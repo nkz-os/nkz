@@ -154,25 +154,34 @@ describe('converting all', () => {
     });
     await mount(status([OLD_A, OLD_B, PLACED]));
     fireEvent.click(screen.getByRole('button', { name: `${K}.all.action` }));
-    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(`${K}.all.partial {"adopted":1,"failed":1}`));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(`${K}.all.partial {"adopted":1,"failed":1,"pending":0}`));
     expect(confirm.mock.calls[0][0]).toMatchObject({ message: `${K}.all.confirm {"total":2}`, tone: 'danger' });
     expect(row('b').getByRole('alert').textContent).toBe(`${K}.error.unchanged_routing`);
     expect(row('a').queryByRole('alert')).toBeNull();
   });
 
-  it('offers to finish a pending conversion, which only the whole-logger call can do', async () => {
-    // own profile already set (no per-sensor button) and the device update not confirmed
-    const half = sensor('h', 'Half converted', { outputsEditable: true, deviceUpdatePending: true });
-    adoptApi.adoptAllSensors.mockResolvedValue({
-      dataloggerId: 'logger-1', sensors: [{ sensorUid: 'h', result: 'adopted', entityId: 'x', routingUnchanged: true }],
-    });
-    await mount(status([half]));
+  it('a pending device update alone offers neither action', async () => {
+    // own profile already set and the device update not confirmed: nothing here can tell why
+    const half = sensor('h', 'Update pending', { outputsEditable: true, deviceUpdatePending: true });
+    await mount(status([half, OLD_A]));
     expect(row('h').queryByRole('button', { name: `${K}.action` })).toBeNull();
     expect(screen.queryByRole('button', { name: `${K}.all.action` })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: `${K}.finish.action` }));
-    await waitFor(() => expect(adoptApi.adoptAllSensors).toHaveBeenCalledWith('logger-1'));
-    expect(confirm.mock.calls[0][0]).toMatchObject({ title: `${K}.finish.title`, tone: 'danger' });
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`${K}.all.done {"adopted":1,"failed":0}`));
+    expect(row('a').getByRole('button', { name: `${K}.action` })).toBeTruthy();
+  });
+
+  it('reports a sensor with another change in progress apart from the failures', async () => {
+    adoptApi.adoptAllSensors.mockResolvedValue({
+      dataloggerId: 'logger-1',
+      sensors: [
+        { sensorUid: 'a', result: 'adopted', entityId: 'x', routingUnchanged: true },
+        { sensorUid: 'b', result: 'failed', status: 409, error: 'device_update_pending', step: null },
+      ],
+    });
+    await mount(status([OLD_A, OLD_B]));
+    fireEvent.click(screen.getByRole('button', { name: `${K}.all.action` }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(`${K}.all.in_progress {"adopted":1,"failed":0,"pending":1}`));
+    expect(row('b').getByRole('alert').textContent).toBe(`${K}.error.busy`);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('a refusal of the whole call is an error', async () => {

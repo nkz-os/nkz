@@ -2943,12 +2943,8 @@
           "done": "Converted: {{adopted}}.",
           "attention": "Converted: {{adopted}}. The datalogger will receive its up-to-date configuration at the next update.",
           "partial": "Converted: {{adopted}}. Not converted: {{failed}}. See the reason on each sensor.",
+          "in_progress": "Converted: {{adopted}}. With another change in progress, left untouched: {{pending}}.",
           "nothing": "Every sensor already had its own profile."
-        },
-        "finish": {
-          "action": "Finish pending conversion",
-          "title": "Finish pending conversion",
-          "confirm": "Some sensors have an unfinished change. Every connected sensor will be gone over: a conversion to own profile left half done will be finished, and those still on a shared profile will be converted. What the datalogger publishes does not change. This is permanent: it cannot be undone. Continue?"
         },
         "result": {
           "adopted": "The sensor now has its own profile.",

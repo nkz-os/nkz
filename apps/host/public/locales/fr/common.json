@@ -2943,12 +2943,8 @@
           "done": "Convertis : {{adopted}}.",
           "attention": "Convertis : {{adopted}}. Le datalogger recevra sa configuration à jour à la prochaine mise à jour.",
           "partial": "Convertis : {{adopted}}. Non convertis : {{failed}}. Voyez le motif sur chaque capteur.",
+          "in_progress": "Convertis : {{adopted}}. Avec un autre changement en cours, non modifiés : {{pending}}.",
           "nothing": "Tous les capteurs avaient déjà leur propre profil."
-        },
-        "finish": {
-          "action": "Terminer la conversion en attente",
-          "title": "Terminer la conversion en attente",
-          "confirm": "Certains capteurs ont un changement inachevé. Tous les capteurs connectés seront passés en revue : une conversion en profil propre restée à moitié sera terminée et ceux qui utilisent encore un profil partagé seront convertis. Ce que publie le datalogger ne change pas. C'est définitif : cela ne peut pas être annulé. Continuer ?"
         },
         "result": {
           "adopted": "Le capteur a maintenant son propre profil.",

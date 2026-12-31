@@ -2943,12 +2943,8 @@
           "done": "Convertidos: {{adopted}}.",
           "attention": "Convertidos: {{adopted}}. El datalogger recibirá su configuración al día en la próxima actualización.",
           "partial": "Convertidos: {{adopted}}. Sin convertir: {{failed}}. Mira el motivo en cada sensor.",
+          "in_progress": "Convertidos: {{adopted}}. Con otro cambio en curso, sin tocar: {{pending}}.",
           "nothing": "Todos los sensores tenían ya su perfil propio."
-        },
-        "finish": {
-          "action": "Terminar conversión pendiente",
-          "title": "Terminar conversión pendiente",
-          "confirm": "Hay sensores con un cambio sin terminar. Se repasarán todos los sensores conectados: se terminará la conversión a perfil propio que haya quedado a medias y se convertirán los que aún usen un perfil compartido. Lo que publica el datalogger no cambia. Es definitivo: no se puede deshacer. ¿Continuar?"
         },
         "result": {
           "adopted": "El sensor tiene ya su perfil propio.",
