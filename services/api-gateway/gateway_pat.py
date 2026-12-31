@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import time
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 import requests
@@ -119,6 +120,27 @@ def obtain_gateway_service_jwt() -> Optional[str]:
         return None
 
 
+def _seconds_left(expires_at: Any) -> Optional[float]:
+    """Seconds until expires_at; None when the token has no expiry.
+
+    A value that cannot be read counts as already expired.
+    """
+    if not expires_at:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return 0.0
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return (dt - datetime.now(timezone.utc)).total_seconds()
+
+
+def _is_expired(info: dict) -> bool:
+    left = _seconds_left(info.get("expires_at"))
+    return left is not None and left <= 0
+
+
 def resolve_pat_info(raw_pat: str, webhook_base: str) -> Optional[dict]:
     """
     Resolve PAT metadata using Redis then tenant-webhook internal validate.
@@ -132,7 +154,11 @@ def resolve_pat_info(raw_pat: str, webhook_base: str) -> Optional[dict]:
         try:
             cached = r.get(key)
             if cached:
-                return json.loads(cached)
+                info = json.loads(cached)
+                if not _is_expired(info):
+                    return info
+                r.delete(key)
+                return None
         except Exception as e:
             logger.warning("Redis GET PAT cache failed (degrading to HTTP): %s", e)
 
@@ -164,9 +190,13 @@ def resolve_pat_info(raw_pat: str, webhook_base: str) -> Optional[dict]:
             "scopes": body.get("scopes") or [],
             "expires_at": body.get("expires_at"),
         }
+        if _is_expired(info):
+            return None
+        left = _seconds_left(info["expires_at"])
+        ttl = PAT_CACHE_TTL_SEC if left is None else max(1, min(PAT_CACHE_TTL_SEC, int(left)))
         if r:
             try:
-                r.setex(key, PAT_CACHE_TTL_SEC, json.dumps(info))
+                r.setex(key, ttl, json.dumps(info))
             except Exception as e:
                 logger.warning("Redis SET PAT cache failed: %s", e)
         return info
