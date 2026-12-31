@@ -4,9 +4,10 @@
 // Provides global state for the unified viewer, enabling coordination between
 // map layers, entity selection, timeline, and module panels.
 
-import React, { createContext, useContext, useState, useCallback, ReactNode, useMemo, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, ReactNode, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 import { logger } from '@/utils/logger';
+import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, panelToClose, screenMatches, useScreenMatches } from './viewerPanels';
 import type { PhotoTag } from '@/utils/fieldPhotos';
 
 // Types for viewer state
@@ -245,8 +246,21 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
     const [activeLayers, setActiveLayers] = useState<Set<LayerType>>(DEFAULT_LAYERS);
 
     // Panel states
-    const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+    const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(() => !screenMatches(NARROW_SCREEN_QUERY));
     const [isRightPanelOpen, setIsRightPanelOpen] = useState(false);
+
+    // Where both panels do not fit, opening one side closes the other. It is
+    // decided here because panels are opened from several places (the toggle,
+    // a selection, a module).
+    const onePanelOnly = useScreenMatches(ONE_PANEL_QUERY);
+    const panelsBefore = useRef({ left: isLeftPanelOpen, right: isRightPanelOpen });
+    useLayoutEffect(() => {
+        const now = { left: isLeftPanelOpen, right: isRightPanelOpen };
+        const close = onePanelOnly ? panelToClose(panelsBefore.current, now) : null;
+        panelsBefore.current = now;
+        if (close === 'left') setIsLeftPanelOpen(false);
+        else if (close === 'right') setIsRightPanelOpen(false);
+    }, [onePanelOnly, isLeftPanelOpen, isRightPanelOpen]);
     const [isBottomPanelOpen, setIsBottomPanelOpen] = useState(false);
 
     // Active context module

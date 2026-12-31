@@ -17,6 +17,7 @@ import { MapToolbar } from '@/components/viewer/MapToolbar';
 import { MapDrawingOverlay } from '@/components/viewer/MapDrawingOverlay';
 import { ParcelForm } from '@/components/parcels/ParcelForm';
 import { useViewer } from '@/context/ViewerContext';
+import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, useScreenMatches } from '@/context/viewerPanels';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useModules } from '@/context/ModuleContext';
@@ -101,6 +102,10 @@ const UnifiedViewerInner: React.FC = () => {
         setLeftPanelOpen,
         clearFocusParcel,
     } = useViewer();
+
+    // On a phone a panel has no expanded step: it would be no wider than compact.
+    const panelsExpandable = !useScreenMatches(NARROW_SCREEN_QUERY);
+    const onePanelOnly = useScreenMatches(ONE_PANEL_QUERY);
 
     // Local expanded state for left panel
     const [isLeftPanelExpanded, setIsLeftPanelExpanded] = useState(false);
@@ -508,6 +513,9 @@ const UnifiedViewerInner: React.FC = () => {
     // null = never saved (initial mount or focus was never entered).
     // boolean = saved pre-focus state (panel was open/closed before focus).
     const preFocusLeftPanelOpen = useRef<boolean | null>(null);
+    // Read at restore time only; not a reason to re-run the effect.
+    const rightPanelKeepsItsPlace = useRef(false);
+    rightPanelKeepsItsPlace.current = onePanelOnly && isRightPanelOpen;
     useEffect(() => {
         if (isFocusMode) {
             // Save pre-focus state ONCE when entering focus mode.
@@ -521,7 +529,8 @@ const UnifiedViewerInner: React.FC = () => {
         } else if (preFocusLeftPanelOpen.current !== null) {
             // Only restore if we actually saved a pre-focus state.
             // Prevents setLeftPanelOpen(false) on initial mount (bug fix).
-            setLeftPanelOpen(preFocusLeftPanelOpen.current);
+            // Where only one panel fits, an open right panel is not pushed out.
+            if (!rightPanelKeepsItsPlace.current) setLeftPanelOpen(preFocusLeftPanelOpen.current);
             preFocusLeftPanelOpen.current = null;
         }
     }, [isFocusMode, setLeftPanelOpen]);
@@ -637,6 +646,7 @@ const UnifiedViewerInner: React.FC = () => {
                     state={sidebarState}
                     onStateChange={handleLeftStateChange}
                     variant="solid"
+                    expandable={panelsExpandable}
                     labels={{
                         openLabel: t('viewer.sidebar.open'),
                         expandLabel: t('viewer.sidebar.expand'),
@@ -665,6 +675,7 @@ const UnifiedViewerInner: React.FC = () => {
                     state={rightSidebarState}
                     onStateChange={handleRightStateChange}
                     variant="solid"
+                    expandable={panelsExpandable}
                     labels={{
                         openLabel: t('viewer.sidebar.open'),
                         expandLabel: t('viewer.sidebar.expand'),
