@@ -30,6 +30,7 @@ from helpers import ORION_URL, CONTEXT_URL
 import dataloggers
 import deployments
 import gateways
+import link_adopt
 import link_confirm
 import link_routing
 import link_store
@@ -870,6 +871,25 @@ def change_link_sensor_outputs(datalogger_id, sensor_uid):
     tenant = _tenant()
     return jsonify(link_confirm.change_outputs(
         tenant, datalogger_id, sensor_uid, _body(), _actor())), 200
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/sensors/<sensor_uid>/adopt',
+                  methods=['POST'])
+@require_auth
+@_guard
+def adopt_link_sensor(datalogger_id, sensor_uid):
+    """A sensor recognised from before pairing gets a profile of its own; the logger publishes the same."""
+    _require_installer()
+    return jsonify(link_adopt.adopt_sensor(_tenant(), datalogger_id, sensor_uid, _actor())), 200
+
+
+@sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/adopt', methods=['POST'])
+@require_auth
+@_guard
+def adopt_link_sensors(datalogger_id):
+    """Every connected sensor of the logger; one result each (`already_adopted` when there is nothing to do)."""
+    _require_installer()
+    return jsonify(link_adopt.adopt_all(_tenant(), datalogger_id, _actor())), 200
 
 
 @sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/link/activate', methods=['POST'])

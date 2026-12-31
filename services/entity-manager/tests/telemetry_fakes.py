@@ -449,6 +449,23 @@ class _Cursor:
                 first_seen_at=now, last_seen_at=now, resumed_at=None, state="pending",
                 external_id=None, device_urn=None, profile_code=None, device_update_pending=False)
             self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET profile_code = %s, device_update_pending = true"):
+            assert sql.endswith("AND profile_code IS NULL")
+            code, dl, tenant, uid = params
+            row = w["declared_sensors"].get((str(dl), uid))
+            if row is not None and row["tenant_id"] == tenant and row["profile_code"] is None:
+                row["profile_code"] = code
+                row["device_update_pending"] = True
+                self._rowcount = 1
+        elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET profile_code = NULL, device_update_pending = false"):
+            assert sql.endswith("AND profile_code = %s")
+            dl, tenant, uid, code = params
+            row = w["declared_sensors"].get((str(dl), uid))
+            if row is not None and row["tenant_id"] == tenant and row["profile_code"] == code:
+                row["profile_code"] = None
+                row["device_update_pending"] = False
+                self._rowcount = 1
+            log.append(("db", "adopt_undo"))
         elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET device_update_pending = "):
             dl, tenant, uid = params
             row = w["declared_sensors"].get((str(dl), uid))

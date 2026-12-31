@@ -1284,8 +1284,16 @@ def change_device_profile(tenant: str, urn: str, code: str) -> None:
         _change_device_profile_locked(tenant, urn, code, external_id, lock)
 
 
+def adopt_device_profile(tenant: str, urn: str, code: str, lock) -> None:
+    """`change_device_profile` for a Device its datalogger declares, onto ITS OWN instance profile
+    only (the datalogger link converting a sensor recognised from before pairing). The caller holds
+    `profile_change_lock` (`lock`)."""
+    external_id = parse_device_urn(tenant, urn)
+    _change_device_profile_locked(tenant, urn, code, external_id, lock, own_instance=True)
+
+
 def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id: str,
-                                  lock) -> None:
+                                  lock, own_instance: bool = False) -> None:
     import device_models  # it imports this module
 
     if IOTA_WRITER_ENABLED and not device_link(tenant, urn):
@@ -1293,12 +1301,14 @@ def _change_device_profile_locked(tenant: str, urn: str, code: str, external_id:
         # written. A Device-only PUT now would leave it without its DeviceMeasurement mappings once
         # its row says `iota`. Every registration links its device, so no row is refused.
         raise ApiError(409, 'Device is not on a datalogger', 'link')
-    if declared_sensors_on_device(tenant, urn, placed_only=True, external_id=external_id):
+    if not own_instance and declared_sensors_on_device(tenant, urn, placed_only=True, external_id=external_id):
         # Its outputs belong to the instance profile the logger was told about: twin of `move_device`.
         raise ApiError(409, 'Device is declared by its datalogger; change its outputs through the datalogger link',
                        'link')
     guard = _guard(lock)
     profile = read_profile(tenant, code)
+    if own_instance and (profile or {}).get('instance_device_urn') != urn:
+        raise ApiError(409, 'Profile is not the instance profile of this device', 'profile')
     new_ms = _measurements_of(profile)
     if new_ms is None:
         raise ApiError(404, f'Profile "{code}" not found')

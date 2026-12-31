@@ -176,17 +176,8 @@ def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
         if not profile:
             logger.error("routing: profile unavailable: datalogger=%s sensor=%s", dl_id, sensor["sensor_uid"])
             raise _unavailable()
-        claimed, entries = set(), []
-        for out in sorted(outputs.get(sensor["sensor_uid"], []), key=lambda r: r["output_uid"]):
-            m = match_measurement(profile, out["output_uid"], out["legacy_key"], bool(sensor["profile_code"]))
-            if m is None or id(m) in claimed:
-                continue
-            published = dataloggers._config_measurement(m)
-            if not isinstance(published["key"], str) or not published["key"]:
-                continue
-            claimed.add(id(m))
-            entries.append({"outputUid": out["output_uid"], "sensorUid": sensor["sensor_uid"],
-                            "key": published["key"], "statistics": published.get("statistics", {})})
+        entries = sensor_entries(profile, sensor["sensor_uid"], outputs.get(sensor["sensor_uid"], []),
+                                 bool(sensor["profile_code"]))
         if entries:
             devices.append({"externalId": sensor["external_id"], "windowSeconds": _window(profile),
                             "outputs": entries})
@@ -203,6 +194,23 @@ def build(cur, tenant: str, dl_id: str, device_codes: dict) -> dict:
     devices.sort(key=lambda d: d["externalId"])
     return {"schema": link_wire.ROUTING_SCHEMA, "version": 0, "devices": devices,
             "removed": sorted(routed - entered)}
+
+
+def sensor_entries(profile: Optional[dict], sensor_uid: str, outputs: list, instance: bool) -> list:
+    """The document entries of one sensor: one per declared output that maps to a measurement of
+    `profile` with a key (at most one output per measurement), in output order. Pure."""
+    claimed, entries = set(), []
+    for out in sorted(outputs, key=lambda r: r["output_uid"]):
+        m = match_measurement(profile, out["output_uid"], out.get("legacy_key"), instance)
+        if m is None or id(m) in claimed:
+            continue
+        published = dataloggers._config_measurement(m)
+        if not isinstance(published["key"], str) or not published["key"]:
+            continue
+        claimed.add(id(m))
+        entries.append({"outputUid": out["output_uid"], "sensorUid": sensor_uid,
+                        "key": published["key"], "statistics": published.get("statistics", {})})
+    return entries
 
 
 def has_entry(cur, tenant: str, dl_id: str, output_uid: str, codes: dict) -> bool:
