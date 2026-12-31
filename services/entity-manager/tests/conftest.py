@@ -113,3 +113,22 @@ def move_lock(request):
         yield fake
     finally:
         writer_move_lock._connect = original
+
+
+@pytest.fixture(autouse=True)
+def device_lock():
+    """The Device profile lock (`dataloggers.device_profile_lock`) on its own board, apart from the
+    writer-move lock's, so tests of that lock see only its own connections. Grantable unless a test
+    sets `plan`."""
+    import sys
+    module = sys.modules.get("dataloggers")
+    if module is None or not hasattr(module, "_connect_device_lock"):
+        yield None
+        return
+    fake = FakeMoveLock()
+    original = module._connect_device_lock
+    module._connect_device_lock = fake.connect
+    try:
+        yield fake
+    finally:
+        module._connect_device_lock = original

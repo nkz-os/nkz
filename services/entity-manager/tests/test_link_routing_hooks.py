@@ -33,6 +33,17 @@ def legacy_env(st, monkeypatch, **kw):
         yield c, w
 
 
+@contextmanager
+def unguarded(st, monkeypatch, **kw):
+    """`legacy_env` without the guard that refuses editing a shared profile a paired logger routes
+    (tested in test_shared_profile_guard): the edit here stands for one that got past the guard, in
+    the window it leaves open (a logger turning to `platform` right after its read)."""
+    from blueprints import sensors
+    with legacy_env(st, monkeypatch, **kw) as (c, w), \
+            patch.object(sensors, "_refuse_if_routed_by_a_paired_logger", lambda tenant, code: None):
+        yield c, w
+
+
 def keys(st):
     return {e["outputUid"]: e["key"] for d in stored(st)["devices"] for e in d["outputs"]}
 
@@ -62,7 +73,7 @@ def delete(c, urn):
 
 def test_shared_profile_edit_rebuilds_platform_loggers_using_it(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         assert link(st)["routing_version"] == 1 and "t" in keys(st).values()
         r = edit_profile(c, "p", renamed_key())
@@ -102,7 +113,7 @@ def test_shared_profile_edit_without_linked_loggers_makes_no_rebuild(monkeypatch
 
 def test_rebuild_failure_after_profile_edit_keeps_the_edit_and_answers_5xx(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         with patch.object(link_routing, "build", side_effect=RuntimeError("boom")):
             r = edit_profile(c, "p", renamed_key())
@@ -321,7 +332,7 @@ def test_status_routing_stale_false_by_default(monkeypatch):
 
 def test_failed_rebuild_marks_routing_stale_and_keeps_the_original_error(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         with failing_build():
             r = edit_profile(c, "p", renamed_key())
@@ -332,7 +343,7 @@ def test_failed_rebuild_marks_routing_stale_and_keeps_the_original_error(monkeyp
 
 def test_marker_write_failure_does_not_mask_the_rebuild_error(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         st.fail["stale_marker"] = True
         own = dataloggers.ApiError(500, "Routing self-check failed", "routing")
@@ -345,7 +356,7 @@ def test_marker_write_failure_does_not_mask_the_rebuild_error(monkeypatch):
 
 def test_successful_rebuild_clears_the_marker(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         with failing_build():
             assert edit_profile(c, "p", renamed_key()).status_code == 502
@@ -361,7 +372,7 @@ def test_successful_rebuild_clears_the_marker(monkeypatch):
 
 def test_activate_on_platform_link_clears_the_marker(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         with failing_build():
             assert edit_profile(c, "p", renamed_key()).status_code == 502
@@ -397,7 +408,7 @@ THIRD_DL = "44444444-4444-4444-4444-444444444444"
 
 def test_profile_edit_with_failed_device_listing_rebuilds_every_platform_logger(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         two_platform_loggers_and_a_declared_only_one(st)
         with patch.object(dataloggers, "reprovision_profile_devices", side_effect=RuntimeError("down")), \
@@ -447,7 +458,7 @@ def test_stop_on_unknown_datalogger_does_not_mark_stale(monkeypatch):
 
 def test_refusal_leaves_an_existing_marker_set(monkeypatch):
     st = world()
-    with legacy_env(st, monkeypatch) as (c, w):
+    with unguarded(st, monkeypatch) as (c, w):
         put(c)
         with failing_build():
             assert edit_profile(c, "p", renamed_key()).status_code == 502
