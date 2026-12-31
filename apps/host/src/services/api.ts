@@ -1135,7 +1135,7 @@ class ApiService {
     }
   }
 
-  async getNearestMunicipality(latitude: number, longitude: number, maxDistanceKm: number = 50): Promise<any> {
+  async getNearestMunicipality(latitude: number, longitude: number, maxDistanceKm: number = 25): Promise<any> {
     try {
       const response = await this.client.get('/api/weather/municipality/near', {
         params: { latitude, longitude, max_distance_km: maxDistanceKm },

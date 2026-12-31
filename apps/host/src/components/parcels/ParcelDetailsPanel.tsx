@@ -12,6 +12,7 @@ import type { Parcel } from '@/types';
 import api from '@/services/api';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { countryLabel, parcelCountry } from './parcelCountry';
 
 // Helper function to calculate polygon centroid
 const calculatePolygonCentroid = (coordinates: number[][][]): { lon: number; lat: number } | null => {
@@ -51,7 +52,7 @@ interface LocationInfo {
     municipality?: string;
     province?: string;
     autonomousCommunity?: string;
-    country: string;
+    country?: string;
     hasLocation: boolean;
     population?: number; // Population if available
 }
@@ -136,8 +137,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                         const [municipalityData] = await Promise.all([
                             api.getNearestMunicipality(
                                 coordinates.lat,
-                                coordinates.lon,
-                                50
+                                coordinates.lon
                             ).catch((err) => {
                                 logger.error('[ParcelDetailsPanel] Error getting nearest municipality:', err);
                                 return null;
@@ -164,7 +164,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                                 municipality: calculatedMunicipality,
                                 province: municipalityData.municipality.province,
                                 autonomousCommunity: municipalityData.municipality.autonomous_community,
-                                country: 'España',
+                                country: parcelCountry(municipalityData.municipality, parcel),
                                 hasLocation: true,
                                 // Population might be available in municipality data
                                 population: municipalityData.municipality.population,
@@ -181,7 +181,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                                     elevation: undefined,
                                     municipality: parcel.municipality,
                                     province: parcel.province || undefined,
-                                    country: 'España',
+                                    country: parcelCountry(null, parcel),
                                     hasLocation: true,
                                 });
                                 setLoadingLocation(false);
@@ -196,7 +196,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                                 coordinates,
                                 municipality: parcel.municipality,
                                 province: parcel.province || undefined,
-                                country: 'España',
+                                country: parcelCountry(null, parcel),
                                 hasLocation: true,
                             });
                             setLoadingLocation(false);
@@ -210,7 +210,7 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                     setLocationInfo({
                         municipality: parcel.municipality,
                         province: parcel.province || undefined,
-                        country: 'España',
+                        country: parcelCountry(null, parcel),
                         hasLocation: false,
                     });
                     setLoadingLocation(false);
@@ -220,14 +220,14 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                 // Fallback: No coordinates and no stored municipality
                 if (!coordinates && !parcel.municipality) {
                     setLocationInfo({
-                        country: 'España',
+                        country: parcelCountry(null, parcel),
                         hasLocation: false,
                     });
                 }
             } catch (err) {
                 logger.error('Error extracting location info:', err);
                 setLocationInfo({
-                    country: 'España',
+                    country: parcelCountry(null, parcel),
                     hasLocation: false,
                 });
             } finally {
@@ -350,10 +350,12 @@ export const ParcelDetailsPanel: React.FC<ParcelDetailsPanelProps> = ({
                                     <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.autonomousCommunity}</span>
                                 </div>
                             )}
-                            <div>
-                                <span className="text-nkz-text-secondary">{t('parcelDetails.country')}</span>
-                                <span className="ml-2 font-semibold text-nkz-text-primary">{locationInfo.country}</span>
-                            </div>
+                            {countryLabel(locationInfo.country, language) && (
+                                <div>
+                                    <span className="text-nkz-text-secondary">{t('parcelDetails.country')}</span>
+                                    <span className="ml-2 font-semibold text-nkz-text-primary">{countryLabel(locationInfo.country, language)}</span>
+                                </div>
+                            )}
                             {!locationInfo.coordinates && !locationInfo.municipality && !locationInfo.province && (
                                 <p className="text-nkz-text-secondary italic">{t('parcelDetails.no_location')}</p>
                             )}
