@@ -14,8 +14,10 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono: ['Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', 'monospace'],
+        // The typeface is chosen in src/fonts/fonts.css.
+        sans: ['var(--nkz-font-sans)', 'system-ui', 'sans-serif'],
+        display: ['var(--nkz-font-display)', 'system-ui', 'sans-serif'],
+        mono: ['var(--nkz-font-mono)', 'ui-monospace', 'monospace'],
       },
       // Smooth transitions for theme switching
       transitionDuration: {

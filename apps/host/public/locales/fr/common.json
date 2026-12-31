@@ -807,7 +807,7 @@
     "forecast_unavailable": "Prévision indisponible. Les données se chargent en arrière-plan.",
     "alert_category_default": "Météorologique",
     "page_title": "Informations météorologiques",
-    "page_subtitle": "Données météorologiques de l'AEMET pour votre exploitation",
+    "page_subtitle": "Données météorologiques pour votre exploitation",
     "gdd": "GDD",
     "gdd_base_10": "base 10 °C",
     "et0": "ET₀",

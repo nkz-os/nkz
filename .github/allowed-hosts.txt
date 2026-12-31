@@ -71,3 +71,4 @@ w3.org
 wmo.int
 opengis.net
 topografix.com
+openfontlicense.org

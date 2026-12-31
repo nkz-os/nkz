@@ -21,7 +21,7 @@ export const ProductAnchor: React.FC = () => {
           <h2
             className="text-nkz-text-primary font-semibold mb-6"
             style={{
-              fontFamily: "'Inter', sans-serif",
+              fontFamily: 'var(--nkz-font-display)',
               fontSize: 'clamp(2rem, 4vw, 3rem)',
               lineHeight: 1.15,
               letterSpacing: '-0.02em',
