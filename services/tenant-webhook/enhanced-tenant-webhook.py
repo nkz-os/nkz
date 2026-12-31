@@ -5755,7 +5755,6 @@ def activate_tenant():  # noqa: C901
                     "farmer_name": tenant_name or email.split("@")[0],
                     "farm_name": tenant_name,
                     "tenant_id": tenant_id,
-                    "api_key": api_key,
                 },
                 purpose="welcome",
             )
@@ -6955,7 +6954,6 @@ def register_tenant():
                         ),
                         "farm_name": organization_name,
                         "tenant_id": tenant_id,
-                        "api_key": api_key,
                     },
                     purpose="welcome",
                 )

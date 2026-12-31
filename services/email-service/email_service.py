@@ -207,23 +207,16 @@ class EmailTemplates:
         """
     
     @staticmethod
-    def welcome_email(farmer_name: str, farm_name: str, tenant_id: str, api_key: str, frontend_url: str):
-        """Template para email de bienvenida con API key"""
+    def welcome_email(farmer_name: str, farm_name: str, tenant_id: str, frontend_url: str):
+        """Template para email de bienvenida (sin ninguna clave)"""
         content = f"""
         <h2>¡Bienvenido a Nekazari, {farmer_name}!</h2>
         
         <p>Nos complace darte la bienvenida a la plataforma agrícola más avanzada. Tu cuenta ha sido creada exitosamente para la granja <strong>{farm_name}</strong>.</p>
         
-        <div class="highlight">
-            <h3>🔑 Tu API Key</h3>
-            <p>Esta es tu clave de API única para conectar tus sensores y dispositivos:</p>
-            <code style="background-color: #f8f9fa; padding: 10px; display: block; font-family: monospace; word-break: break-all;">{api_key}</code>
-            <p><strong>⚠️ Importante:</strong> Guarda esta clave de forma segura. Solo se mostrará una vez.</p>
-        </div>
-        
         <h3>🚀 Próximos pasos:</h3>
         <ul>
-            <li>Configura tus sensores usando la API key proporcionada</li>
+            <li>Conecta tus sensores desde la plataforma</li>
             <li>Explora el dashboard en <a href="{frontend_url}">{frontend_url}</a></li>
             <li>Consulta la documentación de la API</li>
             <li>Configura alertas y notificaciones</li>
@@ -545,9 +538,9 @@ class EmailService:
             log_recipient=False,
         )
 
-    def send_welcome_email(self, email: str, farmer_name: str, farm_name: str, tenant_id: str, api_key: str) -> bool:
-        """Envía email de bienvenida con API key"""
-        html_content = self.templates.welcome_email(farmer_name, farm_name, tenant_id, api_key, self.config.frontend_url)
+    def send_welcome_email(self, email: str, farmer_name: str, farm_name: str, tenant_id: str) -> bool:
+        """Envía email de bienvenida"""
+        html_content = self.templates.welcome_email(farmer_name, farm_name, tenant_id, self.config.frontend_url)
         subject = f"¡Bienvenido a Nekazari, {farmer_name}!"
         return self.send_email(email, subject, html_content)
     
@@ -747,7 +740,9 @@ def send_welcome():
         data = request.get_json()
         
         # Validar datos requeridos
-        required_fields = ['email', 'farmer_name', 'farm_name', 'tenant_id', 'api_key']
+        # An 'api_key' field from an older sender is accepted and ignored: no key
+        # goes into the email.
+        required_fields = ['email', 'farmer_name', 'farm_name', 'tenant_id']
         for field in required_fields:
             if field not in data:
                 return jsonify({'error': f'Missing required field: {field}'}), 400
@@ -758,7 +753,6 @@ def send_welcome():
             farmer_name=data['farmer_name'],
             farm_name=data['farm_name'],
             tenant_id=data['tenant_id'],
-            api_key=data['api_key']
         )
         
         if success:
