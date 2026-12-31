@@ -80,7 +80,8 @@ LOCK_WAIT_S = 2.0
 BROKER_COMMAND_S = 15.0
 STORE_NEEDS_S = 2.0
 ROTATE_NEEDS_S = 2 * LOCK_WAIT_S + BROKER_COMMAND_S
-CONSUME_NEEDS_S = ROTATE_NEEDS_S + STORE_NEEDS_S
+CONSUME_NEEDS_S = ROTATE_NEEDS_S + STORE_NEEDS_S  # a code that issues a new password
+KEEP_NEEDS_S = LOCK_WAIT_S + STORE_NEEDS_S  # a code that keeps it: no rotation
 GIVE_BACK_LOCK_S = 5.0
 _clock = time.monotonic
 # A consumed code stays this redemption's code for this long after its natural end, so a slow
@@ -354,13 +355,21 @@ def redeem_pairing_code(code_text, install_id, mqtt_username, software) -> dict:
     apikey = dataloggers.get_apikey(tenant)
 
     # Step 2: consume the code, only when the rest still fits in the deadline.
+    needs = CONSUME_NEEDS_S if row.get("issue_mqtt_password") else KEEP_NEEDS_S
     left = _left(started)
-    if left - CONSUME_NEEDS_S < 0.1:
+    if left - needs < 0.1:
         logger.warning("pairing stopped before the code was used, too little time left: datalogger=%s", dl_id)
         raise _busy("deadline")
     try:
-        dl, issue = _consume(tenant, code_id, dl_id, mqtt_username, min(LOCK_WAIT_S, left - CONSUME_NEEDS_S))
+        dl, issue = _consume(tenant, code_id, dl_id, mqtt_username, min(LOCK_WAIT_S, left - needs))
     except pg_errors.LockNotAvailable:
+        # The row may be held by another redemption of this same code: «retry» only while the code
+        # is still unused (a redemption that commits right after this read is not seen).
+        again = link_auth.lookup_by_hash("iot_datalogger_pairing_codes", "code_hash", code_hash)
+        if not again or again.get("used_at") is not None or not _unexpired(again.get("expires_at")):
+            logger.warning("pairing refused, datalogger row busy and the code no longer usable: datalogger=%s",
+                           dl_id)
+            raise _pairing_failed() from None
         logger.warning("pairing stopped before the code was used, datalogger row busy: datalogger=%s", dl_id)
         raise _busy("lock") from None
     username = dl["mqtt_username"]

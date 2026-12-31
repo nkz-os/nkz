@@ -119,6 +119,7 @@ class _Cursor:
             self.conn.state.row_locks += 1
             if self.conn.state.row_locks in self.conn.state.fail.get("row_lock_at", ()):
                 import psycopg2.errors
+                log.append(("sql", "lock_not_available"))  # the real helper then rolls back
                 raise psycopg2.errors.LockNotAvailable("lock timeout")
         if "FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql:
             held.add("row")
@@ -130,7 +131,8 @@ class _Cursor:
                 raise psycopg2.errors.LockNotAvailable("lock timeout")
             held.add(kind)
         elif sql.startswith("SELECT set_config('lock_timeout'"):
-            log.append(("sql", "lock_timeout", params[0]))
+            local = sql.rstrip(")").replace(" ", "").endswith(",true")
+            log.append(("sql", "lock_timeout" if local else "lock_timeout_session", params[0]))
         elif sql.startswith("SELECT set_config('app."):
             name = re.match(r"SELECT set_config\('(app\.[a-z_]+)'", sql).group(1)
             local = sql.rstrip(")").endswith("true")

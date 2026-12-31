@@ -417,3 +417,175 @@ def test_a_completed_redemption_whose_answer_is_lost_is_not_forced_on_the_next_c
     assert nxt["defaultIssueMqttPassword"] is False
     assert nxt["issueMqttPassword"] is False  # NOT forced: recovered only when the installer asks
     assert _code(world, issue=True)["issueMqttPassword"] is True  # the installer's way out
+
+
+def test_a_busy_tenant_lock_at_the_rotation_answers_busy_and_the_code_is_usable_again(world):
+    """The rotation's first wait is the tenant's advisory lock (taken by every ingestion change of
+    the tenant); held by another session, the redemption stops in time with the code given back."""
+    code = _code(world)["code"]
+    other = psycopg2.connect(world["pg"]["role_url"])
+    cur = other.cursor()
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"ingestion:{TENANT}",))
+    try:
+        th, out = _timed(lambda: _redeem(code), link_store.PAIR_DEADLINE_S + 5)
+        alive = th.is_alive()
+    finally:
+        other.rollback()
+        other.close()
+    th.join()
+    assert not alive, "redemption still waiting on the tenant lock"
+    assert isinstance(out["value"], ApiError), out["value"]
+    assert (out["value"].status, out["value"].message, out["value"].step) == (503, "pairing_busy", "lock")
+    assert out["seconds"] < link_store.LOCK_WAIT_S + 3
+    assert _code_row(world)[0] is None  # given back
+    assert _redeem(code)["mqtt"]["password"]  # and the same code works once the lock is free
+
+
+# -- after the code is used and before the rotation: stopping cleanly, or saying the code is spent --------
+
+class _Clock:
+    def __init__(self):
+        self.offset = 0.0
+
+    def __call__(self):
+        return time.monotonic() + self.offset
+
+
+def _hold_row(world):
+    other = psycopg2.connect(world["pg"]["role_url"])
+    cur = other.cursor()
+    cur.execute("SELECT set_current_tenant(%s)", (TENANT,))
+    cur.execute("SELECT 1 FROM public.iot_dataloggers WHERE id = %s FOR UPDATE", (world["dl"],))
+    return other
+
+
+def _after_consume(clock=None, jump=0.0, hold=None):
+    """Wrap step 2: once the code is used, move the clock and/or let another session hold the row."""
+    real = link_store._consume
+    others = []
+
+    def wrapped(*args, **kwargs):
+        out = real(*args, **kwargs)
+        if clock is not None:
+            clock.offset += jump
+        if hold is not None:
+            others.append(hold())
+        return out
+
+    return wrapped, others
+
+
+def _release(others):
+    for other in others:
+        other.rollback()
+        other.close()
+
+
+def test_out_of_time_after_using_the_code_stops_before_the_rotation_and_gives_it_back(world):
+    code = _code(world)["code"]
+    clock = _Clock()
+    wrapped, _ = _after_consume(clock, link_store.PAIR_DEADLINE_S)
+    with patch.object(link_store, "_clock", clock), patch.object(link_store, "_consume", wrapped):
+        with pytest.raises(ApiError) as exc:
+            _redeem(code)
+    assert (exc.value.status, exc.value.message, exc.value.step) == (503, "pairing_busy", "deadline")
+    assert "setClientPassword" not in world["dynsec"].commands
+    assert _code_row(world)[0] is None
+
+
+def test_out_of_time_and_the_code_cannot_be_given_back_is_a_spent_code(world):
+    code = _code(world)["code"]
+    clock = _Clock()
+    wrapped, others = _after_consume(clock, link_store.PAIR_DEADLINE_S, hold=lambda: _hold_row(world))
+    try:
+        with patch.object(link_store, "_clock", clock), patch.object(link_store, "_consume", wrapped):
+            with pytest.raises(ApiError) as exc:
+                _redeem(code)
+    finally:
+        _release(others)
+    assert (exc.value.status, exc.value.message) == (401, "pairing_failed")
+    assert "setClientPassword" not in world["dynsec"].commands
+    assert _code_row(world)[0] is not None
+
+
+def test_a_row_busy_at_the_rotation_that_stays_busy_for_the_give_back_is_a_spent_code(world):
+    code = _code(world)["code"]
+    wrapped, others = _after_consume(hold=lambda: _hold_row(world))
+    t0 = time.monotonic()
+    try:
+        with patch.object(link_store, "_consume", wrapped):
+            with pytest.raises(ApiError) as exc:
+                _redeem(code)
+    finally:
+        _release(others)
+    assert (exc.value.status, exc.value.message) == (401, "pairing_failed")
+    assert time.monotonic() - t0 < link_store.PAIR_DEADLINE_S
+    assert "setClientPassword" not in world["dynsec"].commands
+    assert _code_row(world)[0] is not None
+
+
+def test_the_lock_timeout_does_not_stay_on_a_pooled_connection(world):
+    """Connections are reused by the pool: every bound is local to its transaction."""
+    shared = psycopg2.connect(world["pg"]["role_url"])
+
+    @contextmanager
+    def pooled(tenant):
+        shared.cursor().execute("SELECT set_current_tenant(%s)", (tenant,))
+        try:
+            yield shared
+        except Exception:
+            shared.rollback()
+            raise
+        finally:
+            shared.rollback()  # what the pool hands back: no open transaction
+
+    try:
+        with patch.object(link_store, "get_db_connection_with_tenant", pooled), \
+                patch.object(dataloggers, "get_db_connection_with_tenant", pooled):
+            assert _redeem(_code(world)["code"])["mqtt"]["password"]
+        cur = shared.cursor()
+        cur.execute("SHOW lock_timeout")
+        assert cur.fetchone()[0] == "0"
+    finally:
+        shared.close()
+
+
+def test_two_redemptions_of_one_code_the_one_that_waits_is_told_the_code_is_spent(world):
+    """B passes step 1 before A uses the code; A holds the row in the broker command; B's wait
+    ends. B must not be told to retry the same code."""
+    code = _code(world)["code"]
+    a_in_broker, release = threading.Event(), threading.Event()
+    real_run = world["dynsec"].run
+
+    def slow_run(commands):
+        if commands[0]["command"] == "setClientPassword":
+            a_in_broker.set()
+            release.wait(10)
+        return real_run(commands)
+
+    def apikey(tenant):
+        if threading.current_thread().name == "B":
+            a_in_broker.wait(10)
+        return "apikey1"
+
+    out = {}
+
+    def run(name):
+        try:
+            out[name] = _redeem(code)
+        except Exception as exc:  # noqa: BLE001 - the test inspects it
+            out[name] = exc
+
+    with patch.object(world["dynsec"], "run", slow_run), patch.object(dataloggers, "get_apikey", apikey):
+        b = threading.Thread(target=run, args=("B",), name="B")
+        b.start()
+        time.sleep(0.3)  # B is past the lookup and waits in step 1
+        a = threading.Thread(target=run, args=("A",), name="A")
+        a.start()
+        b.join(link_store.PAIR_DEADLINE_S)
+        release.set()
+        a.join(link_store.PAIR_DEADLINE_S)
+    assert not b.is_alive() and not a.is_alive()
+    assert isinstance(out["B"], ApiError), out["B"]
+    assert (out["B"].status, out["B"].message) == (401, "pairing_failed")
+    assert out["A"]["mqtt"]["password"]
