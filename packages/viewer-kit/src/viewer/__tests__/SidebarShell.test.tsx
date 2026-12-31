@@ -44,4 +44,34 @@ describe('SidebarShell on a narrow screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onStateChange).toHaveBeenCalledWith('closed');
   });
+
+  it('tells assistive technology whether the panel is open', () => {
+    const { rerender } = render(<SidebarShell side="left" state="closed" onStateChange={() => {}} labels={labels}>x</SidebarShell>);
+    expect(screen.getByRole('button', { name: 'Open' }).getAttribute('aria-expanded')).toBe('false');
+    rerender(<SidebarShell side="left" state="compact" onStateChange={() => {}} labels={labels}>x</SidebarShell>);
+    expect(screen.getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('moves the focus to the toggle when the panel is closed from outside with the focus in it', () => {
+    const shell = (state: 'compact' | 'closed') => (
+      <SidebarShell side="left" state={state} onStateChange={() => {}} labels={labels}><button>inside</button></SidebarShell>
+    );
+    const { rerender } = render(shell('compact'));
+    screen.getByRole('button', { name: 'inside' }).focus();
+    rerender(shell('closed'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open' }));
+  });
+
+  it('leaves the focus alone when it was not in the panel', () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    const shell = (state: 'compact' | 'closed') => (
+      <SidebarShell side="left" state={state} onStateChange={() => {}} labels={labels}><button>inside</button></SidebarShell>
+    );
+    const { rerender } = render(shell('compact'));
+    outside.focus();
+    rerender(shell('closed'));
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
 });

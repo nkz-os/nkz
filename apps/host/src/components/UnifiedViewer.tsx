@@ -17,7 +17,7 @@ import { MapToolbar } from '@/components/viewer/MapToolbar';
 import { MapDrawingOverlay } from '@/components/viewer/MapDrawingOverlay';
 import { ParcelForm } from '@/components/parcels/ParcelForm';
 import { useViewer } from '@/context/ViewerContext';
-import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, useScreenMatches } from '@/context/viewerPanels';
+import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, bottomBarInsets, useScreenMatches } from '@/context/viewerPanels';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useModules } from '@/context/ModuleContext';
@@ -111,6 +111,11 @@ const UnifiedViewerInner: React.FC = () => {
     const [isLeftPanelExpanded, setIsLeftPanelExpanded] = useState(false);
     // Local expanded state for right panel
     const [isRightPanelExpanded, setIsRightPanelExpanded] = useState(false);
+
+    // A panel closed by anything other than its own toggle (the other side opening,
+    // focus mode) comes back compact, not in the size it had.
+    useEffect(() => { if (!isLeftPanelOpen) setIsLeftPanelExpanded(false); }, [isLeftPanelOpen]);
+    useEffect(() => { if (!isRightPanelOpen) setIsRightPanelExpanded(false); }, [isRightPanelOpen]);
 
     // Derived current state for left panel
     const sidebarState: SidebarState = !isLeftPanelOpen ? 'closed' : isLeftPanelExpanded ? 'expanded' : 'compact';
@@ -740,10 +745,7 @@ const UnifiedViewerInner: React.FC = () => {
             {/* Bottom Panel - Timeline (uses SlotRenderer) */}
             <div
                 className="absolute right-4 bottom-0 z-30 transition-all duration-500 ease-in-out"
-                style={{
-                    left: sidebarState === 'expanded' ? '650px' : sidebarState === 'compact' ? '380px' : '16px',
-                    marginRight: rightSidebarState === 'expanded' ? '600px' : rightSidebarState === 'compact' ? '400px' : '0px',
-                }}
+                style={bottomBarInsets(sidebarState, rightSidebarState, onePanelOnly)}
             >
                 <Button variant="ghost"
                     onClick={toggleBottomPanel}

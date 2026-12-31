@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ViewerProvider, useViewer } from '../ViewerContext';
-import { panelToClose, NARROW_SCREEN_QUERY, ONE_PANEL_QUERY } from '../viewerPanels';
+import { bottomBarInsets, panelToClose, NARROW_SCREEN_QUERY, ONE_PANEL_QUERY } from '../viewerPanels';
 
 function screenIs(matching: string[]) {
     vi.stubGlobal('matchMedia', (query: string) => ({
@@ -37,6 +37,21 @@ describe('panelToClose', () => {
     it('keeps the right side when both were already open', () => {
         expect(panelToClose({ left: true, right: true }, { left: true, right: true })).toBe('left');
     });
+    it('keeps the right side when both open at once', () => {
+        expect(panelToClose({ left: false, right: false }, { left: true, right: true })).toBe('left');
+    });
+});
+
+describe('bottomBarInsets', () => {
+    it('steps aside for the panels on a wide screen', () => {
+        expect(bottomBarInsets('compact', 'closed', false)).toEqual({ left: '380px', marginRight: '0px' });
+        expect(bottomBarInsets('expanded', 'compact', false)).toEqual({ left: '650px', marginRight: '400px' });
+        expect(bottomBarInsets('closed', 'expanded', false)).toEqual({ left: '16px', marginRight: '600px' });
+    });
+    it('keeps the full width where only one panel fits', () => {
+        expect(bottomBarInsets('compact', 'closed', true)).toEqual({ left: '16px', marginRight: '0px' });
+        expect(bottomBarInsets('closed', 'compact', true)).toEqual({ left: '16px', marginRight: '0px' });
+    });
 });
 
 describe('viewer panels by screen width', () => {
@@ -63,6 +78,13 @@ describe('viewer panels by screen width', () => {
         expect(panels()).toBe('false/true');
         act(() => viewer.toggleLeftPanel());
         expect(panels()).toBe('true/false');
+    });
+
+    it('phone: both opened in the same batch leaves the right one', () => {
+        screenIs([NARROW_SCREEN_QUERY, ONE_PANEL_QUERY]);
+        mount();
+        act(() => { viewer.setLeftPanelOpen(true); viewer.setRightPanelOpen(true); });
+        expect(panels()).toBe('false/true');
     });
 
     it('tablet: left starts open and gives way to the right one', () => {

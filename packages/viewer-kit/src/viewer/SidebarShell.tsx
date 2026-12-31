@@ -116,6 +116,22 @@ function SidebarShellRoot({
     state === 'expanded' ? expandedWidth : compactWidth,
   );
   const resizingRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  // The content is removed when the panel closes. If the keyboard focus was in
+  // it (the panel was closed from outside, not with its toggle), it goes to the
+  // toggle instead of being lost.
+  const focusInside = useRef(false);
+  const wasOpen = useRef(isOpen);
+  useEffect(() => {
+    const closedNow = wasOpen.current && !isOpen;
+    wasOpen.current = isOpen;
+    if (!closedNow || !focusInside.current) return;
+    focusInside.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) toggleRef.current?.focus();
+  }, [isOpen]);
 
   // Sync width when state changes
   useEffect(() => {
@@ -134,7 +150,8 @@ function SidebarShellRoot({
       resizingRef.current = true;
 
       const startX = e.clientX;
-      const startWidth = width;
+      // Start from the width on screen: the wanted width may be larger than the screen allows.
+      const startWidth = rootRef.current?.getBoundingClientRect().width || width;
 
       const handleMouseMove = (me: MouseEvent) => {
         if (!resizingRef.current) return;
@@ -176,6 +193,7 @@ function SidebarShellRoot({
 
   return (
     <div
+      ref={rootRef}
       className={clsx(
         'relative h-full z-nkz-rail pointer-events-auto',
         isOpen ? 'overflow-visible' : 'border-0 shadow-none bg-transparent',
@@ -187,7 +205,9 @@ function SidebarShellRoot({
     >
       {/* Toggle button — anchored with fixed offset to avoid clipping */}
       <button
+        ref={toggleRef}
         onClick={handleCycle}
+        aria-expanded={isOpen}
         className={clsx(
           'absolute top-1/2 -translate-y-1/2 z-50 group',
           'p-2 rounded-full',
@@ -254,6 +274,11 @@ function SidebarShellRoot({
       {/* Content container with overflow hidden — only rendered when open */}
       {isOpen && (
         <div
+          onFocus={() => { focusInside.current = true; }}
+          onBlur={(e) => {
+            // Leaving for another element clears it; a blur to nowhere (the content was removed) does not.
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) focusInside.current = false;
+          }}
           className={clsx(
             'flex flex-col h-full',
             surfaceClass,

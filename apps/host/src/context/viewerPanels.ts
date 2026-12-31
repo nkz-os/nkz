@@ -13,12 +13,27 @@ export interface PanelsOpen {
 
 /**
  * Which side to close when only one may stay open. The side that was just
- * opened stays; if both were already open (the screen got narrower), the
- * right one stays, since it shows what is selected.
+ * opened stays. When that does not decide (both were already open because the
+ * screen got narrower, or both opened at once), the right one stays, since it
+ * shows what is selected.
  */
 export function panelToClose(before: PanelsOpen, now: PanelsOpen): 'left' | 'right' | null {
     if (!now.left || !now.right) return null;
-    return now.left && !before.left ? 'right' : 'left';
+    return !before.left && before.right ? 'right' : 'left';
+}
+
+type PanelState = 'closed' | 'compact' | 'expanded';
+
+/**
+ * Room the bar at the bottom leaves for the side panels. Where only one panel
+ * fits, the bar keeps the full width: stepping aside would leave it no width.
+ */
+export function bottomBarInsets(left: PanelState, right: PanelState, onePanelOnly: boolean): { left: string; marginRight: string } {
+    if (onePanelOnly) return { left: '16px', marginRight: '0px' };
+    return {
+        left: left === 'expanded' ? '650px' : left === 'compact' ? '380px' : '16px',
+        marginRight: right === 'expanded' ? '600px' : right === 'compact' ? '400px' : '0px',
+    };
 }
 
 export function screenMatches(query: string): boolean {
