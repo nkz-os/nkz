@@ -69,14 +69,16 @@ def test_the_guard_reads_under_the_profile_change_lock(monkeypatch):
     assert order[:2] == ["lock", "probe"]
 
 
-def test_a_broker_that_cannot_be_read_refuses_the_edit_when_a_logger_is_paired(monkeypatch):
+def test_a_broker_that_cannot_be_read_refuses_the_edit_when_a_logger_is_paired(monkeypatch, caplog):
     st = world()
     with legacy_env(st, monkeypatch) as (c, w):
         put(c)
         with patch.object(dataloggers, "_orion_devices", side_effect=RuntimeError("down")):
             r = edit_profile(c, "p", renamed_key())
-    assert (r.status_code, r.get_json()) == (502, {"error": "Context broker error", "step": "orion"})
+    assert (r.status_code, r.get_json()) == (502, {"error": "Could not check which dataloggers use this profile; try again later",
+                                                 "step": "orion"})
     assert st.profiles["p"]["mapping"]["measurements"][0]["incomingKey"] == "t"
+    assert any("tenant=" in m and "profile=p" in m for m in caplog.messages)
 
 
 def test_a_tenant_without_a_paired_logger_does_not_read_the_broker_for_the_guard(monkeypatch):

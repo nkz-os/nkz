@@ -1400,9 +1400,14 @@ def _refuse_if_routed_by_a_paired_logger(tenant: str, code: str) -> None:
     except dataloggers.ApiError:
         raise
     except Exception as exc:
-        logger.error("profile %s: devices could not be listed before the edit: %s", code, type(exc).__name__)
-        raise dataloggers.ApiError(502, 'Context broker error', 'orion') from None
-    if urns and dataloggers.platform_loggers_of_devices(tenant, urns):
+        logger.error("profile edit refused, devices on the profile could not be listed: tenant=%s profile=%s "
+                     "error=%s", tenant, code, type(exc).__name__)
+        raise dataloggers.ApiError(
+            502, 'Could not check which dataloggers use this profile; try again later', 'orion') from None
+    routed_by = dataloggers.platform_loggers_of_devices(tenant, urns) if urns else []
+    if routed_by:
+        logger.warning("profile edit refused, routed by paired dataloggers: tenant=%s profile=%s dataloggers=%s",
+                       tenant, code, ",".join(routed_by))
         raise dataloggers.ApiError(
             409, 'Profile is used by sensors of a paired datalogger; convert them to their own profile first',
             'link')
