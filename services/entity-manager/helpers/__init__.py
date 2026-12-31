@@ -1,7 +1,7 @@
 """
 Shared helpers for entity-manager.
 """
-from helpers.auth_helpers import _get_user_roles, log_entity_operation, require_entity_ownership
+from helpers.auth_helpers import _get_user_roles, log_entity_operation
 from helpers.constants import (
     CONTEXT_URL,
     ENTITY_BASE_PATH,
@@ -71,7 +71,6 @@ __all__ = [
     'ORION_URL',
     'PARCEL_ENTITY_TYPES',
     'POSTGRES_URL',
-    'require_entity_ownership',
     'ROBOT_ENTITY_TYPES',
     'ROBOT_MACHINE_CATEGORY',
     'ROBOT_MACHINE_TYPE',
