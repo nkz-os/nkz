@@ -2955,6 +2955,27 @@ def _may_manage_pats() -> bool:
     return any(role in PAT_MANAGER_ROLES for role in (getattr(g, "roles", None) or []))
 
 
+def _account_is_active(user_sub: str) -> bool:
+    """Whether the identity service still holds user_sub as an enabled account.
+
+    Raises when the identity service cannot be read.
+    """
+    token = webhook_service.get_keycloak_token()
+    if not token:
+        raise RuntimeError("no admin token")
+    resp = requests.get(
+        f"{webhook_service._get_keycloak_base_url()}/admin/realms/{KEYCLOAK_REALM}/users/{user_sub}",
+        headers={"Authorization": f"Bearer {token}"},
+        # Short, so a slow identity service fails the request before the gateway gives up.
+        timeout=(3, 4),
+    )
+    if resp.status_code == 404:
+        return False
+    if resp.status_code != 200:
+        raise RuntimeError(f"user lookup returned {resp.status_code}")
+    return resp.json().get("enabled") is True
+
+
 def _revoke_user_pats(cursor, user_sub: str) -> int:
     """Deactivate the personal access tokens a user created; returns how many.
 
@@ -3077,6 +3098,15 @@ def create_tenant_personal_access_token():
     raw_token = f"nkz_pat_{secrets.token_urlsafe(32)}"
     key_hash = api_key_digest(raw_token)
     creator_sub = (g.current_user or {}).get("sub")
+    # A token is created only for an enabled account with a recorded subject.
+    if not creator_sub:
+        return jsonify({"error": "Insufficient permissions"}), 403
+    try:
+        if not _account_is_active(creator_sub):
+            return jsonify({"error": "Insufficient permissions"}), 403
+    except Exception as e:
+        logger.error("Checking the token creator's account failed: %s", e)
+        return jsonify({"error": "Could not verify the account"}), 502
 
     conn = webhook_service.get_db_connection()
     if not conn:
@@ -4992,7 +5022,7 @@ def delete_user_directly(user_id: str):
         user_email = user_response.json().get("email")
 
         # Revoke the user's personal access tokens first: if this fails, the
-        # user is not deleted, so no token outlives its creator.
+        # user is not deleted.
         conn = webhook_service.get_db_connection()
         if not conn:
             return jsonify({"error": "Database connection error"}), 500

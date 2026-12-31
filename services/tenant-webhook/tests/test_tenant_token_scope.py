@@ -72,9 +72,12 @@ def test_listing_reads_only_the_session_tenant(client, webhook_module, role):
 
 def test_manager_can_create_and_revoke(client, webhook_module):
     conn, cur = _conn(fetchone={"id": KEY_ID, "created_at": None})
-    with _session(webhook_module, ("TenantAdmin",), conn):
+    with _session(webhook_module, ("TenantAdmin",), conn), patch.object(
+        webhook_module, "_account_is_active", return_value=True
+    ) as active:
         assert _call(client, "create").status_code == 201
         assert _call(client, "revoke").status_code == 200
+    active.assert_called_once_with("user-1")
 
 
 @pytest.mark.parametrize("role", ["TenantAdmin", "PlatformAdmin"])
@@ -162,3 +165,61 @@ def test_user_is_kept_when_their_tokens_cannot_be_revoked(client, webhook_module
     assert r.status_code == 500
     assert kc_deletes == []
     revoke_conn.commit.assert_not_called()
+
+
+@pytest.mark.parametrize("check,status", [
+    ({"return_value": False}, 403),
+    ({"side_effect": RuntimeError("identity service down")}, 502),
+], ids=["account-gone-or-disabled", "lookup-failed"])
+def test_no_token_is_created_for_an_account_that_is_not_active(
+    client, webhook_module, check, status
+):
+    conn, cur = _conn(fetchone={"id": KEY_ID, "created_at": None})
+    with _session(webhook_module, ("TenantAdmin",), conn), patch.object(
+        webhook_module, "_account_is_active", **check
+    ):
+        r = _call(client, "create")
+    assert r.status_code == status, r.get_json()
+    cur.execute.assert_not_called()
+
+
+def test_no_token_is_created_without_a_subject(client, webhook_module):
+    conn, cur = _conn(fetchone={"id": KEY_ID, "created_at": None})
+    with _session(webhook_module, ("TenantAdmin",), conn), patch.object(
+        webhook_module, "_account_is_active", return_value=True
+    ), patch.object(webhook_module, "validate_keycloak_token", return_value={
+        "preferred_username": "user@test", "realm_access": {"roles": ["TenantAdmin"]},
+        "resource_access": {},
+    }):
+        r = _call(client, "create")
+    assert r.status_code == 403, r.get_json()
+    cur.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("status,body,expected", [
+    (200, {"id": "user-1", "enabled": True}, True),
+    (200, {"id": "user-1", "enabled": False}, False),
+    (200, {"id": "user-1"}, False),
+    (404, None, False),
+])
+def test_account_is_active_reads_the_identity_service(webhook_module, status, body, expected):
+    resp = MagicMock(status_code=status)
+    resp.json.return_value = body
+    with patch.object(webhook_module.webhook_service, "get_keycloak_token", return_value="t"), \
+            patch.object(webhook_module.webhook_service, "_get_keycloak_base_url",
+                         return_value="http://kc"), \
+            patch.object(webhook_module.requests, "get", return_value=resp) as get:
+        assert webhook_module._account_is_active("user-1") is expected
+    assert get.call_args.args[0].endswith("/users/user-1")
+
+
+@pytest.mark.parametrize("token,status", [(None, 200), ("t", 500), ("t", 401)])
+def test_account_check_fails_closed(webhook_module, token, status):
+    resp = MagicMock(status_code=status)
+    resp.json.return_value = {"enabled": True}
+    with patch.object(webhook_module.webhook_service, "get_keycloak_token", return_value=token), \
+            patch.object(webhook_module.webhook_service, "_get_keycloak_base_url",
+                         return_value="http://kc"), \
+            patch.object(webhook_module.requests, "get", return_value=resp):
+        with pytest.raises(RuntimeError):
+            webhook_module._account_is_active("user-1")
