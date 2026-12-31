@@ -56,6 +56,11 @@ def url():
     admin_url = os.environ.get("POSTGRES_URL")
     if not admin_url:
         pytest.skip("POSTGRES_URL not set")
+    try:
+        psycopg2.connect(admin_url).close()
+    except Exception as exc:
+        # A CI job sets POSTGRES_URL without a server: the same skip as test_profile_read_pg.py
+        pytest.skip(f"no live PostgreSQL at POSTGRES_URL: {type(exc).__name__}")
     name = f"nkz_em_adopt_{secrets.token_hex(6)}"
     admin = psycopg2.connect(admin_url)
     admin.autocommit = True
