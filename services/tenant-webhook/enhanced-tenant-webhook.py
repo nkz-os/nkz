@@ -504,7 +504,8 @@ class AccountExistsError(Exception):
 
 
 # Ids with a meaning inside the platform; nobody may create a tenant with one.
-RESERVED_TENANT_IDS = frozenset({"platform", "shared", "default", "master"})
+# "public" is the storage prefix of the platform-wide assets.
+RESERVED_TENANT_IDS = frozenset({"platform", "shared", "default", "master", "public"})
 
 
 @dataclass(frozen=True)
