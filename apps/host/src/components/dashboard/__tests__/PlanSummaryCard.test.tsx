@@ -2,7 +2,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
+const seen: Array<[string, Record<string, unknown> | undefined]> = [];
+vi.mock('@/context/I18nContext', () => ({
+  useI18n: () => ({ t: (k: string, vars?: Record<string, unknown>) => { seen.push([k, vars]); return k; }, language: 'en' }),
+}));
 
 import { PlanSummaryCard } from '../PlanSummaryCard';
 
@@ -41,5 +44,21 @@ describe('PlanSummaryCard expiration label', () => {
       expect(container.innerHTML).not.toMatch(/text-white|bg-gradient|emerald/);
       unmount();
     }
+  });
+});
+
+describe('PlanSummaryCard dates and fixed texts', () => {
+  const updatedTime = () => seen.filter(([k]) => k === 'dashboard.plan.updated').pop()?.[1]?.time;
+
+  it('writes the dates in the interface language, not in a fixed Spanish format', () => {
+    const { container } = render(<PlanSummaryCard daysRemaining={30} expiresAt="2027-03-15T12:00:00Z" updatedAt="2027-01-02T12:00:00Z" />);
+    expect(container.textContent).toContain(`(${new Date('2027-03-15T12:00:00Z').toLocaleDateString('en')})`);
+    expect(container.textContent).not.toContain(`(${new Date('2027-03-15T12:00:00Z').toLocaleDateString('es-ES')})`);
+    expect(updatedTime()).toBe(new Date('2027-01-02T12:00:00Z').toLocaleString('en'));
+  });
+
+  it('without an update time says so with a translated text', () => {
+    render(<PlanSummaryCard daysRemaining={30} />);
+    expect(updatedTime()).toBe('dashboard.plan.updated_recently');
   });
 });

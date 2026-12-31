@@ -8,6 +8,7 @@ import { TimelineAxis, TIMELINE_LABEL_VAR, snapToUtcDay, type TimeRange } from '
 import { useViewer } from '@/context/ViewerContext';
 import { useSlotRegistryOptional } from '@/context/SlotRegistry';
 import { SlotRenderer } from '@/components/SlotRenderer';
+import { MEDIUM_DATE, formatDate } from '@/utils/dateLocale';
 
 const LABEL_W = '112px';
 
@@ -40,7 +41,7 @@ export const ViewerTimeline: React.FC<Props> = ({ range, source, today }) => {
       <div className="flex items-center justify-between text-xs text-nkz-text-muted">
         <span>{t(source === 'campaign' ? 'viewer.timeline.campaign' : 'viewer.timeline.lastDays')}</span>
         <span className="text-nkz-text-secondary">
-          {new Date(cursor).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+          {formatDate(cursor, i18n.language, MEDIUM_DATE, { timeZone: 'UTC' })}
         </span>
       </div>
       <div className="flex items-center">

@@ -3,6 +3,7 @@ import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import type { ActivationResponse } from './RegistrationWizard';
 import { CheckCircle } from 'lucide-react';
+import { DATE, formatDate } from '@/utils/dateLocale';
 
 interface StepSuccessProps {
   success: ActivationResponse;
@@ -13,7 +14,7 @@ interface StepSuccessProps {
 }
 
 export const StepSuccess: React.FC<StepSuccessProps> = ({ success, organizationName, isCodePath, onLogin }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [countdown, setCountdown] = useState(3);
   // The key is for devices and programs; most people never need it, so it stays folded.
   const [keyShown, setKeyShown] = useState(false);
@@ -83,7 +84,7 @@ export const StepSuccess: React.FC<StepSuccessProps> = ({ success, organizationN
             <div>
               <p className="text-nkz-xs text-nkz-text-muted">{t('activation.expires') || 'Expires'}</p>
               <p className="text-nkz-sm text-nkz-text-primary">
-                {new Date(success.expires_at).toLocaleDateString()}
+                {formatDate(success.expires_at, language, DATE)}
               </p>
             </div>
           )}

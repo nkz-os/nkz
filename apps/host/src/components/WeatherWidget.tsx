@@ -12,6 +12,7 @@ import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { Button, Input } from '@nekazari/ui-kit';
+import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface WeatherData {
@@ -90,7 +91,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   onCurrentChange,
   reloadSignal = 0,
 }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   
   // Auto-detect home location from tenant if not provided
   const { location: homeLocation } = useTenantHomeLocation();
@@ -675,7 +676,6 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           <div className="mb-4 p-4 bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-nkz-danger-strong flex-shrink-0 mt-0.5" />
             <div className="flex-1">
-              <p className="text-nkz-danger-strong text-sm font-medium">Error</p>
               <p className="text-nkz-danger-strong text-sm">{error}</p>
             </div>
           </div>
@@ -713,12 +713,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                       </p>
                     )}
                     <p className="text-xs mt-1 opacity-75">
-                      {new Date(alert.effective_from).toLocaleString('es-ES', {
-                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-                      })}
-                      {alert.effective_to && ` — ${new Date(alert.effective_to).toLocaleString('es-ES', {
-                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-                      })}`}
+                      {formatDate(alert.effective_from, language, SHORT_DAY_TIME)}
+                      {alert.effective_to && ` — ${formatDate(alert.effective_to, language, SHORT_DAY_TIME)}`}
                     </p>
                   </div>
                 </div>
@@ -811,7 +807,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   {forecast.slice(0, 5).map((day, idx) => (
                     <div key={idx} className="bg-nkz-bg-secondary rounded-lg p-3 text-center">
                       <p className="text-xs text-nkz-text-secondary mb-2">
-                        {new Date(day.fecha).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })}
+                        {formatDate(day.fecha, language, WEEKDAY_DAY)}
                       </p>
                       <div className="flex items-center justify-center gap-2 mb-2">
                         <span className="text-lg font-bold text-nkz-text-primary">{day.t_maxima?.toFixed(0) || 'N/A'}°</span>

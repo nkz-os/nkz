@@ -28,6 +28,7 @@ import { useI18n } from '@/context/I18nContext';
 import { failureText } from '@/utils/requestFailure';
 import { useViewer } from '@/context/ViewerContext';
 import { Button, Input } from '@nekazari/ui-kit';
+import { DATE_TIME_MINUTES, formatDate } from '@/utils/dateLocale';
 
 // Register Chart.js components
 ChartJS.register(
@@ -257,13 +258,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             title: (items: any[]) => {
               if (items.length > 0 && items[0].parsed.x) {
                 const date = new Date(items[0].parsed.x);
-                return date.toLocaleString('es-ES', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
+                return formatDate(date, language, DATE_TIME_MINUTES);
               }
               return '';
             },
@@ -340,7 +335,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         },
       },
     };
-  }, [currentDate, chartData, timeRangePreset, setCurrentDate, isCurrentTimeInRange, dateLocale, t]);
+  }, [currentDate, chartData, timeRangePreset, setCurrentDate, isCurrentTimeInRange, dateLocale, language, t]);
 
   // Handle preset change
   const handlePresetChange = useCallback((preset: TimeRangePreset) => {

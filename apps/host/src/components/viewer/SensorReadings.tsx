@@ -5,6 +5,7 @@ import { useI18n } from '@/context/I18nContext';
 import { SensorChart } from './SensorChart';
 import { useDeviceReadings } from '@/hooks/useDeviceReadings';
 import { ageBand, ageText, formatValue, magnitudeName, newestTime } from '@/utils/deviceMeasurement';
+import { DATE_TIME, formatDate } from '@/utils/dateLocale';
 
 /** What a sensor measures now: every magnitude, with the unit and the time its reading carries. */
 export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => {
@@ -38,7 +39,7 @@ export const SensorReadings: React.FC<{ deviceId: string }> = ({ deviceId }) => 
       {charted.length > 1 && <p className="text-xs text-nkz-text-secondary">{t('viewer.telemetry.pick_magnitude')}</p>}
       <div className="grid grid-cols-2 gap-2">
         {readings?.map((r) => (
-          <div key={r.channel} className="min-w-0 break-words" title={r.observedAt ? new Date(r.observedAt).toLocaleString(language) : undefined}>
+          <div key={r.channel} className="min-w-0 break-words" title={r.observedAt ? formatDate(r.observedAt, language, DATE_TIME) : undefined}>
             <button type="button" onClick={() => setChosen(r.channel)} disabled={typeof r.value !== 'number'}
               aria-pressed={r === shown} className={`w-full text-left rounded-nkz-md ${r === shown ? 'ring-2 ring-nkz-info' : ''}`}>
               <MetricCard label={label(r.channel)} value={formatValue(r.value, language)} unit={r.unit ?? undefined} />

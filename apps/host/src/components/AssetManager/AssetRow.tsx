@@ -26,7 +26,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { dateFnsLocale } from '@/utils/dateLocale';
 import { UnifiedAsset, ASSET_TYPE_REGISTRY, assetTypeLabel } from '@/types/assets';
 import { useI18n } from '@/context/I18nContext';
 import { Button } from '@nekazari/ui-kit';
@@ -90,7 +90,7 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
   onContextMenu,
   compact = false,
 }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const typeInfo = ASSET_TYPE_REGISTRY[asset.type];
 
   // Get icon component
@@ -205,8 +205,8 @@ export const AssetRow: React.FC<AssetRowProps> = memo(({
       {/* Last Seen / Telemetry */}
       {!compact && asset.lastSeen && (
         <div className="w-28 flex-shrink-0 hidden xl:block text-right">
-          <span className="text-xs text-nkz-text-muted" title={formatDistanceToNow(asset.lastSeen, { addSuffix: true, locale: es })}>
-            {formatDistanceToNow(asset.lastSeen, { addSuffix: true, locale: es })}
+          <span className="text-xs text-nkz-text-muted" title={formatDistanceToNow(asset.lastSeen, { addSuffix: true, locale: dateFnsLocale(language) })}>
+            {formatDistanceToNow(asset.lastSeen, { addSuffix: true, locale: dateFnsLocale(language) })}
           </span>
         </div>
       )}
