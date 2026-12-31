@@ -22,6 +22,20 @@ export function panelToClose(before: PanelsOpen, now: PanelsOpen): 'left' | 'rig
     return !before.left && before.right ? 'right' : 'left';
 }
 
+export interface OverlaysOpen extends PanelsOpen {
+    bottom: boolean;
+}
+
+/**
+ * Where only one panel fits, the bar at the bottom and a side panel do not
+ * share the screen either: whichever was just opened stays. `sides` closes
+ * both side panels, `bottom` closes the bar.
+ */
+export function barOrSides(before: OverlaysOpen, now: OverlaysOpen): 'sides' | 'bottom' | null {
+    if (!now.bottom || (!now.left && !now.right)) return null;
+    return !before.bottom ? 'sides' : 'bottom';
+}
+
 type PanelState = 'closed' | 'compact' | 'expanded';
 
 /**

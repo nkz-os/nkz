@@ -7,7 +7,7 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 import { logger } from '@/utils/logger';
-import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, panelToClose, screenMatches, useScreenMatches } from './viewerPanels';
+import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, barOrSides, panelToClose, screenMatches, useScreenMatches } from './viewerPanels';
 import type { PhotoTag } from '@/utils/fieldPhotos';
 
 // Types for viewer state
@@ -248,20 +248,30 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
     // Panel states
     const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(() => !screenMatches(NARROW_SCREEN_QUERY));
     const [isRightPanelOpen, setIsRightPanelOpen] = useState(false);
+    const [isBottomPanelOpen, setIsBottomPanelOpen] = useState(false);
 
     // Where both panels do not fit, opening one side closes the other. It is
     // decided here because panels are opened from several places (the toggle,
     // a selection, a module).
     const onePanelOnly = useScreenMatches(ONE_PANEL_QUERY);
-    const panelsBefore = useRef({ left: isLeftPanelOpen, right: isRightPanelOpen });
+    // The bar at the bottom follows the same rule against the side panels.
+    const panelsBefore = useRef({ left: isLeftPanelOpen, right: isRightPanelOpen, bottom: isBottomPanelOpen });
     useLayoutEffect(() => {
-        const now = { left: isLeftPanelOpen, right: isRightPanelOpen };
-        const close = onePanelOnly ? panelToClose(panelsBefore.current, now) : null;
+        const now = { left: isLeftPanelOpen, right: isRightPanelOpen, bottom: isBottomPanelOpen };
+        const before = panelsBefore.current;
         panelsBefore.current = now;
+        if (!onePanelOnly) return;
+        const bar = barOrSides(before, now);
+        if (bar === 'sides') {
+            setIsLeftPanelOpen(false);
+            setIsRightPanelOpen(false);
+            return;
+        }
+        if (bar === 'bottom') setIsBottomPanelOpen(false);
+        const close = panelToClose(before, now);
         if (close === 'left') setIsLeftPanelOpen(false);
         else if (close === 'right') setIsRightPanelOpen(false);
-    }, [onePanelOnly, isLeftPanelOpen, isRightPanelOpen]);
-    const [isBottomPanelOpen, setIsBottomPanelOpen] = useState(false);
+    }, [onePanelOnly, isLeftPanelOpen, isRightPanelOpen, isBottomPanelOpen]);
 
     // Active context module
     const [activeContextModule, setActiveContextModuleState] = useState<string | null>(null);

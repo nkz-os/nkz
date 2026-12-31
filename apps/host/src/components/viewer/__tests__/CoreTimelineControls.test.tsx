@@ -84,4 +84,10 @@ describe('CoreTimelineControls', () => {
     expect(arg).toBeInstanceOf(Date);
     expect(arg.toISOString()).toBe('2026-07-15T00:00:00.000Z');
   });
+
+  it('names both groups for assistive technology, since the window label is not shown on a phone', () => {
+    const { getByRole } = render(<CoreTimelineControls />);
+    expect(getByRole('group', { name: 'viewer.fieldPhotos.window' })).toBeTruthy();
+    expect(getByRole('group', { name: 'viewer.fieldPhotos.filterTags' })).toBeTruthy();
+  });
 });
