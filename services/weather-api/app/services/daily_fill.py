@@ -226,6 +226,24 @@ def _whole_days(hourly: Dict[str, list], key: str) -> Dict[str, Optional[List[fl
     }
 
 
+def _rain_left_today(hourly: Dict[str, list], local_dt: datetime) -> Optional[float]:
+    """Rain (mm) from the running hour to local midnight, or None when an hour is missing.
+
+    The provider gives each hour the rain of the hour before it, so the day ends in the
+    value of the next midnight.
+    """
+    times, col = hourly.get("time"), hourly.get(f"precipitation_{_AUTO}")
+    if not isinstance(times, list) or not isinstance(col, list):
+        return None
+    by_time = {t: _num(v) for t, v in zip(times, col) if isinstance(t, str)}
+    hour = local_dt.replace(minute=0, second=0, microsecond=0)
+    left = [
+        by_time.get((hour + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M"))
+        for i in range(1, 25 - hour.hour)
+    ]
+    return None if None in left else round(sum(left), 2)
+
+
 def fetch_open_meteo_forecast(
     lat: float,
     lon: float,
@@ -239,6 +257,7 @@ def fetch_open_meteo_forecast(
 
     Nothing is stored. Days carry the automatic selection's values; the day's
     `kind` is `running` for the parcel's local today and `forecast` after it.
+    `rain_left_mm` is the rain of today still to come.
     `tmin_coldest_c` is the colder of the two models, null unless both gave a value.
     """
     base = settings.openmeteo_api_url
@@ -249,7 +268,7 @@ def fetch_open_meteo_forecast(
         "latitude": lat,
         "longitude": lon,
         "daily": _DAILY_VARS,
-        "hourly": "temperature_2m",
+        "hourly": "temperature_2m,precipitation",
         "models": ",".join(FORECAST_MODELS),
         "timezone": "auto",
         "wind_speed_unit": "ms",
@@ -302,7 +321,8 @@ def fetch_open_meteo_forecast(
                 rec["kind"] = "running" if day == local_today else "forecast"
                 rec["source"] = "model_forecast"
                 out[day] = rec
-        return {"days": out, "local_today": local_today, "local_now": local_now, "issued_at": now.isoformat()}
+        return {"days": out, "local_today": local_today, "local_now": local_now, "issued_at": now.isoformat(),
+                "rain_left_mm": _rain_left_today(hourly, local_dt)}
     except Exception as exc:  # noqa: BLE001 — a malformed body leaves the days unavailable
         logger.warning("open-meteo forecast unparsable: %s", type(exc).__name__)
         return {}

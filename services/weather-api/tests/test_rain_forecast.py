@@ -32,7 +32,7 @@ def point(monkeypatch):
             rain = rain()
         if rain is None:
             return {}
-        return {"local_today": "2026-07-07", "local_now": local_now[0], "days": {"2026-07-07": {"precip_mm": rain}, "2026-07-08": {"precip_mm": 99.0}}}
+        return {"local_today": "2026-07-07", "local_now": local_now[0], "rain_left_mm": rain, "days": {"2026-07-07": {"precip_mm": 99.0}}}
 
     monkeypatch.setattr(rf, "_kept", {})
     monkeypatch.setattr(rf, "_monotonic", lambda: clock[0])

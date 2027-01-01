@@ -276,8 +276,8 @@ def classify_spraying(
     What is known can forbid; what is missing never allows. Gusts are the exception:
     many stations do not give them, so their absence is reported, not decisive.
 
-    `precip` is the rain of the reading; `rain_forecast` is the whole day's, with the
-    hours still to come. Either one forbids.
+    `precip` is the rain of the reading; `rain_forecast` is the one still to come today.
+    Either one forbids.
     """
     def above(value, limit):
         return value is not None and value > limit

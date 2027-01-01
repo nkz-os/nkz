@@ -1,4 +1,4 @@
-"""Rain forecast of the day at a point, kept for a few minutes.
+"""Rain still to come today at a point, kept for a few minutes.
 
 A failed read is kept too, for less time: with the provider down, every panel
 opened would otherwise wait for it again.
@@ -22,8 +22,8 @@ _monotonic = time.monotonic
 
 
 def _today(forecast: dict) -> tuple[Optional[float], float]:
-    """(rain of the local day, seconds it is good for); None when it is not a real amount."""
-    value = (forecast.get("days", {}).get(forecast.get("local_today")) or {}).get("precip_mm")
+    """(rain left of the local day, seconds it is good for); None when it is not a real amount."""
+    value = forecast.get("rain_left_mm")
     if value is None or not math.isfinite(value) or value < 0:
         return None, KEEP_FAILED_S
     now = datetime.fromisoformat(forecast["local_now"])
@@ -42,7 +42,7 @@ def rain_forecast_seconds_left(tenant_id: str, lat: float, lon: float, altitude_
 def rain_forecast_today(
     tenant_id: str, lat: float, lon: float, altitude_m: float, http_get: Callable, timeout: Optional[tuple]
 ) -> Optional[float]:
-    """Rain (mm) forecast for the whole local day, hours gone included; None when not read.
+    """Rain (mm) forecast from the running hour to local midnight; None when not read.
 
     ``timeout`` is (connect, read), or None when there is no time left to ask: then only
     a kept value answers. A failure is kept only if the provider had its whole time.

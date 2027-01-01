@@ -1,6 +1,6 @@
 """Fill plan by window, Open-Meteo mapping, and failure → nothing filled."""
 import os, sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import pytest
 from unittest.mock import MagicMock, patch
 _TEST_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -402,6 +402,7 @@ def test_forecast_days_are_unchanged_and_use_a_single_elevated_call():
             "2026-11-07": {**_FORECAST_SNAPSHOT_DAY, "hours_below_zero": 0.0, "tmean_c": 5.0, "kind": "forecast"},
         },
         "issued_at": "2026-11-04T23:30:00+00:00", "local_now": "2026-11-05T00:30", "local_today": "2026-11-05",
+        "rain_left_mm": None,  # no hourly rain in this payload
     }
 
 
@@ -441,3 +442,44 @@ def test_raw_call_timeout_gives_timeout_reason():
         return _resp(corr)
     out = _fill(MagicMock(side_effect=get))["2026-06-01"]
     assert out["tmin_c"] is None and out["tmin_reason"] == "tmin_raw_timeout"
+
+
+# ---- rain still to come today ----------------------------------------------
+
+
+def _rain(by_hour, now, days=2, drop=()):
+    """{local time: mm}; every other hour is dry. The parcel is one hour ahead of UTC."""
+    first = datetime(2026, 11, 5)
+    times = [(first + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M") for h in range(24 * days)]
+    payload = _forecast_payload()
+    payload["hourly"] = {"time": [t for t in times if t not in drop],
+                         "precipitation_best_match": [by_hour.get(t, 0.0) for t in times if t not in drop]}
+    get = MagicMock(return_value=_resp(payload))
+    with patch.object(df.settings, "openmeteo_api_url", "http://om/v1"):
+        out = df.fetch_open_meteo_forecast(10.0, 10.0, 300.0, 1, now=now, http_get=get)
+    assert "precipitation" in get.call_args.kwargs["params"]["hourly"].split(",")
+    return out["rain_left_mm"]
+
+
+@pytest.mark.parametrize("at, mm, why", [
+    ("2026-11-05T05:00", 0.0, "fell before dawn"),
+    ("2026-11-05T14:00", 0.0, "from 13 to 14: over"),
+    ("2026-11-05T15:00", 3.0, "from 14 to 15: running"),
+    ("2026-11-05T22:00", 3.0, "this evening"),
+    ("2026-11-06T00:00", 3.0, "from 23 to midnight"),
+    ("2026-11-06T01:00", 0.0, "tomorrow"),
+])
+def test_only_the_rain_left_today_counts(at, mm, why):
+    assert _rain({at: 3.0}, datetime(2026, 11, 5, 13, 30, tzinfo=timezone.utc)) == mm, why
+
+
+def test_the_last_hour_of_the_day_is_the_next_midnight():
+    assert _rain({"2026-11-06T00:00": 1.5}, datetime(2026, 11, 5, 22, 59, tzinfo=timezone.utc)) == 1.5
+
+
+def test_a_missing_hour_is_not_a_dry_one():
+    now = datetime(2026, 11, 5, 13, 30, tzinfo=timezone.utc)
+    assert _rain({}, now, drop=("2026-11-05T18:00",)) is None
+    assert _rain({"2026-11-05T18:00": None}, now) is None
+    assert _rain({}, now, drop=("2026-11-05T05:00",)) == 0.0  # already gone
+    assert _rain({}, now, days=1) is None  # without the next midnight
