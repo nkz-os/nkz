@@ -9,8 +9,11 @@ import type { WizardFormData } from './RegistrationWizard';
 interface StepVerificationProps {
   formData: WizardFormData;
   updateField: (field: keyof WizardFormData, value: string) => void;
+  /** Fixed by the route: the emailed code on sign-up, the activation code on activation. */
   verificationMethod: 'otp' | 'code';
-  setVerificationMethod: (method: 'otp' | 'code') => void;
+  /** The address the emailed code was last sent to; kept by the wizard so it survives leaving this step. */
+  otpSentTo: string;
+  setOtpSentTo: (email: string) => void;
   onNext: () => void;
   onBack: () => void;
   error: string;
@@ -23,7 +26,8 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
   formData,
   updateField,
   verificationMethod,
-  setVerificationMethod,
+  otpSentTo,
+  setOtpSentTo,
   onNext,
   onBack,
   error: _error,
@@ -33,7 +37,8 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
 }) => {
   const { t, language } = useI18n();
   const config = getConfig();
-  const [otpSent, setOtpSent] = useState(false);
+  // A code sent to another address is not this person's code any more.
+  const otpSent = otpSentTo !== '' && otpSentTo === formData.email.toLowerCase();
   const [otpMessage, setOtpMessage] = useState('');
   const [resendCountdown, setResendCountdown] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -78,7 +83,8 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
         language,
       });
       if (resp.data.success) {
-        setOtpSent(true);
+        setOtpSentTo(formData.email.toLowerCase());
+        updateField('otp', '');
         setOtpMessage(t('registration.send_otp_success', { email: formData.email }) || 'Code sent');
         setResendCountdown(60);
       }
@@ -97,7 +103,7 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [formData.email, formData.tenantName, config.api.baseUrl, language, setLoading, setError, t]);
+  }, [formData.email, formData.tenantName, config.api.baseUrl, language, setLoading, setError, setOtpSentTo, updateField, t]);
 
   const formatCode = (code: string) => {
     const cleaned = code.replace(/[^A-Z0-9]/g, '').toUpperCase();
@@ -113,21 +119,33 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
     updateField('activationCode', formatCode(value));
   };
 
+  // Pasted codes may carry spaces or a dash: keep the digits only.
   const handleOtpChange = (value: string) => {
     const digits = value.replace(/\D/g, '').slice(0, 6);
     updateField('otp', digits);
   };
+
+  /** The emailed code is digits only; an activation code never is that short and numeric. */
+  const isEmailedCode = (code: string) => /^\d{1,6}$/.test(code.replace(/^NEK-?/, '').replace(/-/g, ''));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
     if (verificationMethod === 'code') {
+      if (isEmailedCode(formData.activationCode)) {
+        setError(t('activation.code_is_emailed_code'));
+        return;
+      }
       if (!formData.activationCode.trim() || formData.activationCode.length < 7) {
         setError(t('activation.code_required'));
         return;
       }
     } else {
+      if (!otpSent) {
+        setError(t('registration.otp_not_sent'));
+        return;
+      }
       if (formData.otp.length !== 6) {
         setError(t('registration.otp_incomplete') || 'Please enter the 6-digit code');
         return;
@@ -150,39 +168,6 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
         >
           {t('registration.back') || 'Back'}
         </Button>
-      </div>
-
-      {/* Method selector */}
-      <div className="space-y-2 mb-4">
-        <p className="text-nkz-sm text-nkz-text-secondary font-medium">
-          {t('registration.verify_method_title') || 'How would you like to verify?'}
-        </p>
-
-        <label className="flex items-center gap-3 p-3 border border-nkz-border rounded-nkz-md cursor-pointer hover:bg-nkz-surface-sunken transition-colors">
-          <input
-            type="radio"
-            name="verifyMethod"
-            checked={verificationMethod === 'code'}
-            onChange={() => setVerificationMethod('code')}
-            className="text-nkz-accent-base focus:ring-nkz-accent-base"
-          />
-          <span className="text-nkz-sm text-nkz-text-primary">
-            {t('registration.verify_method_code') || 'I have an activation code'}
-          </span>
-        </label>
-
-        <label className="flex items-center gap-3 p-3 border border-nkz-border rounded-nkz-md cursor-pointer hover:bg-nkz-surface-sunken transition-colors">
-          <input
-            type="radio"
-            name="verifyMethod"
-            checked={verificationMethod === 'otp'}
-            onChange={() => setVerificationMethod('otp')}
-            className="text-nkz-accent-base focus:ring-nkz-accent-base"
-          />
-          <span className="text-nkz-sm text-nkz-text-primary">
-            {t('registration.verify_method_email') || 'Send me a verification code'}
-          </span>
-        </label>
       </div>
 
       {/* Activation Code Input */}
@@ -240,11 +225,12 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
                 <Input
                   id="reg-otp"
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   value={formData.otp}
                   onChange={(e: any) => handleOtpChange(e.target.value)}
                   placeholder="000000"
                   className="font-mono text-center text-nkz-xl tracking-[0.25em]"
-                  maxLength={6}
                   required
                 />
               </div>
@@ -275,7 +261,7 @@ export const StepVerification: React.FC<StepVerificationProps> = ({
           variant="primary"
           size="lg"
           className="w-full"
-          disabled={loading || (verificationMethod === 'otp' && formData.otp.length !== 6)}
+          disabled={loading}
           loading={loading}
         >
           {verificationMethod === 'code'

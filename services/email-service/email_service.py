@@ -598,10 +598,10 @@ class EmailService:
 
             if language == 'en':
                 text_content = f"Your Nekazari verification code is: {otp}\nThis code will expire in 15 minutes.\nIf you did not request this code, you can ignore this email."
-                subject = "Verify your email - Nekazari"
+                subject = f"{otp} is your Nekazari verification code"
             else:
                 text_content = f"Tu código de verificación de Nekazari es: {otp}\nEste código caducará en 15 minutos.\nSi no has solicitado este código, ignora este correo."
-                subject = "Verifica tu correo - Nekazari"
+                subject = f"{otp} es tu código de verificación de Nekazari"
 
             return self.send_email(email, subject, html_content, text_content)
         except Exception as e:
