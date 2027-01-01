@@ -3,7 +3,7 @@
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import psycopg2
@@ -142,3 +142,16 @@ def test_sensors_or_soil_that_could_not_be_read_are_answered_but_not_kept(ask, r
     body, seen = ask(LATEST, DAYS, **reads)
     assert _status(body) == ("ok", "ok") and body["weather"]["temperature"] == 18.5
     assert seen["saved"] == seen["cached"] == []
+
+
+def test_an_old_reading_of_the_broker_does_not_allow_spraying(ask):
+    def observed(hours):
+        at = (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        values = {"airTemperature": 20.0, "relativeHumidity": 60.0, "windSpeed": 2.0, "precipitation": 0.0}
+        return {"id": "urn:ngsi-ld:WeatherObserved:w1", "dateObserved": {"value": {"@type": "DateTime", "@value": at}},
+                **{k: {"type": "Property", "value": v} for k, v in values.items()}}
+
+    fresh, _ = ask(broker=(200, [observed(1)]))
+    old, _ = ask(broker=(200, [observed(5)]))
+    assert fresh["semaphores"]["spraying"] == "optimal"
+    assert (old["semaphores"]["spraying"], old["metrics"]["spraying_reason"]) == ("unknown", "old_reading")

@@ -34,7 +34,7 @@ PARCEL = {
 
 def make_observation(**overrides):
     obs = {
-        "observed_at": datetime(2026, 6, 11, 12, 0, tzinfo=timezone.utc),
+        "observed_at": datetime.now(timezone.utc),
         "temp_avg": 22.0,
         "temp_min": 14.0,
         "temp_max": 27.0,

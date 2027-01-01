@@ -907,8 +907,10 @@ def _read_latest_weather(cur, tenant_id: str, parcel_id: str) -> dict:
 
 
 def _read_closed_days(cur, tenant_id: str, parcel_id: str) -> list:
-    """Closed days D-3..D-1 (UTC day label) for water balance aggregation.
+    """Three closed days (UTC day label) for water balance aggregation.
 
+    D-3..D-1, or D-4..D-2 while D-1 is not stored yet: it is closed at 06:00 local
+    time, and until then there would be no balance every night. Never further back.
     Days without a record are simply absent: they are neither filled with zero nor
     interpolated.
     """
@@ -933,7 +935,7 @@ def _read_closed_days(cur, tenant_id: str, parcel_id: str) -> list:
             *_WEATHER_ENTITY_TYPES,
             f"{weather_device}-daily",
             f"{weather_pattern}-daily",
-            today - timedelta(days=3),
+            today - timedelta(days=4),
             today,
         ),
     )
@@ -949,7 +951,10 @@ def _read_closed_days(cur, tenant_id: str, parcel_id: str) -> list:
             "precip_mm": _measurement(m, "precipitation"),
             "eto_mm": _measurement(m, "et0"),
         })
-    return weather_3d
+    last = today.date() - timedelta(days=1)
+    if last not in seen_days:
+        last -= timedelta(days=1)
+    return [d for d in weather_3d if timedelta(0) <= last - d["observed_at"].date() < timedelta(days=3)]
 
 
 @router.get("/parcel/{parcel_id}/agro-status")

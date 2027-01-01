@@ -59,3 +59,41 @@ def test_weather_block_carries_the_reading_time():
     assert w["observed_at"] == at
     w = calculate_agro_status(42.8, -1.6, {}, dict(_OBS))["weather"]
     assert w["observed_at"] is None
+
+
+def _closed_days(*ago, missing=None):
+    """What the real read returns when the closed days stored are these many days ago."""
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import MagicMock
+
+    from app.routers.parcels import _read_closed_days
+
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    full = {"precipitation": 2.0, "et0": 4.0}
+    cur = MagicMock()
+    cur.fetchall.return_value = [
+        {"observed_at": today - timedelta(days=n), "measurements": {"et0": 4.0} if n == missing else full}
+        for n in sorted(ago)]
+    days = _read_closed_days(cur, "tenant-a", "urn:ngsi-ld:AgriParcel:p1")
+    out = calculate_agro_status(42.8, -1.6, {}, dict(_OBS), weather_3d=days)["metrics"]
+    until = out["balance_until"] and (today.date() - datetime.fromisoformat(out["balance_until"]).date()).days
+    return [(today - d["observed_at"]).days for d in days], out["water_balance"], until
+
+
+def test_yesterday_stored_uses_the_last_three_days():
+    assert _closed_days(1, 2, 3, 4) == ([1, 2, 3], -6.0, 1)
+
+
+def test_before_yesterday_is_closed_the_three_days_before_it_are_used():
+    assert _closed_days(2, 3, 4) == ([2, 3, 4], -6.0, 2)
+
+
+def test_there_is_no_balance_further_back_nor_with_a_gap():
+    assert _closed_days(3, 4)[1:] == (None, None)
+    assert _closed_days(2, 4)[1:] == (None, None)
+    assert _closed_days(1, 3, 4)[1:] == (None, None)
+    assert _closed_days(1, 2, 4)[1:] == (None, None)
+
+
+def test_yesterday_without_rain_is_not_replaced_by_an_older_day():
+    assert _closed_days(1, 2, 3, 4, missing=1) == ([1, 2, 3], None, None)

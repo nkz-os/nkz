@@ -2,6 +2,7 @@
 
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -14,7 +15,8 @@ for _p in (_SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")):
 from app.routers.parcels import _cross_validate_sensors  # noqa: E402
 from app.services.agro_status import calculate_agro_status  # noqa: E402
 
-GOOD = {"temp_avg": 20.0, "humidity_avg": 60, "wind_speed_ms": 2.0, "wind_gusts_ms": 4.0, "precip_mm": 0.0}
+NOW = datetime.now(timezone.utc)
+GOOD = {"observed_at": NOW, "temp_avg": 20.0, "humidity_avg": 60, "wind_speed_ms": 2.0, "wind_gusts_ms": 4.0, "precip_mm": 0.0}
 
 
 def _run(sensor=None, parcel=None, **changes):
@@ -66,6 +68,29 @@ def test_truth_table(changes, state, reason, missing):
     ("humidity_avg", "no_temperature_humidity"), ("precip_mm", "no_rain")])
 def test_an_impossible_value_is_a_missing_one(field, reason, bad):
     assert _spraying(**{field: bad})[:2] == ("unknown", reason)
+
+
+@pytest.mark.parametrize("at, allowed", [
+    (NOW - timedelta(hours=2, minutes=50), True),
+    (NOW - timedelta(hours=3, minutes=1), False),
+    (NOW - timedelta(days=60), False),
+    (NOW + timedelta(minutes=3), True),
+    (NOW + timedelta(minutes=10), False),
+    (NOW.isoformat(), True),
+    (NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), True),  # as the broker gives it
+    (NOW.replace(tzinfo=None), True),
+    ((NOW - timedelta(hours=5)).isoformat(), False),
+    (None, False), ("", False), ("yesterday", False),
+])
+def test_an_old_reading_never_allows(at, allowed):
+    expected = ("optimal", None) if allowed else ("unknown", "old_reading")
+    assert _spraying(observed_at=at)[:2] == expected
+
+
+def test_an_old_reading_still_forbids_and_what_is_missing_comes_first():
+    old = NOW - timedelta(days=1)
+    assert _spraying(observed_at=old, wind_speed_ms=6.0)[:2] == ("not_suitable", "wind_speed")
+    assert _spraying(observed_at=old, wind_speed_ms=None)[:2] == ("unknown", "no_wind")
 
 
 def test_a_number_written_as_text_is_read():

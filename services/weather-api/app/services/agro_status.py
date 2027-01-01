@@ -9,12 +9,16 @@ spraying, workability, and irrigation semaphores. No direct Open-Meteo dependenc
 
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 CLOSED_DAYS = 3
+# The series of a parcel is written every 2 hours. Older than this, a write was missed
+# and the wind may be another: it can still forbid spraying, not allow it.
+MAX_READING_AGE = timedelta(hours=3)
+CLOCK_TOLERANCE = timedelta(minutes=5)
 _POSSIBLE = {"temperature": (-90, 60), "humidity": (0, 100), "wind_speed": (0,), "wind_gusts": (0,)}
 
 
@@ -25,6 +29,20 @@ def _number(value, lowest: float, highest: float = math.inf) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) and lowest <= number <= highest else None
+
+
+def _is_recent(observed_at) -> bool:
+    """Whether the time of the reading is known, not in the future and within MAX_READING_AGE."""
+    if isinstance(observed_at, str):
+        try:
+            observed_at = datetime.fromisoformat(observed_at.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return False
+    if not isinstance(observed_at, datetime):
+        return False
+    if observed_at.tzinfo is None:
+        observed_at = observed_at.replace(tzinfo=timezone.utc)
+    return -CLOCK_TOLERANCE <= datetime.now(timezone.utc) - observed_at <= MAX_READING_AGE
 
 
 def _calc_delta_t(temp_celsius: float, humidity_percent: float) -> Optional[float]:
@@ -249,6 +267,7 @@ def classify_spraying(
     precip_prob: Optional[float],
     inversion_risk: bool,
     sensitivity: str,
+    recent: bool,
 ) -> tuple[str, Optional[str]]:
     """Spraying state and its reason.
 
@@ -274,6 +293,8 @@ def classify_spraying(
     ):
         if value is None:
             return "unknown", reason
+    if not recent:
+        return "unknown", "old_reading"
     if not (wind_kmh < 15 and 2 <= delta_t <= 8):
         return "caution", None
     if above(precip_prob, 50):
@@ -444,6 +465,10 @@ def calculate_agro_status(
         fused.get("precipitation_3d"), fused.get("eto_3d")
     )
 
+    # Last day of the balance: not always yesterday, which is closed some hours into today.
+    last_day = max((d["observed_at"] for d in weather_3d or [] if d.get("observed_at")), default=None)
+    balance_until = last_day.date().isoformat() if last_day and fused["water_balance"] is not None else None
+
     # 5. Calculate Delta-T
     delta_t = None
     if fused.get("temperature") is not None and fused.get("humidity") is not None:
@@ -481,7 +506,7 @@ def calculate_agro_status(
 
     semaphores["spraying"], spraying_reason = classify_spraying(
         wind_speed_kmh, wind_gusts_kmh, delta_t, precip, precip_prob,
-        inversion_risk, crop_sensitivity,
+        inversion_risk, crop_sensitivity, _is_recent(weather_observation.get("observed_at")),
     )
     spraying_missing = [
         name
@@ -577,6 +602,7 @@ def calculate_agro_status(
             "spraying_reason": spraying_reason,
             "spraying_missing": spraying_missing,
             "irrigation_reason": "incomplete_days" if water_balance is None else None,
+            "balance_until": balance_until,
             "soil_moisture": soil_moisture,
             # The host panel reads `metrics.moisture` as a PERCENT (it appends
             # `%`), while `soil_moisture` is the analytical 0-1 fraction. Keep
