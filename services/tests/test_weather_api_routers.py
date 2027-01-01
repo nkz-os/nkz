@@ -224,6 +224,10 @@ def test_health_liveness():
 class TestAgroStatusEndpoint:
     URL = f"/api/weather/parcel/{PARCEL_ID}/agro-status"
 
+    @pytest.fixture(autouse=True)
+    def _dry_forecast(self, monkeypatch):
+        monkeypatch.setattr("app.routers.parcels._fetch_rain_forecast_today", lambda *_: 0.0)
+
     def test_requires_auth(self):
         assert client.get(self.URL).status_code == 401
 

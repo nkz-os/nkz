@@ -16,7 +16,8 @@ from app.routers.parcels import _cross_validate_sensors  # noqa: E402
 from app.services.agro_status import calculate_agro_status  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
-GOOD = {"observed_at": NOW, "temp_avg": 20.0, "humidity_avg": 60, "wind_speed_ms": 2.0, "wind_gusts_ms": 4.0, "precip_mm": 0.0}
+GOOD = {"observed_at": NOW, "temp_avg": 20.0, "humidity_avg": 60, "wind_speed_ms": 2.0, "wind_gusts_ms": 4.0, "precip_mm": 0.0,
+        "rain_forecast_mm": 0.0}
 
 
 def _run(sensor=None, parcel=None, **changes):
@@ -29,6 +30,7 @@ def _spraying(**kw):
 
 
 WIND, GUSTS, RAIN = {"wind_speed_ms": None}, {"wind_gusts_ms": None}, {"precip_mm": None}
+FORECAST = {"rain_forecast_mm": None}
 TEMP, HUM = {"temp_avg": None}, {"humidity_avg": None}
 
 
@@ -39,6 +41,7 @@ TEMP, HUM = {"temp_avg": None}, {"humidity_avg": None}
     (TEMP, "unknown", "no_temperature_humidity", ["temperature_humidity"]),
     (HUM, "unknown", "no_temperature_humidity", ["temperature_humidity"]),
     (RAIN, "unknown", "no_rain", ["precipitation"]),
+    (FORECAST, "unknown", "no_rain_forecast", ["rain_forecast"]),
     (GUSTS, "optimal", None, ["wind_gusts"]),
     # Several: the first one is the reason, all are listed.
     ({**WIND, **TEMP, **RAIN, **GUSTS}, "unknown", "no_wind",
@@ -53,6 +56,11 @@ TEMP, HUM = {"temp_avg": None}, {"humidity_avg": None}
     # With everything known.
     ({"precip_mm": 10.0}, "not_suitable", "precipitation", []),
     ({"precip_mm": 0.5}, "optimal", None, []),
+    # Dry so far, rain still to come today.
+    ({"rain_forecast_mm": 0.6}, "not_suitable", "rain_forecast", []),
+    ({"rain_forecast_mm": 0.5}, "optimal", None, []),
+    ({**RAIN, "rain_forecast_mm": 3.0}, "not_suitable", "rain_forecast", ["precipitation"]),
+    ({**FORECAST, "precip_mm": 3.0}, "not_suitable", "precipitation", ["rain_forecast"]),
     ({"wind_speed_ms": 4.5}, "caution", None, []),
     ({"wind_speed_ms": 0.0}, "optimal", None, []),  # a measured calm is not a missing wind
     ({"humidity_avg": 100}, "caution", None, []),  # saturated air is a real Delta T of 0
@@ -65,7 +73,8 @@ def test_truth_table(changes, state, reason, missing):
 @pytest.mark.parametrize("bad", [-999, float("nan"), float("inf"), "n/a"])
 @pytest.mark.parametrize("field, reason", [
     ("wind_speed_ms", "no_wind"), ("temp_avg", "no_temperature_humidity"),
-    ("humidity_avg", "no_temperature_humidity"), ("precip_mm", "no_rain")])
+    ("humidity_avg", "no_temperature_humidity"), ("precip_mm", "no_rain"),
+    ("rain_forecast_mm", "no_rain_forecast")])
 def test_an_impossible_value_is_a_missing_one(field, reason, bad):
     assert _spraying(**{field: bad})[:2] == ("unknown", reason)
 

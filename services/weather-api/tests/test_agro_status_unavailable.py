@@ -33,8 +33,9 @@ def ask(monkeypatch):
             raise value
         return value
 
-    def run(latest=None, days=None, connect=None, broker=(200, []), raster=None, sensors=None, soil=(200, [])):
-        seen = {"saved": [], "cached": []}
+    def run(latest=None, days=None, connect=None, broker=(200, []), raster=None, sensors=None, soil=(200, []),
+            rain=0.0):
+        seen = {"saved": [], "cached": [], "asked": []}
 
         def get(url, params=None, **_):
             if "/entities/" in url:
@@ -63,6 +64,12 @@ def ask(monkeypatch):
         monkeypatch.setattr(parcels, "_read_nearby_sensors", lambda *a: give(sensors))
         monkeypatch.setattr(parcels, "_read_latest_weather", lambda *a: dict(give(latest) or {}))
         monkeypatch.setattr(parcels, "_read_closed_days", lambda *a: give(days) or [])
+        def forecast(*a, **k):
+            seen["asked"].append((a, k))
+            days = {"2026-07-07": {"precip_mm": rain}, "2026-07-08": {"precip_mm": 99.0}}
+            return {} if rain is None else {"local_today": "2026-07-07", "days": days}
+
+        monkeypatch.setattr(parcels, "fetch_open_meteo_forecast", forecast)
         answer = parcels.get_parcel_agro_status("p1", tenant_id="tenant-a")
         return (answer if isinstance(answer, dict) else json.loads(answer.body)), seen
 
@@ -123,11 +130,36 @@ def test_the_reading_of_the_broker_replaces_the_one_of_the_database(ask):
 
 
 def test_the_raster_does_not_hide_a_failed_read(ask):
-    body, seen = ask(FAIL, raster={"temp_avg": 12.0})
+    body, seen = ask(FAIL, raster={"temp_min": 2.0})
     assert body["weather_status"] == "unavailable"
-    assert body["weather"]["temperature"] == 12.0 and body["weather"]["precipitation"] is None
+    assert body["weather"]["temperature"] is None and body["weather"]["precipitation"] is None
     assert (body["semaphores"]["spraying"], body["metrics"]["spraying_reason"]) == ("unknown", None)
     assert seen["saved"] == seen["cached"] == []
+
+
+SPRAYABLE = {**LATEST, "humidity_avg": 60.0, "wind_speed_ms": 2.0}
+
+
+@pytest.mark.parametrize("rain, expected", [
+    (0.0, ("optimal", None)), (4.0, ("not_suitable", "rain_forecast")), (None, ("unknown", "no_rain_forecast"))])
+def test_the_rain_of_today_still_to_come_decides(ask, rain, expected):
+    body, seen = ask(SPRAYABLE, DAYS, rain=rain)
+    assert (body["semaphores"]["spraying"], body["metrics"]["spraying_reason"]) == expected
+    assert body["metrics"]["rain_forecast_mm"] == rain
+    assert body["weather"]["precipitation"] == 0.0  # the rain fallen is not touched
+    assert len(seen["saved"]) == len(seen["cached"]) == (0 if rain is None else 1)
+    (args, kwargs), = seen["asked"]
+    assert args == (42.8, -1.6, None, 1) and kwargs["timeout"] == parcels.RAIN_FORECAST_TIMEOUT_S
+
+
+def test_nothing_is_asked_of_the_provider_without_weather(ask):
+    assert ask()[1]["asked"] == []
+
+
+def test_the_raster_temperature_does_not_replace_the_reading(ask):
+    body, _ = ask(SPRAYABLE, DAYS, raster={"temp_avg": 3.0, "temp_min": 1.0})
+    assert body["weather"]["temperature"] == 18.5
+    assert body["weather"]["sources"]["temperature"] == "WEATHER-OBS"
 
 
 def test_a_reading_without_rain_is_not_zero(ask):

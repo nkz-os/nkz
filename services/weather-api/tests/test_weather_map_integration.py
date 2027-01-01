@@ -60,7 +60,7 @@ def test_fetch_weather_map_stats_maps_fields(monkeypatch):
         with patch("app.routers.parcels.requests.get", return_value=resp) as get:
             out = _fetch_weather_map_stats("urn:ngsi-ld:AgriParcel:x", "acmefarm")
 
-    assert out["temp_avg"] == 18.5
+    assert "temp_avg" not in out  # the mean of a day is not the present value
     assert out["temp_min"] == 9.2
     assert out["eto_mm"] == 4.1
     assert out["soil_moisture_0_10cm"] == 22.0  # weather-map is already percent
@@ -68,7 +68,7 @@ def test_fetch_weather_map_stats_maps_fields(monkeypatch):
     assert headers["X-Tenant-ID"] == "acmefarm"
     # module signature: empty token, bound to the tenant
     assert verify_hmac_signature("s3cret", headers["X-Auth-Signature"], "", "acmefarm")
-    assert "temperature_avg" in get.call_args.kwargs["params"]["metrics"]
+    assert get.call_args.kwargs["params"]["metrics"] == "temperature_min,eto,soil_moisture"
 
 
 def test_fetch_weather_map_stats_fails_safe():

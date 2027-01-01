@@ -40,6 +40,7 @@ def make_observation(**overrides):
         "temp_max": 27.0,
         "humidity_avg": 55.0,
         "precip_mm": 0.0,
+        "rain_forecast_mm": 0.0,
         "precip_probability": 10,
         "wind_speed_ms": 3.0,  # 10.8 km/h — inside optimal band
         "wind_gusts_ms": 4.0,  # 14.4 km/h — below gust threshold

@@ -28,6 +28,7 @@ from app.services.agro_status import (
     _extract_float,
 )
 from app.services.agro_status_cache import get_agro_status_cache
+from app.services.daily_fill import fetch_open_meteo_forecast
 from common.ngsi_headers import inject_fiware_headers
 from common.ngsi_read_guard import valid_identifier
 
@@ -50,6 +51,8 @@ BROKER_TIMEOUT_S = (CONNECT_TIMEOUT_S, 3)
 MODULE_BROKER_TIMEOUT_S = 10    # routes called by modules in the background, outside that budget
 PROVIDER_TIMEOUT_S = 10
 AGRO_STATEMENT_TIMEOUT_MS = 3000
+# The rain forecast of the day: one request to the provider, while a panel waits.
+RAIN_FORECAST_TIMEOUT_S = 5
 _monotonic = time.monotonic
 
 
@@ -320,7 +323,10 @@ def _orion_query_headers(tenant_id: str) -> dict:
 
 
 def _fetch_weather_map_stats(parcel_id: str, tenant_id: str) -> dict:
-    """Parcel-level meteo from the weather-map raster (fail-safe {}).
+    """Parcel-level daily meteo from the weather-map raster (fail-safe {}).
+
+    Its mean temperature is not asked for: it is the mean of a day, not the present
+    value, and weather-map reads it from this very service.
 
     The weather-map raster is spatially interpolated to the parcel, so it is
     more precise than the downscaled regional station. It is the
@@ -350,7 +356,7 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str) -> dict:
     try:
         resp = requests.get(
             f"{settings.weather_map_url}/api/weather-map/stats/{parcel_urn}",
-            params={"metrics": "temperature_avg,temperature_min,eto,soil_moisture"},
+            params={"metrics": "temperature_min,eto,soil_moisture"},
             headers=headers,
             timeout=8,
         )
@@ -387,12 +393,9 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str) -> dict:
         return None
 
     out: dict = {}
-    air = _mean("temperature_avg")
     tmin = _mean("temperature_min")
     et0 = _mean("eto")
     soil = _mean("soil_moisture")
-    if air is not None:
-        out["temp_avg"] = air
     if tmin is not None:
         out["temp_min"] = tmin
     if et0 is not None:
@@ -401,6 +404,14 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str) -> dict:
         # weather-map soil_moisture is already percent (dry <= 15, saturated >= 40)
         out["soil_moisture_0_10cm"] = soil
     return out
+
+
+def _fetch_rain_forecast_today(lat: float, lon: float, altitude_m: float) -> Optional[float]:
+    """Rain forecast (mm) for the whole local day at a point, hours gone included, or None."""
+    forecast = fetch_open_meteo_forecast(
+        lat, lon, altitude_m or None, 1, http_get=requests.get, timeout=RAIN_FORECAST_TIMEOUT_S
+    )
+    return (forecast.get("days", {}).get(forecast.get("local_today")) or {}).get("precip_mm")
 
 
 def _soil_percent(value):
@@ -970,8 +981,8 @@ def get_parcel_agro_status(
     """
     Get agronomic weather status for a parcel.
 
-    Uses the parcel's own WeatherObserved series (telemetry_events) — no direct
-    Open-Meteo call.
+    Uses the parcel's own WeatherObserved series (telemetry_events); only the rain
+    forecast of the day is asked of the provider.
     Fuses sensor data when available within 5km radius.
     Applies spatial downscaling for parcel-specific microclimate.
     """
@@ -1228,21 +1239,11 @@ def get_parcel_agro_status(
         # regional proxy for the fields the raster provides. The raster is
         # spatially interpolated to the parcel, so it is more precise than the
         # downscaled regional station. Variables the raster does not provide
-        # (humidity, wind, precipitation, pressure) keep their regional values.
+        # (temperature, humidity, wind, precipitation, pressure) keep their regional values.
         wm = _fetch_weather_map_stats(parcel_id, tenant_id)
-        wm_fields = []
-        for _wm_key in ("temp_avg", "temp_min", "eto_mm", "soil_moisture_0_10cm"):
+        for _wm_key in ("temp_min", "eto_mm", "soil_moisture_0_10cm"):
             if wm.get(_wm_key) is not None:
                 weather_observation[_wm_key] = wm[_wm_key]
-                wm_fields.append(_wm_key)
-        if wm_fields:
-            weather_observation["_weather_map_fields"] = wm_fields
-            if "temp_avg" in wm_fields:
-                # The raster temperature is already at the parcel's altitude, so
-                # the lapse-rate downscaling must NOT be applied on top of it
-                # (it would double-correct). Zeroing the station->parcel altitude
-                # gap makes the downscaler a no-op for the lapse term.
-                station_altitude = parcel_altitude
 
         if not weather_observation:
             # Graceful degradation: return parcel metadata + sensor data
@@ -1289,6 +1290,10 @@ def get_parcel_agro_status(
                 },
             )
 
+        # 5g. Rain still to come today: it forbids spraying as much as the one fallen.
+        rain_forecast = _fetch_rain_forecast_today(lat, lon, parcel_altitude)
+        weather_observation["rain_forecast_mm"] = rain_forecast
+
         # 6. Calculate agronomic status
         result = calculate_agro_status(
             lat=lat,
@@ -1314,7 +1319,7 @@ def get_parcel_agro_status(
 
         # 7. Persist agroStatus to Orion-LD (non-blocking, best-effort). Not when something
         # could not be read: it would replace a good status, and the cache would keep the gap.
-        if not (weather_failed or closed_days_failed or sensors_failed or soil_failed):
+        if not (weather_failed or closed_days_failed or sensors_failed or soil_failed or rain_forecast is None):
             _persist_agro_status_to_orion(tenant_id, parcel_id, result)
             cache.set(tenant_id, parcel_id, result)
         return result

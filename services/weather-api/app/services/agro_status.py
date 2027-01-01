@@ -264,6 +264,7 @@ def classify_spraying(
     gusts_kmh: Optional[float],
     delta_t: Optional[float],
     precip: Optional[float],
+    rain_forecast: Optional[float],
     precip_prob: Optional[float],
     inversion_risk: bool,
     sensitivity: str,
@@ -273,6 +274,9 @@ def classify_spraying(
 
     What is known can forbid; what is missing never allows. Gusts are the exception:
     many stations do not give them, so their absence is reported, not decisive.
+
+    `precip` is the rain of the reading; `rain_forecast` is the whole day's, with the
+    hours still to come. Either one forbids.
     """
     def above(value, limit):
         return value is not None and value > limit
@@ -283,6 +287,7 @@ def classify_spraying(
         (above(wind_kmh, 20), "wind_speed"),
         (above(delta_t, 10), "delta_t"),
         (above(precip, 0.5), "precipitation"),
+        (above(rain_forecast, 0.5), "rain_forecast"),
     ):
         if forbids:
             return "not_suitable", reason
@@ -290,6 +295,7 @@ def classify_spraying(
         (wind_kmh, "no_wind"),
         (delta_t, "no_temperature_humidity"),
         (precip, "no_rain"),
+        (rain_forecast, "no_rain_forecast"),
     ):
         if value is None:
             return "unknown", reason
@@ -329,8 +335,8 @@ def calculate_agro_status(
     """
     Calculate agronomic status with semaphores for a parcel.
 
-    Uses weather data from the weather-worker (WeatherObserved telemetry)
-    rather than calling Open-Meteo directly — no external API dependency.
+    Uses weather data from the weather-worker (WeatherObserved telemetry). The
+    rain forecast of the day comes in `weather_observation["rain_forecast_mm"]`.
 
     Workability compares soil moisture with the tillage limits of the top soil
     horizon (`soil_texture["wet_tillage_limit"]` / `["dry_tillage_limit"]`,
@@ -452,14 +458,6 @@ def calculate_agro_status(
             "last_observation": sensor_data["observed_at"],
         }
 
-    # Weather-map per-parcel raster (parcel_weather tier) overrides the regional
-    # WEATHER-OBS values for the fields the raster provides (temperature, ET0,
-    # soil moisture) — recorded in `weather_observation._weather_map_fields` by
-    # the router.
-    wm_fields = set(weather_observation.get("_weather_map_fields") or [])
-    if "temp_avg" in wm_fields:
-        fused["sources"]["temperature"] = "WEATHER-MAP"
-
     for field, limits in _POSSIBLE.items():
         fused[field] = _number(fused[field], *limits)
 
@@ -493,6 +491,7 @@ def calculate_agro_status(
 
     # 6a. Spraying semaphore
     precip_prob = weather_observation.get("precip_probability")
+    rain_forecast = _number(weather_observation.get("rain_forecast_mm"), 0)
 
     # Phenological stage awareness
     crop_stage = _extract_crop_stage(parcel_entity)
@@ -508,7 +507,7 @@ def calculate_agro_status(
             inversion_risk = True
 
     semaphores["spraying"], spraying_reason = classify_spraying(
-        wind_speed_kmh, wind_gusts_kmh, delta_t, precip, precip_prob,
+        wind_speed_kmh, wind_gusts_kmh, delta_t, precip, rain_forecast, precip_prob,
         inversion_risk, crop_sensitivity, _is_recent(weather_observation.get("observed_at")),
     )
     spraying_missing = [
@@ -517,6 +516,7 @@ def calculate_agro_status(
             ("wind_speed", wind_speed_kmh),
             ("temperature_humidity", delta_t),
             ("precipitation", precip),
+            ("rain_forecast", rain_forecast),
             ("wind_gusts", wind_gusts_kmh),
         )
         if value is None
@@ -602,6 +602,7 @@ def calculate_agro_status(
             "wind_speed": fused.get("wind_speed"),
             "wind_gusts": fused.get("wind_gusts"),
             "precip_probability": precip_prob,
+            "rain_forecast_mm": rain_forecast,
             "spraying_reason": spraying_reason,
             "spraying_missing": spraying_missing,
             "irrigation_reason": "incomplete_days" if water_balance is None else None,
