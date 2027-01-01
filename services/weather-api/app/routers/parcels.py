@@ -1162,6 +1162,7 @@ def get_parcel_agro_status(
 
         station_altitude = parcel_altitude
 
+        latest_failed = weather_failed
         # 5d. Fallback: if no telemetry data, query WeatherObserved directly from Orion-LD.
         # Query by locatedAt relationship only — DO NOT filter by type.
         # The stored entity type may be expanded to a URI (e.g. saref4agri:WeatherObserved)
@@ -1373,7 +1374,7 @@ def get_parcel_agro_status(
         # 7. Persist agroStatus to Orion-LD (non-blocking, best-effort). Not when something
         # could not be read: it would replace a good status, and the cache would keep the gap.
         # A known prohibition is saved even without the forecast or the raster: they only forbid.
-        if not (weather_failed or closed_days_failed or sensors_failed or soil_failed):
+        if not (latest_failed or closed_days_failed or sensors_failed or soil_failed):
             forbidden = result["semaphores"]["spraying"] == "not_suitable"
             persist_timeout = _step_timeout(deadline, 3)
             if persist_timeout and (forbidden or not (rain_forecast is None or raster_failed)):

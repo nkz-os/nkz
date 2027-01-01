@@ -134,9 +134,10 @@ def test_a_failed_reading_does_not_take_the_others_with_it(ask):
              "payload": {"wind_speed": 9.0}}
     at = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     calm = {**OBSERVED, "windSpeed": {"value": 2.0}, "dateObserved": {"value": {"@type": "DateTime", "@value": at}}}
-    body, _ = ask(FAIL, DAYS, broker=(200, [calm]), sensors=windy)
+    body, seen = ask(FAIL, DAYS, broker=(200, [calm]), sensors=windy)
     assert body["sensors_status"] == body["closed_days_status"] == "ok"
     assert (body["semaphores"]["spraying"], body["metrics"]["spraying_reason"]) == ("not_suitable", "wind_speed")
+    assert seen["saved"] == seen["cached"] == []  # the database is asked again on the next view
 
 
 @pytest.mark.parametrize("left, kept", [(600.0, [600]), (42.9, [42]), (0.4, []), (0.0, [])])
