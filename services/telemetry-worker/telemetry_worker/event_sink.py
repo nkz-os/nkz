@@ -291,8 +291,9 @@ class PostgreSQLSink(EventSink):
     # transaction that takes an inbox row), never cached. A cutoff set while a write is in flight
     # does not stop that write: after setting one, recount what is older before calling it erased.
     CUTOFF_TABLE = "public.telemetry_tenant_cutoffs"
-    CUTOFF_SQL = "SELECT cutoff FROM telemetry_tenant_cutoffs WHERE tenant_id = $1"
-    CUTOFFS_SQL = "SELECT tenant_id, cutoff FROM telemetry_tenant_cutoffs WHERE tenant_id = ANY($1::text[])"
+    CUTOFF_SQL = "SELECT cutoff FROM telemetry_tenant_cutoffs WHERE tenant_id = $1 AND retired_at IS NULL"
+    CUTOFFS_SQL = ("SELECT tenant_id, cutoff FROM telemetry_tenant_cutoffs "
+                   "WHERE tenant_id = ANY($1::text[]) AND retired_at IS NULL")
     # The inbox row of a refused reading goes to the dead table with its payload emptied: nothing
     # of the erased reading is kept, only which entity sent one and for when.
     BURY_BEFORE_CUTOFF_SQL = f"""

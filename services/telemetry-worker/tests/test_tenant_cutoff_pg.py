@@ -25,6 +25,8 @@ for _p in [_TEST_DIR, _SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "comm
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
 
+from test_device_measurement_notification import FakeProfileService
+
 from telemetry_worker import event_sink
 from telemetry_worker import notification_handler as nh
 from telemetry_worker.config import Settings
@@ -32,7 +34,6 @@ from telemetry_worker.event_sink import PostgreSQLSink, TelemetryEvent
 from telemetry_worker.inbox import NotificationInbox
 from telemetry_worker.inbox_consumer import InboxConsumer
 from telemetry_worker.inbox_redrive import count_dead
-from test_device_measurement_notification import FakeProfileService
 
 DSN = os.getenv("TELEMETRY_TEST_DSN")
 db = pytest.mark.skipif(not DSN, reason="TELEMETRY_TEST_DSN not set")
@@ -325,3 +326,25 @@ def test_the_worker_does_not_start_when_row_security_would_hide_the_cutoffs(monk
 
     with pytest.raises(RuntimeError, match="row security"):
         asyncio.run(scenario())
+
+
+@db
+def test_a_retired_cutoff_no_longer_applies_and_an_old_reading_is_written():
+    """The history load after a retirement: the tenant writes readings older than the old cutoff again."""
+    tenant = _tenant()
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:{tenant}:pyr-01:{uuid.uuid4().hex[:8]}"
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        try:
+            await _set_cutoff(sink, tenant)
+            await sink._pool.execute(
+                "UPDATE telemetry_tenant_cutoffs SET retired_by = 'role:test', retire_reason = 'history load' "
+                "WHERE tenant_id = $1", tenant)
+            await inbox.enqueue(tenant, [_dm(tenant, entity_id, BEFORE)], NOTIFIED)
+            await consumer.run_once()
+            return await _state(sink, tenant, entity_id)
+        finally:
+            await _cleanup(sink, tenant, entity_id)
+
+    assert _run(scenario) == (1, 1, 0, [])
