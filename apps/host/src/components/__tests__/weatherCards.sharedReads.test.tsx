@@ -390,4 +390,19 @@ describe('choosing a parcel', () => {
     await settle();
     expect(document.body.textContent).toBe(shown);
   });
+
+  it('keeps the field status of the parcel while a refresh is under way', async () => {
+    const status = { semaphores: { spraying: 'optimal', workability: 'too_wet', irrigation: 'satisfied' }, metrics: {} };
+    agroStatus.mockImplementation(() => Promise.resolve(status));
+    page();
+    await screen.findAllByText(/11\.5/);
+    await settle();
+    const label = 'weather.agro_panel.conditions.workability_too_wet';
+    expect(screen.getByText(label)).toBeTruthy();
+    agroStatus.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(document.querySelectorAll('svg.lucide-refresh-cw')[1].closest('button')!);
+    await waitFor(() => expect(agroStatus).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(screen.getByText(label)).toBeTruthy();
+  });
 });

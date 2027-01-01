@@ -79,6 +79,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   // Each load takes a number; only the latest one may write.
   const weatherRequest = useRef(0);
   const shownPlace = useRef<string | undefined>(undefined);
+  const statusParcel = useRef<string | undefined>(undefined);
   // The current reading is there and its history could not be asked.
   const [historyWait, setHistoryWait] = useState<RetryWait | null>(null);
   // Remembered per organisation and person: another one on this browser does not get this place.
@@ -192,13 +193,16 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
 
   // Load agro-status when a parcel is selected
   useEffect(() => {
-    // Until the parcel's own answer arrives there is none: another parcel's lights are never shown under its name.
-    setAgroStatus(null);
+    // Another parcel's lights are never shown under this one's name; on a refresh its own stay until the answer.
+    if (statusParcel.current !== effectiveParcelId) {
+      statusParcel.current = effectiveParcelId;
+      setAgroStatus(null);
+    }
     if (!effectiveParcelId) return undefined;
     let current = true;
     reads.once(`weather:agro-status:${effectiveParcelId}`, () => api.getParcelAgroStatus(effectiveParcelId)).then(
       (status) => { if (current) setAgroStatus(status); },
-      (err: unknown) => { logger.warn('Agro-status API failed, falling back to local calculation:', err); },
+      (err: unknown) => { logger.warn('Agro-status API failed, falling back to local calculation:', err); if (current) setAgroStatus(null); },
     );
     return () => { current = false; };
   }, [reads, effectiveParcelId, version]);
