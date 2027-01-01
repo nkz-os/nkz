@@ -852,6 +852,7 @@
     "unavailable": "The weather could not be checked right now.",
     "retry_in": "Retry in {{seconds}} s",
     "reading_from": "Latest reading: {{date}}",
+    "history_unavailable": "The history could not be checked: the irrigation balance may be missing.",
     "search_municipality_button": "Search Municipality",
     "search_placeholder": "Search municipality...",
     "api_key_not_configured": "AEMET API key not configured. Set it up in Settings > External APIs",

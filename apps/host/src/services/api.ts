@@ -1097,16 +1097,6 @@ class ApiService {
   // Weather Data Methods
   // =============================================================================
 
-  async getWeatherLocations(): Promise<any[]> {
-    try {
-      const response = await this.client.get('/api/weather/locations');
-      return response.data?.locations || [];
-    } catch (error) {
-      logger.warn('Error fetching weather locations:', error);
-      return [];
-    }
-  }
-
   async searchMunicipalities(query: string, limit: number = 20): Promise<{ municipalities: any[]; count: number }> {
     try {
       const url = '/api/weather/municipalities/search';
@@ -1148,102 +1138,6 @@ class ApiService {
         return null;
       }
       logger.error('[API] Error getting nearest municipality:', error);
-      throw error;
-    }
-  }
-
-  async getLatestWeatherObservations(params?: {
-    municipality_code?: string;
-    source?: string;
-    data_type?: string;
-  }): Promise<any[]> {
-    try {
-      const response = await this.client.get('/api/weather/observations/latest', { params });
-      return response.data?.observations || [];
-    } catch (error) {
-      logger.warn('Error fetching latest weather observations:', error);
-      return [];
-    }
-  }
-
-  async getWeatherObservations(params?: {
-    municipality_code?: string;
-    source?: string;
-    data_type?: string;
-    start_date?: string;
-    end_date?: string;
-    limit?: number;
-  }): Promise<{ observations: any[]; count: number }> {
-    try {
-      const response = await this.client.get('/api/weather/observations', { params });
-      return {
-        observations: response.data?.observations || [],
-        count: response.data?.count || 0,
-      };
-    } catch (error) {
-      logger.warn('Error fetching weather observations:', error);
-      return { observations: [], count: 0 };
-    }
-  }
-
-  /**
-   * Get downscaled weather for a specific parcel from the canonical API.
-   * Applies altitude/aspect/slope corrections automatically.
-   */
-  async getParcelWeather(parcelId: string, params?: {
-    source?: string;
-    data_type?: string;
-    limit?: number;
-  }): Promise<{
-    parcel_id: string;
-    municipality_code: string;
-    municipality_name: string;
-    downscaling: string;
-    interpolation: string;
-    station_count: number;
-    parcel_altitude_m: number;
-    station_altitude_m: number;
-    parcel_aspect_deg: number;
-    parcel_slope_deg: number;
-    contributing_stations: Array<{
-      municipality_code: string;
-      municipality_name?: string;
-      distance_km: number;
-      station_altitude_m: number;
-    }>;
-    observations: Array<{
-      observed_at: string;
-      temp_avg?: number;
-      temp_min?: number;
-      temp_max?: number;
-      humidity_avg?: number;
-      precip_mm?: number;
-      precip_probability?: number;
-      solar_rad_w_m2?: number;
-      solar_rad_ghi_w_m2?: number;
-      solar_rad_dni_w_m2?: number;
-      eto_mm?: number;
-      wind_speed_ms?: number;
-      wind_gusts_ms?: number;
-      wind_direction_deg?: number;
-      pressure_hpa?: number;
-      gdd_accumulated?: number;
-      delta_t?: number;
-      soil_moisture_0_10cm?: number;
-      soil_moisture_10_40cm?: number;
-      source?: string;
-      data_type?: string;
-      municipality_code?: string;
-    }>;
-  }> {
-    try {
-      const response = await this.client.get(
-        `/api/weather/parcel/${encodeURIComponent(parcelId)}`,
-        { params }
-      );
-      return response.data;
-    } catch (error) {
-      logger.warn('Error fetching parcel weather:', error);
       throw error;
     }
   }

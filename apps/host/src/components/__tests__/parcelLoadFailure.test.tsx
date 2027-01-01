@@ -18,12 +18,8 @@ vi.mock('@/services/api', () => ({
   default: {
     get: (...args: unknown[]) => mockGet(...args),
     listParcels: (...args: unknown[]) => mockGetParcels(...args),
-    getParcelWeather: (...args: unknown[]) => mockGetParcelWeather(...args),
     getParcelAgroStatus: () => Promise.resolve(null),
-    getLatestWeatherObservations: () => Promise.resolve([]),
-    getWeatherObservations: () => Promise.resolve({ observations: [], count: 0 }),
     getWeatherAlerts: () => Promise.resolve({ alerts: [], count: 0 }),
-    getWeatherLocations: () => Promise.resolve([]),
     searchMunicipalities: () => Promise.resolve([]),
   },
 }));

@@ -906,6 +906,7 @@
     "unavailable": "La météo n'a pas pu être consultée pour le moment.",
     "retry_in": "Réessayer dans {{seconds}} s",
     "reading_from": "Dernière donnée : {{date}}",
+    "history_unavailable": "L'historique n'a pas pu être consulté : le bilan d'irrigation peut manquer.",
     "search_municipality_button": "Rechercher une commune",
     "search_placeholder": "Rechercher une commune...",
     "api_key_not_configured": "Clé API AEMET non configurée. Configurez-la dans Paramètres > API externes",

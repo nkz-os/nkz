@@ -11,7 +11,8 @@ type Fake = (...args: any[]) => unknown; // eslint-disable-line @typescript-esli
 
 const rowsOf = (body: unknown): unknown[] => {
   if (Array.isArray(body)) return body;
-  const list = (body as { observations?: unknown } | null)?.observations;
+  const { observations, locations } = (body ?? {}) as { observations?: unknown; locations?: unknown };
+  const list = observations ?? locations;
   return Array.isArray(list) ? list : [];
 };
 
@@ -30,11 +31,12 @@ async function outcome(call: () => unknown, retryAfterOf: (e: unknown) => number
   return { state: 'empty', since: typeof since === 'string' ? since : null, body: body ?? null };
 }
 
-export async function adaptWeatherReads(fakes: { parcel?: Fake; latest?: Fake; observations?: Fake }) {
+export async function adaptWeatherReads(fakes: { parcel?: Fake; latest?: Fake; observations?: Fake; locations?: Fake }) {
   const actual = await vi.importActual<typeof import('@/services/weatherReads')>('@/services/weatherReads');
   const none = () => Promise.resolve({ observations: [] });
   return {
     ...actual,
+    readWeatherLocations: () => outcome(() => (fakes.locations ?? none)(), actual.retryAfterOf),
     readParcelWeather: (id: string, q: { source?: string; dataType?: string; limit?: number } = {}) =>
       outcome(() => (fakes.parcel ?? none)(id, { source: q.source, data_type: q.dataType, limit: q.limit }), actual.retryAfterOf),
     readLatestObservations: (q: { municipalityCode: string; source?: string; dataType?: string }) =>

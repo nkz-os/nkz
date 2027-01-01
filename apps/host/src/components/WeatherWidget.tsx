@@ -12,7 +12,7 @@ import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
-import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather } from '@/services/weatherReads';
+import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
 import { Button, Input } from '@nekazari/ui-kit';
@@ -242,29 +242,22 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
     try {
       // Get tenant weather locations and use primary one
-      const locations = await reads.once('locations', () => api.getWeatherLocations());
+      const configured = await reads.once('locations', readWeatherLocations);
       if (isStale(request)) return;
-      const primaryLocation = locations.find((loc: any) => loc.is_primary) || locations[0];
-      
+      if (configured.state === 'failed') { showFailed(configured); return; }
+      const places: any[] = configured.state === 'data' ? configured.rows : [];
+      const primaryLocation = places.find((loc) => loc.is_primary) || places[0];
+
       if (primaryLocation) {
         await loadWeatherByMunicipality(primaryLocation.municipality_code, primaryLocation.municipality_name, undefined, request);
       } else {
-        // No error if no location - just show empty state
-        setError(null);
-        setWeatherData(null);
-        setForecast([]);
+        // No place configured is not an error: the card invites to choose one.
+        showEmpty(null, false);
       }
     } catch (err: any) {
       logger.error('Error loading weather from primary location:', err);
       if (isStale(request)) return;
-      // Don't show error if it's just that there's no location configured
-      if (err.response?.status !== 404) {
       setError(failureMessage(t, err, t('weather.error_loading')));
-      } else {
-        setError(null);
-        setWeatherData(null);
-        setForecast([]);
-      }
     } finally {
       if (!isStale(request)) setLoading(false);
     }
@@ -276,7 +269,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     setReading(NO_READING);
     try {
       const [history, forecastRead] = await Promise.all([
-        reads.once(`weather:parcel:${pid}:HISTORY:1`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'HISTORY', limit: 1 })),
+        // The same request as the agronomic panel, so it is made once; the first row is the current reading.
+        reads.once(`weather:parcel:${pid}:HISTORY:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'HISTORY', limit: 72 })),
         reads.once(`weather:parcel:${pid}:FORECAST:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'FORECAST', limit: 72 })),
       ]);
       if (isStale(request)) return;

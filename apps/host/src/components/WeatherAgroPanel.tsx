@@ -23,7 +23,9 @@ import {
 } from 'lucide-react';
 import api, { type AgroStatusResponse } from '@/services/api';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
-import { readLatestObservations, readObservations, readParcelWeather } from '@/services/weatherReads';
+import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather } from '@/services/weatherReads';
+import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
+import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
 import { useI18n } from '@/context/I18nContext';
@@ -66,20 +68,24 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   parcelId,
   onMunicipalitySelect,
 }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
 
-  const { location: homeLocation, loading: _loadingHomeLocation } = useTenantHomeLocation();
+  const { location: homeLocation, retryWait: homeRetryWait } = useTenantHomeLocation();
   // One request per page and place, shared with the weather card; `version` changes on a retry or a refresh.
   const { reads, version, chosenParcel } = useWeatherPageReads();
   // What there is instead of a reading: nothing in the service, or a service that could not be asked.
   const [reading, setReading] = useState<WeatherReading>(NO_READING);
   // Each load takes a number; only the latest one may write.
   const weatherRequest = useRef(0);
+  // The current reading is there and its history could not be asked.
+  const [historyWait, setHistoryWait] = useState<RetryWait | null>(null);
+  // Remembered per organisation and person: another one on this browser does not get this place.
+  const savedMunicipalityKey = `weatherAgroPanel_municipality:${reads.owner}`;
   
   // Load saved municipality from localStorage on mount
   const getSavedMunicipality = (): { code?: string; name?: string } => {
     try {
-      const saved = localStorage.getItem('weatherAgroPanel_municipality');
+      const saved = localStorage.getItem(savedMunicipalityKey);
       if (saved) {
         return JSON.parse(saved);
       }
@@ -157,7 +163,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   useEffect(() => {
     if (selectedMunicipalityCode && selectedMunicipalityName) {
       try {
-        localStorage.setItem('weatherAgroPanel_municipality', JSON.stringify({
+        localStorage.setItem(savedMunicipalityKey, JSON.stringify({
           code: selectedMunicipalityCode,
           name: selectedMunicipalityName,
         }));
@@ -165,7 +171,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
         logger.warn('Error saving municipality to localStorage:', e);
       }
     }
-  }, [selectedMunicipalityCode, selectedMunicipalityName]);
+  }, [savedMunicipalityKey, selectedMunicipalityCode, selectedMunicipalityName]);
   
   // Update internal state when props or tenant municipality change
   useEffect(() => {
@@ -262,6 +268,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     setLoading(true);
     setError(null);
     setReading(NO_READING);
+    setHistoryWait(null);
 
     const showFailed = (wait: RetryWait) => {
       setReading({ kind: 'failed', retryAfter: wait.retryAfter, at: wait.at });
@@ -313,7 +320,11 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           municipalityCode: codeToUse, source: 'OPEN-METEO', dataType: 'HISTORY', startDate, limit: 100,
         }));
         if (stale()) return;
-        if (historical.state === 'failed') { showFailed(historical); return; }
+        if (historical.state === 'failed') {
+          // The current reading is good: it stays, and only the history is said to be missing.
+          if (latest.length === 0) { showFailed(historical); return; }
+          setHistoryWait({ retryAfter: historical.retryAfter, at: historical.at });
+        }
         if (historical.state === 'data') historicalObs = historical.rows;
       }
 
@@ -526,6 +537,11 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     }
   };
 
+  // With nowhere to look, a list of places that could not be asked is a failure, not "choose one".
+  const nowhere = !selectedMunicipalityCode && !selectedParcelId && !parcelId;
+  const shownReading: WeatherReading = reading.kind === 'none' && nowhere && homeRetryWait
+    ? { kind: 'failed', ...homeRetryWait } : reading;
+
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
@@ -588,7 +604,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             </Button>
             <Button
               onClick={() => reads.refresh()}
-              disabled={loading || reading.kind === 'failed' || (!selectedMunicipalityCode && !selectedParcelId)}
+              disabled={loading || shownReading.kind === 'failed' || (!selectedMunicipalityCode && !selectedParcelId)}
               className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -673,6 +689,18 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <p className="text-nkz-text-secondary">{t('weather.agro_panel.loading_agro_data')}</p>
           </div>
         ) : currentWeather ? (
+          <>
+          {isOldReading(currentWeather, Date.now()) && (
+            <p role="status" className="mb-4 text-sm font-medium text-nkz-warning-strong">
+              {t('weather.reading_from', { date: formatDate(currentWeather.observed_at, language, SHORT_DAY_TIME) })}
+            </p>
+          )}
+          {historyWait && (
+            <div role="status" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-nkz-text-secondary">
+              <span>{t('weather.history_unavailable')}</span>
+              <RetryAfterButton size="sm" wait={historyWait} onRetry={() => reads.retry()} />
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Panel A: Pulverización */}
             <div className={`rounded-xl p-5 border-2 ${getStatusBgColor(spraying.color)}`}>
@@ -781,14 +809,15 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
               </div>
             </div>
           </div>
+          </>
         ) : parcelLoad === 'failed' ? (
           <div role="alert" className="text-center py-12">
             <AlertCircle className="w-16 h-16 text-nkz-danger mx-auto mb-4" />
             <p className="text-nkz-text-secondary mb-4">{t('weather.parcels_load_failed')}</p>
             <Button variant="secondary" onClick={() => reads.retry()}>{t('retry')}</Button>
           </div>
-        ) : reading.kind !== 'none' ? (
-          <WeatherReadingNotice reading={reading} onRetry={() => reads.retry()} />
+        ) : shownReading.kind !== 'none' ? (
+          <WeatherReadingNotice reading={shownReading} onRetry={() => reads.retry()} />
         ) : (
           <div className="text-center py-12">
             <Sprout className="w-16 h-16 text-nkz-muted mx-auto mb-4" />

@@ -13,6 +13,8 @@
 import { createContext, useContext, useRef, useSyncExternalStore } from 'react';
 
 export interface WeatherPageReads {
+  /** Organisation and person the answers belong to; empty outside a page that says. */
+  readonly owner: string;
   /** The answer for `key`: asked now if nobody asked before, shared otherwise. */
   once<T>(key: string, load: () => Promise<T>): Promise<T>;
   /** Forget what failed and tell every reader to load again. */
@@ -38,7 +40,7 @@ function waitUntilOf(value: unknown): number {
   return typeof at === 'number' && typeof retryAfter === 'number' ? at + retryAfter * 1000 : 0;
 }
 
-export function createWeatherPageReads(): WeatherPageReads {
+export function createWeatherPageReads(owner = ''): WeatherPageReads {
   const entries = new Map<string, Entry>();
   const listeners = new Set<() => void>();
   let count = 0;
@@ -46,6 +48,7 @@ export function createWeatherPageReads(): WeatherPageReads {
   const waiting = (entry: Entry) => entry.failed && Date.now() < entry.waitUntil;
   const changed = () => { count += 1; listeners.forEach((listener) => listener()); };
   return {
+    owner,
     once<T>(key: string, load: () => Promise<T>): Promise<T> {
       const kept = entries.get(key);
       if (kept) return kept.promise as Promise<T>;

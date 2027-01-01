@@ -906,6 +906,7 @@
     "unavailable": "Ara no s'ha pogut consultar el temps.",
     "retry_in": "Torna-ho a provar d'aquí a {{seconds}} s",
     "reading_from": "Última dada: {{date}}",
+    "history_unavailable": "No s'ha pogut consultar l'històric: pot faltar el balanç de reg.",
     "search_municipality_button": "Cerca municipi",
     "search_placeholder": "Cerca un municipi...",
     "api_key_not_configured": "AEMET API key no configurada. Configura-la a Configuració > APIs Externes",

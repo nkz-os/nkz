@@ -798,6 +798,7 @@
     "unavailable": "No se pudo consultar el tiempo ahora.",
     "retry_in": "Reintentar en {{seconds}} s",
     "reading_from": "Último dato: {{date}}",
+    "history_unavailable": "No se pudo consultar el histórico: el balance de riego puede faltar.",
     "search_municipality_button": "Buscar Municipio",
     "search_placeholder": "Buscar municipio...",
     "api_key_not_configured": "AEMET API key no configurada. Configúrala en Configuración > APIs externas",

@@ -14,6 +14,8 @@
 import { useState, useEffect } from 'react';
 import api from '@/services/api';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
+import { readWeatherLocations } from '@/services/weatherReads';
+import type { RetryWait } from '@/components/weather/weatherReading';
 import { logger } from '@/utils/logger';
 import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
@@ -26,84 +28,79 @@ export interface HomeLocation {
   municipalityCode?: string;  // only for legacy Spain tenants
 }
 
+const samePlace = (a: HomeLocation | null, b: HomeLocation | null): boolean =>
+  a === b || (a !== null && b !== null && a.lat === b.lat && a.lon === b.lon
+    && a.name === b.name && a.municipalityCode === b.municipalityCode);
+
 export const useTenantHomeLocation = () => {
   const [location, setLocation] = useState<HomeLocation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<FailureReason | null>(null);
-  // Every card of a page that needs the home location shares one request for it.
-  const { reads } = useWeatherPageReads();
+  // Set when the configured places could not be asked: the wait before a retry makes sense.
+  const [retryWait, setRetryWait] = useState<RetryWait | null>(null);
+  // Every card of a page that needs the home location shares one request for it. `version`
+  // changes on a retry: what was answered is kept, only what failed is asked again.
+  const { reads, version } = useWeatherPageReads();
 
   useEffect(() => {
-    const loadHomeLocation = async () => {
-      setLoading(true);
-      setError(null);
+    let current = true;
 
-      try {
-        // 1. Try primary weather location (coordinates-based or legacy municipality)
-        try {
-          const locations = await reads.once('locations', () => api.getWeatherLocations());
-          const primary = locations.find((loc: any) => loc.is_primary === true);
-
-          if (primary) {
-            const lat = primary.latitude;
-            const lon = primary.longitude;
-            if (lat != null && lon != null) {
-              setLocation({
-                lat: Number(lat),
-                lon: Number(lon),
-                name: primary.location_name || primary.municipality_name || primary.label || 'Home',
-                municipalityCode: primary.municipality_code || undefined,
-              });
-              setLoading(false);
-              return;
-            }
-          }
-        } catch (err) {
-          logger.warn('[useTenantHomeLocation] Error loading weather locations:', err);
-        }
-
-        // 2. Fallback: first parcel's centroid
-        try {
-          const parcels = await reads.once('parcels', () => api.listParcels());
-          if (parcels.length > 0) {
-            const firstParcel = parcels[0];
-
-            // Extract centroid from geometry
-            const centroid = extractCentroid(firstParcel);
-            if (centroid) {
-              const parcelName =
-                (firstParcel.name && typeof firstParcel.name === 'object' ? (firstParcel.name as any).value : null) ||
-                (typeof firstParcel.name === 'string' ? firstParcel.name : null) ||
-                firstParcel.id?.split(':').pop() ||
-                'Parcel';
-
-              setLocation({
-                lat: centroid.lat,
-                lon: centroid.lon,
-                name: String(parcelName),
-              });
-              setLoading(false);
-              return;
-            }
-          }
-        } catch (err) {
-          logger.warn('[useTenantHomeLocation] Error loading parcels:', err);
-        }
-
-        // 3. No location found
-        setLocation(null);
-        setLoading(false);
-      } catch (err: any) {
-        logger.error('[useTenantHomeLocation] Error:', err);
-        setError(failureReason(err));
-        setLoading(false);
+    const findHome = async (): Promise<HomeLocation | null> => {
+      // 1. Try primary weather location (coordinates-based or legacy municipality)
+      const configured = await reads.once('locations', readWeatherLocations);
+      if (current) setRetryWait(configured.state === 'failed' ? { retryAfter: configured.retryAfter, at: configured.at } : null);
+      const places: any[] = configured.state === 'data' ? configured.rows : [];
+      const primary = places.find((place) => place.is_primary === true);
+      if (primary && primary.latitude != null && primary.longitude != null) {
+        return {
+          lat: Number(primary.latitude),
+          lon: Number(primary.longitude),
+          name: primary.location_name || primary.municipality_name || primary.label || 'Home',
+          municipalityCode: primary.municipality_code || undefined,
+        };
       }
+
+      // 2. Fallback: first parcel's centroid
+      try {
+        const parcels = await reads.once('parcels', () => api.listParcels());
+        const firstParcel = parcels[0];
+        const centroid = firstParcel ? extractCentroid(firstParcel) : null;
+        if (firstParcel && centroid) {
+          const parcelName =
+            (firstParcel.name && typeof firstParcel.name === 'object' ? (firstParcel.name as any).value : null) ||
+            (typeof firstParcel.name === 'string' ? firstParcel.name : null) ||
+            firstParcel.id?.split(':').pop() ||
+            'Parcel';
+          return { lat: centroid.lat, lon: centroid.lon, name: String(parcelName) };
+        }
+      } catch (err) {
+        logger.warn('[useTenantHomeLocation] Error loading parcels:', err);
+      }
+
+      // 3. No location found
+      return null;
     };
 
-    loadHomeLocation();
-  }, [reads]);
+    setLoading(true);
+    setError(null);
+    findHome().then(
+      (found) => {
+        if (!current) return;
+        // The same place keeps its identity: the cards load again when it changes.
+        setLocation((before) => (samePlace(before, found) ? before : found));
+        setLoading(false);
+      },
+      (err: unknown) => {
+        logger.error('[useTenantHomeLocation] Error:', err);
+        if (!current) return;
+        setError(failureReason(err));
+        setLoading(false);
+      },
+    );
+    return () => { current = false; };
+  }, [reads, version]);
 
-  return { location, loading, error };
+  return { location, loading, error, retryWait };
 };
 
 /**

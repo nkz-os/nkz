@@ -15,11 +15,7 @@ const mockGetLocations = vi.fn();
 vi.mock('@/services/api', () => ({
   default: {
     listParcels: (...args: unknown[]) => mockGetParcels(...args),
-    getParcelWeather: (...args: unknown[]) => mockGetParcelWeather(...args),
-    getLatestWeatherObservations: (...args: unknown[]) => mockGetLatest(...args),
-    getWeatherObservations: (...args: unknown[]) => mockGetObservations(...args),
     getWeatherAlerts: () => Promise.resolve({ alerts: [], count: 0 }),
-    getWeatherLocations: (...args: unknown[]) => mockGetLocations(...args),
   },
 }));
 
@@ -28,6 +24,7 @@ vi.mock('@/services/weatherReads', async () => (await import('@/__tests__/weathe
   parcel: (...args: unknown[]) => mockGetParcelWeather(...args),
   latest: (...args: unknown[]) => mockGetLatest(...args),
   observations: (...args: unknown[]) => mockGetObservations(...args),
+  locations: (...args: unknown[]) => mockGetLocations(...args),
 }));
 
 vi.mock('@/context/I18nContext', () => ({

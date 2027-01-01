@@ -48,19 +48,21 @@ function statusOf(error: unknown): number | null {
   return typeof status === 'number' ? status : null;
 }
 
-async function read<B>(url: string, params: Record<string, unknown>): Promise<WeatherRead<B>> {
+async function read<B>(url: string, params: Record<string, unknown>, list = 'observations'): Promise<WeatherRead<B>> {
   let body: unknown;
   try {
     const response = await api.get(url, { params, timeout: WEATHER_TIMEOUT_MS });
     body = response.data;
   } catch (error) {
     if (isAccessAnswer(error)) return { state: 'no_access' };
-    // "No such parcel or place" is an answer with nothing in it, not a service that is down.
-    if (statusOf(error) === 404) return { state: 'empty', since: null, body: null };
+    // "No such parcel", or one without a location (400), is an answer with nothing in it, not a service that is down.
+    const status = statusOf(error);
+    if (status === 404 || status === 400) return { state: 'empty', since: null, body: null };
     return { state: 'failed', retryAfter: retryAfterOf(error), at: Date.now() };
   }
   const record = isRecord(body) ? body : {};
-  const rows = Array.isArray(record.observations) ? (record.observations.filter(isRecord) as WeatherRow[]) : [];
+  const listed = record[list];
+  const rows = Array.isArray(listed) ? (listed.filter(isRecord) as WeatherRow[]) : [];
   if (rows.length > 0) return { state: 'data', rows, body: body as B };
   const since = typeof record.since === 'string' && record.since !== '' ? record.since : null;
   return { state: 'empty', since, body: (isRecord(body) ? body : null) as B | null };
@@ -112,12 +114,22 @@ export interface ParcelWeatherBody {
   [key: string]: unknown;
 }
 
+/**
+ * Weather of a parcel. The FIRST row is its current reading whatever the
+ * limit. Do not pick the newest date: for a parcel without a linked station
+ * the service answers a row per day from today onwards, so that is a forecast.
+ */
 export function readParcelWeather(
   parcelId: string, query: { source?: string; dataType?: string; limit?: number } = {},
 ): Promise<WeatherRead<ParcelWeatherBody>> {
   return read<ParcelWeatherBody>(`/api/weather/parcel/${encodeURIComponent(parcelId)}`, clean({
     source: query.source, data_type: query.dataType, limit: query.limit,
   }));
+}
+
+/** The places the organisation configured for its weather; the primary one is its home. */
+export function readWeatherLocations(): Promise<WeatherRead> {
+  return read('/api/weather/locations', {}, 'locations');
 }
 
 /** Older than this, a reading is shown with its date in view. */
