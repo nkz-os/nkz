@@ -53,8 +53,7 @@ import {
     Loader2,
 } from 'lucide-react';
 import { ParcelFocusButton } from '@/components/viewer/ParcelFocusButton';
-import { onEntitySaved } from '@/components/EntityEditor/events';
-import { useAssetListMemory } from '@/hooks/assetListMemory';
+import { useEntitiesChanged } from '@/hooks/useEntitiesChanged';
 import { AssetListMemoryProvider } from '@/hooks/AssetListMemoryProvider';
 
 // Opaque surface styles for viewer overlays
@@ -295,15 +294,8 @@ const UnifiedViewerInner: React.FC = () => {
         loadAllEntities();
     }, [loadAllEntities]);
 
-    // An entity saved in the editor: reload so the map and the details panel show it.
-    // The element list keeps what it loaded while the panel is closed: tell it when elements change.
-    const assetListMemory = useAssetListMemory();
-    const entitiesChanged = useCallback(async () => {
-        assetListMemory?.invalidate();
-        await loadAllEntities();
-    }, [assetListMemory, loadAllEntities]);
-
-    useEffect(() => onEntitySaved(() => { entitiesChanged(); }), [entitiesChanged]);
+    // Elements created, changed or deleted (here, in the editor, or by a module): the map and the element list read again.
+    const entitiesChanged = useEntitiesChanged(loadAllEntities);
 
     // Stable reference for map + context panel: avoids Cesium fly-to on unrelated viewer re-renders.
     const selectedEntityForMap = useMemo(() => {

@@ -95,11 +95,47 @@ describe('the element list on the map page', () => {
     const first = reads();
     show = false; rerender();
     owner = 'demo-coop:user-2'; parcels = [south];
+    const before = seen.length;
     show = true; rerender();
-    // Nothing of the other organisation is shown, not even while loading.
-    expect(last().assets).toEqual([]);
     await waitFor(() => expect(last().assets.map((a) => a.id)).toEqual([south.id]));
+    // Nothing of the other organisation was drawn, not even for one frame while loading.
+    const drawn = seen.slice(before).flatMap((list) => list.assets.map((a) => a.id));
+    expect(drawn).not.toContain(north.id);
     expect(reads()).toBe(first + 31);
+  });
+
+  it('drops a load that comes back after the list changed hands, and keeps nothing of it', async () => {
+    let owner = 'acme:user-1';
+    let show = true;
+    let late: (value: unknown[]) => void = () => {};
+    parcelApi.listParcels.mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    const { rerender } = renderHook(() => useAssetListMemory(), { wrapper: withList(() => owner, () => show) });
+    await act(async () => {});
+    owner = 'demo-coop:user-2'; parcels = [south];
+    rerender();
+    await waitFor(() => expect(last().assets.map((a) => a.id)).toEqual([south.id]));
+    // The first organisation's answer arrives now.
+    await act(async () => { late([north]); });
+    expect(last().assets.map((a) => a.id)).toEqual([south.id]);
+    show = false; rerender();
+    show = true; rerender();
+    await act(async () => {});
+    expect(last().assets.map((a) => a.id)).toEqual([south.id]);
+  });
+
+  it('reads again on opening when a change was announced while the first load was on its way', async () => {
+    let show = true;
+    let late: (value: unknown[]) => void = () => {};
+    parcelApi.listParcels.mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    const { result, rerender } = renderHook(() => useAssetListMemory(), { wrapper: withList('acme:user-1', () => show) });
+    await act(async () => {});
+    show = false; rerender();
+    // Panel closed, nothing kept yet: an element is created, then the old load answers without it.
+    parcels = [north, south];
+    act(() => result.current?.invalidate());
+    await act(async () => { late([north]); });
+    show = true; rerender();
+    await waitFor(() => expect(last().assets.map((a) => a.id)).toEqual([north.id, south.id]));
   });
 
   it('loads on every mount outside the map page, as before', async () => {

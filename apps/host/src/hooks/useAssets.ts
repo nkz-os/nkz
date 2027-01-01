@@ -159,6 +159,8 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
   const [incomplete, setIncomplete] = useState(false);
   /** What each source gave the last time it answered. */
   const lastGood = useRef(new Map<string, UnifiedAsset[]>(kept?.lastGood ?? []));
+  /** Whose list the last load was started for (see assetListMemory). */
+  const loadingFor = useRef<number | undefined>(undefined);
   const [filters, setFiltersState] = useState<AssetFilters>({
     ...DEFAULT_FILTERS,
     ...initialFilters,
@@ -179,6 +181,8 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
       setIsLoading(true);
     }
     setError(null);
+    const ticket = memoryRef.current?.begin();
+    loadingFor.current = ticket?.owner;
     
     // Each read is judged on its own: a failed one is never an empty one.
     const results = await Promise.allSettled(ASSET_SOURCES.map(([, read]) => read().catch((err: unknown) => {
@@ -186,6 +190,8 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
       if (isUnknownTenantAnswer(err)) return [];
       throw err;
     })));
+    // The list changed hands while this load was on its way: its answer is nobody's here.
+    if (ticket && !memoryRef.current?.belongs(ticket)) return;
     const failed = results.flatMap((result, index) => (result.status === 'rejected' ? [ASSET_SOURCES[index][0]] : []));
 
     if (failed.length === results.length) {
@@ -237,7 +243,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
     logger.log(`[useAssets] Loaded ${allAssets.length} assets`);
     setAssets(allAssets);
     // A load with a missing read is kept, but read again at the next chance.
-    memoryRef.current?.remember(allAssets, lastGood.current, failed.length > 0);
+    if (ticket) memoryRef.current?.remember(ticket, allAssets, lastGood.current, failed.length > 0);
     setIncomplete(failed.length > 0);
     setIsLoading(false);
     setIsRefreshing(false);
@@ -251,7 +257,18 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
   }, [autoFetch, fetchAssets, kept]);
 
   // An element created, changed or deleted elsewhere on the page: show it without a reload.
-  useEffect(() => memory?.subscribe(() => { fetchAssets(true); }), [memory, fetchAssets]);
+  // The list now belonging to someone else: nothing of the previous owner stays on screen or as a fallback.
+  useEffect(() => memory?.subscribe((reason) => {
+    if (reason === 'owner') {
+      // A list opened after the change is already reading for the new owner.
+      if (loadingFor.current === memory.begin().owner) return;
+      lastGood.current = new Map();
+      setAssets([]);
+      fetchAssets();
+    } else {
+      fetchAssets(true);
+    }
+  }), [memory, fetchAssets]);
   
   // Polling
   useEffect(() => {

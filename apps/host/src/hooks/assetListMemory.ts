@@ -17,12 +17,26 @@ export interface RememberedAssets {
   stale: boolean;
 }
 
+/** When a load started: whose it is, and how many changes had been announced by then. */
+export interface LoadTicket {
+  owner: number;
+  changes: number;
+}
+
+/** Why a list on screen is told to read again: an element changed, or the list now belongs to someone else. */
+export type ReloadReason = 'changed' | 'owner';
+
 export interface AssetListMemory {
   recall: () => RememberedAssets | null;
-  remember: (assets: UnifiedAsset[], lastGood: Map<string, UnifiedAsset[]>, stale: boolean) => void;
+  /** Taken before reading, handed back with the result. */
+  begin: () => LoadTicket;
+  /** False when the owner changed while the load was on its way: its result belongs to nobody here. */
+  belongs: (ticket: LoadTicket) => boolean;
+  /** Keeps a result. One that started before a change was announced is kept as stale; another owner's, not at all. */
+  remember: (ticket: LoadTicket, assets: UnifiedAsset[], lastGood: Map<string, UnifiedAsset[]>, incomplete: boolean) => void;
   /** An element was created, changed or deleted: a list on screen reloads now, a closed one when it opens. */
   invalidate: () => void;
-  subscribe: (onInvalidate: () => void) => () => void;
+  subscribe: (onReload: (reason: ReloadReason) => void) => () => void;
 }
 
 export const AssetListMemoryContext = createContext<AssetListMemory | null>(null);
