@@ -20,13 +20,25 @@
 -- retired_by are a role or session id, never a person's name or address: the
 -- row is kept for good (also when the tenant is deleted).
 --
+-- Tenant forms: a reading carries its tenant as the notification sent it (case, '_' or
+-- '-'). A cutoff is stored in the canonical form, telemetry_tenant_key(): lower case,
+-- every run of characters outside [a-z0-9] as one '-', no '-' at either end (the form
+-- normalize_tenant_id gives an ASCII id). Every comparison, the worker's lookup and the
+-- retirement's queue check, goes through that one function on the reading's side.
+--
 -- Additive and idempotent: new tables, functions and triggers only; one transaction.
 -- =============================================================================
 
 BEGIN;
 
+CREATE OR REPLACE FUNCTION public.telemetry_tenant_key(raw text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+    SELECT btrim(regexp_replace(lower(raw), '[^a-z0-9]+', '-', 'g'), '-')
+$$;
+ALTER FUNCTION public.telemetry_tenant_key(text) OWNER TO nkz_core;
+
 CREATE TABLE IF NOT EXISTS public.telemetry_tenant_cutoffs (
-    tenant_id     TEXT PRIMARY KEY CHECK (tenant_id <> ''),
+    tenant_id     TEXT PRIMARY KEY CHECK (tenant_id <> '' AND tenant_id = public.telemetry_tenant_key(tenant_id)),
     cutoff        TIMESTAMPTZ NOT NULL
                   CHECK (isfinite(cutoff)
                          AND cutoff = date_trunc('day', cutoff AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
@@ -96,13 +108,20 @@ BEGIN
                OR NEW.reason IS DISTINCT FROM OLD.reason THEN
                 RAISE EXCEPTION 'retiring a telemetry cutoff changes nothing else';
             END IF;
+            -- Row security hiding queued rows from the retiring role would read as "none queued".
+            IF row_security_active('public.notification_inbox')
+               OR row_security_active('public.notification_inbox_dead')
+               OR row_security_active('public.telemetry_events_dlq') THEN
+                RAISE EXCEPTION 'row security hides the queues from this role: retire as their owner';
+            END IF;
+            -- Every form of the tenant (one scan of each queue; a retirement is a one-off).
             IF EXISTS (SELECT 1 FROM public.notification_inbox
-                        WHERE tenant_id = OLD.tenant_id AND observed_at < OLD.cutoff)
+                        WHERE public.telemetry_tenant_key(tenant_id) = OLD.tenant_id AND observed_at < OLD.cutoff)
                OR EXISTS (SELECT 1 FROM public.notification_inbox_dead
-                           WHERE tenant_id = OLD.tenant_id AND observed_at < OLD.cutoff
+                           WHERE public.telemetry_tenant_key(tenant_id) = OLD.tenant_id AND observed_at < OLD.cutoff
                              AND last_error IS DISTINCT FROM 'before_tenant_cutoff')
                OR EXISTS (SELECT 1 FROM public.telemetry_events_dlq
-                           WHERE tenant_id = OLD.tenant_id AND observed_at < OLD.cutoff) THEN
+                           WHERE public.telemetry_tenant_key(tenant_id) = OLD.tenant_id AND observed_at < OLD.cutoff) THEN
                 RAISE EXCEPTION 'tenant % still has readings older than its cutoff queued: not retired', OLD.tenant_id;
             END IF;
             NEW.retired_at := now();

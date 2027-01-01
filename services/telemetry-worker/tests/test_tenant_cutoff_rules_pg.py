@@ -240,3 +240,38 @@ def test_a_retirement_sees_an_older_reading_a_worker_is_writing_right_now():
                 await c.close()
 
     assert "still has readings older than its cutoff queued" in (asyncio.run(run()) or "")
+
+
+@db
+def test_a_cutoff_is_stored_in_the_canonical_tenant_form():
+    async def scenario(conn, tenant):
+        ins = "INSERT INTO telemetry_tenant_cutoffs (tenant_id, cutoff, set_by, reason) VALUES ($1, $2::text::timestamptz, 'r', 'r')"
+        return [await _refused(conn, ins, form, CUTOFF)
+                for form in (tenant.upper(), tenant.replace("-", "_"), f" {tenant}", f"{tenant}-")]
+
+    assert all("tenant_id_check" in (r or "") for r in _in_rollback(scenario))
+
+
+@db
+@pytest.mark.parametrize("form", ["upper", "underscore"])
+def test_a_retirement_sees_a_queued_reading_in_another_form_of_the_tenant(form):
+    async def scenario(conn, tenant):
+        await _arm(conn, tenant)
+        queued = tenant.upper() if form == "upper" else tenant.replace("-", "_")
+        await conn.execute(
+            "INSERT INTO notification_inbox (queue, tenant_id, entity_id, entity_type, observed_at, payload) "
+            "VALUES ('telemetry', $1, 'urn:e:1', 'DeviceMeasurement', $2::text::timestamptz, '{}'::jsonb)",
+            queued, OLDER)
+        return await _refused(conn, RETIRE, tenant)
+
+    assert "still has readings older than its cutoff queued" in (_in_rollback(scenario) or "")
+
+
+@db
+def test_a_retirement_is_refused_when_row_security_would_hide_the_queues():
+    async def scenario(conn, tenant):
+        await _arm(conn, tenant)
+        await conn.execute("ALTER TABLE notification_inbox_dead FORCE ROW LEVEL SECURITY")   # rolled back
+        return await _refused(conn, RETIRE, tenant)
+
+    assert "row security hides the queues" in (_in_rollback(scenario) or "")

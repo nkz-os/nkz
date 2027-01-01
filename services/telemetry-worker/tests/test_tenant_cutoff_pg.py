@@ -25,8 +25,6 @@ for _p in [_TEST_DIR, _SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "comm
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
 
-from test_device_measurement_notification import FakeProfileService
-
 from telemetry_worker import event_sink
 from telemetry_worker import notification_handler as nh
 from telemetry_worker.config import Settings
@@ -34,6 +32,7 @@ from telemetry_worker.event_sink import PostgreSQLSink, TelemetryEvent
 from telemetry_worker.inbox import NotificationInbox
 from telemetry_worker.inbox_consumer import InboxConsumer
 from telemetry_worker.inbox_redrive import count_dead
+from test_device_measurement_notification import FakeProfileService
 
 DSN = os.getenv("TELEMETRY_TEST_DSN")
 db = pytest.mark.skipif(not DSN, reason="TELEMETRY_TEST_DSN not set")
@@ -348,3 +347,34 @@ def test_a_retired_cutoff_no_longer_applies_and_an_old_reading_is_written():
             await _cleanup(sink, tenant, entity_id)
 
     assert _run(scenario) == (1, 1, 0, [])
+
+
+@db
+@pytest.mark.parametrize("form", ["upper", "underscore"])
+def test_a_reading_in_another_form_of_the_tenant_meets_the_same_cutoff(form):
+    """The notification may carry the tenant in another case or with '_': the cutoff still applies."""
+    tenant = _tenant()
+    sent_as = tenant.upper() if form == "upper" else tenant.replace("-", "_")
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:{tenant}:pyr-01:{uuid.uuid4().hex[:8]}"
+
+    def event(at, value):
+        return TelemetryEvent(tenant_id=sent_as, observed_at=datetime.fromisoformat(at.replace("Z", "+00:00")),
+                              device_id="pyr-01", entity_id=entity_id, entity_type="DeviceMeasurement",
+                              payload={"numValue": value})
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        try:
+            await _set_cutoff(sink, tenant)
+            await inbox.enqueue(sent_as, [_dm(sent_as, entity_id, BEFORE)], NOTIFIED)
+            await consumer.run_once()
+            single = await sink.write(event(BEFORE, 1.0))
+            stored = await sink.write_batch([event(BEFORE, 2.0), event(AFTER, 3.0)])
+            state = await _state(sink, sent_as, entity_id)
+            return single, len(stored), state
+        finally:
+            await _cleanup(sink, sent_as, entity_id)
+
+    single, stored, (events, _measurements, left, dead) = _run(scenario)
+    assert single is False and stored == 1          # only the reading after the cutoff
+    assert (events, left, len(dead)) == (1, 0, 1) and dead[0]["last_error"] == "before_tenant_cutoff"

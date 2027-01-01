@@ -50,6 +50,11 @@ for _path in ("inbox", "direct"):
 
 # last_error of an inbox row refused by its tenant's cutoff; redrive never sends these back.
 BEFORE_CUTOFF = "before_tenant_cutoff"
+# A burst of late readings is one WARNING per entity and window, not one per reading; the counter
+# stays exact and each line says how many were refused since the entity's previous line.
+REFUSAL_LOG_SECONDS = 60.0
+REFUSAL_LOG_MAX_ENTITIES = 10_000
+_refusal_log: Dict[Tuple[str, Optional[str]], Tuple[float, int]] = {}
 
 # InterfaceError subclasses that report bad input or a client/server capability, not a
 # lost connection: they keep the per-record dead-letter path. ValueError covers the
@@ -291,9 +296,12 @@ class PostgreSQLSink(EventSink):
     # transaction that takes an inbox row), never cached. A cutoff set while a write is in flight
     # does not stop that write: after setting one, recount what is older before calling it erased.
     CUTOFF_TABLE = "public.telemetry_tenant_cutoffs"
-    CUTOFF_SQL = "SELECT cutoff FROM telemetry_tenant_cutoffs WHERE tenant_id = $1 AND retired_at IS NULL"
-    CUTOFFS_SQL = ("SELECT tenant_id, cutoff FROM telemetry_tenant_cutoffs "
-                   "WHERE tenant_id = ANY($1::text[]) AND retired_at IS NULL")
+    # The reading's tenant in any form (case, '_' or '-') meets its cutoff: one key function, in SQL.
+    CUTOFF_SQL = ("SELECT cutoff FROM telemetry_tenant_cutoffs "
+                  "WHERE tenant_id = telemetry_tenant_key($1) AND retired_at IS NULL")
+    CUTOFFS_SQL = ("SELECT t AS tenant_id, c.cutoff FROM unnest($1::text[]) AS t "
+                   "JOIN telemetry_tenant_cutoffs c ON c.tenant_id = telemetry_tenant_key(t) "
+                   "AND c.retired_at IS NULL")
     # The inbox row of a refused reading goes to the dead table with its payload emptied: nothing
     # of the erased reading is kept, only which entity sent one and for when.
     BURY_BEFORE_CUTOFF_SQL = f"""
@@ -482,10 +490,19 @@ class PostgreSQLSink(EventSink):
     @staticmethod
     def _refused(event: TelemetryEvent, path: str, ack: Optional[InboxAck] = None) -> None:
         TELEMETRY_BEFORE_CUTOFF.labels(path=path).inc()
+        key, now = (event.tenant_id, event.entity_id), time.monotonic()
+        last, suppressed = _refusal_log.get(key, (None, 0))
+        if last is not None and now - last < REFUSAL_LOG_SECONDS:
+            _refusal_log[key] = (last, suppressed + 1)
+            return
+        if len(_refusal_log) >= REFUSAL_LOG_MAX_ENTITIES:
+            _refusal_log.clear()
+        _refusal_log[key] = (now, 0)
         row = f" queue={ack.queue} inbox_row_id={ack.row_id}" if ack else ""
         logger.warning(
             f"telemetry_before_cutoff path={path}{row} tenant_id={event.tenant_id} "
-            f"entity_id={event.entity_id} observed_at={event.observed_at.isoformat()}"
+            f"entity_id={event.entity_id} observed_at={event.observed_at.isoformat()} "
+            f"refused_since_last_line={suppressed}"
         )
 
     async def _store(
