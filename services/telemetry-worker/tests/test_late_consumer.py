@@ -95,8 +95,12 @@ class Ops:
         self.calls = []
         self.repair_reads = []  # catalog reads, not operations
 
+    repair_raises = None
+
     async def repair_candidates(self, now):
         self.repair_reads.append(now)
+        if self.repair_raises is not None:
+            raise self.repair_raises
         return list(self.repairs)
 
     async def week_of(self, instant):
@@ -504,3 +508,41 @@ def test_by_default_rows_are_written_through_the_handler_in_late_mode():
 
     c = lc.LateQueueConsumer(Inbox([]), lock_pool=None, ops=None, gate=Gate())
     assert c._process.func is process_entities and c._process.keywords == {"late": True}
+
+
+# --- nothing new is decompressed while something is left to repair (I2) -------------------
+
+
+def test_a_chunk_left_decompressed_is_compressed_first_next_window_and_no_week_starts_until_it_is():
+    c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16), results={("compress", ME): "lock_timeout"})
+    assert once(c) == 1
+    assert ops.ops() == [("decompress", EV), ("decompress", ME), ("compress", EV), ("compress", ME)]
+    inbox.rows = [row(2, "F")]
+    clock.now = at(11, 16)
+    assert once(c) == 0  # ME still left: compressed again, fails again, no week decompressed
+    assert ops.ops()[4:] == [("compress", ME)]
+    clock.advance(60)
+    assert once(c) == 0 and ops.ops()[5:] == []  # same window: still nothing new
+    ops.results = {}
+    clock.now = at(12, 16)
+    assert once(c) == 1
+    assert ops.ops()[5:] == [("compress", ME), ("decompress", EV), ("decompress", ME), ("compress", EV), ("compress", ME)]
+
+
+def test_a_repair_that_fails_starts_no_week_in_that_window():
+    c, inbox, ops, proc, _ = make([row(1, "E")], at(10, 16), repairs=[("compress", EV)],
+                                  results={("compress", EV): "error"})
+    assert once(c) == 0
+    assert ops.ops() == [("compress", EV)] and proc.written == [] and inbox.calls == []
+
+
+def test_a_failed_catalog_read_starts_no_week_and_the_next_pass_reads_it_again_first():
+    c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16))
+    ops.repair_raises = RuntimeError("catalog unavailable")
+    with pytest.raises(RuntimeError):
+        once(c)
+    assert ops.ops() == []
+    ops.repair_raises = None
+    clock.advance(30)
+    assert once(c) == 1
+    assert len(ops.repair_reads) == 2
