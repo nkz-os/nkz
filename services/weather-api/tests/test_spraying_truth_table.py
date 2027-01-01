@@ -108,8 +108,8 @@ def test_an_unknown_wind_is_not_a_calm_for_the_inversion():
     assert out["inversion_risk"] is False and out["semaphores"]["spraying"] == "unknown"
 
 
-def _sensor(name, payload):
-    return {"external_id": name, "name": name, "distance_m": 9.0, "observed_at": None, "payload": payload}
+def _sensor(name, payload, at=NOW.isoformat()):
+    return {"external_id": name, "name": name, "distance_m": 9.0, "observed_at": at, "payload": payload}
 
 
 @pytest.mark.parametrize("count", [1, 2])
@@ -133,3 +133,11 @@ def test_a_sensor_at_zero_degrees_is_read():
 def test_soil_moisture_under_any_of_its_names():
     out = _run(sensor=_sensor("s", {"measurements": {"soilMoistureVwc": 0.2}}))
     assert out["metrics"]["soil_moisture"] == 0.2
+
+
+def test_an_old_or_impossible_sensor_value_does_not_replace_the_known_wind():
+    old = (NOW - timedelta(days=60)).isoformat()
+    for sensor in (_sensor("s", {"wind_speed": 0.5}, at=old), _sensor("s", {"wind_speed": -1})):
+        out = _run(sensor=sensor, wind_speed_ms=8.0)
+        assert out["weather"]["wind_speed"] == 8.0
+        assert out["semaphores"]["spraying"] == "not_suitable"

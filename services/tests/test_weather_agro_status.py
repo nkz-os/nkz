@@ -73,7 +73,7 @@ def make_sensor(payload):
         "external_id": "sensor-1",
         "name": "Estación parcela",
         "distance_m": 250.0,
-        "observed_at": "2026-06-11T10:00:00Z",
+        "observed_at": datetime.now(timezone.utc).isoformat(),
         "payload": dict(payload),
     }
 

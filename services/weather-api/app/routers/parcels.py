@@ -906,6 +906,11 @@ def _read_latest_weather(cur, tenant_id: str, parcel_id: str) -> dict:
     )
 
 
+def _utc_day(at: datetime):
+    """Day label of a closed day, whatever the time zone of the database session."""
+    return at.astimezone(timezone.utc).date()
+
+
 def _read_closed_days(cur, tenant_id: str, parcel_id: str) -> list:
     """Three closed days (UTC day label) for water balance aggregation.
 
@@ -941,7 +946,7 @@ def _read_closed_days(cur, tenant_id: str, parcel_id: str) -> list:
     )
     seen_days = set()
     for r in cur.fetchall():
-        day = r["observed_at"].date() if hasattr(r["observed_at"], "date") else None
+        day = _utc_day(r["observed_at"])
         if day in seen_days:
             continue  # one record per day, latest wins
         seen_days.add(day)
@@ -954,7 +959,7 @@ def _read_closed_days(cur, tenant_id: str, parcel_id: str) -> list:
     last = today.date() - timedelta(days=1)
     if last not in seen_days:
         last -= timedelta(days=1)
-    return [d for d in weather_3d if timedelta(0) <= last - d["observed_at"].date() < timedelta(days=3)]
+    return [d for d in weather_3d if timedelta(0) <= last - _utc_day(d["observed_at"]) < timedelta(days=3)]
 
 
 @router.get("/parcel/{parcel_id}/agro-status")

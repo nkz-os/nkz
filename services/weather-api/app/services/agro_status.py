@@ -429,7 +429,9 @@ def calculate_agro_status(
 
     if sensor_data and sensor_data.get("payload"):
         payload = sensor_data["payload"]
-        # A value the sensor does not carry never replaces the one that is known.
+        # A value that the sensor does not carry, that is impossible or that is old never
+        # replaces the one that is known.
+        recent = _is_recent(sensor_data.get("observed_at"))
         for field, keys in (
             ("temperature", ("temperature", "temp")),
             ("humidity", ("humidity",)),
@@ -437,8 +439,9 @@ def calculate_agro_status(
             ("wind_direction", ("wind_direction",)),
             ("pressure", ("pressure",)),
         ):
-            value = next((payload[k] for k in keys if payload.get(k) is not None), None)
-            if value is not None:
+            limits = _POSSIBLE.get(field, (-math.inf,))
+            value = next((v for k in keys if (v := _number(payload.get(k), *limits)) is not None), None)
+            if recent and value is not None:
                 fused[field] = value
                 fused["sources"][field] = "SENSOR_REAL"
         fused["source_confidence"] = "SENSOR_REAL"
@@ -467,7 +470,7 @@ def calculate_agro_status(
 
     # Last day of the balance: not always yesterday, which is closed some hours into today.
     last_day = max((d["observed_at"] for d in weather_3d or [] if d.get("observed_at")), default=None)
-    balance_until = last_day.date().isoformat() if last_day and fused["water_balance"] is not None else None
+    balance_until = last_day.astimezone(timezone.utc).date().isoformat() if last_day and fused["water_balance"] is not None else None
 
     # 5. Calculate Delta-T
     delta_t = None
