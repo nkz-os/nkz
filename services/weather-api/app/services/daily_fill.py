@@ -211,8 +211,8 @@ def fetch_open_meteo_daily(
 
 
 
-def _hours_below_zero(hourly: Dict[str, list], key: str) -> Dict[str, Optional[float]]:
-    """Hours with T <= 0 degC per local day; None when the day's hours are incomplete."""
+def _whole_days(hourly: Dict[str, list], key: str) -> Dict[str, Optional[List[float]]]:
+    """Hourly values of each local day; None when the day's hours are incomplete."""
     times, col = hourly.get("time"), hourly.get(key)
     if not isinstance(times, list) or not isinstance(col, list):
         return {}
@@ -221,7 +221,7 @@ def _hours_below_zero(hourly: Dict[str, list], key: str) -> Dict[str, Optional[f
         if isinstance(t, str):
             per_day.setdefault(t[:10], []).append(_num(v))
     return {
-        day: (float(sum(1 for v in vals if v <= 0)) if len(vals) >= _HOURS_MIN_FOR_DAY and None not in vals else None)
+        day: (vals if len(vals) >= _HOURS_MIN_FOR_DAY and None not in vals else None)
         for day, vals in per_day.items()
     }
 
@@ -279,12 +279,13 @@ def fetch_open_meteo_forecast(
         local_dt = now + timedelta(seconds=_num(offset))
         local_today = local_dt.date().isoformat()
         local_now = local_dt.strftime("%Y-%m-%dT%H:%M")
-        frost_hours = _hours_below_zero(hourly, f"temperature_2m_{_AUTO}")
+        temps = _whole_days(hourly, f"temperature_2m_{_AUTO}")
         out: Dict[str, Dict[str, Any]] = {}
         for i, day in enumerate(daily["time"]):
             col = lambda name, model=_AUTO: _at(daily, f"{name}_{model}", i)  # noqa: E731
             wind10 = col("wind_speed_10m_mean")
             tmin, tmin_ecmwf = col("temperature_2m_min"), col("temperature_2m_min", _ECMWF)
+            hours = temps.get(day)
             rec: Dict[str, Any] = {
                 "tmin_c": tmin,
                 "tmax_c": col("temperature_2m_max"),
@@ -293,7 +294,8 @@ def fetch_open_meteo_forecast(
                 "radiation_mj_m2": col("shortwave_radiation_sum"),
                 "vapour_pressure_kpa": _vapour_pressure_kpa(col("dew_point_2m_mean")),
                 "wind2m_ms": round(wind10 * WIND_10M_TO_2M, 3) if wind10 is not None else None,
-                "hours_below_zero": frost_hours.get(day),
+                "hours_below_zero": float(sum(1 for v in hours if v <= 0)) if hours else None,
+                "tmean_c": round(sum(hours) / len(hours), 2) if hours else None,
                 "tmin_coldest_c": min(tmin, tmin_ecmwf) if tmin is not None and tmin_ecmwf is not None else None,
             }
             if any(v is not None for v in rec.values()):

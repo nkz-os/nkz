@@ -1,6 +1,7 @@
 """Fill plan by window, Open-Meteo mapping, and failure → nothing filled."""
 import os, sys
 from datetime import date, datetime, timezone
+import pytest
 from unittest.mock import MagicMock, patch
 _TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 _SVC_DIR = os.path.normpath(os.path.join(_TEST_DIR, ".."))
@@ -166,6 +167,32 @@ def test_hours_below_zero_is_null_when_a_day_has_missing_hours():
     out, _ = _forecast(_forecast_payload(hourly=hourly))
     assert out["days"]["2026-11-06"]["hours_below_zero"] is None
     assert out["days"]["2026-11-07"]["hours_below_zero"] == 0.0
+
+
+def test_mean_temperature_is_the_mean_of_the_hours_of_the_day():
+    day = [0.0] * 18 + [12.0] * 6  # (min + max) / 2 would be 6
+    out, get = _forecast(_forecast_payload(hourly=day + [5.0] * 48))
+    assert out["days"]["2026-11-05"]["tmean_c"] == 3.0
+    assert out["days"]["2026-11-06"]["tmean_c"] == 5.0
+    assert get.call_count == 1  # no extra request
+
+
+def test_mean_temperature_is_null_when_a_day_has_missing_hours():
+    hourly = [5.0] * 72
+    hourly[30] = None
+    out, _ = _forecast(_forecast_payload(hourly=hourly))
+    assert out["days"]["2026-11-06"]["tmean_c"] is None
+    assert out["days"]["2026-11-06"]["tmin_c"] == AUTO_TMIN
+    assert out["days"]["2026-11-07"]["tmean_c"] == 5.0
+
+
+@pytest.mark.parametrize("n,expected", [(22, None), (23, 5.0), (25, 5.0)])
+def test_mean_temperature_on_short_and_long_days(n, expected):
+    payload = _forecast_payload()
+    payload["hourly"] = {"time": [f"2026-11-05T{min(h, 23):02d}:00" for h in range(n)],
+                         "temperature_2m_best_match": [5.0] * n}
+    out, _ = _forecast(payload)
+    assert out["days"]["2026-11-05"]["tmean_c"] == expected
 
 
 def test_fetch_forecast_failure_returns_empty():
@@ -370,9 +397,9 @@ def test_forecast_days_are_unchanged_and_use_a_single_elevated_call():
     assert get.call_count == 1 and get.call_args.kwargs["params"]["elevation"] == 300.0
     assert out == {
         "days": {
-            "2026-11-05": {**_FORECAST_SNAPSHOT_DAY, "hours_below_zero": 0.0, "kind": "running"},
-            "2026-11-06": {**_FORECAST_SNAPSHOT_DAY, "hours_below_zero": 1.0, "kind": "forecast"},
-            "2026-11-07": {**_FORECAST_SNAPSHOT_DAY, "hours_below_zero": 0.0, "kind": "forecast"},
+            "2026-11-05": {**_FORECAST_SNAPSHOT_DAY, "hours_below_zero": 0.0, "tmean_c": 5.0, "kind": "running"},
+            "2026-11-06": {**_FORECAST_SNAPSHOT_DAY, "hours_below_zero": 1.0, "tmean_c": 4.75, "kind": "forecast"},
+            "2026-11-07": {**_FORECAST_SNAPSHOT_DAY, "hours_below_zero": 0.0, "tmean_c": 5.0, "kind": "forecast"},
         },
         "issued_at": "2026-11-04T23:30:00+00:00", "local_now": "2026-11-05T00:30", "local_today": "2026-11-05",
     }
