@@ -25,6 +25,7 @@ vi.mock('@/components/EntityWizard', () => ({
 }));
 
 import { isCreatableType } from '@/components/EntityWizard/entityTypes';
+import { wizardStartFor } from '@/components/EntityWizard/parcelEntry';
 import { clearApiCache } from '@/services/api';
 import { Sensors } from '../Sensors';
 
@@ -169,14 +170,15 @@ describe('Sensors page', () => {
     expect(screen.getByText('Probe a', { selector: 'td *' })).toBeTruthy();
   });
 
-  it('opens the wizard on a type it can create', async () => {
+  it('sends a new sensor to the 3D map, which opens the wizard on a type it can create', async () => {
     held = [device('a')];
     await show('Probe a');
     fireEvent.click(screen.getByText('sensors.new_sensor'));
-    const { isOpen, initialEntityType } = wizard.mock.lastCall![0];
-    expect(isOpen).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/entities?new=device&from=sensors');
+    const { initialEntityType, skipTypeStep } = wizardStartFor({ kind: 'device' });
     expect(initialEntityType).toBe('Device');
-    expect(isCreatableType(initialEntityType)).toBe(true);
+    expect(skipTypeStep).toBe(false);
+    expect(isCreatableType(initialEntityType!)).toBe(true);
   });
 
   it.each([['an error', new Error('down')], ['an unexpected answer', { error: 'x' }]])(

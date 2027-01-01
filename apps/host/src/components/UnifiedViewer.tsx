@@ -17,7 +17,7 @@ import { MapToolbar } from '@/components/viewer/MapToolbar';
 import { MapDrawingOverlay } from '@/components/viewer/MapDrawingOverlay';
 import { ParcelForm } from '@/components/parcels/ParcelForm';
 import { useViewer } from '@/context/ViewerContext';
-import { ENTITY_CREATOR_ROLES } from '@/components/EntityWizard/parcelEntry';
+import { DEVICE_CREATOR_ROLES, ENTITY_CREATOR_ROLES, wizardStartFor } from '@/components/EntityWizard/parcelEntry';
 import { useNewParcelRequest } from '@/components/EntityWizard/useNewParcelRequest';
 import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, bottomBarInsets, useScreenMatches } from '@/context/viewerPanels';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
@@ -182,7 +182,10 @@ const UnifiedViewerInner: React.FC = () => {
     const [_isLoading, setIsLoading] = useState(true);
     const [isWizardOpen, setIsWizardOpen] = useState(false);
     // A new parcel asked for from another screen: the wizard opens on its outline step.
-    const { request: newParcel, created: newParcelCreated, closed: newParcelClosed } = useNewParcelRequest(hasAnyRole(ENTITY_CREATOR_ROLES));
+    // A new sensor asked for from the Sensors page: its own wizard, unchanged, with this map to place it on.
+    const { request: newParcel, created: newParcelCreated, closed: newParcelClosed } = useNewParcelRequest(
+        hasAnyRole(ENTITY_CREATOR_ROLES), hasAnyRole(DEVICE_CREATOR_ROLES),
+    );
     useEffect(() => { if (newParcel) setIsWizardOpen(true); }, [newParcel]);
     // The drawing mode lives above this page: leaving the map mid-drawing must not carry it along.
     useEffect(() => () => cancelDrawing(), [cancelDrawing]);
@@ -795,8 +798,7 @@ const UnifiedViewerInner: React.FC = () => {
             {/* Entity Wizard Modal */}
             <EntityWizard
                 isOpen={isWizardOpen}
-                initialEntityType={newParcel ? 'AgriParcel' : undefined}
-                skipTypeStep={newParcel !== null}
+                {...wizardStartFor(newParcel)}
                 onClose={() => {
                     // Nothing half drawn stays on the map, and a person sent here goes back where they came from.
                     // (unless they created the parcel: then they stay on the map, where it now is).

@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { useI18n } from '@/context/I18nContext';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import api from '@/services/api';
-import { EntityWizard } from '@/components/EntityWizard';
+import { newDevicePath } from '@/components/EntityWizard/parcelEntry';
 import { DeleteConfirmationModal } from '@/components/AssetManager/DeleteConfirmationModal';
 import { useEntityDependencies } from '@/hooks/useEntityDependencies';
 import { useToastContext } from '@/context/ToastContext';
@@ -93,8 +93,8 @@ export const Sensors: React.FC = () => {
   const [page, setPage] = useState(0);
   const pageSize = 25;
 
-  // Wizard state
-  const [showWizard, setShowWizard] = useState(false);
+  // A sensor is placed on the 3D map, over its aerial imagery: its wizard opens there.
+  const addSensor = () => navigate(newDevicePath('sensors'));
 
   // Search state
   const [searchTerm, setSearchTerm] = useState('');
@@ -322,7 +322,7 @@ export const Sensors: React.FC = () => {
           </Button>
           {canEdit && (
             <Button
-              onClick={() => setShowWizard(true)}
+              onClick={addSensor}
               className="px-4 py-2.5 bg-nkz-accent-base text-nkz-text-on-accent rounded-xl hover:bg-nkz-accent-strong transition flex items-center gap-2 shadow-lg font-medium"
             >
               <Plus className="w-5 h-5" />
@@ -457,7 +457,7 @@ export const Sensors: React.FC = () => {
                     </p>
                     {canEdit && (
                       <Button
-                        onClick={() => setShowWizard(true)}
+                        onClick={addSensor}
                         className="mt-4 px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition text-sm font-medium inline-flex items-center gap-2"
                       >
                         <Plus className="w-4 h-4" />
@@ -651,16 +651,6 @@ export const Sensors: React.FC = () => {
         </div>
       </div>
 
-      {/* Entity Wizard (Unified Creation Flow) */}
-      <EntityWizard
-        isOpen={showWizard}
-        onClose={() => setShowWizard(false)}
-        onSuccess={() => {
-          // A new sensor hangs from a datalogger: both lists are read again.
-          loadAll();
-        }}
-        initialEntityType="Device"
-      />
       
       {/* Delete Confirmation Modal */}
       {deleteModal && (
