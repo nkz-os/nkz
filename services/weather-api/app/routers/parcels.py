@@ -548,11 +548,11 @@ def get_parcel_weather(
                 )
                 wo_resp.raise_for_status()
                 wo_data = wo_resp.json()
+                if not isinstance(wo_data, list):
+                    raise ValueError("not a list of entities")
             except (requests.exceptions.RequestException, ValueError) as e:
                 logger.error("Weather read from the broker failed: %s", type(e).__name__)
                 return unavailable("Parcel weather temporarily unavailable")
-            if isinstance(wo_data, dict):
-                wo_data = [wo_data]
             # Skip the closed-day series entity (dailySummary true, #1043): it
             # is not the current-conditions station. The "-daily" id suffix
             # stays as a legacy guard only.

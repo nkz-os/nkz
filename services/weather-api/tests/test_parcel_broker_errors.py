@@ -108,7 +108,8 @@ def _not_json():
 
 
 @pytest.mark.parametrize("second", [
-    requests.exceptions.ReadTimeout("x"), requests.exceptions.ConnectionError("x"), _answer(500), _not_json()])
+    requests.exceptions.ReadTimeout("x"), requests.exceptions.ConnectionError("x"), _answer(500), _not_json(),
+    _answer(200, {}), _answer(200, "x"), _answer(200, 0)])
 def test_the_weather_read_of_the_broker_is_503_too(monkeypatch, client, second):
     _broker(monkeypatch, _answer(200, PARCEL), second)
     _is_unavailable(client.get(ROUTES[0]))
