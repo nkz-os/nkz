@@ -269,6 +269,7 @@ def classify_spraying(
     inversion_risk: bool,
     sensitivity: str,
     recent: bool,
+    inversion_known: bool = True,
 ) -> tuple[str, Optional[str]]:
     """Spraying state and its reason.
 
@@ -299,6 +300,8 @@ def classify_spraying(
     ):
         if value is None:
             return "unknown", reason
+    if not inversion_known:
+        return "unknown", "no_inversion_data"
     if not recent:
         return "unknown", "old_reading"
     if not (wind_kmh < 15 and 2 <= delta_t <= 8):
@@ -378,8 +381,10 @@ def calculate_agro_status(
             raw_temperature = corrected.get("temp_avg", raw_temperature)
             raw_humidity = corrected.get("humidity_avg", raw_humidity)
             # Also update the weather_observation dict so downstream uses corrected values
+            # (the raster values are already at the parcel).
+            raster = weather_observation.get("_weather_map_fields") or ()
             weather_observation.update(
-                {k: v for k, v in corrected.items() if k in weather_observation}
+                {k: v for k, v in corrected.items() if k in weather_observation and k not in raster}
             )
             downscaling_applied = True
 
@@ -505,10 +510,16 @@ def calculate_agro_status(
         delta_t_daynight = temp_current - temp_min_24h
         if delta_t_daynight > 15 and wind_speed_kmh < 5:
             inversion_risk = True
+    # With the raster not read, a calm could hide an inversion; no raster at all is not a failure.
+    inversion_known = not (
+        weather_observation.get("_weather_map_failed")
+        and temp_min_24h is None and wind_speed_kmh is not None and wind_speed_kmh < 5
+    )
 
     semaphores["spraying"], spraying_reason = classify_spraying(
         wind_speed_kmh, wind_gusts_kmh, delta_t, precip, rain_forecast, precip_prob,
         inversion_risk, crop_sensitivity, _is_recent(weather_observation.get("observed_at")),
+        inversion_known,
     )
     spraying_missing = [
         name

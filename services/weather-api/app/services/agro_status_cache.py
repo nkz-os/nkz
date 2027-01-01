@@ -65,12 +65,14 @@ class AgroStatusCache:
             )
             return None
 
-    def set(self, tenant_id: str, parcel_id: str, payload: dict) -> bool:
+    def set(self, tenant_id: str, parcel_id: str, payload: dict, max_ttl_s: Optional[int] = None) -> bool:
+        """Keep the answer; ``max_ttl_s`` shortens it for one that lacks something."""
         if not self.enabled:
             return False
         try:
             encoded = json.dumps(jsonable_encoder(payload), separators=(",", ":"))
-            self._client.setex(cache_key(tenant_id, parcel_id), self.ttl_s, encoded)
+            ttl_s = self.ttl_s if max_ttl_s is None else min(self.ttl_s, max_ttl_s)
+            self._client.setex(cache_key(tenant_id, parcel_id), ttl_s, encoded)
             return True
         except Exception as exc:  # noqa: BLE001 — fail-open
             logger.warning(

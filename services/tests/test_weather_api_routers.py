@@ -246,10 +246,10 @@ class TestAgroStatusEndpoint:
 
     def test_happy_path_with_db_weather(self):
         script = [
-            [],  # sensors near parcel → none
             LIVE_ROW,  # latest live WeatherObserved row of the parcel
             [{"measurements": {"precipitation": 2.0, "et0": 1.0},
               "observed_at": NOW}],  # closed-day rows
+            [],  # sensors near parcel → none
         ]
         with patch("app.routers.parcels.requests.get",
                    side_effect=orion_router(parcel=PARCEL_ENTITY)), \
@@ -714,12 +714,12 @@ class TestAgroStatusTelemetrySource:
 
     def test_queries_only_parcel_own_telemetry_series(self):
         executed = []
-        r = self._get([[], LIVE_ROW, []], executed)
+        r = self._get([LIVE_ROW, [], []], executed)
         assert r.status_code == 200
         sql = " ".join(q for q, _ in executed)
         assert "weather_observations" not in sql
-        live_q, live_p = executed[1]
-        daily_q, daily_p = executed[2]
+        live_q, live_p = executed[0]
+        daily_q, daily_p = executed[1]
         assert "telemetry_events" in live_q and "telemetry_events" in daily_q
         assert live_p[0] == "test-tenant"
         assert "https://saref.etsi.org/saref4agri/WeatherObserved" in live_p
@@ -737,14 +737,14 @@ class TestAgroStatusTelemetrySource:
             return _re.fullmatch(rx, value) is not None
 
         executed = []
-        self._get([[], LIVE_ROW, []], executed)
-        live_pat, daily_pat = executed[1][1][-1], executed[2][1][-3]
+        self._get([LIVE_ROW, [], []], executed)
+        live_pat, daily_pat = executed[0][1][-1], executed[1][1][-3]
         live_id = "urn:ngsi-ld:WeatherObserved:test-tenant:parcel-p1"
         assert like(live_pat, live_id) and not like(live_pat, live_id + "-daily")
         assert like(daily_pat, live_id + "-daily") and not like(daily_pat, live_id)
 
     def test_missing_daily_rows_are_not_filled_with_zero(self):
-        r = self._get([[], LIVE_ROW, []], [])
+        r = self._get([LIVE_ROW, [], []], [])
         w = r.json()["weather"]
         assert w["temperature"] == 22.0
         assert w["eto_3d"] is None
@@ -755,7 +755,7 @@ class TestAgroStatusTelemetrySource:
             {"observed_at": NOW, "measurements": {"precipitation": 3.0, "et0": 2.0}},
             {"observed_at": NOW - timedelta(days=1), "measurements": {"precipitation": 1.0}},
         ]
-        r = self._get([[], LIVE_ROW, daily], [])
+        r = self._get([LIVE_ROW, daily, []], [])
         w = r.json()["weather"]
         assert w["precipitation_3d"] is None
         assert w["eto_3d"] is None
@@ -763,7 +763,7 @@ class TestAgroStatusTelemetrySource:
 
     def test_live_row_without_measurement_stays_none(self):
         row = {"observed_at": NOW, "measurements": {"airTemperature": 18.0}}
-        r = self._get([[], row, []], [])
+        r = self._get([row, [], []], [])
         w = r.json()["weather"]
         assert w["temperature"] == 18.0
         assert w["humidity"] is None

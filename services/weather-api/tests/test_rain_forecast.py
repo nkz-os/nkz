@@ -23,19 +23,23 @@ from app.services import rain_forecast as rf  # noqa: E402
 def point(monkeypatch):
     """ask(tenant, altitude, timeout), the clock and the answers of the provider."""
     clock, asked, answers = [1000.0], [], []
+    local_now = ["2026-07-07T12:00"]
 
     def fetch(lat, lon, altitude, days, http_get, timeout):
         asked.append((lat, lon, altitude, days, timeout))
         rain = answers.pop(0)
+        if callable(rain):
+            rain = rain()
         if rain is None:
             return {}
-        return {"local_today": "2026-07-07", "days": {"2026-07-07": {"precip_mm": rain}, "2026-07-08": {"precip_mm": 99.0}}}
+        return {"local_today": "2026-07-07", "local_now": local_now[0], "days": {"2026-07-07": {"precip_mm": rain}, "2026-07-08": {"precip_mm": 99.0}}}
 
     monkeypatch.setattr(rf, "_kept", {})
     monkeypatch.setattr(rf, "_monotonic", lambda: clock[0])
     monkeypatch.setattr(rf, "fetch_open_meteo_forecast", fetch)
 
-    def ask(tenant="tenant-a", altitude=450.0, timeout=5):
+    def ask(tenant="tenant-a", altitude=450.0, timeout=(2, 5), at=None):
+        local_now[0] = at or local_now[0]
         return rf.rain_forecast_today(tenant, 42.8, -1.6, altitude, None, timeout)
 
     return ask, clock, asked, answers
@@ -65,6 +69,43 @@ def test_without_time_only_a_kept_value_answers_and_nothing_is_kept(point):
     answers += [1.5]
     ask()
     assert ask(timeout=None) == 1.5
+
+
+def test_what_was_read_before_midnight_does_not_reach_the_next_day(point):
+    ask, clock, _, answers = point
+    answers += [0.0, 20.0]
+    assert ask(at="2026-07-07T23:55") == 0.0
+    clock[0] += 299
+    assert ask() == 0.0
+    clock[0] += 2
+    assert ask(at="2026-07-07T12:00") == 20.0
+
+
+def test_a_failure_without_its_whole_time_is_not_kept(point):
+    ask, _, asked, answers = point
+    answers += [None, 2.0]
+    assert ask(timeout=(0.3, 0.3)) is None
+    assert ask() == 2.0 and len(asked) == 2
+
+
+def test_a_late_failure_does_not_erase_what_another_request_read(point):
+    ask, _, _, answers = point
+
+    def meanwhile():
+        answers.insert(0, 4.0)
+        assert ask() == 4.0
+        return None
+
+    answers += [meanwhile]
+    assert ask() == 4.0
+    assert ask(timeout=None) == 4.0
+
+
+@pytest.mark.parametrize("bad", [-1.0, float("nan"), float("inf")])
+def test_an_impossible_amount_was_not_read(point, bad):
+    ask, _, _, answers = point
+    answers += [bad]
+    assert ask() is None
 
 
 def test_what_has_expired_is_dropped(point):

@@ -53,12 +53,12 @@ def ask(monkeypatch):
 
         cache = MagicMock()
         cache.get.return_value = None
-        cache.set.side_effect = lambda *a: seen["cached"].append(a)
+        cache.set.side_effect = lambda tenant, parcel, body, max_ttl_s: seen["cached"].append(max_ttl_s)
         monkeypatch.setattr(parcels, "get_agro_status_cache", lambda: cache)
         monkeypatch.setattr(parcels.requests, "get", get)
         monkeypatch.setattr(parcels, "_orion_headers", lambda t: {})
         monkeypatch.setattr(parcels, "_orion_query_headers", lambda t: {})
-        monkeypatch.setattr(parcels, "_fetch_weather_map_stats", lambda p, t, limit: raster or {})
+        monkeypatch.setattr(parcels, "_fetch_weather_map_stats", lambda p, t, limit: None if raster == "down" else raster or {})
         monkeypatch.setattr(parcels, "_persist_agro_status_to_orion", lambda *a: seen["saved"].append(a))
         monkeypatch.setattr(parcels, "get_db_connection", connection)
         monkeypatch.setattr(parcels, "_read_nearby_sensors", lambda *a: give(sensors))
@@ -156,10 +156,70 @@ def test_nothing_is_asked_of_the_provider_without_weather(ask):
     assert ask()[1]["asked"] == []
 
 
-def test_the_raster_temperature_does_not_replace_the_reading(ask):
-    body, _ = ask(SPRAYABLE, DAYS, raster={"temp_avg": 3.0, "temp_min": 1.0})
+def test_the_raster_leaves_the_reading_alone(ask):
+    body, _ = ask(SPRAYABLE, DAYS, raster={"temp_min": 1.0})
     assert body["weather"]["temperature"] == 18.5
     assert body["weather"]["sources"]["temperature"] == "WEATHER-OBS"
+
+
+CALM = {**SPRAYABLE, "wind_speed_ms": 1.0, "humidity_avg": 55.0}
+
+
+@pytest.mark.parametrize("raster, expected", [
+    ({"temp_min": 1.0}, ("not_suitable", "inversion_risk")),
+    ("down", ("unknown", "no_inversion_data")),  # a calm that could hide an inversion
+    (None, ("optimal", None)),                   # there is no raster: nothing was lost
+])
+def test_a_raster_not_read_does_not_allow_in_a_calm(ask, raster, expected):
+    body, seen = ask(CALM, DAYS, raster=raster)
+    assert (body["semaphores"]["spraying"], body["metrics"]["spraying_reason"]) == expected
+    assert body["raster_status"] == ("unavailable" if raster == "down" else "ok" if raster else "no_data")
+    assert seen["cached"] == [parcels.AGRO_KEEP_WITHOUT_RASTER_S if raster == "down" else None]
+    assert len(seen["saved"]) == (0 if raster == "down" else 1)
+
+
+def test_without_the_raster_a_wind_still_allows(ask):
+    body, _ = ask(SPRAYABLE, DAYS, raster="down")
+    assert body["semaphores"]["spraying"] == "optimal"
+
+
+@pytest.mark.parametrize("missing", [{"rain": None}, {"raster": "down"}])
+def test_a_known_prohibition_is_saved_though_something_was_not_read(ask, missing):
+    _, seen = ask({**SPRAYABLE, "wind_speed_ms": 10.0}, DAYS, **missing)
+    assert len(seen["saved"]) == 1
+
+
+def test_each_read_has_its_status(ask):
+    body, _ = ask(LATEST, DAYS)
+    assert [body[f"{x}_status"] for x in ("soil", "raster", "sensors")] == ["no_data"] * 3
+    body, _ = ask(LATEST, DAYS, soil=(503, {}), raster="down", sensors=FAIL)
+    assert [body[f"{x}_status"] for x in ("soil", "raster", "sensors")] == ["unavailable"] * 3
+    assert body["metrics"]["workability_reason"] is None  # the status says it, not the reason
+
+
+def test_raster_values_are_not_shifted_to_the_parcel_twice(ask):
+    at = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    far = {**OBSERVED, "dateObserved": {"value": {"@type": "DateTime", "@value": at}},
+           "stationElevation": {"type": "Property", "value": 1200.0},
+           "windSpeed": {"type": "Property", "value": 1.0}}
+    seen = {}
+    real = parcels.calculate_agro_status
+
+    def spy(**k):
+        out = real(**k)
+        seen.update(k["weather_observation"])
+        return out
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(parcels, "calculate_agro_status", spy)
+        body, _ = ask(FAIL, broker=(200, [far]), raster={"temp_min": 2.0})
+    assert seen["temp_min"] == 2.0 and body["weather"]["temperature"] != 15.0
+
+
+def test_nothing_is_kept_when_there_is_no_time_left_to_save(ask, monkeypatch):
+    monkeypatch.setattr(parcels, "_step_timeout", lambda deadline, limit: None if limit == 3 else (1, limit))
+    _, seen = ask(SPRAYABLE, DAYS)
+    assert seen["saved"] == seen["cached"] == []
 
 
 def test_a_reading_without_rain_is_not_zero(ask):
