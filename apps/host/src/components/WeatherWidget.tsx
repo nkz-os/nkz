@@ -13,6 +13,7 @@ import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
+import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
 import { Button, Input } from '@nekazari/ui-kit';
@@ -130,13 +131,11 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const parcelRequest = useRef(0);
   const [showParcelSearch, setShowParcelSearch] = useState(false);
   const [parcelSearchTerm, setParcelSearchTerm] = useState('');
-  const [localParcelId, setLocalParcelId] = useState<string | undefined>(undefined);
-  const [localParcelName, setLocalParcelName] = useState<string | null>(null);
   
   // Determine which location to use (priority: prop > tenant home location)
   const effectiveMunicipalityCode = municipalityCode || homeLocation?.municipalityCode;
   // The parcel a person chose on this page is the page's: both cards show the same one.
-  const effectiveParcelId = parcelId || chosenParcel || localParcelId;
+  const { id: effectiveParcelId, name: parcelName } = pageParcel(parcels, chosenParcel, parcelId);
 
   // Fetch parcels on mount + auto-select first if none selected
   const loadParcels = useCallback(async () => {
@@ -166,16 +165,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   }, [loadParcels, version]);
 
   // Auto-select first parcel if none selected and parcels are loaded
+  const firstParcel = parcels[0];
   useEffect(() => {
-    if (parcels.length > 0 && !parcelId && !localParcelId) {
-      const first = parcels[0];
-      setLocalParcelId(first.id);
-      setLocalParcelName(first.name);
-      if (onParcelSelect) {
-        onParcelSelect(first.id, first.name);
-      }
-    }
-  }, [parcels, parcelId, localParcelId, onParcelSelect]);
+    if (firstParcel && !parcelId && !chosenParcel) onParcelSelect?.(firstParcel.id, firstParcel.name);
+  }, [firstParcel, parcelId, chosenParcel, onParcelSelect]);
 
   useEffect(() => {
     if (!onCurrentChange) return;
@@ -199,6 +192,14 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
   // Load weather data (parcel priority > municipality)
   useEffect(() => {
+    // Another place: its name is already on the card, so the previous reading and its alerts go at once.
+    const place = effectiveParcelId || effectiveMunicipalityCode;
+    if (place !== shownPlace.current) {
+      shownPlace.current = place;
+      setWeatherData(null);
+      setForecast([]);
+      setAlerts([]);
+    }
     if (effectiveParcelId) {
       loadWeatherByParcel(effectiveParcelId);
     } else if (loadingParcels || parcels.length > 0) {
@@ -220,6 +221,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   // Each load takes a number; only the latest one may write. An answer that
   // arrives after a newer load started (another parcel, a retry) is dropped.
   const weatherRequest = useRef(0);
+  const shownPlace = useRef<string | undefined>(undefined);
   const isStale = (request: number) => request !== weatherRequest.current;
 
   // The service could not be asked: said as such, with nothing asked behind the person's back.
@@ -389,8 +391,6 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   };
 
   const handleParcelSelect = (id: string, name: string) => {
-    setLocalParcelId(id);
-    setLocalParcelName(name);
     reads.chooseParcel(id);
     setShowParcelSearch(false);
     setParcelSearchTerm('');
@@ -603,10 +603,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             <div>
               <h2 className="text-xl font-bold text-nkz-text-primary">{t('weather.widget_title')}</h2>
               <p className="text-sm text-nkz-text-secondary">
-                {localParcelName
-                  ? `${localParcelName}`
+                {parcelName
+                  ? parcelName
                   : selectedMunicipalityName || municipalityName || homeLocation?.name || t('weather.widget_subtitle_select')}
-                {!localParcelName && homeLocation?.municipalityCode ? ` (${homeLocation.municipalityCode})` : ''}
+                {!parcelName && homeLocation?.municipalityCode ? ` (${homeLocation.municipalityCode})` : ''}
               </p>
             </div>
           </div>

@@ -22,7 +22,8 @@ async function outcome(call: () => unknown, retryAfterOf: (e: unknown) => number
     body = await call();
   } catch (error) {
     if (isAccessAnswer(error)) return { state: 'no_access' };
-    if ((error as { response?: { status?: number } })?.response?.status === 404) return { state: 'empty', since: null, body: null };
+    if ((error as { response?: { status?: number } })?.response?.status === 404
+      || (error as { response?: { status?: number } })?.response?.status === 400) return { state: 'empty', since: null, body: null };
     return { state: 'failed', retryAfter: retryAfterOf(error), at: Date.now() };
   }
   const rows = rowsOf(body);

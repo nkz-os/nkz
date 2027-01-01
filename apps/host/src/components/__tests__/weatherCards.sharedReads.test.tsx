@@ -11,12 +11,13 @@ import { WeatherPageReadsProvider } from '@/hooks/WeatherPageReadsProvider';
 
 const get = vi.hoisted(() => vi.fn());
 const listParcels = vi.hoisted(() => vi.fn());
+const agroStatus = vi.hoisted(() => vi.fn());
 
 vi.mock('@/services/api', () => ({
   default: {
     get: (...args: unknown[]) => get(...args),
     listParcels: (...args: unknown[]) => listParcels(...args),
-    getParcelAgroStatus: () => Promise.resolve(null),
+    getParcelAgroStatus: (...args: unknown[]) => agroStatus(...args),
     getWeatherAlerts: () => Promise.resolve({ alerts: [], count: 0 }),
     searchMunicipalities: () => Promise.resolve([]),
   },
@@ -52,7 +53,7 @@ const settle = async () => { await act(async () => { await Promise.resolve(); aw
 
 beforeEach(() => {
   localStorage.clear();
-  [get, listParcels].forEach((mock) => { mock.mockReset(); });
+  [get, listParcels, agroStatus].forEach((mock) => { mock.mockReset(); });
   answers = {};
   get.mockImplementation((url: string) => {
     const answer = answers[url];
@@ -60,6 +61,7 @@ beforeEach(() => {
     try { return Promise.resolve({ data: answer() }); } catch (error) { return Promise.reject(error); }
   });
   listParcels.mockImplementation(() => Promise.resolve([]));
+  agroStatus.mockImplementation(() => Promise.resolve(null));
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -154,8 +156,11 @@ describe('a weather service that cannot be asked', () => {
   it('does not call a refusal of access a failure of the weather', async () => {
     answers[LATEST] = () => { throw httpError(403); };
     page({ municipalityCode: '00001' });
-    await settle(); await settle();
+    await waitFor(() => expect(asked(LATEST)).toBe(1));
+    await settle();
+    expect(screen.getByText('weather.no_data')).toBeTruthy();
     expect(screen.queryByText('weather.unavailable')).toBeNull();
+    expect(screen.queryByText('weather.no_recent_data')).toBeNull();
   });
 });
 
@@ -312,5 +317,77 @@ describe('a current reading whose history fails', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'retry' }, { timeout: 4000 }));
     await waitFor(() => expect(screen.queryByText('weather.history_unavailable')).toBeNull());
     expect(asked(LATEST)).toBe(1);
+  });
+});
+
+describe('choosing a parcel', () => {
+  const SOUTH = 'urn:ngsi-ld:AgriParcel:acme:p2';
+  const urlOf = (id: string) => `/api/weather/parcel/${encodeURIComponent(id)}`;
+  const two = [{ id: PARCEL, name: 'North' }, { id: SOUTH, name: 'South' }];
+  /** The card's own subtitle, not the entries of an open list. */
+  const names = (name: string) => screen.queryAllByText(name, { selector: 'p' }).length;
+  const chooseInPanel = (from: string, to: string) => {
+    fireEvent.click(screen.getByRole('button', { name: from }));
+    fireEvent.click(screen.getByRole('button', { name: to }));
+  };
+  const chooseInCard = (to: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'weather.change_parcel' }));
+    fireEvent.click(screen.getAllByRole('button', { name: to })[0]);
+  };
+
+  beforeEach(() => {
+    listParcels.mockImplementation(() => Promise.resolve(two));
+    answers[parcelUrl] = () => ({ observations: [row] });
+    answers[urlOf(SOUTH)] = () => ({ observations: [{ ...row, temp_avg: 22.5 }] });
+  });
+
+  it('in the panel moves the card: its name and its reading together', async () => {
+    page();
+    await screen.findAllByText(/11\.5/);
+    expect(names('North')).toBe(2);
+    chooseInPanel('North', 'South');
+    expect(names('North')).toBe(0);
+    expect(screen.queryByText(/11\.5/)).toBeNull();
+    await screen.findAllByText(/22\.5/);
+    expect(names('South')).toBe(2);
+  });
+
+  it('on a page that also gives a parcel, the last choice wins in both cards', async () => {
+    render(
+      <WeatherPageReadsProvider owner="acme:u1">
+        <WeatherWidget parcelId={PARCEL} /><WeatherAgroPanel parcelId={PARCEL} />
+      </WeatherPageReadsProvider>,
+    );
+    await screen.findAllByText(/11\.5/);
+    chooseInPanel('North', 'South');
+    await screen.findAllByText(/22\.5/);
+    expect(names('South')).toBe(2);
+    chooseInCard('North');
+    await screen.findAllByText(/11\.5/);
+    expect(names('North')).toBe(2);
+    expect(screen.queryByText(/22\.5/)).toBeNull();
+  });
+
+  it('drops the previous parcel\'s reading and field status when they arrive last', async () => {
+    let lateReading: (value: unknown) => void = () => {};
+    let lateStatus: (value: unknown) => void = () => {};
+    get.mockImplementation((url: string) => {
+      if (url === parcelUrl) return new Promise((resolve) => { const before = lateReading; lateReading = (v) => { before(v); resolve(v); }; });
+      return Promise.resolve({ data: url === urlOf(SOUTH) ? { observations: [{ ...row, temp_avg: 22.5 }] } : {} });
+    });
+    const status = (workability: string) => ({ semaphores: { spraying: 'optimal', workability, irrigation: 'satisfied' }, metrics: {} });
+    agroStatus.mockImplementation((id: string) => (id === SOUTH
+      ? Promise.resolve(status('optimal')) : new Promise((resolve) => { lateStatus = resolve; })));
+    page();
+    await waitFor(() => expect(names('North')).toBe(2));
+    await waitFor(() => expect(agroStatus).toHaveBeenCalledWith(PARCEL));
+    chooseInPanel('North', 'South');
+    await screen.findAllByText(/22\.5/);
+    await waitFor(() => expect(agroStatus).toHaveBeenCalledWith(SOUTH));
+    await settle();
+    const shown = document.body.textContent;
+    await act(async () => { lateReading({ data: { observations: [row] } }); lateStatus(status('too_wet')); });
+    await settle();
+    expect(document.body.textContent).toBe(shown);
   });
 });
