@@ -10,7 +10,7 @@ import { logger } from '@/utils/logger';
 import { useI18n } from '@/context/I18nContext';
 import { failureReason, type FailureReason } from '@/utils/requestFailure';
 import { decimalText } from '@/utils/format';
-import { figureName } from '@/utils/weatherNames';
+import { figureName, isComputedStation } from '@/utils/weatherNames';
 import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
 
 interface WeatherStationReading {
@@ -41,7 +41,7 @@ export const WeatherStationsList: React.FC = () => {
         const results: WeatherStationReading[] = stationsData.map((ws) => ({
           id: ws.id || '',
           name: ws.name || ws.id?.split(':')?.pop() || '',
-          computed: ws.computed === true,
+          computed: isComputedStation(ws.id),
           temperature: ws.readings?.temperature,
           humidity: ws.readings?.humidity,
           windSpeed: ws.readings?.windSpeed,

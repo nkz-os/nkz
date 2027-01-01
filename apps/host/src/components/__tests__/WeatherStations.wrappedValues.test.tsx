@@ -216,6 +216,11 @@ describe('weather stations: what the service writes for a parcel', () => {
     expect(screen.queryByText('weather.temperature')).not.toBeInTheDocument();
   });
 
+  it('adds no field of its own to the station: the viewer lists every field as a property', async () => {
+    serve(PARCEL_STATION);
+    expect(Object.keys((await api.listWeatherStations())[0]).sort()).toEqual(['id', 'location', 'name', 'readings', 'type']);
+  });
+
   it('a station that measures keeps the plain names', async () => {
     serve(WRAPPED);
     render(<WeatherStationsList />);

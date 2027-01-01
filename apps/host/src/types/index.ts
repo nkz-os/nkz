@@ -192,8 +192,6 @@ export interface WeatherStation extends EntityVisualAttributes {
       coordinates: [number, number];
     };
   };
-  /** Computed by the weather service for a parcel, not measured: see `utils/weatherNames`. */
-  computed?: boolean;
   /** Latest readings as plain numbers; one the station does not carry is absent. */
   readings?: {
     temperature?: number;
