@@ -540,14 +540,45 @@ def test_a_later_failure_never_removes_a_twin_under_another_apikey():
     assert st.iota_devices["S1"] == twin
 
 
-def test_a_later_failure_leaves_an_adopted_device_in_place_and_the_retry_adopts_it_again():
+def test_a_later_failure_removes_an_adopted_device_too_and_the_retry_registers_cleanly():
+    """Left in the agent, an adopted device writes its entity back on its next measurement (measured
+    with the real agent) and the retry would find the entity taken (409) for good."""
     st = _state()
     _adoptable(st)
     with wired(st) as w:
         with _fail_link(w):
             r = _register(client())
         assert r.status_code == 502
-        assert "S1" in st.iota_devices and not _calls(st, "delete") and w.orion.entities == {}
+        assert "S1" not in st.iota_devices and w.orion.entities == {}
+        assert st.iota_calls[-1] == ("delete", TENANT, "KEY123")
         r = _register(client())
     assert r.status_code == 201, r.get_json()
-    assert not _calls(st, "delete")
+    assert st.iota_devices["S1"]["entity_name"] == URN and URN in w.orion.entities
+
+
+@pytest.mark.parametrize("path", ["created", "adopted"])
+def test_the_undo_removes_the_agent_device_before_the_entity(path):
+    """The other order lets a measurement in between write the entity back (measured)."""
+    st = _state()
+    if path == "adopted":
+        _adoptable(st)
+    with wired(st) as w, _fail_link(w):
+        assert _register(client()).status_code == 502
+    removals = [e[:2] for e in st.log if e[:2] in (("iota", "delete"), ("orion", "delete"))]
+    assert removals == [("iota", "delete"), ("orion", "delete")]
+
+
+@pytest.mark.parametrize("path", ["created", "adopted"])
+def test_a_failure_after_the_acl_closes_the_topic_before_removing_the_device_and_then_the_entity(path):
+    """The broker stops the sensor's messages first (the ACL rebuilt without its topic), so nothing can
+    reach an agent device about to go, nor auto-provision a new one once it is gone."""
+    st = _state()
+    if path == "adopted":
+        _adoptable(st)
+    st.fail["bridge"] = True  # the last step: the link and the ACL are in place when it fails
+    with wired(st):
+        r = _register(client())
+    assert r.status_code >= 500, r.get_json()
+    steps = [e[:2] for e in st.log if e[:2] in (("dynsec", "set_role_topics"), ("iota", "delete"), ("orion", "delete"))]
+    assert steps[-3:] == [("dynsec", "set_role_topics"), ("iota", "delete"), ("orion", "delete")]
+    assert st.role_topics.get("dl_aaaaaaaaaaaaaaaa", set()) == set()

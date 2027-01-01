@@ -1082,12 +1082,9 @@ def check_entity_type(entity_type: str) -> None:
 def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
                           entity_type: str, measurements: list,
                           profile_code: Optional[str] = None,
-                          state: Optional[tuple] = None) -> bool:
+                          state: Optional[tuple] = None) -> None:
     """Create the IoT Agent device. `state`: the writer state a new device is about to be linked
     with (`birth_dm_state`); without it, the stored row decides (`iota_attributes_for`).
-
-    True when this call created it (the agent answered 2xx to our create), False when it adopted
-    one already there: the caller undoes only the first (`delete_iota_device` with our apikey).
 
     Every agent call gets what is left of IOTA_STEP_BUDGET_SECONDS as its timeout, and none starts
     with less than _MIN_CALL_SECONDS left: an agent that is down or hangs never holds the step past
@@ -1118,7 +1115,7 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
 
     try:
         create(IOTA_CREATE_TIMEOUT_SECONDS)
-        return True
+        return
     except _LOST_ANSWER as exc:
         # A bad URL or any other transport error never reached the agent: the 502 below.
         logger.error("IoT Agent provisioning answer lost: device=%s error=%s", external_id, type(exc).__name__)
@@ -1133,7 +1130,7 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
                 raise ApiError(503, f'IoT Agent unavailable; {_RETRY}', 'iota_device', AGENT_UNAVAILABLE)
             raise ApiError(502, 'IoT Agent device provisioning failed', 'iota_device', AGENT_ERROR)
     if _settle_existing(tenant, apikey, external_id, urn, entity_type, attributes, budget):
-        return False
+        return
     try:
         create(IOTA_CREATE_TIMEOUT_SECONDS)
     except ApiError:
@@ -1146,7 +1143,6 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
         raise ApiError(503, f'IoT Agent device provisioning failed; {_RETRY}', 'iota_device',
                        AGENT_UNAVAILABLE)
     logger.info("IoT Agent leftover replaced: device=%s entity=%s", external_id, urn)
-    return True
 
 
 # The agent step of a registration, every agent call included. The entity-manager answers one
@@ -1250,13 +1246,6 @@ def _made_as_now(document: dict) -> bool:
     """Protocol, transport, lazy attributes, commands and static attributes as a registration
     creates a device now (the client's own settings, never a copy of them)."""
     return all(document.get(key) == value for key, value in iot_agent.device_settings().items())
-
-
-def keep_adopted_iota_device(tenant: str, external_id: str) -> None:
-    """The undo of an adopted device: this request did not create it, so it is never removed.
-    It names this registration's entity; the retry adopts it again."""
-    logger.warning("IoT Agent device adopted by a failed registration, left in place: tenant=%s "
-                   "device=%s", tenant, external_id)
 
 
 def delete_iota_device(tenant: str, external_id: str, apikey: Optional[str] = None) -> None:
