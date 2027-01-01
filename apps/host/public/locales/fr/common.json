@@ -734,6 +734,18 @@
   "offline": "Déconnecté",
   "unknown": "Inconnu",
   "sensors": {
+    "datalogger": "Datalogger",
+    "parcel": "Parcelle",
+    "installed": "Installé",
+    "no_datalogger": "Sans datalogger",
+    "unavailable": "Non disponible",
+    "loggers": {
+      "title": "Dataloggers",
+      "manage": "Gérer les dataloggers",
+      "sensor_count_one": "{{count}} capteur",
+      "sensor_count_other": "{{count}} capteurs",
+      "since": "depuis le {{date}}"
+    },
     "pagination": {
       "previous": "Précédent",
       "next": "Suivant",

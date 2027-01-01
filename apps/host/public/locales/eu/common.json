@@ -681,6 +681,18 @@
   "offline": "Lineaz kanpo",
   "unknown": "Ezezaguna",
   "sensors": {
+    "datalogger": "Dataloggerra",
+    "parcel": "Lursaila",
+    "installed": "Instalatua",
+    "no_datalogger": "Dataloggerrik gabe",
+    "unavailable": "Ez dago eskuragarri",
+    "loggers": {
+      "title": "Dataloggerrak",
+      "manage": "Kudeatu dataloggerrak",
+      "sensor_count_one": "Sentsore {{count}}",
+      "sensor_count_other": "{{count}} sentsore",
+      "since": "{{date}}(e)tik"
+    },
     "pagination": {
       "previous": "Aurrekoa",
       "next": "Hurrengoa",

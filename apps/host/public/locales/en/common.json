@@ -680,6 +680,18 @@
   "offline": "Offline",
   "unknown": "Unknown",
   "sensors": {
+    "datalogger": "Datalogger",
+    "parcel": "Parcel",
+    "installed": "Installed",
+    "no_datalogger": "No datalogger",
+    "unavailable": "Not available",
+    "loggers": {
+      "title": "Dataloggers",
+      "manage": "Manage dataloggers",
+      "sensor_count_one": "{{count}} sensor",
+      "sensor_count_other": "{{count}} sensors",
+      "since": "since {{date}}"
+    },
     "pagination": {
       "previous": "Previous",
       "next": "Next",

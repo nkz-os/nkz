@@ -734,6 +734,18 @@
   "offline": "Desconnectat",
   "unknown": "Desconegut",
   "sensors": {
+    "datalogger": "Datalogger",
+    "parcel": "Parcel·la",
+    "installed": "Instal·lat",
+    "no_datalogger": "Sense datalogger",
+    "unavailable": "No disponible",
+    "loggers": {
+      "title": "Dataloggers",
+      "manage": "Gestiona els dataloggers",
+      "sensor_count_one": "{{count}} sensor",
+      "sensor_count_other": "{{count}} sensors",
+      "since": "des del {{date}}"
+    },
     "pagination": {
       "previous": "Anterior",
       "next": "Següent",
