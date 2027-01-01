@@ -13,6 +13,7 @@ import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
+import { forecastDay } from '@/utils/forecastDay';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -325,13 +326,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
         const dailyData = new Map<string, { temps: number[]; precip: number[] }>();
         forecastObs.forEach((obs: any) => {
-          if (!obs.observed_at) return;
-          const obsDate = new Date(obs.observed_at);
-          if (isNaN(obsDate.getTime())) return;
-          const obsDateOnly = new Date(obsDate.getFullYear(), obsDate.getMonth(), obsDate.getDate());
-          const dateKey = obsDateOnly.toISOString().split('T')[0];
+          const dateKey = forecastDay(obs.observed_at);
+          if (!dateKey) return;
           const todayTime = today.getTime();
-          const obsTime = obsDateOnly.getTime();
+          const obsTime = new Date(`${dateKey}T00:00:00`).getTime();
           if (obsTime >= todayTime && obsTime <= maxDate.getTime()) {
             if (!dailyData.has(dateKey)) dailyData.set(dateKey, { temps: [], precip: [] });
             const dayData = dailyData.get(dateKey)!;
@@ -476,22 +474,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         }>();
 
         forecastObservations.forEach((obs: any) => {
-          if (!obs.observed_at) return;
-          
-          const obsDate = new Date(obs.observed_at);
-          if (isNaN(obsDate.getTime())) {
-            logger.warn('[WeatherWidget] Invalid date in forecast observation:', obs.observed_at);
-            return;
-          }
-          
-          // Get date only (ignore time)
-          const obsDateOnly = new Date(obsDate.getFullYear(), obsDate.getMonth(), obsDate.getDate());
-          const dateKey = obsDateOnly.toISOString().split('T')[0];
-          
+          const dateKey = forecastDay(obs.observed_at);
+          if (!dateKey) return;
+
           // Only include today and future dates (exclude yesterday)
           // Compare dates properly to avoid timezone issues
           const todayTime = todayForDB.getTime();
-          const obsTime = obsDateOnly.getTime();
+          const obsTime = new Date(`${dateKey}T00:00:00`).getTime();
           if (obsTime >= todayTime && obsTime <= maxDate.getTime()) {
             if (!dailyData.has(dateKey)) {
               dailyData.set(dateKey, { temps: [], precip: [], weatherCodes: [] });
