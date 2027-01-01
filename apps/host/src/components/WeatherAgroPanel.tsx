@@ -345,7 +345,9 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const deltaT = agroStatus?.metrics ? agroStatus.metrics.delta_t : currentWeather?.delta_t;
   const rainProbability = agroStatus?.metrics ? agroStatus.metrics.precip_probability : currentWeather?.metadata?.precipitation_probability;
   const agroWait = agro?.state === 'failed' ? agro : null;
-  const oldAt = oldReadingAt(agroStatus) ?? (currentWeather && isOldReading(currentWeather, Date.now()) ? currentWeather.observed_at : null);
+  // The date of what is on show: the status's own, or the reading's when the values are the reading's.
+  const oldAt = agroStatus?.metrics && agroStatus.weather?.observed_at ? oldReadingAt(agroStatus)
+    : currentWeather && isOldReading(currentWeather, Date.now()) ? currentWeather.observed_at : null;
   const balanceUntil = waterBalance === null ? null : agroStatus?.metrics?.balance_until;
 
   const getStatusIcon = (color: LightColor) => {

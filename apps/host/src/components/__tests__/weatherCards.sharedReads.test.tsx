@@ -492,6 +492,15 @@ describe('the lights of the agronomic panel', () => {
     expect(screen.getByText(/weather\.agro_panel\.balance_until/)).toBeTruthy();
   });
 
+  it('do not carry the date of an older reading when the judgement is recent', async () => {
+    await withParcel(
+      { semaphores: judged, metrics, weather: { observed_at: new Date().toISOString() } },
+      { observed_at: new Date(Date.now() - 4 * 86_400_000).toISOString() },
+    );
+    // Only the weather card, whose values are those of the old reading.
+    expect(screen.getAllByText('weather.reading_from')).toHaveLength(1);
+  });
+
   it('can be asked again when there is no reading and the status failed', async () => {
     listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
     agroStatus.mockImplementation(() => Promise.reject(httpError(503, { retry_after: 5 })));
