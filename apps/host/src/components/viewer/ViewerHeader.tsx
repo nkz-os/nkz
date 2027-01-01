@@ -3,7 +3,8 @@
 // =============================================================================
 // A glassmorphism header that floats over the map in the /entities page.
 // Features:
-// - Nekazari logo with dropdown menu on hover
+// - Nekazari logo with dropdown menu on hover; on a phone or any screen without
+//   a mouse, a compact button that opens and closes the same menu when touched
 // - Language selector and theme toggle on the right
 // - Same navigation items as the sidebar
 //
@@ -28,13 +29,16 @@ import {
     ChevronDown,
     ChevronRight,
     LogOut,
+    Menu,
     Sun,
     Moon,
     Layers,
+    X,
 } from 'lucide-react';
 import { LayersCascadeSubmenu } from '@/components/viewer/LayersCascadeSubmenu';
 import { computeSubmenuSide, type SubmenuSide } from '@/components/viewer/positionFlip';
 import { Button } from '@nekazari/ui-kit';
+import { MENU_BY_TOUCH_QUERY, useScreenMatches } from '@/context/viewerPanels';
 import { ModuleIcon } from '@/components/ModuleIcon';
 
 // Glassmorphism styling
@@ -52,7 +56,8 @@ export const ViewerHeader: React.FC = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const menuRef = useRef<HTMLDivElement>(null);
+    const byTouch = useScreenMatches(MENU_BY_TOUCH_QUERY);
+    const toggleRef = useRef<HTMLDivElement>(null);
     const menuTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     const [isLayersSubmenuOpen, setIsLayersSubmenuOpen] = useState(false);
@@ -136,6 +141,24 @@ export const ViewerHeader: React.FC = () => {
         };
     }, []);
 
+    const closeMenu = () => {
+        setIsMenuOpen(false);
+        setIsLayersSubmenuOpen(false);
+    };
+
+    // Escape closes the menu alone, not also what the viewer does with that key.
+    useEffect(() => {
+        if (!byTouch || !isMenuOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            closeMenu();
+            toggleRef.current?.querySelector('button')?.focus();
+        };
+        document.addEventListener('keydown', onKeyDown, true);
+        return () => document.removeEventListener('keydown', onKeyDown, true);
+    }, [byTouch, isMenuOpen]);
+
     const handleLogout = () => {
         logout();
         navigate('/');
@@ -145,16 +168,50 @@ export const ViewerHeader: React.FC = () => {
         return location.pathname === path || location.pathname.startsWith(path + '/');
     };
 
+    const controls = (
+        <div className={`flex items-center gap-2 px-3 py-2.5 border-nkz-border ${byTouch ? 'border-b' : 'border-t'}`}>
+            <Button variant="ghost"
+                onClick={toggleTheme}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-nkz-text-secondary hover:bg-nkz-surface-sunken transition-colors"
+            >
+                {isLight ? (
+                    <Sun className="w-4 h-4" />
+                ) : (
+                    <Moon className="w-4 h-4" />
+                )}
+                <span>{isLight ? t('viewer.header.theme_light') : t('viewer.header.theme_dark')}</span>
+            </Button>
+            <LanguageSelector variant="compact" />
+        </div>
+    );
+
     return (
         <>
-            {/* Left: Logo and Navigation Menu */}
+            {/* Left: Logo and Navigation Menu. A touch also fires mouseenter: it must not open what the tap then closes. */}
             <div
-                ref={menuRef}
-                className="absolute top-4 left-6 z-50"
-                onMouseEnter={handleMouseEnter}
-                onMouseLeave={handleMouseLeave}
+                className={`absolute top-4 z-50 ${byTouch ? 'left-4' : 'left-6'}`}
+                onMouseEnter={byTouch ? undefined : handleMouseEnter}
+                onMouseLeave={byTouch ? undefined : handleMouseLeave}
             >
-                {/* Logo Button: click → dashboard, hover opens menu */}
+                {byTouch ? (
+                <>
+                {/* Takes the touch that closes the menu, so it does not also pick or draw on the map. */}
+                {isMenuOpen && <div className="fixed inset-0" onClick={closeMenu} aria-hidden="true" data-testid="viewer-menu-outside" />}
+                <div ref={toggleRef} className="relative">
+                    <Button
+                        type="button"
+                        onClick={() => (isMenuOpen ? closeMenu() : setIsMenuOpen(true))}
+                        aria-expanded={isMenuOpen}
+                        aria-controls="viewer-menu"
+                        aria-label={isMenuOpen ? t('closeMenu') : t('openMenu')}
+                        className={`flex items-center justify-center w-12 h-12 p-0 rounded-xl text-nkz-text-primary ${surfaceStyles.base} ${surfaceStyles.hover}`}
+                    >
+                        {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+                    </Button>
+                </div>
+                </>
+                ) : (
+                /* Logo Button: click → dashboard, hover opens menu */
                 <Button
                     type="button"
                     onClick={() => {
@@ -173,10 +230,15 @@ export const ViewerHeader: React.FC = () => {
                             }`}
                     />
                 </Button>
+                )}
 
-                {/* Dropdown Menu */}
+                {/* Dropdown Menu. By touch it scrolls inside the screen and is not there while closed. */}
+                {(!byTouch || isMenuOpen) && (
                 <div
-                    className={`group absolute top-full left-0 mt-2 min-w-[320px] rounded-xl ${surfaceStyles.base} overflow-visible transition-all duration-300 origin-top-left ${isMenuOpen
+                    id="viewer-menu"
+                    className={`group absolute top-full left-0 mt-2 rounded-xl ${surfaceStyles.base} ${byTouch
+                        ? 'w-[min(20rem,calc(100vw-2rem))] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain'
+                        : 'min-w-[320px] overflow-visible'} transition-all duration-300 origin-top-left ${isMenuOpen
                         ? 'opacity-100 scale-100 translate-y-0'
                         : 'opacity-0 scale-95 -translate-y-2 pointer-events-none'
                         }`}
@@ -197,6 +259,9 @@ export const ViewerHeader: React.FC = () => {
                             </div>
                         </div>
                     </div>
+
+                    {/* By touch, at the top: the language list opens downwards and needs the room. */}
+                    {byTouch && controls}
 
                     {/* Core Navigation */}
                     <div className="py-2">
@@ -230,8 +295,8 @@ export const ViewerHeader: React.FC = () => {
                     {/* Capas Section — cascade submenu */}
                     <div
                         className="py-2 border-t border-nkz-border relative"
-                        onMouseEnter={openLayersSubmenu}
-                        onMouseLeave={scheduleLayersSubmenuClose}
+                        onMouseEnter={byTouch ? undefined : openLayersSubmenu}
+                        onMouseLeave={byTouch ? undefined : scheduleLayersSubmenuClose}
                     >
                         <span ref={layersTriggerRef} className="inline-flex">
                         <Button variant="ghost"
@@ -266,7 +331,7 @@ export const ViewerHeader: React.FC = () => {
 
                         <LayersCascadeSubmenu
                             isOpen={isLayersSubmenuOpen}
-                            side={submenuSide}
+                            side={byTouch ? 'inline' : submenuSide}
                             onMouseEnter={cancelLayersSubmenuClose}
                             onMouseLeave={scheduleLayersSubmenuClose}
                         />
@@ -280,7 +345,7 @@ export const ViewerHeader: React.FC = () => {
                                     {t('viewer.header.addons_section')}
                                 </span>
                             </div>
-                            <div className="max-h-64 overflow-y-auto px-1 pb-1">
+                            <div className={byTouch ? 'px-1 pb-1' : 'max-h-64 overflow-y-auto px-1 pb-1'}>
                             {safeModules.map((module) => {
                                 const active = isActive(module.routePath);
 
@@ -348,21 +413,9 @@ export const ViewerHeader: React.FC = () => {
                     </div>
 
                     {/* Controls: Theme + Language */}
-                    <div className="flex items-center gap-2 px-3 py-2.5 border-t border-nkz-border">
-                        <Button variant="ghost"
-                            onClick={toggleTheme}
-                            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-nkz-text-secondary hover:bg-nkz-surface-sunken transition-colors"
-                        >
-                            {isLight ? (
-                                <Sun className="w-4 h-4" />
-                            ) : (
-                                <Moon className="w-4 h-4" />
-                            )}
-                            <span>{isLight ? t('viewer.header.theme_light') : t('viewer.header.theme_dark')}</span>
-                        </Button>
-                        <LanguageSelector variant="compact" />
-                    </div>
+                    {!byTouch && controls}
                 </div>
+                )}
             </div>
         </>
     );
