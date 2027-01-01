@@ -668,6 +668,7 @@ def test_postponing_rows_no_longer_in_the_queue_counts_nothing(dbname):
 T3 = T1 + timedelta(days=9)
 
 
+@db
 def test_a_row_moved_to_the_week_of_its_reading_keeps_its_attempts(dbname):
     """The handler wrote at another instant than the column (attributes with different observedAt):
     the row takes that instant, waits for the next window and counts no attempt; ready again, it is
