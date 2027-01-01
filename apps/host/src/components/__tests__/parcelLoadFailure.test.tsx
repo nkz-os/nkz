@@ -11,7 +11,6 @@ import { WeatherAgroPanel } from '../WeatherAgroPanel';
 import { TenantInfoWidget } from '../dashboard/TenantInfoWidget';
 
 const mockGetParcels = vi.fn();
-const mockParcelApiGetParcels = vi.fn();
 const mockGet = vi.fn();
 const mockGetParcelWeather = vi.fn();
 
@@ -29,8 +28,12 @@ vi.mock('@/services/api', () => ({
   },
 }));
 
+vi.mock('@/services/weatherReads', async () => (await import('@/__tests__/weatherReadsAdapter')).adaptWeatherReads({
+  parcel: (...args: unknown[]) => mockGetParcelWeather(...args),
+}));
+
 vi.mock('@/services/parcelApi', () => ({
-  parcelApi: { listParcels: (...args: unknown[]) => mockParcelApiGetParcels(...args) },
+  parcelApi: {},
 }));
 
 vi.mock('@/context/I18nContext', () => ({
@@ -49,7 +52,7 @@ const timeout = () => Object.assign(new Error('timeout of 30000ms exceeded'), { 
 const forbidden = () => Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } });
 
 beforeEach(() => {
-  [mockGetParcels, mockParcelApiGetParcels, mockGet, mockGetParcelWeather].forEach((m) => m.mockReset());
+  [mockGetParcels, mockGet, mockGetParcelWeather].forEach((m) => m.mockReset());
   mockGetParcelWeather.mockResolvedValue({ observations: [] });
   localStorage.clear();
 });
@@ -80,7 +83,7 @@ describe('WeatherWidget parcel list', () => {
 
 describe('WeatherAgroPanel parcel list', () => {
   it('shows an error with retry when the request fails, and recovers on retry', async () => {
-    mockParcelApiGetParcels.mockRejectedValueOnce(timeout()).mockResolvedValueOnce([]);
+    mockGetParcels.mockRejectedValueOnce(timeout()).mockResolvedValueOnce([]);
     render(<WeatherAgroPanel />);
 
     const alert = await screen.findByRole('alert');
@@ -90,11 +93,11 @@ describe('WeatherAgroPanel parcel list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'retry' }));
     expect(await screen.findByText('weather.agro_panel.no_data_available')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(mockParcelApiGetParcels).toHaveBeenCalledTimes(2);
+    expect(mockGetParcels).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the empty state for a correct empty answer', async () => {
-    mockParcelApiGetParcels.mockResolvedValue([]);
+    mockGetParcels.mockResolvedValue([]);
     render(<WeatherAgroPanel />);
 
     expect(await screen.findByText('weather.agro_panel.no_data_available')).toBeTruthy();
@@ -175,7 +178,7 @@ describe('a 403 is an answer, not a failure', () => {
   });
 
   it('WeatherAgroPanel keeps its empty state', async () => {
-    mockParcelApiGetParcels.mockRejectedValue(forbidden());
+    mockGetParcels.mockRejectedValue(forbidden());
     render(<WeatherAgroPanel />);
 
     expect(await screen.findByText('weather.agro_panel.no_data_available')).toBeTruthy();

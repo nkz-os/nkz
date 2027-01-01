@@ -124,7 +124,7 @@ export function readParcelWeather(
 export const STALE_AFTER_MS = 48 * 60 * 60 * 1000;
 
 /** Whether a reading is old enough to say so. A row without a readable time is not called old. */
-export function isStale(row: WeatherRow | null | undefined, now: number): boolean {
+export function isStale(row: { observed_at?: unknown } | null | undefined, now: number): boolean {
   const at = typeof row?.observed_at === 'string' ? Date.parse(row.observed_at) : NaN;
   return Number.isFinite(at) && now - at > STALE_AFTER_MS;
 }

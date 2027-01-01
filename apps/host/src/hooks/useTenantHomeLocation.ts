@@ -13,7 +13,7 @@
 
 import { useState, useEffect } from 'react';
 import api from '@/services/api';
-import { parcelApi } from '@/services/parcelApi';
+import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { logger } from '@/utils/logger';
 import { failureReason, type FailureReason } from '@/utils/requestFailure';
 
@@ -30,6 +30,8 @@ export const useTenantHomeLocation = () => {
   const [location, setLocation] = useState<HomeLocation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<FailureReason | null>(null);
+  // Every card of a page that needs the home location shares one request for it.
+  const { reads } = useWeatherPageReads();
 
   useEffect(() => {
     const loadHomeLocation = async () => {
@@ -39,7 +41,7 @@ export const useTenantHomeLocation = () => {
       try {
         // 1. Try primary weather location (coordinates-based or legacy municipality)
         try {
-          const locations = await api.getWeatherLocations();
+          const locations = await reads.once('locations', () => api.getWeatherLocations());
           const primary = locations.find((loc: any) => loc.is_primary === true);
 
           if (primary) {
@@ -62,7 +64,7 @@ export const useTenantHomeLocation = () => {
 
         // 2. Fallback: first parcel's centroid
         try {
-          const parcels = await parcelApi.getParcels();
+          const parcels = await reads.once('parcels', () => api.listParcels());
           if (parcels.length > 0) {
             const firstParcel = parcels[0];
 
@@ -99,7 +101,7 @@ export const useTenantHomeLocation = () => {
     };
 
     loadHomeLocation();
-  }, []);
+  }, [reads]);
 
   return { location, loading, error };
 };
