@@ -1089,7 +1089,10 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
     True when this call created it (the agent answered 2xx to our create), False when it adopted
     one already there: the caller undoes only the first (`delete_iota_device` with our apikey).
 
-    Within IOTA_STEP_BUDGET_SECONDS, every call included. No answer (timed out, refused, cut: the
+    Every agent call gets what is left of IOTA_STEP_BUDGET_SECONDS as its timeout, and none starts
+    with less than _MIN_CALL_SECONDS left: an agent that is down or hangs never holds the step past
+    it. Not bounded: an answer that trickles in (a timeout is per socket read, not for the whole
+    call) and the datalogger link read. No answer (timed out, refused, cut: the
     agent may have created it) and a 409 (the agent holds the id) both go to _settle_existing:
     adopt our device as this registration makes it, or remove ours made otherwise and create it
     once more, or leave it (someone else's: 409; unreadable: 503). A retry converges: it finds the
@@ -1146,9 +1149,10 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
     return True
 
 
-# The whole agent step of a registration, every call included. The entity-manager answers one
-# request at a time, and the broker gives up on a notification after 5 s: this is what main spent
-# on the one provisioning call, so recovering from a lost answer never holds the worker longer.
+# The agent step of a registration, every agent call included. The entity-manager answers one
+# request at a time, and the broker gives up on a notification after 5 s: this is what main gave
+# the one provisioning call, so recovering from a lost answer of an agent that is down or hangs
+# never holds the worker longer (a trickling answer is not bounded, as it was not on main).
 IOTA_STEP_BUDGET_SECONDS = 10.0
 IOTA_CREATE_TIMEOUT_SECONDS = 4.0   # the agent answers in ~0.1 s when well; a slower one is caught
 IOTA_RECOVERY_TIMEOUT_SECONDS = 3.0  # by the read below (adopted) or by the retry

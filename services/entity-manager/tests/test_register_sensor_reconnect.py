@@ -54,12 +54,13 @@ def test_register_provisions_iota_link_acl_and_subscription():
     assert "profileCode" not in ent and ent["refDeviceModel"]["object"].endswith(":p")
 
 
-def test_register_rolls_back_entity_when_iota_fails():
+@pytest.mark.parametrize("agent, status", [(True, 502), (500, 503)])  # refused / the agent's own 5xx
+def test_register_rolls_back_entity_when_iota_fails(agent, status):
     st = _state()
-    st.fail["provision"] = True
+    st.fail["provision"] = agent
     with wired(st) as w:
         r = _register(client())
-    assert r.status_code == 502
+    assert r.status_code == status
     assert r.get_json()["step"] == "iota_device"
     assert w.orion.entities == {}
     assert st.devices == []
