@@ -33,15 +33,16 @@ def ask(monkeypatch):
             raise value
         return value
 
-    def run(latest=None, days=None, connect=None, broker=(200, []), raster=None, sensors=None):
+    def run(latest=None, days=None, connect=None, broker=(200, []), raster=None, sensors=None, soil=(200, [])):
         seen = {"saved": [], "cached": []}
 
         def get(url, params=None, **_):
             if "/entities/" in url:
                 return MagicMock(status_code=200, json=lambda: PARCEL)
             if "type" in (params or {}):
-                return MagicMock(status_code=200, json=lambda: [])
-            status, body = give(broker)
+                status, body = give(soil)
+            else:
+                status, body = give(broker)
             return MagicMock(status_code=status, json=lambda: body)
 
         def connection(tenant, limit_ms):
@@ -133,6 +134,9 @@ def test_a_reading_without_rain_is_not_zero(ask):
     assert len(seen["cached"]) == 1
 
 
-def test_sensors_that_could_not_be_read_do_not_stop_the_rest(ask):
-    body, seen = ask(LATEST, DAYS, sensors=FAIL)
-    assert _status(body) == ("ok", "ok") and len(seen["cached"]) == 1
+@pytest.mark.parametrize("reads", [
+    {"sensors": FAIL}, {"soil": (503, {})}, {"soil": requests.exceptions.ReadTimeout("x")}])
+def test_sensors_or_soil_that_could_not_be_read_are_answered_but_not_kept(ask, reads):
+    body, seen = ask(LATEST, DAYS, **reads)
+    assert _status(body) == ("ok", "ok") and body["weather"]["temperature"] == 18.5
+    assert seen["saved"] == seen["cached"] == []

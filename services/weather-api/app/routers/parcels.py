@@ -1000,6 +1000,7 @@ def get_parcel_agro_status(
         weather_observation = {}
         weather_3d = []
         weather_failed = closed_days_failed = True  # until each one is read
+        sensors_failed = soil_failed = False
         try:
             conn = get_db_connection(tenant_id, AGRO_STATEMENT_TIMEOUT_MS)
             try:
@@ -1009,6 +1010,7 @@ def get_parcel_agro_status(
                 try:
                     sensor_data = _read_nearby_sensors(cur, tenant_id, lon, lat)
                 except Exception as e:
+                    sensors_failed = True
                     logger.warning(f"Error fetching sensor data: {e}")
                     cur.execute("ROLLBACK TO SAVEPOINT sensors")
                 # One by one: the current reading stays when the closed days fail.
@@ -1057,7 +1059,10 @@ def get_parcel_agro_status(
                 headers=soil_headers,
                 timeout=5,
             )
-            if soil_response.status_code == 200:
+            if soil_response.status_code != 200:
+                soil_failed = True
+                logger.warning("AgriSoil read: status %s", soil_response.status_code)
+            else:
                 soil_entities = soil_response.json()
                 if isinstance(soil_entities, list) and soil_entities:
                     soil = soil_entities[0]
@@ -1100,7 +1105,8 @@ def get_parcel_agro_status(
                             f"Soil texture found for parcel {parcel_id}: {soil_texture['texture_class']}"
                         )
         except Exception as e:
-            logger.debug(f"Could not fetch AgriSoil for parcel {parcel_id}: {e}")
+            soil_failed = True
+            logger.warning(f"Could not fetch AgriSoil for parcel {parcel_id}: {e}")
 
         station_altitude = parcel_altitude
 
@@ -1293,7 +1299,7 @@ def get_parcel_agro_status(
 
         # 7. Persist agroStatus to Orion-LD (non-blocking, best-effort). Not when something
         # could not be read: it would replace a good status, and the cache would keep the gap.
-        if not (weather_failed or closed_days_failed):
+        if not (weather_failed or closed_days_failed or sensors_failed or soil_failed):
             _persist_agro_status_to_orion(tenant_id, parcel_id, result)
             cache.set(tenant_id, parcel_id, result)
         return result
