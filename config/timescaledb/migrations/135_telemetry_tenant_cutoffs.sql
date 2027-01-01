@@ -23,7 +23,8 @@
 -- Tenant forms: a reading carries its tenant as the notification sent it (case, '_' or
 -- '-'). A cutoff is stored in the canonical form, telemetry_tenant_key(): lower case,
 -- every run of characters outside [a-z0-9] as one '-', no '-' at either end (the form
--- normalize_tenant_id gives an ASCII id). Every comparison, the worker's lookup and the
+-- normalize_tenant_id gives an ASCII id: services/common/tenant_utils.py, hyphens, never
+-- underscores; a test holds the two equal). Every comparison, the worker's lookup and the
 -- retirement's queue check, goes through that one function on the reading's side.
 --
 -- Additive and idempotent: new tables, functions and triggers only; one transaction.

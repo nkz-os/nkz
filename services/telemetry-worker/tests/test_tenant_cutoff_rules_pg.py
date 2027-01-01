@@ -7,10 +7,16 @@ so no row is left behind.
 
 import asyncio
 import os
+import sys
 import uuid
 
 import asyncpg
 import pytest
+
+_SERVICES_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+for _p in [_SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")]:
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
 
 DSN = os.getenv("TELEMETRY_TEST_DSN")
 db = pytest.mark.skipif(not DSN, reason="TELEMETRY_TEST_DSN not set")
@@ -275,3 +281,19 @@ def test_a_retirement_is_refused_when_row_security_would_hide_the_queues():
         return await _refused(conn, RETIRE, tenant)
 
     assert "row security hides the queues" in (_in_rollback(scenario) or "")
+
+
+@db
+def test_the_tenant_key_is_the_platform_canonical_form_and_one_key_for_every_form():
+    """telemetry_tenant_key() agrees with normalize_tenant_id (services/common/tenant_utils.py, '-' not '_')
+    for ASCII ids, and gives the same key to the forms a notification may carry."""
+    from tenant_utils import normalize_tenant_id
+
+    samples = ["demo-coop", "demo_coop", "Demo_Coop", "DEMO-COOP", " demo  coop ", "demo--coop", "tenant_a_2", "acme"]
+
+    async def scenario(conn, _tenant):
+        return [await conn.fetchval("SELECT telemetry_tenant_key($1)", s) for s in samples]
+
+    keys = _in_rollback(scenario)
+    assert keys == [normalize_tenant_id(s) for s in samples]
+    assert len(set(keys[:6])) == 1 and keys[0] == "demo-coop"
