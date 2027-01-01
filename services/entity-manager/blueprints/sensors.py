@@ -795,7 +795,13 @@ def create_datalogger():
 @require_auth
 @_guard
 def list_dataloggers():
-    return jsonify(dataloggers.list_dataloggers(_tenant())), 200
+    # Every role that registers sensors lists the loggers (the wizard picks one); the MQTT account name is a
+    # credential of the logger, so only the roles that set loggers up get it.
+    items = dataloggers.list_dataloggers(_tenant())
+    if not dataloggers.INSTALLER_ROLES.intersection(_get_user_roles() or ()):
+        for item in items:
+            item.pop('username', None)
+    return jsonify(items), 200
 
 
 @sensors_bp.route('/api/sensors/dataloggers/<datalogger_id>/config', methods=['GET'])

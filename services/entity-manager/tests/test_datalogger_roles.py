@@ -66,12 +66,29 @@ def test_installer_roles_may_create_a_datalogger(role):
     assert r.status_code == 201, r.get_json()
 
 
-def test_farmer_may_still_list_dataloggers():
+def _list_as(role):
     import blueprints.sensors as sensors
     st = _state()
-    with wired(st), patch.object(sensors, "_get_user_roles", return_value=["Farmer"]):
-        r = _call(client(roles=("Farmer",)), "get", "/api/sensors/dataloggers", None)
-    assert r.status_code == 200
+    with wired(st), patch.object(sensors, "_get_user_roles", return_value=[role]):
+        r = _call(client(roles=(role,)), "get", "/api/sensors/dataloggers", None)
+    assert r.status_code == 200, r.get_json()
+    return r.get_json()
+
+
+def test_farmer_may_still_list_dataloggers_without_their_mqtt_username():
+    # The sensor wizard lists the loggers for every role that registers sensors; the MQTT account name
+    # is a credential of the logger and only the roles that set loggers up see it.
+    items = _list_as("Farmer")
+    assert [d["id"] for d in items] == [DL]
+    assert {"id", "name", "kind", "status", "created_at", "devices"} <= set(items[0])
+    assert "username" not in items[0]
+    assert items[0]["devices"] == [{"externalId": "S1", "deviceUrn": URN}]
+
+
+@pytest.mark.parametrize("role", ["TechnicalConsultant", "TenantAdmin", "PlatformAdmin"])
+def test_installer_roles_see_the_mqtt_username_of_each_datalogger(role):
+    items = _list_as(role)
+    assert items[0]["username"]
 
 
 def test_roles_come_from_g_or_the_token_realm_roles():
