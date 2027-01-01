@@ -20,12 +20,15 @@ the measurements chunk of that week (a reading needs both):
 - Stateless repair first in every window: the catalog shows what a failed recompression, a cut or
   a restart in the middle left behind (a chunk still decompressed a full policy interval past the
   compression horizon; a compressed chunk with a heap, dead tuples), and it is compressed or
-  vacuumed before any week, by whichever replica holds the lock. Nothing is kept in memory.
+  vacuumed before any week, by whichever replica holds the lock. Kept in memory only: the chunks
+  this consumer could not compress again (the catalog shows them once overdue) and what the last
+  repair left; while either is not empty no week starts.
 - A row whose write meets a compressed chunk of another week (the handler's instant is not the
   column's: attributes with different observedAt) moves to that week, uncounted.
-- A failed window (no lock, a cut, no budget left, a transient row failure) counts one attempt for
-  each row concerned and makes it wait for the next window; at MAX_LATE_ATTEMPTS the row goes to
-  the dead table (the dead-letter alert sees it). A row never tried never dies.
+- Only a row that was tried and failed counts an attempt: at MAX_LATE_ATTEMPTS it goes to the dead
+  table (the dead-letter alert sees it). A failure of the WEEK (no lock, a cut, no budget left) and
+  the rows waiting behind a failed row of their entity only wait for the next window, uncounted: a
+  row never tried never dies. A week that never advances shows in late_queue_oldest_age_seconds.
 - A cut decompression is rolled back; if the chunk is still compressed with a heap left (dead
   tuples), it is vacuumed and its heap measured.
 
@@ -534,7 +537,8 @@ class LateQueueConsumer(InboxConsumer):
                           until: datetime) -> int:
         started = self._clock()
         blocked: Dict[Tuple[str, str], str] = {}
-        waiting: Dict[str, List[InboxRow]] = {}
+        waiting: Dict[str, List[InboxRow]] = {}  # tried and failed: each counts an attempt
+        behind: List[InboxRow] = []
         ok_ids: List[int] = []
         moved: List[Tuple[InboxRow, datetime]] = []
         stopped_at: Optional[int] = None
@@ -545,7 +549,7 @@ class LateQueueConsumer(InboxConsumer):
                 break
             key = (r.tenant_id, r.entity_id)
             if key in blocked:
-                waiting.setdefault(blocked[key], []).append(r)
+                behind.append(r)  # never tried: its entity's older row failed first
                 continue
             outcome = await self._row_outcome(r)
             if outcome.ok:
@@ -563,22 +567,25 @@ class LateQueueConsumer(InboxConsumer):
             await self._inbox.rekey(r, instant, until, f"late: reading in the week of {instant.isoformat()}")
         for reason, failed in waiting.items():
             await self._inbox.postpone_week(failed, until, reason, MAX_LATE_ATTEMPTS)
+        if behind:
+            await self._inbox.postpone_week(behind, until, "waiting behind a failed row of its entity",
+                                            MAX_LATE_ATTEMPTS, count=False)
         if stopped_at is not None:
-            # Rows tried before the budget ended: progress, so the untried rest counts no attempt (a week
-            # too big for one window never kills its own tail). None tried: a failed window for all.
+            # Never tried: no attempt (a week too big for one window never kills its own tail).
             await self._inbox.postpone_week(rows[stopped_at:], until, "window budget used up while writing",
-                                            MAX_LATE_ATTEMPTS, count=stopped_at == 0)
+                                            MAX_LATE_ATTEMPTS, count=False)
         result = "ok" if stopped_at is None and not waiting and not moved else "partial"
         LATE_WINDOWS.labels(result=result).inc()
         logger.info(f"late_window_written queue={self._queue} written={len(ok_ids)} "
-                    f"waiting={sum(len(v) for v in waiting.values()) + (len(rows) - stopped_at if stopped_at is not None else 0)} "
+                    f"waiting={sum(len(v) for v in waiting.values()) + len(behind) + (len(rows) - stopped_at if stopped_at is not None else 0)} "
                     f"moved_to_another_week={len(moved)} result={result}")
         return len(ok_ids)
 
     async def _fail_week(self, rows: List[InboxRow], decompressed: List[str], deadline: datetime,
                          until: datetime, result: str, reason: str) -> int:
         await self._compress_all(decompressed, deadline)
-        postponed, buried = await self._inbox.postpone_week(rows, until, reason, MAX_LATE_ATTEMPTS)
+        # A failure of the week, not of a row: no row was tried, none counts an attempt.
+        postponed, buried = await self._inbox.postpone_week(rows, until, reason, MAX_LATE_ATTEMPTS, count=False)
         LATE_WINDOWS.labels(result=result).inc()
         logger.warning(f"late_window_failed queue={self._queue} result={result} reason={reason} "
                        f"postponed={postponed} buried={buried} next={until.isoformat()}")

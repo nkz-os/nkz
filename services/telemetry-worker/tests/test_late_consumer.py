@@ -249,7 +249,7 @@ def test_a_lock_that_does_not_come_writes_nothing_and_the_week_waits():
     c, inbox, ops, proc, _ = make([row(1, "E"), row(2, "F")], at(10, 16), results={("decompress", EV): "lock_timeout"})
     assert once(c) == 0
     assert proc.written == [] and ops.ops() == [("decompress", EV)]
-    assert inbox.calls == [("postpone", [1, 2], at(11, 16), f"lock timeout on {EV}", lc.MAX_LATE_ATTEMPTS)]
+    assert inbox.calls == [("postpone", [1, 2], at(11, 16), f"lock timeout on {EV}", lc.MAX_LATE_ATTEMPTS, "uncounted")]
 
 
 def test_a_cut_decompression_is_vacuumed_and_the_chunk_already_decompressed_compressed_again():
@@ -257,7 +257,7 @@ def test_a_cut_decompression_is_vacuumed_and_the_chunk_already_decompressed_comp
     assert once(c) == 0
     assert ops.ops() == [("decompress", EV), ("decompress", ME), ("vacuum", ME), ("compress", EV)]
     assert proc.written == []
-    assert inbox.calls == [("postpone", [1], at(11, 16), f"decompression cut on {ME}", lc.MAX_LATE_ATTEMPTS)]
+    assert inbox.calls == [("postpone", [1], at(11, 16), f"decompression cut on {ME}", lc.MAX_LATE_ATTEMPTS, "uncounted")]
 
 
 def test_the_second_decompression_does_not_start_when_it_no_longer_fits():
@@ -266,7 +266,7 @@ def test_the_second_decompression_does_not_start_when_it_no_longer_fits():
     assert once(c) == 0
     assert ops.ops() == [("decompress", EV), ("compress", EV)]
     assert inbox.calls == [("postpone", [1], at(11, 16), "window budget used up before decompressing " + ME,
-                            lc.MAX_LATE_ATTEMPTS)]
+                            lc.MAX_LATE_ATTEMPTS, "uncounted")]
 
 
 def test_a_one_chunk_week_still_starts_late_in_the_start_minutes():
@@ -281,20 +281,19 @@ def test_rows_stop_at_the_recompression_reserve_and_the_rest_waits():
                                   process=lambda clock: Process(clock, took=60))
     assert once(c) == 2
     assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
-    # Rows were tried: the window made progress, so the untried rest counts no attempt (it never
-    # dies of a week too big for one window).
+    # Never tried: the rest counts no attempt (it never dies of a week too big for one window).
     assert inbox.calls[-1] == ("postpone", [3, 4, 5], at(11, 16), "window budget used up while writing",
                                lc.MAX_LATE_ATTEMPTS, "uncounted")
 
 
-def test_a_window_that_writes_no_row_before_its_budget_ends_counts_for_every_row():
+def test_a_window_that_writes_no_row_before_its_budget_ends_counts_no_attempt():
     # Two 10-minute decompressions from :16: at :36, 4 min left < the 2 x 3 min recompression
-    # reserve, so no row is tried: no progress, a failed window for every row.
+    # reserve, so no row is tried: a failure of the week, no row counts an attempt.
     c, inbox, ops, proc, _ = make([row(n, f"E{n}") for n in range(1, 4)], at(10, 16),
                                   took={("decompress", EV): 600, ("decompress", ME): 600})
     assert once(c) == 0 and proc.written == []
     assert inbox.calls[-1] == ("postpone", [1, 2, 3], at(11, 16), "window budget used up while writing",
-                               lc.MAX_LATE_ATTEMPTS)
+                               lc.MAX_LATE_ATTEMPTS, "uncounted")
 
 
 def test_a_transient_row_waits_with_its_entity_later_rows_and_other_entities_go_on():
@@ -302,7 +301,9 @@ def test_a_transient_row_waits_with_its_entity_later_rows_and_other_entities_go_
     c, inbox, ops, _, _ = make([row(1, "E"), row(2, "E", minute=1), row(3, "F")], at(10, 16), process=proc)
     assert once(c) == 1
     assert proc.written == [3]
-    assert ("postpone", [1, 2], at(11, 16), "pg down", lc.MAX_LATE_ATTEMPTS) in inbox.calls
+    assert ("postpone", [1], at(11, 16), "pg down", lc.MAX_LATE_ATTEMPTS) in inbox.calls  # tried: counted
+    assert ("postpone", [2], at(11, 16), "waiting behind a failed row of its entity", lc.MAX_LATE_ATTEMPTS,
+            "uncounted") in inbox.calls  # behind it, never tried
     assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
 
 
@@ -586,3 +587,53 @@ def test_the_left_gauge_is_exported_by_the_lock_holder_only():
     assert REGISTRY.get_sample_value("late_chunks_left_decompressed", q) == 0.0
     c._set_active(False)
     assert REGISTRY.get_sample_value("late_chunks_left_decompressed", q) is None
+
+
+# --- only a row that was tried counts an attempt ------------------------------------------
+
+
+class StatefulInbox(Inbox):
+    """Rows stay in the queue with their attempts; a counted postponement buries at the limit."""
+
+    def __init__(self, rows):
+        super().__init__(rows)
+        self.attempts = {r.id: 0 for r in rows}
+        self.dead = []
+
+    async def postpone_week(self, rows, until, reason, max_attempts, count=True):
+        self.calls.append(("postpone", sorted(r.id for r in rows), count))
+        for r in rows:
+            if count:
+                self.attempts[r.id] += 1
+                if self.attempts[r.id] >= max_attempts:
+                    self.dead.append(r.id)
+                    self.rows = [x for x in self.rows if x.id != r.id]
+        return len(rows), 0
+
+    async def ack(self, ids):
+        await super().ack(ids)
+        self.rows = [x for x in self.rows if x.id not in set(ids)]
+
+
+def test_rows_waiting_behind_a_failing_row_of_their_entity_count_nothing_and_are_written_once_it_dies():
+    clock = Clock(at(10, 16))
+    inbox, ops = StatefulInbox([row(1, "E"), row(2, "E", minute=1)]), Ops(clock)
+    proc = Process(raises={1: TransientProcessingError("always")})
+    c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=Gate(), process=proc, clock=clock)
+    for hour in range(lc.MAX_LATE_ATTEMPTS):
+        clock.now = datetime(2027, 1, 1, hour % 24, 16, tzinfo=UTC) + timedelta(days=hour // 24)
+        once(c)
+    assert inbox.dead == [1] and inbox.attempts[2] == 0 and proc.written == []
+    assert ("postpone", [2], False) in inbox.calls and ("postpone", [2], True) not in inbox.calls
+    clock.now = datetime(2027, 1, 2, 1, 16, tzinfo=UTC)
+    assert once(c) == 1 and proc.written == [2]
+
+
+def test_a_failed_week_postpones_its_rows_without_counting_an_attempt():
+    clock = Clock(at(10, 16))
+    inbox, ops = StatefulInbox([row(1, "E")]), Ops(clock, results={("decompress", EV): "lock_timeout"})
+    c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=Gate(), process=Process(), clock=clock)
+    for hour in range(lc.MAX_LATE_ATTEMPTS + 2):
+        clock.now = datetime(2027, 1, 1, hour % 24, 16, tzinfo=UTC) + timedelta(days=hour // 24)
+        once(c)
+    assert inbox.dead == [] and inbox.attempts[1] == 0 and len(inbox.rows) == 1

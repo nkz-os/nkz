@@ -105,7 +105,8 @@ def test_a_deferred_reading_is_written_by_the_late_consumer_and_its_week_compres
 @db
 def test_a_reader_of_the_week_keeps_it_the_lock_fails_before_writing_and_the_week_waits():
     """A reader holds the old week: LOCK TABLE (lock_timeout 5 s) fails before anything is written,
-    the chunks stay compressed with no heap, and the row waits for the next window, one attempt."""
+    the chunks stay compressed with no heap, and the row waits for the next window, uncounted (a
+    failure of the week, not of the row)."""
     import asyncpg
 
     entity_id = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
@@ -137,7 +138,7 @@ def test_a_reader_of_the_week_keeps_it_the_lock_fails_before_writing_and_the_wee
         written, rows, week, rec = asyncio.run(scenario())
         assert written == 0 and rows == (0, 0)
         assert week == [(True, 0), (True, 0)]
-        assert rec["attempts"] == 1 and rec["available_at"] == datetime(2026, 12, 30, 10, 16, tzinfo=timezone.utc)
+        assert rec["attempts"] == 0 and rec["available_at"] == datetime(2026, 12, 30, 10, 16, tzinfo=timezone.utc)
         assert rec["last_error"].startswith("lock timeout on _timescaledb_internal.")
     finally:
         _teardown()
