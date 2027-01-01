@@ -24,11 +24,27 @@ def test_no_daily_rows_gives_unknown_precip():
     assert out["semaphores"]["workability"] != "too_dry"
 
 
-def test_partial_days_sum_what_exists():
-    days = [{"precip_mm": 2.0, "eto_mm": 1.5}, {"precip_mm": None, "eto_mm": 2.0}]
-    w = calculate_agro_status(42.8, -1.6, {}, dict(_OBS), weather_3d=days)["weather"]
-    assert w["precipitation_3d"] == 2.0
-    assert w["eto_3d"] == 3.5
+DAY = {"precip_mm": 2.0, "eto_mm": 4.0}
+
+
+def _balance(days):
+    out = calculate_agro_status(42.8, -1.6, {}, dict(_OBS), weather_3d=days)
+    w = out["weather"]
+    return (w["precipitation_3d"], w["eto_3d"], w["water_balance"],
+            out["semaphores"]["irrigation"], out["metrics"]["irrigation_reason"])
+
+
+def test_three_complete_days_give_a_balance():
+    assert _balance([DAY] * 3) == (6.0, 12.0, -6.0, "deficit", None)
+
+
+def test_a_missing_day_is_not_added_as_zero():
+    assert _balance([DAY] * 2) == (None, None, None, "unknown", "incomplete_days")
+
+
+def test_a_day_without_one_value_leaves_no_balance():
+    assert _balance([DAY, DAY, {**DAY, "eto_mm": None}]) == (6.0, None, None, "unknown", "incomplete_days")
+    assert _balance([DAY, DAY, {**DAY, "precip_mm": None}]) == (None, 12.0, None, "unknown", "incomplete_days")
 
 
 def test_weather_block_carries_the_reading_time():

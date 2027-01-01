@@ -70,7 +70,7 @@ def ask(monkeypatch):
 
 
 LATEST = {"observed_at": NOW, "temp_avg": 18.5, "precip_mm": 0.0}
-DAYS = [{"observed_at": NOW, "precip_mm": 0.0, "eto_mm": 4.0}]
+DAYS = [{"observed_at": NOW, "precip_mm": 0.0, "eto_mm": 2.0}] * 3
 
 
 def _status(body):
@@ -81,7 +81,7 @@ def test_everything_read_is_ok_saved_and_cached(ask):
     body, seen = ask(LATEST, DAYS)
     assert _status(body) == ("ok", "ok")
     assert body["weather"]["precipitation"] == 0.0  # measured: a real zero stays
-    assert body["weather"]["water_balance"] == -4.0
+    assert body["weather"]["water_balance"] == -6.0
     assert len(seen["saved"]) == len(seen["cached"]) == 1
     assert seen["limit_ms"] == parcels.AGRO_STATEMENT_TIMEOUT_MS == 3000
 
@@ -110,6 +110,7 @@ def test_closed_days_that_could_not_be_read_keep_the_reading_but_not_the_result(
     assert _status(body) == ("ok", "unavailable")
     assert body["weather"]["temperature"] == 18.5
     assert body["weather"]["water_balance"] is None and body["semaphores"]["irrigation"] == "unknown"
+    assert body["metrics"]["irrigation_reason"] is None  # the status says it, not the reason
     assert seen["saved"] == seen["cached"] == []
 
 
@@ -125,6 +126,7 @@ def test_the_raster_does_not_hide_a_failed_read(ask):
     body, seen = ask(FAIL, raster={"temp_avg": 12.0})
     assert body["weather_status"] == "unavailable"
     assert body["weather"]["temperature"] == 12.0 and body["weather"]["precipitation"] is None
+    assert (body["semaphores"]["spraying"], body["metrics"]["spraying_reason"]) == ("unknown", None)
     assert seen["saved"] == seen["cached"] == []
 
 

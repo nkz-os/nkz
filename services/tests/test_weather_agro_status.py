@@ -51,6 +51,9 @@ def make_observation(**overrides):
     return obs
 
 
+DRY_DAYS = [{"precip_mm": 0.0, "eto_mm": 0.0}] * 2  # to complete the three closed days
+
+
 def run_agro(obs_overrides=None, *, weather_3d=None, sensor_data=None,
              soil_texture=None, parcel=None, **kwargs):
     return calculate_agro_status(
@@ -440,7 +443,7 @@ class TestWorkabilitySemaphore:
         r = run_agro(
             sensor_data=make_sensor({"soil_moisture": 0.40}),
             soil_texture=SOIL,
-            weather_3d=[{"precip_mm": 10.0, "eto_mm": 2.0}],
+            weather_3d=[{"precip_mm": 10.0, "eto_mm": 2.0}, *DRY_DAYS],
         )
         assert r["semaphores"]["workability"] == "too_wet"
         assert r["soil"]["hydrologic_group"] == "C"  # from the soil module
@@ -454,13 +457,13 @@ class TestIrrigationSemaphore:
     )
     def test_water_balance_bands(self, delta_t, precip, eto, expected):
         delta_t(5.0)
-        r = run_agro(weather_3d=[{"precip_mm": precip, "eto_mm": eto}])
+        r = run_agro(weather_3d=[{"precip_mm": precip, "eto_mm": eto}, *DRY_DAYS])
         assert r["semaphores"]["irrigation"] == expected
         assert r["metrics"]["water_balance"] == round(precip - eto, 2)
 
     def test_unknown_without_eto(self, delta_t):
         delta_t(5.0)
-        r = run_agro(weather_3d=[{"precip_mm": 1.0, "eto_mm": None}])
+        r = run_agro(weather_3d=[{"precip_mm": 1.0, "eto_mm": None}, *DRY_DAYS])
         assert r["semaphores"]["irrigation"] == "unknown"
 
 

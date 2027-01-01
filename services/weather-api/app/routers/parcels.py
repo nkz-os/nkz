@@ -1294,6 +1294,11 @@ def get_parcel_agro_status(
             parcel_slope_deg=parcel_slope,
         )
 
+        # The status already says it could not be read: no reason repeats it as missing data.
+        if weather_failed and result["semaphores"]["spraying"] == "unknown":
+            result["metrics"]["spraying_reason"] = None
+        if closed_days_failed:
+            result["metrics"]["irrigation_reason"] = None
         result["weather_status"] = weather_status
         result["closed_days_status"] = closed_days_status
 

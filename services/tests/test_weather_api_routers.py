@@ -746,15 +746,16 @@ class TestAgroStatusTelemetrySource:
         assert w["eto_3d"] is None
         assert w["water_balance"] is None
 
-    def test_partial_daily_rows_report_what_exists(self):
+    def test_partial_daily_rows_are_not_a_three_day_sum(self):
         daily = [
             {"observed_at": NOW, "measurements": {"precipitation": 3.0, "et0": 2.0}},
             {"observed_at": NOW - timedelta(days=1), "measurements": {"precipitation": 1.0}},
         ]
         r = self._get([[], LIVE_ROW, daily], [])
         w = r.json()["weather"]
-        assert w["precipitation_3d"] == 4.0
-        assert w["eto_3d"] == 2.0  # only the day that has et0
+        assert w["precipitation_3d"] is None
+        assert w["eto_3d"] is None
+        assert w["water_balance"] is None
 
     def test_live_row_without_measurement_stays_none(self):
         row = {"observed_at": NOW, "measurements": {"airTemperature": 18.0}}
