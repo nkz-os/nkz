@@ -48,6 +48,7 @@ class Inbox:
     def __init__(self, rows, ack_raises=None):
         self.rows = list(rows)
         self.calls = []
+        self.range_calls = []
         self.ack_raises = ack_raises
 
     async def cutoffs_for(self, tenants):
@@ -77,6 +78,10 @@ class Inbox:
 
     async def bury(self, r, error):
         self.calls.append(("bury", r.id, error))
+
+    async def postpone_between(self, start, end, until, reason):
+        self.range_calls.append((start, end, until, reason))  # apart: `calls` keeps the row-level story
+        return 0
 
     async def stats(self):
         return len(self.rows), 12.0
@@ -250,6 +255,7 @@ def test_a_lock_that_does_not_come_writes_nothing_and_the_week_waits():
     assert once(c) == 0
     assert proc.written == [] and ops.ops() == [("decompress", EV)]
     assert inbox.calls == [("postpone", [1, 2], at(11, 16), f"lock timeout on {EV}", lc.MAX_LATE_ATTEMPTS, "uncounted")]
+    assert inbox.range_calls == [(W0, W1, at(11, 16), f"lock timeout on {EV}")]  # also the rows past the read limit
 
 
 def test_a_cut_decompression_is_vacuumed_and_the_chunk_already_decompressed_compressed_again():
@@ -294,6 +300,7 @@ def test_a_window_that_writes_no_row_before_its_budget_ends_counts_no_attempt():
     assert once(c) == 0 and proc.written == []
     assert inbox.calls[-1] == ("postpone", [1, 2, 3], at(11, 16), "window budget used up while writing",
                                lc.MAX_LATE_ATTEMPTS, "uncounted")
+    assert inbox.range_calls == [(W0, W1, at(11, 16), "no row of the week could be written")]
 
 
 def test_a_transient_row_waits_with_its_entity_later_rows_and_other_entities_go_on():
@@ -637,3 +644,169 @@ def test_a_failed_week_postpones_its_rows_without_counting_an_attempt():
         clock.now = datetime(2027, 1, 1, hour % 24, 16, tzinfo=UTC) + timedelta(days=hour // 24)
         once(c)
     assert inbox.dead == [] and inbox.attempts[1] == 0 and len(inbox.rows) == 1
+
+
+# --- a week that keeps failing never holds the others back (R1) ----------------------------
+
+
+class QueueLikeInbox(Inbox):
+    """The late queue as NotificationInbox queries it, on the consumer's clock: ready = available_at
+    <= now; first_ready by (available_at, observed_at, id); ready_between by (tenant, entity,
+    observed_at, id) up to the limit; postponing sets available_at, never removes a row."""
+
+    def __init__(self, rows, clock):
+        super().__init__(rows)
+        self.clock = clock
+        self.available = {r.id: clock() - timedelta(hours=1) for r in rows}
+
+    def _ready(self):
+        return [r for r in self.rows if self.available[r.id] <= self.clock()]
+
+    async def first_ready_observed_at(self):
+        ready = sorted(self._ready(), key=lambda r: (self.available[r.id], r.observed_at, r.id))
+        return ready[0].observed_at if ready else None
+
+    async def ready_between(self, start, end, limit):
+        return sorted((r for r in self._ready() if start <= r.observed_at < end),
+                      key=lambda r: (r.tenant_id, r.entity_id, r.observed_at, r.id))[:limit]
+
+    async def postpone_week(self, rows, until, reason, max_attempts, count=True):
+        self.calls.append(("postpone", sorted(r.id for r in rows)))
+        for r in rows:
+            self.available[r.id] = until
+        return len(rows), 0
+
+    async def postpone_between(self, start, end, until, reason):
+        moved = [r for r in self._ready() if start <= r.observed_at < end]
+        for r in moved:
+            self.available[r.id] = until
+        self.calls.append(("postpone_between", start, end, len(moved)))
+        return len(moved)
+
+    async def ack(self, ids):
+        await super().ack(ids)
+        self.rows = [r for r in self.rows if r.id not in set(ids)]
+
+
+class TwoWeekOps(Ops):
+    """Week W0 (chunk EV) and week W1 (chunk ME), by the instant; EV never locks."""
+
+    async def week_of(self, instant):
+        self.calls.append(("week_of", instant))
+        return (W0, W1) if instant < W1 else (W1, W1 + timedelta(days=7))
+
+    async def chunks_between(self, start, end):
+        return [lc.Chunk(EV if start == W0 else ME, True)]
+
+
+def _week_w1_row(n):
+    return InboxRow(id=n, tenant_id="acme", entity_id="Z", entity_type="DeviceMeasurement",
+                    observed_at=W1 + timedelta(days=1), payload={"n": n}, attempts=0)
+
+
+def test_a_week_bigger_than_a_window_that_keeps_failing_lets_the_next_week_have_its_turn(monkeypatch):
+    monkeypatch.setattr(lc, "WEEK_ROW_LIMIT", 2)
+    clock = Clock(at(9, 16))
+    inbox = QueueLikeInbox([row(1, "E"), row(2, "E", minute=1), row(3, "E", minute=2), _week_w1_row(9)], clock)
+    ops = TwoWeekOps(clock, results={("decompress", EV): "lock_timeout"})
+    proc = Process()
+    c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=Gate(), process=proc, clock=clock)
+    for hour in range(9, 13):
+        clock.now = at(hour, 16)
+        once(c)
+    assert proc.written == [9]  # W1 had its turn although W0 (3 rows > the limit of 2) never locks
+
+
+def test_an_entity_whose_first_row_keeps_failing_does_not_hold_the_other_weeks(monkeypatch):
+    monkeypatch.setattr(lc, "WEEK_ROW_LIMIT", 2)
+    clock = Clock(at(9, 16))
+    inbox = QueueLikeInbox([row(1, "E"), row(2, "E", minute=1), row(3, "E", minute=2), _week_w1_row(9)], clock)
+    ops = TwoWeekOps(clock)
+    proc = Process(raises={1: TransientProcessingError("always")})
+    c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=Gate(), process=proc, clock=clock)
+    for hour in range(9, 13):
+        clock.now = at(hour, 16)
+        once(c)
+    assert 9 in proc.written and 2 not in proc.written and 3 not in proc.written
+
+
+W2 = W1 + timedelta(days=7)
+CH = {W0: EV, W1: ME, W2: "_timescaledb_internal._hyper_3_7_chunk"}
+
+
+class ThreeWeekOps(Ops):
+    async def week_of(self, instant):
+        self.calls.append(("week_of", instant))
+        start = W0 if instant < W1 else W1 if instant < W2 else W2
+        return start, start + timedelta(days=7)
+
+    async def chunks_between(self, start, end):
+        return [lc.Chunk(CH[start], True)]
+
+
+def test_two_weeks_that_always_fail_let_a_healthy_week_arriving_later_be_written_in_bounded_windows(monkeypatch):
+    monkeypatch.setattr(lc, "WEEK_ROW_LIMIT", 2)
+    clock = Clock(at(9, 16))
+    failing = [row(n, "E", minute=n) for n in range(1, 5)] + [
+        InboxRow(id=10 + n, tenant_id="acme", entity_id="F", entity_type="DeviceMeasurement",
+                 observed_at=W1 + timedelta(days=1, minutes=n), payload={"n": 10 + n}, attempts=0) for n in range(4)]
+    inbox = QueueLikeInbox(failing, clock)
+    ops = ThreeWeekOps(clock, results={("decompress", EV): "lock_timeout", ("decompress", ME): "lock_timeout"})
+    proc = Process()
+    c = lc.LateQueueConsumer(inbox, lock_pool=None, ops=ops, gate=Gate(), process=proc, clock=clock)
+    clock.now = at(9, 16)
+    once(c)
+    healthy = InboxRow(id=99, tenant_id="acme", entity_id="H", entity_type="DeviceMeasurement",
+                       observed_at=W2 + timedelta(days=1), payload={"n": 99}, attempts=0)
+    inbox.rows.append(healthy)
+    inbox.available[99] = at(9, 30)  # arrives after the first window
+    for hour in range(10, 14):
+        clock.now = at(hour, 16)
+        once(c)
+    assert proc.written == [99]  # within 3 windows of its arrival: the two failing weeks take turns with it
+
+
+class _Conn:
+    def __init__(self, exists):
+        self.exists = exists
+
+    def transaction(self):
+        conn = self
+
+        class _Tx:
+            async def __aenter__(self):
+                return conn
+
+            async def __aexit__(self, *exc):
+                return False
+        return _Tx()
+
+    async def execute(self, sql, *args, timeout=None):
+        if "compress_chunk" in sql:
+            import asyncpg
+            raise asyncpg.exceptions.UndefinedTableError("relation does not exist")
+
+    async def fetchval(self, sql, *args, timeout=None):
+        assert "to_regclass" in sql
+        return args[0] if self.exists else None
+
+
+class _Pool:
+    def __init__(self, exists):
+        self.exists = exists
+
+    def acquire(self):
+        pool = self
+
+        class _Acq:
+            async def __aenter__(self):
+                return _Conn(pool.exists)
+
+            async def __aexit__(self, *exc):
+                return False
+        return _Acq()
+
+
+@pytest.mark.parametrize("exists, expected", [(False, "gone"), (True, "error")])
+def test_a_missing_relation_is_gone_only_when_the_chunk_itself_no_longer_exists(exists, expected):
+    assert asyncio.run(lc.ChunkOps(_Pool(exists)).compress(EV, 10)) == expected

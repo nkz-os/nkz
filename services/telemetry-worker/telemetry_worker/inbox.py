@@ -459,6 +459,24 @@ class NotificationInbox:
             INBOX_DEAD.labels(queue=self._queue).inc(buried)
         return postponed, buried
 
+    POSTPONE_BETWEEN_TIMEOUT_SECONDS = 30
+
+    async def postpone_between(self, start: datetime, end: datetime, until: datetime, reason: str) -> int:
+        """Every READY row observed in [start, end) waits until `until`, no attempt counted: a week
+        that failed, or made no progress, gives its turn to the others also for the rows past the
+        read limit. One statement with its own time cap: cut, it changes nothing (no week left half
+        postponed); it touches only this queue's rows, never the live queue's."""
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute(f"SET LOCAL statement_timeout = '{self.POSTPONE_BETWEEN_TIMEOUT_SECONDS}s'")
+                status = await conn.execute(
+                    "UPDATE notification_inbox SET available_at = $4, last_error = $5 "
+                    "WHERE queue = $1 AND available_at <= now() AND observed_at >= $2 AND observed_at < $3",
+                    self._queue, start, end, until, reason,
+                    timeout=self.POSTPONE_BETWEEN_TIMEOUT_SECONDS + 5,
+                )
+        return int(status.split()[-1])
+
     async def rekey(self, row: InboxRow, observed_at: datetime, until: datetime, reason: str) -> bool:
         """Move a row to the instant its write used (another week than its column): it waits until
         `until` and counts NO attempt, since it was never tried in its own week. False when the row

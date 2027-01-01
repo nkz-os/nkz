@@ -212,9 +212,12 @@ class ChunkOps:
             result = "ok"
         except asyncpg.exceptions.LockNotAvailableError:
             result = "lock_timeout"
-        except asyncpg.exceptions.UndefinedTableError:
-            logger.warning(f"late_chunk_gone operation=compress chunk={chunk}")
-            result = "gone"
+        except asyncpg.exceptions.UndefinedTableError as exc:
+            result = "gone" if await self._gone(chunk) else "error"
+            if result == "gone":
+                logger.warning(f"late_chunk_gone operation=compress chunk={chunk}")
+            else:
+                logger.error(f"late_chunk_operation_error operation=compress chunk={chunk} error={exc!r}")
         except (asyncpg.exceptions.QueryCanceledError, asyncio.TimeoutError):
             result = "cut"
         except Exception as exc:
@@ -222,6 +225,14 @@ class ChunkOps:
             result = "error"
         LATE_CHUNK_OPS.labels(operation="compress", result=result).inc()
         return result
+
+    async def _gone(self, chunk: str) -> bool:
+        """The chunk itself no longer exists (not a relation missing inside the compression)."""
+        try:
+            async with self._pool.acquire() as conn:
+                return await conn.fetchval("SELECT to_regclass($1)", chunk, timeout=SET_TIMEOUT_SECONDS) is None
+        except Exception:
+            return False
 
     async def vacuum_if_dead(self, chunk: str, seconds: float) -> Optional[int]:
         """After a cut: VACUUM a chunk still compressed with a heap left; the heap bytes after."""
@@ -416,6 +427,17 @@ class LateQueueConsumer(InboxConsumer):
                 except KeyError:
                     pass
 
+    async def _postpone_rest(self, start: datetime, end: datetime, until: datetime, reason: str) -> None:
+        """Every ready row of the week waits for the next window (see postpone_between). A failure is
+        logged, not raised: the week is then chosen again next window, as before."""
+        try:
+            n = await self._inbox.postpone_between(start, end, until, reason)
+        except Exception as exc:  # CancelledError is not an Exception: it propagates
+            logger.warning(f"late_week_postpone_failed queue={self._queue} week={start.isoformat()} error={exc!r}")
+            return
+        if n:
+            logger.info(f"late_week_postponed queue={self._queue} week={start.isoformat()} rows={n} reason={reason}")
+
     def _publish_left(self) -> None:
         LATE_CHUNKS_LEFT.labels(queue=self._queue).set(len(set(self._left_decompressed) | set(self._unrepaired)))
 
@@ -479,13 +501,13 @@ class LateQueueConsumer(InboxConsumer):
             # touched, so the week is not decompressed. A reading of such a row that is in fact newer
             # meets its compressed chunk and is moved to its own week, as any other (_write_week).
             logger.info(f"late_window_before_cutoff queue={self._queue} week={start.isoformat()} rows={len(rows)}")
-            return await self._write_week(rows, deadline, 0, until)
+            return await self._write_week(rows, deadline, 0, until, start, end)
         decompressed: List[str] = []
         try:
             for chunk in [c.name for c in await self._ops.chunks_between(start, end) if c.compressed]:
                 need = DECOMPRESS_CAP_SECONDS + WRITE_CAP_SECONDS + COMPRESS_CAP_SECONDS * (len(decompressed) + 1)
                 if self._left(deadline) < need:
-                    return await self._fail_week(rows, decompressed, deadline, until, "no_budget",
+                    return await self._fail_week(rows, decompressed, deadline, until, start, end, "no_budget",
                                                  f"window budget used up before decompressing {chunk}")
                 result = await self._ops.decompress(chunk, DECOMPRESS_CAP_SECONDS)
                 if result == "ok":
@@ -495,8 +517,8 @@ class LateQueueConsumer(InboxConsumer):
                     await self._ops.vacuum_if_dead(chunk, VACUUM_CAP_SECONDS)
                 text = {"lock_timeout": "lock timeout on", "cut": "decompression cut on"}.get(
                     result, "decompression error on")
-                return await self._fail_week(rows, decompressed, deadline, until, result, f"{text} {chunk}")
-            written = await self._write_week(rows, deadline, len(decompressed), until)
+                return await self._fail_week(rows, decompressed, deadline, until, start, end, result, f"{text} {chunk}")
+            written = await self._write_week(rows, deadline, len(decompressed), until, start, end)
             await self._compress_all(decompressed, deadline)
             return written
         except Exception:  # CancelledError is not an Exception: a stop is left to the next repair
@@ -534,11 +556,12 @@ class LateQueueConsumer(InboxConsumer):
         return done, list(dict.fromkeys(left))
 
     async def _write_week(self, rows: List[InboxRow], deadline: datetime, n_decompressed: int,
-                          until: datetime) -> int:
+                          until: datetime, start: datetime, end: datetime) -> int:
         started = self._clock()
         blocked: Dict[Tuple[str, str], str] = {}
         waiting: Dict[str, List[InboxRow]] = {}  # tried and failed: each counts an attempt
         behind: List[InboxRow] = []
+        buried_ids: List[int] = []
         ok_ids: List[int] = []
         moved: List[Tuple[InboxRow, datetime]] = []
         stopped_at: Optional[int] = None
@@ -561,19 +584,24 @@ class LateQueueConsumer(InboxConsumer):
                 waiting.setdefault(outcome.error, []).append(r)
             else:
                 await self._inbox.bury(r, outcome.error)
+                buried_ids.append(r.id)
         if ok_ids:
             await self._inbox.ack(ok_ids)
         for r, instant in moved:
             await self._inbox.rekey(r, instant, until, f"late: reading in the week of {instant.isoformat()}")
-        for reason, failed in waiting.items():
-            await self._inbox.postpone_week(failed, until, reason, MAX_LATE_ATTEMPTS)
+        # The rows behind first: cut between the two, the older failed row is still the ready one.
         if behind:
             await self._inbox.postpone_week(behind, until, "waiting behind a failed row of its entity",
                                             MAX_LATE_ATTEMPTS, count=False)
+        for reason, failed in waiting.items():
+            await self._inbox.postpone_week(failed, until, reason, MAX_LATE_ATTEMPTS)
         if stopped_at is not None:
             # Never tried: no attempt (a week too big for one window never kills its own tail).
             await self._inbox.postpone_week(rows[stopped_at:], until, "window budget used up while writing",
                                             MAX_LATE_ATTEMPTS, count=False)
+        if not ok_ids and not moved and not buried_ids:
+            # Nothing left the week: it gives its turn, also for its rows past the read limit.
+            await self._postpone_rest(start, end, until, "no row of the week could be written")
         result = "ok" if stopped_at is None and not waiting and not moved else "partial"
         LATE_WINDOWS.labels(result=result).inc()
         logger.info(f"late_window_written queue={self._queue} written={len(ok_ids)} "
@@ -582,10 +610,11 @@ class LateQueueConsumer(InboxConsumer):
         return len(ok_ids)
 
     async def _fail_week(self, rows: List[InboxRow], decompressed: List[str], deadline: datetime,
-                         until: datetime, result: str, reason: str) -> int:
+                         until: datetime, start: datetime, end: datetime, result: str, reason: str) -> int:
         await self._compress_all(decompressed, deadline)
         # A failure of the week, not of a row: no row was tried, none counts an attempt.
         postponed, buried = await self._inbox.postpone_week(rows, until, reason, MAX_LATE_ATTEMPTS, count=False)
+        await self._postpone_rest(start, end, until, reason)
         LATE_WINDOWS.labels(result=result).inc()
         logger.warning(f"late_window_failed queue={self._queue} result={result} reason={reason} "
                        f"postponed={postponed} buried={buried} next={until.isoformat()}")
