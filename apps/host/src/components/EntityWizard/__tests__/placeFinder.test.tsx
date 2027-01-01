@@ -48,6 +48,19 @@ describe('PlaceFinder', () => {
     expect(onArrived).toHaveBeenCalledTimes(1);
   });
 
+  it('words its messages for a sensor when asked to place a point', () => {
+    geocoder.results = [village];
+    const { unmount } = render(<PlaceFinder target="point" />);
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.hint_point');
+    fireEvent.change(screen.getByLabelText('wizard.place.label'), { target: { value: 'villa' } });
+    fireEvent.click(screen.getByText('Villa Ejemplo'));
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.went_point:Villa Ejemplo');
+    unmount();
+    geocoder.results = [];
+    render(<PlaceFinder />);
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.hint');
+  });
+
   it('says so when nothing is found or the search does not answer, and never moves the map', () => {
     const { rerender } = render(<PlaceFinder />);
     expect(screen.getByRole('status').textContent).toBe('wizard.place.hint');

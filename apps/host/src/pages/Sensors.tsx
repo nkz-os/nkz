@@ -2,12 +2,12 @@
 // Sensors Management Page - Health Data Grid (Orion-Native)
 // =============================================================================
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useI18n } from '@/context/I18nContext';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import api from '@/services/api';
-import { EntityWizard } from '@/components/EntityWizard';
+import { newDevicePath } from '@/components/EntityWizard/parcelEntry';
 import { DeleteConfirmationModal } from '@/components/AssetManager/DeleteConfirmationModal';
 import { useEntityDependencies } from '@/hooks/useEntityDependencies';
 import { useToastContext } from '@/context/ToastContext';
@@ -37,6 +37,14 @@ import { formatDistanceToNow, parseISO } from 'date-fns';
 import { es, enUS, eu } from 'date-fns/locale';
 import { Button, Input } from '@nekazari/ui-kit';
 import { batteryPercent } from '@/utils/batteryLevel';
+import { parcelApi } from '@/services/parcelApi';
+import { DATALOGGER_INSTALLER_ROLES, listDataloggers } from '@/services/dataloggersApi';
+import {
+  NO_LOGGER, buildRows, filterRows, nextSort, sortRows, toLoggerSummary,
+  type LoggerSummary, type SensorSort, type SortKey,
+} from './sensors/sensorList';
+import { SortHeader } from './sensors/SortHeader';
+import { LoggerStrip } from './sensors/LoggerStrip';
 import { failureMessage } from '@/utils/requestFailure';
 
 interface SensorEntity {
@@ -72,13 +80,21 @@ export const Sensors: React.FC = () => {
   const [sensors, setSensors] = useState<SensorEntity[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // Read next to the sensors, each on its own: null means that read did not answer, never "there are none".
+  const [loggers, setLoggers] = useState<LoggerSummary[] | null>([]);
+  const [parcelNames, setParcelNames] = useState<Map<string, string>>(new Map());
+  const canManageLoggers = hasAnyRole(DATALOGGER_INSTALLER_ROLES);
+
+  // Order and datalogger filter of the table. Installers think by datalogger first.
+  const [sort, setSort] = useState<SensorSort>({ key: 'logger', direction: 'asc' });
+  const [loggerFilter, setLoggerFilter] = useState<string | null>(null);
 
   // Pagination state (the whole list is loaded, so the search covers every sensor)
   const [page, setPage] = useState(0);
   const pageSize = 25;
 
-  // Wizard state
-  const [showWizard, setShowWizard] = useState(false);
+  // A sensor is placed on the 3D map, over its aerial imagery: its wizard opens there.
+  const addSensor = () => navigate(newDevicePath('sensors'));
 
   // Search state
   const [searchTerm, setSearchTerm] = useState('');
@@ -94,12 +110,25 @@ export const Sensors: React.FC = () => {
   const { success: toastSuccess, error: toastError } = useToastContext();
   const { checkDependenciesBatch, shouldBlockDeletion, isChecking: isCheckingDependencies } = useEntityDependencies();
 
-  // Initial load
-  useEffect(() => {
-    loadSensors();
+  const loadLoggers = useCallback(async () => {
+    try {
+      setLoggers((await listDataloggers()).map(toLoggerSummary));
+    } catch (error) {
+      logger.error('Error loading dataloggers:', error);
+      setLoggers(null);
+    }
   }, []);
 
-  const loadSensors = async () => {
+  const loadParcelNames = useCallback(async () => {
+    try {
+      setParcelNames(await parcelApi.listParcelNames());
+    } catch (error) {
+      // Names already read stay; a parcel without a name shows a dash, never its identifier.
+      logger.error('Error loading parcel names:', error);
+    }
+  }, []);
+
+  const loadSensors = useCallback(async () => {
     setLoading(true);
     try {
       setSensors(await api.listSensors() as unknown as SensorEntity[]);
@@ -111,13 +140,29 @@ export const Sensors: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const found = React.useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) return sensors;
-    return sensors.filter(s => [s.name?.value, s.id].some(v => String(v ?? '').toLowerCase().includes(term)));
-  }, [sensors, searchTerm]);
+  // Dataloggers and parcel names are read once when the page opens and again only when the person
+  // asks for a refresh: never on a deletion, a filter or a sort.
+  const loadAll = useCallback(() => {
+    void loadLoggers();
+    void loadParcelNames();
+    return loadSensors();
+  }, [loadLoggers, loadParcelNames, loadSensors]);
+
+  // Initial load
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const rows = React.useMemo(() => buildRows(sensors, loggers ?? [], parcelNames), [sensors, loggers, parcelNames]);
+  const found = React.useMemo(
+    () => sortRows(filterRows(rows, searchTerm, loggerFilter), sort),
+    [rows, searchTerm, loggerFilter, sort],
+  );
+  const sensorCountOf = (loggerId: string) =>
+    rows.filter((row) => (loggerId === NO_LOGGER ? row.logger === null : row.logger?.id === loggerId)).length;
+  const sortBy = (column: SortKey) => { setSort((current) => nextSort(current, column)); setPage(0); };
   // A deletion may leave the page beyond the last one.
   const currentPage = Math.min(page, Math.max(0, Math.ceil(found.length / pageSize) - 1));
   const shown = found.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
@@ -130,6 +175,8 @@ export const Sensors: React.FC = () => {
       default: return enUS;
     }
   };
+
+  const formatDay = (iso: string) => parseISO(iso).toLocaleDateString(language);
 
   // Status calculation
   const getStatus = (sensor: SensorEntity) => {
@@ -267,7 +314,7 @@ export const Sensors: React.FC = () => {
         </div>
         <div className="flex gap-3">
           <Button
-            onClick={loadSensors}
+            onClick={loadAll}
             className="px-4 py-2.5 bg-nkz-bg-secondary text-nkz-text-secondary rounded-xl hover:bg-nkz-bg-secondary transition flex items-center gap-2 border border-nkz-border font-medium"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -275,7 +322,7 @@ export const Sensors: React.FC = () => {
           </Button>
           {canEdit && (
             <Button
-              onClick={() => setShowWizard(true)}
+              onClick={addSensor}
               className="px-4 py-2.5 bg-nkz-accent-base text-nkz-text-on-accent rounded-xl hover:bg-nkz-accent-strong transition flex items-center gap-2 shadow-lg font-medium"
             >
               <Plus className="w-5 h-5" />
@@ -325,6 +372,19 @@ export const Sensors: React.FC = () => {
         </div>
       )}
 
+      {/* Dataloggers: what each one is, and a way to narrow the table to its sensors */}
+      {!loading && loggers !== null && loggers.length > 0 && (
+        <LoggerStrip
+          loggers={loggers}
+          sensorCount={sensorCountOf}
+          chosen={loggerFilter}
+          onChoose={(id) => { setLoggerFilter(id); setPage(0); }}
+          canManage={canManageLoggers}
+          formatDay={formatDay}
+          t={t}
+        />
+      )}
+
       {/* Main Grid */}
       <div className="bg-nkz-surface rounded-2xl shadow-sm border border-nkz-border overflow-hidden">
         {/* Toolbar */}
@@ -349,21 +409,18 @@ export const Sensors: React.FC = () => {
           <table className="w-full text-left">
             <thead className="bg-nkz-bg-secondary border-b border-nkz-border">
               <tr>
-                <th className="px-6 py-3 text-xs font-semibold text-nkz-muted uppercase tracking-wider">
-                  {t('sensors.device')}
-                </th>
-                <th className="px-6 py-3 text-xs font-semibold text-nkz-muted uppercase tracking-wider">
-                  {t('sensors.status')}
-                </th>
+                <SortHeader column="name" label={t('sensors.device')} sort={sort} onSort={sortBy} />
+                <SortHeader column="logger" label={t('sensors.datalogger')} sort={sort} onSort={sortBy} className="hidden md:table-cell" />
+                <SortHeader column="parcel" label={t('sensors.parcel')} sort={sort} onSort={sortBy} className="hidden md:table-cell" />
+                <SortHeader column="status" label={t('sensors.status')} sort={sort} onSort={sortBy} />
                 <th className="px-6 py-3 text-xs font-semibold text-nkz-muted uppercase tracking-wider">
                   {t('sensors.readings')}
                 </th>
                 <th className="px-6 py-3 text-xs font-semibold text-nkz-muted uppercase tracking-wider">
                   {t('sensors.battery')}
                 </th>
-                <th className="px-6 py-3 text-xs font-semibold text-nkz-muted uppercase tracking-wider">
-                  {t('sensors.last_signal')}
-                </th>
+                <SortHeader column="lastSignal" label={t('sensors.last_signal')} sort={sort} onSort={sortBy} />
+                <SortHeader column="installed" label={t('sensors.installed')} sort={sort} onSort={sortBy} className="hidden md:table-cell" />
                 <th className="px-6 py-3 text-xs font-semibold text-nkz-muted uppercase tracking-wider text-right">
                   {t('common.actions')}
                 </th>
@@ -374,22 +431,25 @@ export const Sensors: React.FC = () => {
                 [...Array(5)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-32"></div></td>
+                    <td className="px-6 py-4 hidden md:table-cell"><div className="h-4 bg-nkz-surface-sunken rounded w-20"></div></td>
+                    <td className="px-6 py-4 hidden md:table-cell"><div className="h-4 bg-nkz-surface-sunken rounded w-20"></div></td>
                     <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-16"></div></td>
                     <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-24"></div></td>
                     <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-20"></div></td>
                     <td className="px-6 py-4"><div className="h-4 bg-nkz-surface-sunken rounded w-24"></div></td>
+                    <td className="px-6 py-4 hidden md:table-cell"><div className="h-4 bg-nkz-surface-sunken rounded w-20"></div></td>
                     <td className="px-6 py-4"></td>
                   </tr>
                 ))
               ) : sensors.length === 0 && loadError ? null : sensors.length > 0 && found.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-16 text-center text-nkz-muted">
+                  <td colSpan={9} className="px-6 py-16 text-center text-nkz-muted">
                     {t('sensors.no_sensors_found')}
                   </td>
                 </tr>
               ) : sensors.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-16 text-center text-nkz-muted">
+                  <td colSpan={9} className="px-6 py-16 text-center text-nkz-muted">
                     <Gauge className="w-12 h-12 text-nkz-text-muted mx-auto mb-3" />
                     <p className="font-medium">{t('sensors.empty_title')}</p>
                     <p className="text-sm mt-1 max-w-md mx-auto">
@@ -397,7 +457,7 @@ export const Sensors: React.FC = () => {
                     </p>
                     {canEdit && (
                       <Button
-                        onClick={() => setShowWizard(true)}
+                        onClick={addSensor}
                         className="mt-4 px-4 py-2 bg-nkz-accent-base text-nkz-text-on-accent rounded-lg hover:bg-nkz-accent-strong transition text-sm font-medium inline-flex items-center gap-2"
                       >
                         <Plus className="w-4 h-4" />
@@ -407,18 +467,12 @@ export const Sensors: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                shown.map((sensor) => {
-                    const status = getStatus(sensor);
+                shown.map((row) => {
+                    const sensor = row.sensor;
+                    const status = row.status;
+                    const loggerLabel = loggers === null ? t('sensors.unavailable') : row.logger?.name ?? t('sensors.no_datalogger');
                     const battery = batteryPercent(sensor.batteryLevel?.value, sensor.batteryLevel?.unitCode);
-                    // Find most recent observedAt from any NGSI-LD attribute
-                    let lastSignalDate: string | undefined;
-                    for (const val of Object.values(sensor)) {
-                      if (val && typeof val === 'object' && 'observedAt' in val && val.observedAt) {
-                        if (!lastSignalDate || val.observedAt > lastSignalDate) {
-                          lastSignalDate = val.observedAt;
-                        }
-                      }
-                    }
+                    const lastSignalDate = row.lastSignal;
                     const dynamicAttrs = getDynamicAttrs(sensor);
 
                     // The whole row opens the sensor; its buttons keep their own action.
@@ -445,8 +499,17 @@ export const Sensors: React.FC = () => {
                               <div className="text-xs text-nkz-muted font-mono mt-0.5" title={sensor.id}>
                                 {sensor.id.split(':').pop()?.substring(0, 16)}
                               </div>
+                              {/* On a phone the two columns below are folded into the row. */}
+                              <div className="md:hidden text-xs text-nkz-muted mt-0.5">{loggerLabel}</div>
+                              {row.parcelName && <div className="md:hidden text-xs text-nkz-muted">{row.parcelName}</div>}
                             </div>
                           </div>
+                        </td>
+                        <td className="px-6 py-4 hidden md:table-cell text-sm text-nkz-text-secondary">
+                          {row.logger || loggers === null ? loggerLabel : <span className="text-nkz-muted italic">{loggerLabel}</span>}
+                        </td>
+                        <td className="px-6 py-4 hidden md:table-cell text-sm text-nkz-text-secondary">
+                          {row.parcelName ?? <span className="text-nkz-muted">—</span>}
                         </td>
                         <td className="px-6 py-4">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getStatusColor(status)}`}>
@@ -504,6 +567,9 @@ export const Sensors: React.FC = () => {
                           ) : (
                             <span className="text-nkz-muted text-xs italic">{t('sensors.never')}</span>
                           )}
+                        </td>
+                        <td className="px-6 py-4 hidden md:table-cell text-sm text-nkz-text-secondary">
+                          {row.installed ? formatDay(row.installed) : <span className="text-nkz-muted">—</span>}
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2" onClick={(event) => event.stopPropagation()}>
@@ -585,16 +651,6 @@ export const Sensors: React.FC = () => {
         </div>
       </div>
 
-      {/* Entity Wizard (Unified Creation Flow) */}
-      <EntityWizard
-        isOpen={showWizard}
-        onClose={() => setShowWizard(false)}
-        onSuccess={() => {
-          // Reload list to show new sensor
-          loadSensors();
-        }}
-        initialEntityType="Device"
-      />
       
       {/* Delete Confirmation Modal */}
       {deleteModal && (

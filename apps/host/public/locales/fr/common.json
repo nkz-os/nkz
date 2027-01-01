@@ -734,6 +734,18 @@
   "offline": "Déconnecté",
   "unknown": "Inconnu",
   "sensors": {
+    "datalogger": "Datalogger",
+    "parcel": "Parcelle",
+    "installed": "Installé",
+    "no_datalogger": "Sans datalogger",
+    "unavailable": "Non disponible",
+    "loggers": {
+      "title": "Dataloggers",
+      "manage": "Gérer les dataloggers",
+      "sensor_count_one": "{{count}} capteur",
+      "sensor_count_other": "{{count}} capteurs",
+      "since": "depuis le {{date}}"
+    },
     "pagination": {
       "previous": "Précédent",
       "next": "Suivant",
@@ -1129,6 +1141,9 @@
       "my_position": "Aller à ma position",
       "went": "La carte est maintenant à {{place}}. Zoomez jusqu’à voir votre parcelle et marquez ses coins.",
       "went_position": "La carte est maintenant à votre position. Zoomez jusqu’à voir votre parcelle et marquez ses coins.",
+      "went_point": "La carte est maintenant à {{place}}. Rapprochez-vous et indiquez l'endroit où se trouve le capteur.",
+      "went_position_point": "La carte est maintenant à votre position. Rapprochez-vous et indiquez l'endroit où se trouve le capteur.",
+      "hint_point": "Cherchez le village ou l'adresse de votre exploitation : la carte s'y rendra pour que vous indiquiez où se trouve le capteur.",
       "position_unavailable": "Nous n’avons pas pu lire votre position. Cherchez le village ou déplacez la carte.",
       "search_unavailable": "La recherche ne répond pas pour le moment. Déplacez la carte.",
       "searching": "Recherche…",

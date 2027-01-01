@@ -680,6 +680,18 @@
   "offline": "Offline",
   "unknown": "Unknown",
   "sensors": {
+    "datalogger": "Datalogger",
+    "parcel": "Parcel",
+    "installed": "Installed",
+    "no_datalogger": "No datalogger",
+    "unavailable": "Not available",
+    "loggers": {
+      "title": "Dataloggers",
+      "manage": "Manage dataloggers",
+      "sensor_count_one": "{{count}} sensor",
+      "sensor_count_other": "{{count}} sensors",
+      "since": "since {{date}}"
+    },
     "pagination": {
       "previous": "Previous",
       "next": "Next",
@@ -1075,6 +1087,9 @@
       "my_position": "Go to my position",
       "went": "The map is now at {{place}}. Zoom in until you see your parcel and mark its corners.",
       "went_position": "The map is now at your position. Zoom in until you see your parcel and mark its corners.",
+      "went_point": "The map is now at {{place}}. Zoom in and mark where the sensor is.",
+      "went_position_point": "The map is now at your position. Zoom in and mark where the sensor is.",
+      "hint_point": "Search for the village or address of your farm: the map will go there so you can mark where the sensor is.",
       "position_unavailable": "We could not read your position. Search for the village or move the map.",
       "search_unavailable": "The search is not answering now. Move the map instead.",
       "searching": "Searching…",

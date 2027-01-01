@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { newParcelPath, readNewParcel, withoutNewParcel } from '../parcelEntry';
+import { newDevicePath, newParcelPath, readNewDevice, readNewParcel, withoutNewParcel, wizardStartFor } from '../parcelEntry';
 import { useNewParcelRequest } from '../useNewParcelRequest';
 import { ParcelGoesToMap } from '../ParcelGoesToMap';
 import { WizardProvider, useWizard } from '../WizardContext';
@@ -49,7 +49,7 @@ describe('arriving with the request', () => {
   };
   it('opens once and leaves the address clean, so a reload does not repeat it', () => {
     const { result } = at('/entities?new=parcel&from=dashboard', true);
-    expect(result.current.request).toEqual({ from: 'dashboard' });
+    expect(result.current.request).toEqual({ kind: 'parcel', from: 'dashboard' });
     expect(result.current.search).toBe('');
     act(() => result.current.closed());
     expect(result.current.request).toBeNull();
@@ -77,6 +77,51 @@ describe('arriving with the request', () => {
   });
   it('does nothing without the request', () => {
     expect(at('/entities', true).result.current.request).toBeNull();
+  });
+});
+
+describe('a new sensor asked for from the Sensors page', () => {
+  const at = (path: string, mayCreateParcel: boolean, mayCreateDevice: boolean) => {
+    const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>;
+    return renderHook(() => {
+      const location = useLocation();
+      return { ...useNewParcelRequest(mayCreateParcel, mayCreateDevice), search: location.search, pathname: location.pathname };
+    }, { wrapper });
+  };
+  it('has its own address on the 3D map, read back as a sensor and never as a parcel', () => {
+    expect(newDevicePath('sensors')).toBe('/entities?new=device&from=sensors');
+    expect(readNewDevice('?new=device&from=sensors')).toEqual({ requested: true, from: 'sensors' });
+    expect(readNewDevice('?new=parcel')).toEqual({ requested: false, from: null });
+    expect(readNewParcel('?new=device&from=sensors').requested).toBe(false);
+    expect(withoutNewParcel('?new=device&from=sensors&focus=p1')).toBe('?focus=p1');
+  });
+  it('opens the sensor wizard once and leaves the address clean', () => {
+    const { result } = at('/entities?new=device&from=sensors', false, true);
+    expect(result.current.request).toEqual({ kind: 'device', from: 'sensors' });
+    expect(result.current.search).toBe('');
+  });
+  it('keeps every step of the sensor wizard, type included; a parcel still starts on its outline', () => {
+    expect(wizardStartFor({ kind: 'device' })).toEqual({ initialEntityType: 'Device', skipTypeStep: false });
+    expect(wizardStartFor({ kind: 'parcel' })).toEqual({ initialEntityType: 'AgriParcel', skipTypeStep: true });
+    expect(wizardStartFor(null)).toEqual({ skipTypeStep: false });
+  });
+  it('sends a person who gives up back to the Sensors page', () => {
+    const { result } = at('/entities?new=device&from=sensors', false, true);
+    act(() => result.current.closed());
+    expect(result.current.pathname).toBe('/sensors');
+  });
+  it('keeps a person who registered the sensor on the map', () => {
+    const { result } = at('/entities?new=device&from=sensors', false, true);
+    act(() => { result.current.created(); result.current.closed(); });
+    expect(result.current.pathname).toBe('/entities');
+  });
+  it('does nothing for a role that may create parcels but not register sensors, and cleans the address', () => {
+    const { result } = at('/entities?new=device&from=sensors', true, false);
+    expect(result.current.request).toBeNull();
+    expect(result.current.search).toBe('');
+  });
+  it('does not let the sensor permission open a parcel request', () => {
+    expect(at('/entities?new=parcel', false, true).result.current.request).toBeNull();
   });
 });
 

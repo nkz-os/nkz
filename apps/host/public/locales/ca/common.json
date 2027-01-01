@@ -734,6 +734,18 @@
   "offline": "Desconnectat",
   "unknown": "Desconegut",
   "sensors": {
+    "datalogger": "Datalogger",
+    "parcel": "Parcel·la",
+    "installed": "Instal·lat",
+    "no_datalogger": "Sense datalogger",
+    "unavailable": "No disponible",
+    "loggers": {
+      "title": "Dataloggers",
+      "manage": "Gestiona els dataloggers",
+      "sensor_count_one": "{{count}} sensor",
+      "sensor_count_other": "{{count}} sensors",
+      "since": "des del {{date}}"
+    },
     "pagination": {
       "previous": "Anterior",
       "next": "Següent",
@@ -1129,6 +1141,9 @@
       "my_position": "Ves a la meva ubicació",
       "went": "El mapa ara és a {{place}}. Acosta't fins a veure la teva parcel·la i marca'n les cantonades.",
       "went_position": "El mapa ara és a la teva ubicació. Acosta't fins a veure la teva parcel·la i marca'n les cantonades.",
+      "went_point": "El mapa és ara a {{place}}. Acosta't i marca on és el sensor.",
+      "went_position_point": "El mapa és ara a la teva ubicació. Acosta't i marca on és el sensor.",
+      "hint_point": "Cerca el poble o l'adreça de la teva finca: el mapa hi anirà perquè marquis on és el sensor.",
       "position_unavailable": "No hem pogut llegir la teva ubicació. Cerca el poble o acosta't amb el mapa.",
       "search_unavailable": "La cerca no respon ara. Acosta't amb el mapa.",
       "searching": "Cercant…",

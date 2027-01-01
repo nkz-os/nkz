@@ -222,7 +222,12 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
             onValidationChange={(valid, err) => setValidationError(valid ? null : (err ?? null))}
             height="h-96"
             // A parcel is found on the map first: going to a place starts the drawing there.
-            mapIntro={entityType === 'AgriParcel' ? (begin) => <PlaceFinder onArrived={begin} /> : undefined}
+            mapIntro={
+              entityType === 'AgriParcel' ? (begin) => <PlaceFinder onArrived={begin} />
+              // A sensor is placed the same way: go to the farm, then touch the spot.
+              : entityType === 'Device' ? (begin) => <PlaceFinder onArrived={begin} target="point" />
+              : undefined
+            }
           />
 
           {isDevice && (
