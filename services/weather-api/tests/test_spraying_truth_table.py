@@ -60,6 +60,18 @@ def test_truth_table(changes, state, reason, missing):
     assert _spraying(**changes) == (state, reason, missing)
 
 
+@pytest.mark.parametrize("bad", [-999, float("nan"), float("inf"), "n/a"])
+@pytest.mark.parametrize("field, reason", [
+    ("wind_speed_ms", "no_wind"), ("temp_avg", "no_temperature_humidity"),
+    ("humidity_avg", "no_temperature_humidity"), ("precip_mm", "no_rain")])
+def test_an_impossible_value_is_a_missing_one(field, reason, bad):
+    assert _spraying(**{field: bad})[:2] == ("unknown", reason)
+
+
+def test_a_number_written_as_text_is_read():
+    assert _spraying(precip_mm="0", wind_speed_ms="2.0")[:2] == ("optimal", None)
+
+
 def test_a_sensitive_crop_lowers_an_optimal():
     assert _spraying(parcel={"cropStatus": {"value": "flowering"}})[:2] == ("caution", "crop_sensitive")
 
@@ -77,7 +89,8 @@ def _sensor(name, payload):
 
 @pytest.mark.parametrize("count", [1, 2])
 def test_sensors_without_a_value_do_not_erase_the_known_one(count):
-    found = [_sensor(f"s{i}", {"measurements": {"airTemperature": 9.0}}) for i in range(count)]
+    empty = {"temperature": None, "humidity": None, "wind_speed": None, "measurements": {"value": 9.0}}
+    found = [_sensor(f"s{i}", dict(empty)) for i in range(count)]
     out = _run(sensor=_cross_validate_sensors(found))
     w = out["weather"]
     assert (w["temperature"], w["humidity"], w["wind_speed"]) == (20.0, 60, 2.0)

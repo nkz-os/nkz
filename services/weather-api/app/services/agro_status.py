@@ -8,12 +8,23 @@ spraying, workability, and irrigation semaphores. No direct Open-Meteo dependenc
 """
 
 import logging
+import math
 from datetime import datetime, timezone
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 CLOSED_DAYS = 3
+_POSSIBLE = {"temperature": (-90, 60), "humidity": (0, 100), "wind_speed": (0,), "wind_gusts": (0,)}
+
+
+def _number(value, lowest: float, highest: float = math.inf) -> Optional[float]:
+    """The value as a number, or None when it is not one or cannot be that magnitude (-999, NaN)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) and lowest <= number <= highest else None
 
 
 def _calc_delta_t(temp_celsius: float, humidity_percent: float) -> Optional[float]:
@@ -60,8 +71,6 @@ def _validated_water_content(value, name: str) -> float:
     Anything else is a unit error or a nodata sentinel that survived ingestion,
     and both look like ordinary floats until something divides by them.
     """
-    import math
-
     try:
         v = float(value)
     except (TypeError, ValueError):
@@ -106,8 +115,6 @@ def _as_volumetric_fraction(value: Optional[float]) -> Optional[float]:
     percentage and is divided; anything above 100, negative, or non-finite is not
     a water content at all and is dropped rather than fed to the semaphore.
     """
-    import math
-
     if value is None or not math.isfinite(value) or value < 0.0:
         return None
     if value <= 1.0:
@@ -278,7 +285,7 @@ def classify_spraying(
 
 def _sum_closed_days(days: list, key: str) -> Optional[float]:
     """Sum over the closed days, or None unless every one of them carries the value."""
-    values = [day.get(key) for day in days]
+    values = [_number(day.get(key), 0) for day in days]
     if len(values) < CLOSED_DAYS or any(v is None for v in values):
         return None
     return sum(values)
@@ -365,7 +372,7 @@ def calculate_agro_status(
         "wind_speed": weather_observation.get("wind_speed_ms"),
         "wind_direction": weather_observation.get("wind_direction_deg"),
         "pressure": weather_observation.get("pressure_hpa"),
-        "precipitation": weather_observation.get("precip_mm"),
+        "precipitation": _number(weather_observation.get("precip_mm"), 0),
         "eto_today": weather_observation.get("eto_mm"),
         "precipitation_3d": round(precip_3d, 2) if precip_3d is not None else None,
         "eto_3d": round(et0_3d, 2) if et0_3d is not None else None,
@@ -428,6 +435,9 @@ def calculate_agro_status(
     wm_fields = set(weather_observation.get("_weather_map_fields") or [])
     if "temp_avg" in wm_fields:
         fused["sources"]["temperature"] = "WEATHER-MAP"
+
+    for field, limits in _POSSIBLE.items():
+        fused[field] = _number(fused[field], *limits)
 
     # 4. Calculate water balance
     fused["water_balance"] = _calc_water_balance(

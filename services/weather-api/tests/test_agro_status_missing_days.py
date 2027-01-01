@@ -47,6 +47,10 @@ def test_a_day_without_one_value_leaves_no_balance():
     assert _balance([DAY, DAY, {**DAY, "precip_mm": None}]) == (None, 12.0, None, "unknown", "incomplete_days")
 
 
+def test_an_impossible_closed_day_is_a_missing_one():
+    assert _balance([DAY, DAY, {**DAY, "precip_mm": -999}])[2:] == (None, "unknown", "incomplete_days")
+
+
 def test_weather_block_carries_the_reading_time():
     from datetime import datetime, timezone
 
