@@ -290,8 +290,9 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
         }`}>
           {/* Header */}
           <div className="bg-nkz-surface px-8 pt-6 pb-4 border-b border-nkz-border flex justify-between items-start sticky top-0 z-10 rounded-t-2xl">
-            {/* The step bar scrolls inside its own width: five steps must not push the close button off a phone. */}
-            <div className="min-w-0 flex-1 overflow-x-auto">
+            {/* The step bar scrolls inside its own width: five steps must not push the close button off a phone.
+                The padding keeps the ring of the first step inside the scrolling box. */}
+            <div className="min-w-0 flex-1 overflow-x-auto md:overflow-visible p-1 -m-1">
               <h2 className="text-xl font-bold text-nkz-text-primary">{t('wizard.title')}</h2>
               <StepperIndicator />
             </div>
