@@ -14,7 +14,8 @@ vi.mock('@/context/ToastContext', () => ({ useToastContext: () => ({}) }));
 vi.mock('@/utils/logger', () => ({ logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn(), info: vi.fn(), log: vi.fn() } }));
 
 import { useAssets } from '../useAssets';
-import { AssetListMemoryProvider, useAssetListMemory } from '../assetListMemory';
+import { useAssetListMemory } from '../assetListMemory';
+import { AssetListMemoryProvider } from '../AssetListMemoryProvider';
 
 const north = { id: 'urn:ngsi-ld:AgriParcel:acme:p1', type: 'AgriParcel', name: 'North field' };
 const south = { id: 'urn:ngsi-ld:AgriParcel:acme:p2', type: 'AgriParcel', name: 'South field' };

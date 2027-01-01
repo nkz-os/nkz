@@ -54,7 +54,8 @@ import {
 } from 'lucide-react';
 import { ParcelFocusButton } from '@/components/viewer/ParcelFocusButton';
 import { onEntitySaved } from '@/components/EntityEditor/events';
-import { AssetListMemoryProvider, useAssetListMemory } from '@/hooks/assetListMemory';
+import { useAssetListMemory } from '@/hooks/assetListMemory';
+import { AssetListMemoryProvider } from '@/hooks/AssetListMemoryProvider';
 
 // Opaque surface styles for viewer overlays
 const overlayPanel = {

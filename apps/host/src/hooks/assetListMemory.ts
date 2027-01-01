@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext } from 'react';
 import type { UnifiedAsset } from '@/types/assets';
 
 /**
@@ -25,32 +25,7 @@ export interface AssetListMemory {
   subscribe: (onInvalidate: () => void) => () => void;
 }
 
-const AssetListMemoryContext = createContext<AssetListMemory | null>(null);
-
-export function AssetListMemoryProvider({ owner, children }: { owner: string; children: ReactNode }) {
-  const kept = useRef<RememberedAssets | null>(null);
-  const keptFor = useRef(owner);
-  const listeners = useRef(new Set<() => void>());
-  if (keptFor.current !== owner) {
-    keptFor.current = owner;
-    kept.current = null;
-  }
-
-  const memory = useMemo<AssetListMemory>(() => ({
-    recall: () => kept.current,
-    remember: (assets, lastGood, stale) => { kept.current = { assets, lastGood: new Map(lastGood), stale }; },
-    invalidate: () => {
-      if (kept.current) kept.current = { ...kept.current, stale: true };
-      listeners.current.forEach((listener) => listener());
-    },
-    subscribe: (onInvalidate) => {
-      listeners.current.add(onInvalidate);
-      return () => { listeners.current.delete(onInvalidate); };
-    },
-  }), []);
-
-  return <AssetListMemoryContext.Provider value={memory}>{children}</AssetListMemoryContext.Provider>;
-}
+export const AssetListMemoryContext = createContext<AssetListMemory | null>(null);
 
 /** Null outside the map page: the list then loads on every mount, as it always did. */
 export function useAssetListMemory(): AssetListMemory | null {
