@@ -347,6 +347,11 @@ export interface LinkSensor {
   windowSeconds: number | null;
   /** True only for a connected sensor placed through the link; false for pending, incomplete and legacy sensors. */
   outputsEditable: boolean;
+  /**
+   * A conversion to its own profile is half done: only the conversion call finishes it, and its outputs
+   * must not be changed or resent meanwhile. Older servers omit it (read as false).
+   */
+  adoptPending?: boolean;
   /** The medium saved for a placed sensor (an empty context: none); null = not placed. Older servers omit it. */
   observation?: {
     observationContext: Record<string, unknown>;

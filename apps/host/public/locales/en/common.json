@@ -2931,6 +2931,40 @@
       "device_update_pending_legacy": "Save its sensor profile again in Sensor profiles.",
       "device_update_cannot_repeat": "This update cannot be repeated as it is: use \"Change outputs\" on this sensor.",
       "device_update_blocked": "Changes to this datalogger wait for {{names}}.",
+      "adopt": {
+        "action": "Convert to own profile",
+        "title": "Convert to own profile",
+        "confirm": "Sensor \"{{name}}\" will stop using a shared profile and get one of its own. What the datalogger publishes does not change and no measurement is lost. Afterwards you can change its outputs here. This is permanent: it cannot be undone. Continue?",
+        "complete": "Complete the conversion",
+        "pending_note": "Its conversion to own profile was left half done.",
+        "all": {
+          "action": "Convert all",
+          "title": "Convert all to own profile",
+          "confirm": "{{total}} sensors will stop using a shared profile and each will get one of its own. What the datalogger publishes does not change and no measurement is lost. This is permanent: it cannot be undone. Continue?",
+          "done": "Converted: {{adopted}}.",
+          "attention": "Converted: {{adopted}}. The datalogger will receive its up-to-date configuration at the next update.",
+          "partial": "Converted: {{adopted}}. Not converted: {{failed}}. See the reason on each sensor.",
+          "in_progress": "Converted: {{adopted}}. With another change in progress, left untouched: {{pending}}.",
+          "nothing": "Every sensor already had its own profile."
+        },
+        "result": {
+          "adopted": "The sensor now has its own profile.",
+          "already_adopted": "The sensor already had its own profile.",
+          "routing_later": "The sensor now has its own profile. The datalogger will receive its up-to-date configuration at the next update.",
+          "routing_changed": "The sensor was converted, but what the datalogger publishes has changed. Contact support."
+        },
+        "error": {
+          "adopt_pending": "A conversion is half done: complete it first.",
+          "outputs_pending": "It has an unfinished outputs change: finish it first with \"Retry\".",
+          "unchanged_routing": "It cannot be converted without changing what the datalogger publishes. Nothing was changed: review the shared profile.",
+          "busy": "Another change is in progress on that sensor. Try again in a few seconds.",
+          "support": "The state of that sensor is not consistent and it was not converted. Contact support.",
+          "reload": "The state of the sensor changed and it was not converted. The data has been read again.",
+          "again": "The conversion could not be completed. You can repeat it.",
+          "forbidden": "You do not have permission to convert sensors.",
+          "too_long": "The sensor identifier is too long to give it its own profile."
+        }
+      },
       "unpair": {
         "action": "Unpair",
         "title": "Unpair datalogger",

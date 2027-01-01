@@ -38,6 +38,8 @@ export function classifyPlaceFailure(err: unknown, serverText: string, mode: Pla
     if (status === 502 && step === 'device_update') return close('warning', `${PLACE}.device_update_unconfirmed`);
     if (status === 409 && error === 'sensor_not_connected') return close('info', `${EDIT}.toast.not_connected`);
     if (status === 409 && error === 'instance_profile_missing') return close('info', `${EDIT}.toast.profile_missing`);
+    // A conversion to its own profile is half done: nothing was written; the panel offers to complete it.
+    if (status === 409 && error === 'adopt_pending') return close('warning', 'dataloggers.link.adopt.error.adopt_pending');
   }
   // The change stands; the panel's stale line offers the retry. Never repeat a placement.
   if (status !== null && status >= 500 && step === 'routing') {

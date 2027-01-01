@@ -2931,6 +2931,40 @@
       "device_update_pending_legacy": "Guarda de nuevo su perfil en Perfiles de sensor.",
       "device_update_cannot_repeat": "Este cambio no se puede repetir tal cual: usa «Cambiar salidas» en este sensor.",
       "device_update_blocked": "Los cambios de este datalogger esperan a {{names}}.",
+      "adopt": {
+        "action": "Convertir a perfil propio",
+        "title": "Convertir a perfil propio",
+        "confirm": "El sensor «{{name}}» dejará de usar un perfil compartido y tendrá el suyo. Lo que publica el datalogger no cambia y no se pierde ninguna medida. Después podrás cambiar sus salidas desde aquí. Es definitivo: no se puede deshacer. ¿Continuar?",
+        "complete": "Completar la conversión",
+        "pending_note": "Su conversión a perfil propio quedó a medias.",
+        "all": {
+          "action": "Convertir todos",
+          "title": "Convertir todos a perfil propio",
+          "confirm": "{{total}} sensores dejarán de usar un perfil compartido y cada uno tendrá el suyo. Lo que publica el datalogger no cambia y no se pierde ninguna medida. Es definitivo: no se puede deshacer. ¿Continuar?",
+          "done": "Convertidos: {{adopted}}.",
+          "attention": "Convertidos: {{adopted}}. El datalogger recibirá su configuración al día en la próxima actualización.",
+          "partial": "Convertidos: {{adopted}}. Sin convertir: {{failed}}. Mira el motivo en cada sensor.",
+          "in_progress": "Convertidos: {{adopted}}. Con otro cambio en curso, sin tocar: {{pending}}.",
+          "nothing": "Todos los sensores tenían ya su perfil propio."
+        },
+        "result": {
+          "adopted": "El sensor tiene ya su perfil propio.",
+          "already_adopted": "El sensor ya tenía su perfil propio.",
+          "routing_later": "El sensor tiene ya su perfil propio. El datalogger recibirá su configuración al día en la próxima actualización.",
+          "routing_changed": "El sensor se ha convertido, pero lo que publica el datalogger ha cambiado. Avisa a soporte."
+        },
+        "error": {
+          "adopt_pending": "Una conversión está a medias: complétala primero.",
+          "outputs_pending": "Tiene un cambio de salidas sin terminar: termínalo primero con «Reintentar».",
+          "unchanged_routing": "No se puede convertir sin cambiar lo que publica el datalogger. No se ha cambiado nada: revisa el perfil compartido.",
+          "busy": "Hay otro cambio en curso en ese sensor. Inténtalo de nuevo en unos segundos.",
+          "support": "El estado de ese sensor no es coherente y no se ha convertido. Avisa a soporte.",
+          "reload": "El estado del sensor ha cambiado y no se ha convertido. Se han vuelto a leer los datos.",
+          "again": "No se pudo completar la conversión. Puedes repetirla.",
+          "forbidden": "No tienes permiso para convertir sensores.",
+          "too_long": "El identificador del sensor es demasiado largo para darle un perfil propio."
+        }
+      },
       "unpair": {
         "action": "Desemparejar",
         "title": "Desemparejar datalogger",
