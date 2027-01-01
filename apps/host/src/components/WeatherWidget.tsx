@@ -657,23 +657,25 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             {forecast.length > 0 ? (
               <div>
                 <h3 className="text-sm font-semibold text-nkz-text-secondary mb-3">{t('weather.forecast_5_days')}</h3>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                   {forecast.map((day) => (
-                    <div key={day.day} className="bg-nkz-bg-secondary rounded-lg p-3 text-center">
-                      <p className="text-xs text-nkz-text-secondary mb-2">
+                    <div key={day.day} className="bg-nkz-bg-secondary rounded-lg p-3 grid grid-cols-3 items-center sm:block sm:text-center">
+                      <p className="text-xs text-nkz-text-secondary sm:mb-2">
                         {/* With its time: a bare date is read as UTC, the day before west of it. */}
                         {formatDate(`${day.day}T00:00:00`, language, WEEKDAY_DAY)}
                       </p>
-                      <div className="flex items-center justify-center gap-2 mb-2">
+                      <div className="flex items-center justify-center gap-2 sm:mb-2">
                         <span className="text-lg font-bold text-nkz-text-primary">{day.maxC != null ? `${day.maxC.toFixed(0)}°` : '—'}</span>
                         <span className="text-sm text-nkz-muted">{day.minC != null ? `${day.minC.toFixed(0)}°` : '—'}</span>
                       </div>
-                      {day.rainProbability !== null && (
-                        <p className="text-xs text-nkz-info mt-1" title={t('weather.agro_panel.rain_prob')}>💧 {day.rainProbability.toFixed(0)}%</p>
-                      )}
-                      {day.rainMm !== null && day.rainMm > 0 && (
-                        <p className="text-xs text-nkz-text-secondary">{day.rainMm.toFixed(1)} mm</p>
-                      )}
+                      <div className="text-right sm:text-center">
+                        {day.rainProbability !== null && (
+                          <p className="text-xs text-nkz-info" title={t('weather.agro_panel.rain_prob')}>💧 {day.rainProbability.toFixed(0)}%</p>
+                        )}
+                        {day.rainMm !== null && day.rainMm > 0 && (
+                          <p className="text-xs text-nkz-text-secondary">{day.rainMm.toFixed(1)} mm</p>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
