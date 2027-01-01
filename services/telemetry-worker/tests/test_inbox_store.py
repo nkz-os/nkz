@@ -655,6 +655,24 @@ def test_postponing_a_week_counts_one_failed_window_for_each_row_and_buries_at_t
 
 
 @db
+def test_postponing_untried_rows_uncounted_keeps_their_attempts_and_buries_none(dbname):
+    """The untried rest of a week that made progress: it waits for the next window without an
+    attempt, so a week too big for one window never kills its own tail."""
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T1)], None)
+        await pool.execute("UPDATE notification_inbox SET attempts = 23")
+        rows = await inbox.ready_between(T1, T2, limit=10)
+        until = await pool.fetchval("SELECT date_trunc('hour', now()) + interval '76 minutes'")
+        result = await inbox.postpone_week(rows, until, "budget", max_attempts=23, count=False)  # at the limit
+        left = await pool.fetch("SELECT attempts, available_at = $1 AS at_until, last_error FROM notification_inbox", until)
+        dead = await pool.fetchval("SELECT count(*) FROM notification_inbox_dead")
+        return result, [tuple(r) for r in left], dead
+
+    result, left, dead = run(dbname, s)
+    assert result == (1, 0) and left == [(23, True, "budget")] and dead == 0
+
+
+@db
 def test_postponing_rows_no_longer_in_the_queue_counts_nothing(dbname):
     async def s(inbox, pool):
         await inbox.enqueue("acme", [dm("E", T1)], None)

@@ -550,8 +550,10 @@ class LateQueueConsumer(InboxConsumer):
         for reason, failed in waiting.items():
             await self._inbox.postpone_week(failed, until, reason, MAX_LATE_ATTEMPTS)
         if stopped_at is not None:
+            # Rows tried before the budget ended: progress, so the untried rest counts no attempt (a week
+            # too big for one window never kills its own tail). None tried: a failed window for all.
             await self._inbox.postpone_week(rows[stopped_at:], until, "window budget used up while writing",
-                                            MAX_LATE_ATTEMPTS)
+                                            MAX_LATE_ATTEMPTS, count=stopped_at == 0)
         result = "ok" if stopped_at is None and not waiting and not moved else "partial"
         LATE_WINDOWS.labels(result=result).inc()
         logger.info(f"late_window_written queue={self._queue} written={len(ok_ids)} "

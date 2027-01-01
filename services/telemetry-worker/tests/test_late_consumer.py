@@ -60,8 +60,9 @@ class Inbox:
         return sorted((r for r in self.rows if start <= r.observed_at < end),
                       key=lambda r: (r.tenant_id, r.entity_id, r.observed_at, r.id))[:limit]
 
-    async def postpone_week(self, rows, until, reason, max_attempts):
-        self.calls.append(("postpone", sorted(r.id for r in rows), until, reason, max_attempts))
+    async def postpone_week(self, rows, until, reason, max_attempts, count=True):
+        self.calls.append(("postpone", sorted(r.id for r in rows), until, reason, max_attempts)
+                          + (() if count else ("uncounted",)))
         self.rows = [r for r in self.rows if r.id not in {x.id for x in rows}]
         return len(rows), 0
 
@@ -280,7 +281,19 @@ def test_rows_stop_at_the_recompression_reserve_and_the_rest_waits():
                                   process=lambda clock: Process(clock, took=60))
     assert once(c) == 2
     assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
+    # Rows were tried: the window made progress, so the untried rest counts no attempt (it never
+    # dies of a week too big for one window).
     assert inbox.calls[-1] == ("postpone", [3, 4, 5], at(11, 16), "window budget used up while writing",
+                               lc.MAX_LATE_ATTEMPTS, "uncounted")
+
+
+def test_a_window_that_writes_no_row_before_its_budget_ends_counts_for_every_row():
+    # Two 10-minute decompressions from :16: at :36, 4 min left < the 2 x 3 min recompression
+    # reserve, so no row is tried: no progress, a failed window for every row.
+    c, inbox, ops, proc, _ = make([row(n, f"E{n}") for n in range(1, 4)], at(10, 16),
+                                  took={("decompress", EV): 600, ("decompress", ME): 600})
+    assert once(c) == 0 and proc.written == []
+    assert inbox.calls[-1] == ("postpone", [1, 2, 3], at(11, 16), "window budget used up while writing",
                                lc.MAX_LATE_ATTEMPTS)
 
 
@@ -315,7 +328,8 @@ def test_a_failed_recompression_is_left_to_the_next_window_s_repair():
     c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16), results={("compress", ME): "cut"})
     assert once(c) == 1
     assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
-    assert not hasattr(c, "_recompress_pending")  # nothing kept in memory: the catalog is the record
+    # Kept in memory: the catalog shows it only once overdue (after a restart, that is the record).
+    assert c._left_decompressed == [ME]
 
 
 def test_the_repair_runs_with_an_empty_queue_and_only_once_per_window():

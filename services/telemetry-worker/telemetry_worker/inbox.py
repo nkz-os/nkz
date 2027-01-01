@@ -429,26 +429,28 @@ class NotificationInbox:
         return [_row(rec) for rec in records]
 
     async def postpone_week(
-        self, rows: List[InboxRow], until: datetime, reason: str, max_attempts: int
+        self, rows: List[InboxRow], until: datetime, reason: str, max_attempts: int, count: bool = True
     ) -> Tuple[int, int]:
         """One failed window for each row: attempts+1, wait until `until`, keep the reason.
 
         Rows that reach `max_attempts` go to the dead table with `late: <reason>`. A row never
-        tried is never counted, so it never dies. Returns (postponed, buried); rows no longer
-        in the queue count for neither.
+        tried is never counted, so it never dies. With `count=False` (the untried rest of a window
+        that made progress) the rows only wait: no attempt, none buried. Returns (postponed,
+        buried); rows no longer in the queue count for neither.
         """
         if not rows:
             return 0, 0
         buried = 0
+        step = 1 if count else 0
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 counted = await conn.fetch(
-                    "UPDATE notification_inbox SET attempts = attempts + 1, available_at = $3, last_error = $4 "
+                    "UPDATE notification_inbox SET attempts = attempts + $5, available_at = $3, last_error = $4 "
                     "WHERE queue = $1 AND id = ANY($2::bigint[]) RETURNING id, attempts",
-                    self._queue, [r.id for r in rows], until, reason,
+                    self._queue, [r.id for r in rows], until, reason, step,
                 )
                 for rec in counted:
-                    if rec["attempts"] >= max_attempts and await self._bury(conn, rec["id"], f"late: {reason}"):
+                    if count and rec["attempts"] >= max_attempts and await self._bury(conn, rec["id"], f"late: {reason}"):
                         buried += 1
         postponed = len(counted) - buried
         if postponed:
