@@ -28,7 +28,7 @@ from app.services.agro_status import (
     _extract_float,
 )
 from app.services.agro_status_cache import get_agro_status_cache
-from app.services.daily_fill import fetch_open_meteo_forecast
+from app.services.rain_forecast import rain_forecast_today
 from common.ngsi_headers import inject_fiware_headers
 from common.ngsi_read_guard import valid_identifier
 
@@ -51,7 +51,9 @@ BROKER_TIMEOUT_S = (CONNECT_TIMEOUT_S, 3)
 MODULE_BROKER_TIMEOUT_S = 10    # routes called by modules in the background, outside that budget
 PROVIDER_TIMEOUT_S = 10
 AGRO_STATEMENT_TIMEOUT_MS = 3000
-# The rain forecast of the day: one request to the provider, while a panel waits.
+# Everything agro-status reads shares this time; what does not fit is answered as not read.
+AGRO_BUDGET_S = 12
+AGRO_MIN_STEP_S = 0.5
 RAIN_FORECAST_TIMEOUT_S = 5
 _monotonic = time.monotonic
 
@@ -60,6 +62,24 @@ def _provider_timeout(started: float) -> tuple:
     """(connect, read) for the forecast provider: what the broker reads left of the budget."""
     left = ANSWER_BUDGET_S - (_monotonic() - started) - CONNECT_TIMEOUT_S
     return CONNECT_TIMEOUT_S, max(1, min(PROVIDER_TIMEOUT_S, left))
+
+
+def _step_timeout(deadline: float, limit: float) -> Optional[tuple]:
+    """(connect, read) that end before the deadline, or None when there is no time left."""
+    left = deadline - _monotonic()
+    if left < AGRO_MIN_STEP_S:
+        return None
+    connect = min(CONNECT_TIMEOUT_S, left / 2)
+    return connect, min(limit, left - connect)
+
+
+def _limit_statement(cur, deadline: float) -> None:
+    """Shorten the statement limit of the connection when less time than that is left."""
+    left_ms = int((deadline - _monotonic()) * 1000)
+    if left_ms < AGRO_MIN_STEP_S * 1000:
+        raise TimeoutError("no time left for the database")
+    if left_ms < AGRO_STATEMENT_TIMEOUT_MS:
+        cur.execute("SELECT set_config('statement_timeout', %s, true)", (str(left_ms),))
 
 
 # Live WeatherObserved measurement keys per agro-status field. The platform
@@ -207,7 +227,7 @@ def _cross_validate_sensors(sensors: list) -> dict:
     return primary
 
 
-def _persist_agro_status_to_orion(tenant_id: str, parcel_id: str, result: dict):
+def _persist_agro_status_to_orion(tenant_id: str, parcel_id: str, result: dict, timeout=3):
     """Write agroStatus semaphores to the AgriParcel entity in Orion-LD.
 
     Non-blocking best-effort: failures are logged but never propagated.
@@ -249,7 +269,7 @@ def _persist_agro_status_to_orion(tenant_id: str, parcel_id: str, result: dict):
             f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}/attrs",
             headers=headers,
             json=body,
-            timeout=3,
+            timeout=timeout,
         )
         if resp.status_code not in (200, 201, 204):
             logger.debug(f"Orion agroStatus persist returned {resp.status_code}")
@@ -322,7 +342,7 @@ def _orion_query_headers(tenant_id: str) -> dict:
     return inject_fiware_headers({}, tenant=tenant_id, has_context_in_body=False)
 
 
-def _fetch_weather_map_stats(parcel_id: str, tenant_id: str) -> dict:
+def _fetch_weather_map_stats(parcel_id: str, tenant_id: str, timeout=8) -> dict:
     """Parcel-level daily meteo from the weather-map raster (fail-safe {}).
 
     Its mean temperature is not asked for: it is the mean of a day, not the present
@@ -358,7 +378,7 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str) -> dict:
             f"{settings.weather_map_url}/api/weather-map/stats/{parcel_urn}",
             params={"metrics": "temperature_min,eto,soil_moisture"},
             headers=headers,
-            timeout=8,
+            timeout=timeout,
         )
         if resp.status_code != 200:
             return {}
@@ -404,14 +424,6 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str) -> dict:
         # weather-map soil_moisture is already percent (dry <= 15, saturated >= 40)
         out["soil_moisture_0_10cm"] = soil
     return out
-
-
-def _fetch_rain_forecast_today(lat: float, lon: float, altitude_m: float) -> Optional[float]:
-    """Rain forecast (mm) for the whole local day at a point, hours gone included, or None."""
-    forecast = fetch_open_meteo_forecast(
-        lat, lon, altitude_m or None, 1, http_get=requests.get, timeout=RAIN_FORECAST_TIMEOUT_S
-    )
-    return (forecast.get("days", {}).get(forecast.get("local_today")) or {}).get("precip_mm")
 
 
 def _soil_percent(value):
@@ -986,6 +998,7 @@ def get_parcel_agro_status(
     Fuses sensor data when available within 5km radius.
     Applies spatial downscaling for parcel-specific microclimate.
     """
+    deadline = _monotonic() + AGRO_BUDGET_S
     parcel_id = _normalize_parcel_id(parcel_id)
     cache = get_agro_status_cache()
     cached = cache.get(tenant_id, parcel_id)
@@ -1029,14 +1042,17 @@ def get_parcel_agro_status(
                 # The savepoint keeps the tenant of the transaction when the sensors fail.
                 cur.execute("SAVEPOINT sensors")
                 try:
+                    _limit_statement(cur, deadline)
                     sensor_data = _read_nearby_sensors(cur, tenant_id, lon, lat)
                 except Exception as e:
                     sensors_failed = True
                     logger.warning(f"Error fetching sensor data: {e}")
                     cur.execute("ROLLBACK TO SAVEPOINT sensors")
                 # One by one: the current reading stays when the closed days fail.
+                _limit_statement(cur, deadline)
                 weather_observation = _read_latest_weather(cur, tenant_id, parcel_id)
                 weather_failed = False
+                _limit_statement(cur, deadline)
                 weather_3d = _read_closed_days(cur, tenant_id, parcel_id)
                 closed_days_failed = False
             finally:
@@ -1067,6 +1083,9 @@ def get_parcel_agro_status(
         # limit=1 the first one is often not the soil.
         soil_texture = None
         try:
+            soil_timeout = _step_timeout(deadline, 5)
+            if soil_timeout is None:
+                raise TimeoutError("no time left for the soil")
             soil_headers = _orion_query_headers(tenant_id)
             soil_response = requests.get(
                 f"{settings.orion_url}/ngsi-ld/v1/entities",
@@ -1078,7 +1097,7 @@ def get_parcel_agro_status(
                     "limit": 1,
                 },
                 headers=soil_headers,
-                timeout=5,
+                timeout=soil_timeout,
             )
             if soil_response.status_code != 200:
                 soil_failed = True
@@ -1138,6 +1157,9 @@ def get_parcel_agro_status(
         # Filtering by type=WeatherObserved causes FALSE-ZERO (0 results).
         if not weather_observation:
             try:
+                wo_timeout = _step_timeout(deadline, 10)
+                if wo_timeout is None:
+                    raise TimeoutError("no time left for the broker reading")
                 wo_resp = requests.get(
                     f"{settings.orion_url}/ngsi-ld/v1/entities",
                     params={
@@ -1145,7 +1167,7 @@ def get_parcel_agro_status(
                         "limit": 1,
                     },
                     headers=_orion_query_headers(tenant_id),
-                    timeout=10,
+                    timeout=wo_timeout,
                 )
                 if wo_resp.status_code != 200:
                     weather_failed = True
@@ -1235,12 +1257,23 @@ def get_parcel_agro_status(
         weather_status = _read_status(weather_failed, weather_observation)
         closed_days_status = _read_status(closed_days_failed, weather_3d)
 
+        # 5e. Rain still to come today: it forbids spraying as much as the one fallen.
+        # Before the raster, which only refines: it must not take the time of this one.
+        rain_forecast = None
+        if weather_observation:
+            rain_forecast = rain_forecast_today(
+                tenant_id, lat, lon, parcel_altitude, requests.get,
+                _step_timeout(deadline, RAIN_FORECAST_TIMEOUT_S),
+            )
+            weather_observation["rain_forecast_mm"] = rain_forecast
+
         # 5f. Weather-map per-parcel raster (parcel_weather tier) — override the
         # regional proxy for the fields the raster provides. The raster is
         # spatially interpolated to the parcel, so it is more precise than the
         # downscaled regional station. Variables the raster does not provide
         # (temperature, humidity, wind, precipitation, pressure) keep their regional values.
-        wm = _fetch_weather_map_stats(parcel_id, tenant_id)
+        wm_timeout = _step_timeout(deadline, 8)
+        wm = _fetch_weather_map_stats(parcel_id, tenant_id, wm_timeout) if wm_timeout else {}
         for _wm_key in ("temp_min", "eto_mm", "soil_moisture_0_10cm"):
             if wm.get(_wm_key) is not None:
                 weather_observation[_wm_key] = wm[_wm_key]
@@ -1290,10 +1323,6 @@ def get_parcel_agro_status(
                 },
             )
 
-        # 5g. Rain still to come today: it forbids spraying as much as the one fallen.
-        rain_forecast = _fetch_rain_forecast_today(lat, lon, parcel_altitude)
-        weather_observation["rain_forecast_mm"] = rain_forecast
-
         # 6. Calculate agronomic status
         result = calculate_agro_status(
             lat=lat,
@@ -1320,7 +1349,9 @@ def get_parcel_agro_status(
         # 7. Persist agroStatus to Orion-LD (non-blocking, best-effort). Not when something
         # could not be read: it would replace a good status, and the cache would keep the gap.
         if not (weather_failed or closed_days_failed or sensors_failed or soil_failed or rain_forecast is None):
-            _persist_agro_status_to_orion(tenant_id, parcel_id, result)
+            persist_timeout = _step_timeout(deadline, 3)
+            if persist_timeout:
+                _persist_agro_status_to_orion(tenant_id, parcel_id, result, persist_timeout)
             cache.set(tenant_id, parcel_id, result)
         return result
 

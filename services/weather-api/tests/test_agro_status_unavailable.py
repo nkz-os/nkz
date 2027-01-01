@@ -58,18 +58,17 @@ def ask(monkeypatch):
         monkeypatch.setattr(parcels.requests, "get", get)
         monkeypatch.setattr(parcels, "_orion_headers", lambda t: {})
         monkeypatch.setattr(parcels, "_orion_query_headers", lambda t: {})
-        monkeypatch.setattr(parcels, "_fetch_weather_map_stats", lambda p, t: raster or {})
+        monkeypatch.setattr(parcels, "_fetch_weather_map_stats", lambda p, t, limit: raster or {})
         monkeypatch.setattr(parcels, "_persist_agro_status_to_orion", lambda *a: seen["saved"].append(a))
         monkeypatch.setattr(parcels, "get_db_connection", connection)
         monkeypatch.setattr(parcels, "_read_nearby_sensors", lambda *a: give(sensors))
         monkeypatch.setattr(parcels, "_read_latest_weather", lambda *a: dict(give(latest) or {}))
         monkeypatch.setattr(parcels, "_read_closed_days", lambda *a: give(days) or [])
         def forecast(*a, **k):
-            seen["asked"].append((a, k))
-            days = {"2026-07-07": {"precip_mm": rain}, "2026-07-08": {"precip_mm": 99.0}}
-            return {} if rain is None else {"local_today": "2026-07-07", "days": days}
+            seen["asked"].append(a)
+            return rain
 
-        monkeypatch.setattr(parcels, "fetch_open_meteo_forecast", forecast)
+        monkeypatch.setattr(parcels, "rain_forecast_today", forecast)
         answer = parcels.get_parcel_agro_status("p1", tenant_id="tenant-a")
         return (answer if isinstance(answer, dict) else json.loads(answer.body)), seen
 
@@ -148,8 +147,9 @@ def test_the_rain_of_today_still_to_come_decides(ask, rain, expected):
     assert body["metrics"]["rain_forecast_mm"] == rain
     assert body["weather"]["precipitation"] == 0.0  # the rain fallen is not touched
     assert len(seen["saved"]) == len(seen["cached"]) == (0 if rain is None else 1)
-    (args, kwargs), = seen["asked"]
-    assert args == (42.8, -1.6, None, 1) and kwargs["timeout"] == parcels.RAIN_FORECAST_TIMEOUT_S
+    (args,) = seen["asked"]
+    assert args[:4] == ("tenant-a", 42.8, -1.6, 0.0)
+    assert args[5][1] == parcels.RAIN_FORECAST_TIMEOUT_S
 
 
 def test_nothing_is_asked_of_the_provider_without_weather(ask):

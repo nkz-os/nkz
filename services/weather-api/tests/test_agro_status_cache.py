@@ -121,8 +121,8 @@ def _setup_agro_endpoint(
     monkeypatch.setattr(parcels.requests, "patch", lambda *a, **k: _resp(204, {}))
     monkeypatch.setattr(parcels, "_orion_headers", lambda tid: {})
     monkeypatch.setattr(parcels, "_orion_query_headers", lambda tid: {})
-    monkeypatch.setattr(parcels, "_fetch_weather_map_stats", lambda pid, tid: {})
-    monkeypatch.setattr(parcels, "_fetch_rain_forecast_today", lambda *_: 0.0)
+    monkeypatch.setattr(parcels, "_fetch_weather_map_stats", lambda *_: {})
+    monkeypatch.setattr(parcels, "rain_forecast_today", lambda *_: 0.0)
     monkeypatch.setattr(parcels, "get_db_connection", lambda *_: _FakeConn())
 
     calc_calls = {"count": 0}

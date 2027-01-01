@@ -67,7 +67,7 @@ def call(monkeypatch):
             body = {"location": {"type": "GeoProperty", "value": {"type": "Point", "coordinates": [-1.6, 42.8]}}}
             return MagicMock(status_code=200, json=lambda: body if "/entities/" in url else [])
 
-        def stats(parcel, tenant):
+        def stats(parcel, tenant, limit):
             db.log.append("http")
             return {}
 
@@ -76,6 +76,7 @@ def call(monkeypatch):
         monkeypatch.setattr(parcels, "_orion_headers", lambda t: {})
         monkeypatch.setattr(parcels, "_orion_query_headers", lambda t: {})
         monkeypatch.setattr(parcels, "_fetch_weather_map_stats", stats)
+        monkeypatch.setattr(parcels, "rain_forecast_today", lambda *_: db.log.append("http"))
         monkeypatch.setattr(parcels, "get_db_connection", db.connect)
         seen = {}
         real = parcels.calculate_agro_status

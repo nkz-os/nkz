@@ -226,7 +226,7 @@ class TestAgroStatusEndpoint:
 
     @pytest.fixture(autouse=True)
     def _dry_forecast(self, monkeypatch):
-        monkeypatch.setattr("app.routers.parcels._fetch_rain_forecast_today", lambda *_: 0.0)
+        monkeypatch.setattr("app.routers.parcels.rain_forecast_today", lambda *_: 0.0)
 
     def test_requires_auth(self):
         assert client.get(self.URL).status_code == 401
