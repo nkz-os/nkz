@@ -1,14 +1,15 @@
 /** The Sensors page says which datalogger and parcel each sensor belongs to, and lets the person sort and narrow. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
-const { listSensors, listParcels, listDataloggers, roles } = vi.hoisted(() => ({
+const { listSensors, listParcels, listDataloggers, roles, deleteSDMEntity } = vi.hoisted(() => ({
+  deleteSDMEntity: vi.fn(),
   listSensors: vi.fn(), listParcels: vi.fn(), listDataloggers: vi.fn(), roles: { installer: true },
 }));
 vi.mock('@/utils/logger', () => ({ logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn(), info: vi.fn(), log: vi.fn() } }));
-vi.mock('@/services/api', () => ({ default: { listSensors, deleteSDMEntity: vi.fn() } }));
-vi.mock('@/services/parcelApi', () => ({ parcelApi: { listParcels } }));
+vi.mock('@/services/api', () => ({ default: { listSensors, deleteSDMEntity } }));
+vi.mock('@/services/parcelApi', () => ({ parcelApi: { listParcelNames: listParcels } }));
 vi.mock('@/services/dataloggersApi', () => ({
   DATALOGGER_INSTALLER_ROLES: ['PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant'],
   listDataloggers,
@@ -23,10 +24,13 @@ vi.mock('@/context/I18nContext', () => ({
 vi.mock('@/context/KeycloakAuthContext', () => ({ useAuth: () => ({ hasAnyRole: () => roles.installer }) }));
 vi.mock('@/context/ToastContext', () => ({ useToastContext: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/hooks/useEntityDependencies', () => ({
-  useEntityDependencies: () => ({ checkDependenciesBatch: vi.fn(), shouldBlockDeletion: vi.fn(), isChecking: false }),
+  useEntityDependencies: () => ({ checkDependenciesBatch: vi.fn().mockResolvedValue([]), shouldBlockDeletion: () => false, isChecking: false }),
 }));
 vi.mock('@/components/EntityWizard', () => ({ EntityWizard: () => null }));
-vi.mock('@/components/AssetManager/DeleteConfirmationModal', () => ({ DeleteConfirmationModal: () => null }));
+vi.mock('@/components/AssetManager/DeleteConfirmationModal', () => ({
+  DeleteConfirmationModal: ({ isOpen, onConfirm }: { isOpen: boolean; onConfirm: () => void }) =>
+    (isOpen ? <button type="button" onClick={onConfirm}>confirm-delete</button> : null),
+}));
 
 import { Sensors } from '../Sensors';
 
@@ -46,7 +50,7 @@ beforeEach(() => {
     device('b'),
     device('c'),
   ]);
-  listParcels.mockResolvedValue([{ id: parcelUrn, name: 'Upper field' }]);
+  listParcels.mockResolvedValue(new Map([[parcelUrn, 'Upper field']]));
   listDataloggers.mockResolvedValue([
     { id: 'l1', name: 'North mast', kind: 'datak', status: 'active', username: 'mqtt-user-1', created_at: '2026-12-01T00:00:00Z', devices: [{ externalId: 'a', deviceUrn: urn('a') }], gateway: null },
     { id: 'l2', name: 'Barn', kind: 'generic_mqtt', status: 'revoked', username: 'mqtt-user-2', created_at: null, devices: [{ externalId: 'b', deviceUrn: urn('b') }], gateway: null },
@@ -103,6 +107,22 @@ describe('Sensors page: dataloggers and parcels', () => {
     await show();
     expect(screen.queryByRole('link', { name: 'sensors.loggers.manage' })).toBeNull();
     expect(screen.getByRole('region', { name: 'sensors.loggers.title' })).toBeTruthy();
+  });
+
+  it('reads dataloggers and parcel names once on opening, again on refresh, and never on sorting, filtering or deleting', async () => {
+    await show();
+    expect([listDataloggers.mock.calls.length, listParcels.mock.calls.length]).toEqual([1, 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'sensors.device' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'sensors.loggers.title' })).getByRole('button', { name: /Barn/ }));
+    fireEvent.change(screen.getByPlaceholderText('common.search'), { target: { value: 'probe' } });
+    deleteSDMEntity.mockResolvedValue({});
+    fireEvent.click(screen.getAllByTitle('common.delete')[0]);
+    fireEvent.click(await screen.findByText('confirm-delete'));
+    await waitFor(() => expect(listSensors).toHaveBeenCalledTimes(2));
+    expect([listDataloggers.mock.calls.length, listParcels.mock.calls.length]).toEqual([1, 1]);
+    fireEvent.click(screen.getByRole('button', { name: /common\.refresh/ }));
+    await waitFor(() => expect(listDataloggers).toHaveBeenCalledTimes(2));
+    expect(listParcels).toHaveBeenCalledTimes(2);
   });
 
   it('starts folded on a phone, opens on request, and names the datalogger chosen when folded again', async () => {

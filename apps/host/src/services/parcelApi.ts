@@ -179,6 +179,32 @@ class ParcelApiService {
         return entities.map(e => this.fromNGSILD(e));
     }
 
+    /**
+     * Only the name of each parcel, by id: the broker is asked for that one attribute, so no outline
+     * travels. A parcel without a name is not in the answer. Throws when it cannot be read.
+     */
+    async listParcelNames(): Promise<Map<string, string>> {
+        const entities = await fetchAllPages<any>(
+            (offset, limit) => pageOrEmpty(async () => {
+                const response = await this.client.get('/ngsi-ld/v1/entities', {
+                    params: { type: 'AgriParcel', attrs: 'name', limit, offset },
+                    headers: {
+                        'Accept': 'application/json',
+                        'Link': `<${config.external.contextUrl}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"`,
+                    },
+                });
+                return Array.isArray(response.data) ? response.data : [];
+            }),
+            { label: 'AgriParcel names' },
+        );
+        const names = new Map<string, string>();
+        for (const entity of entities) {
+            const name = entity?.name?.value ?? entity?.name;
+            if (typeof entity?.id === 'string' && typeof name === 'string' && name) names.set(entity.id, name);
+        }
+        return names;
+    }
+
     /** The parcels, none when they cannot be read. */
     async getParcels(): Promise<Parcel[]> {
         try {

@@ -121,8 +121,7 @@ export const Sensors: React.FC = () => {
 
   const loadParcelNames = useCallback(async () => {
     try {
-      const parcels = await parcelApi.listParcels();
-      setParcelNames(new Map(parcels.flatMap((parcel) => (parcel.id && parcel.name ? [[parcel.id, parcel.name] as [string, string]] : []))));
+      setParcelNames(await parcelApi.listParcelNames());
     } catch (error) {
       // Names already read stay; a parcel without a name shows a dash, never its identifier.
       logger.error('Error loading parcel names:', error);
@@ -131,8 +130,6 @@ export const Sensors: React.FC = () => {
 
   const loadSensors = useCallback(async () => {
     setLoading(true);
-    void loadLoggers();
-    void loadParcelNames();
     try {
       setSensors(await api.listSensors() as unknown as SensorEntity[]);
       setLoadError(false);
@@ -143,12 +140,20 @@ export const Sensors: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [loadLoggers, loadParcelNames]);
+  }, []);
+
+  // Dataloggers and parcel names are read once when the page opens and again only when the person
+  // asks for a refresh: never on a deletion, a filter or a sort.
+  const loadAll = useCallback(() => {
+    void loadLoggers();
+    void loadParcelNames();
+    return loadSensors();
+  }, [loadLoggers, loadParcelNames, loadSensors]);
 
   // Initial load
   useEffect(() => {
-    loadSensors();
-  }, [loadSensors]);
+    loadAll();
+  }, [loadAll]);
 
   const rows = React.useMemo(() => buildRows(sensors, loggers ?? [], parcelNames), [sensors, loggers, parcelNames]);
   const found = React.useMemo(
@@ -309,7 +314,7 @@ export const Sensors: React.FC = () => {
         </div>
         <div className="flex gap-3">
           <Button
-            onClick={loadSensors}
+            onClick={loadAll}
             className="px-4 py-2.5 bg-nkz-bg-secondary text-nkz-text-secondary rounded-xl hover:bg-nkz-bg-secondary transition flex items-center gap-2 border border-nkz-border font-medium"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -651,8 +656,8 @@ export const Sensors: React.FC = () => {
         isOpen={showWizard}
         onClose={() => setShowWizard(false)}
         onSuccess={() => {
-          // Reload list to show new sensor
-          loadSensors();
+          // A new sensor hangs from a datalogger: both lists are read again.
+          loadAll();
         }}
         initialEntityType="Device"
       />
