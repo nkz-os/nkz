@@ -259,8 +259,13 @@ def classify_workability(
         return "too_dry", None
     return "optimal", None
 
+# Above this wind (m/s) spraying is not suitable. The only wind limit for spraying in the
+# platform; the API gives it to the screens.
+SPRAYING_WIND_LIMIT_MS = 3.0
+
+
 def classify_spraying(
-    wind_kmh: Optional[float],
+    wind_ms: Optional[float],
     gusts_kmh: Optional[float],
     delta_t: Optional[float],
     precip: Optional[float],
@@ -285,7 +290,7 @@ def classify_spraying(
     for forbids, reason in (
         (above(gusts_kmh, 25), "wind_gusts"),
         (inversion_risk, "inversion_risk"),
-        (above(wind_kmh, 20), "wind_speed"),
+        (above(wind_ms, SPRAYING_WIND_LIMIT_MS), "wind_speed"),
         (above(delta_t, 10), "delta_t"),
         (above(precip, 0.5), "precipitation"),
         (above(rain_forecast, 0.5), "rain_forecast"),
@@ -293,7 +298,7 @@ def classify_spraying(
         if forbids:
             return "not_suitable", reason
     for value, reason in (
-        (wind_kmh, "no_wind"),
+        (wind_ms, "no_wind"),
         (delta_t, "no_temperature_humidity"),
         (precip, "no_rain"),
         (rain_forecast, "no_rain_forecast"),
@@ -304,7 +309,7 @@ def classify_spraying(
         return "unknown", "no_inversion_data"
     if not recent:
         return "unknown", "old_reading"
-    if not (wind_kmh < 15 and 2 <= delta_t <= 8):
+    if not 2 <= delta_t <= 8:
         return "caution", None
     if above(precip_prob, 50):
         return "caution", "rain_risk"
@@ -517,7 +522,7 @@ def calculate_agro_status(
     )
 
     semaphores["spraying"], spraying_reason = classify_spraying(
-        wind_speed_kmh, wind_gusts_kmh, delta_t, precip, rain_forecast, precip_prob,
+        fused.get("wind_speed"), wind_gusts_kmh, delta_t, precip, rain_forecast, precip_prob,
         inversion_risk, crop_sensitivity, _is_recent(weather_observation.get("observed_at")),
         inversion_known,
     )
@@ -615,6 +620,7 @@ def calculate_agro_status(
             "precip_probability": precip_prob,
             "rain_forecast_mm": rain_forecast,
             "spraying_reason": spraying_reason,
+            "spraying_wind_limit_ms": SPRAYING_WIND_LIMIT_MS,
             "spraying_missing": spraying_missing,
             "irrigation_reason": "incomplete_days" if water_balance is None else None,
             "balance_until": balance_until,

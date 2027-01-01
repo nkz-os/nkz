@@ -237,8 +237,8 @@ class TestSprayingSemaphore:
         assert r["metrics"]["spraying_reason"] == "precipitation"
 
     def test_caution_band(self, delta_t):
-        delta_t(5.0)
-        r = run_agro({"wind_speed_ms": 4.5})  # 16.2 km/h: not optimal, not blocked
+        delta_t(9.0)  # not optimal, not blocked
+        r = run_agro({})
         assert r["semaphores"]["spraying"] == "caution"
 
     def test_rain_risk_degrades_optimal(self, delta_t):
