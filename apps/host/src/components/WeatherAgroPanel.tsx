@@ -27,7 +27,7 @@ import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readParcelWeather } from '@/services/weatherReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
-import { agroLight, judgedWithoutGusts, oldReadingAt, type LightColor } from '@/components/weather/agroLights';
+import { agroLight, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -564,9 +564,9 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                     {deltaT != null ? `${deltaT.toFixed(1)}°C` : '—'}
                   </span>
                 </div>
-                {judgedWithoutGusts(agroStatus) && (
-                  <p className="text-nkz-text-secondary">{t('weather.agro_panel.conditions.no_gusts')}</p>
-                )}
+                {sprayingNotes(agroStatus, t).map((note) => (
+                  <p key={note} className="text-nkz-text-secondary">{note}</p>
+                ))}
                 {rainProbability != null && (
                   <div className="flex justify-between">
                     <span className="text-nkz-text-secondary">{t('weather.agro_panel.rain_prob')}</span>

@@ -4,7 +4,7 @@
  * or cannot be asked. Requests go through the real `weatherReads`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WeatherWidget } from '../WeatherWidget';
 import { WeatherAgroPanel } from '../WeatherAgroPanel';
 import { WeatherPageReadsProvider } from '@/hooks/WeatherPageReadsProvider';
@@ -513,6 +513,20 @@ describe('the lights of the agronomic panel', () => {
     await withParcel({ semaphores: judged, metrics: { ...metrics, spraying_missing: ['wind_gusts'] } });
     expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
     expect(screen.getByText(`${C}no_gusts`)).toBeTruthy();
+  });
+
+  it('say that rain is expected today when that is why not to treat', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'not_suitable' }, metrics: { ...metrics, spraying_reason: 'rain_forecast', rain_forecast_mm: 3.24 } });
+    expect(screen.getByText(`${C}spraying_not_suitable`)).toBeTruthy();
+    expect(screen.getByText(`${C}rain_forecast (3.2 mm)`)).toBeTruthy();
+  });
+
+  it('say that the rain forecast is missing, and no reason of their own for a code they do not know', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'no_rain_forecast', spraying_missing: ['rain_forecast'] } });
+    expect(screen.getByText(`${C}no_rain_forecast`)).toBeTruthy();
+    cleanup();
+    await withParcel({ semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'some_new_code' } });
+    expect(screen.getByText(`${C}not_calculated`)).toBeTruthy();
   });
 
   it('do not add the gusts to a spraying that was not judged', async () => {

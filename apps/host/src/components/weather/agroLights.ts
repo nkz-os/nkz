@@ -19,6 +19,7 @@ const REASONS = new Map<string, string>([
   ['no_wind', 'no_wind'],
   ['no_temperature_humidity', 'no_temperature_humidity'],
   ['no_rain', 'no_rain'],
+  ['no_rain_forecast', 'no_rain_forecast'],
   ['incomplete_days', 'incomplete_days'],
   ['no_soil_moisture', 'no_soil_moisture'],
   ['soil_thresholds_missing', 'no_soil_limits'],
@@ -53,10 +54,14 @@ export function oldReadingAt(status: AgroStatusResponse | null): string | null {
   return at && (status?.metrics?.spraying_reason === 'old_reading' || isStale(status?.weather, Date.now())) ? at : null;
 }
 
-/** Spraying can be judged without gusts; then it is said that they were not looked at. */
-export function judgedWithoutGusts(status: AgroStatusResponse | null): boolean {
-  const missing = status?.metrics?.spraying_missing;
-  return judgement('spraying', status) !== 'unknown' && Array.isArray(missing) && missing.includes('wind_gusts');
+/** What is said beside a spraying judgement: that rain is expected today, and that gusts were not looked at. */
+export function sprayingNotes(status: AgroStatusResponse | null, t: (key: string) => string): string[] {
+  if (judgement('spraying', status) === 'unknown') return [];
+  const { spraying_reason: reason, spraying_missing: missing, rain_forecast_mm: mm } = status?.metrics ?? {};
+  const notes: string[] = [];
+  if (reason === 'rain_forecast') notes.push(t(`${TEXTS}rain_forecast`) + (typeof mm === 'number' ? ` (${mm.toFixed(1)} mm)` : ''));
+  if (Array.isArray(missing) && missing.includes('wind_gusts')) notes.push(t(`${TEXTS}no_gusts`));
+  return notes;
 }
 
 /**

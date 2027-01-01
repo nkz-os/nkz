@@ -864,6 +864,8 @@
         "old_reading": "Kalkulatu gabe: eguraldiaren datua zaharra da",
         "no_rain": "Kalkulatu gabe: euria falta da",
         "no_gusts": "Gaurko haize-boladen aurreikuspenik ez",
+        "no_rain_forecast": "Kalkulatu gabe: euriaren iragarpena falta da",
+        "rain_forecast": "Gaur euria espero da",
         "no_temperature_humidity": "Kalkulatu gabe: tenperatura edo hezetasuna falta da",
         "incomplete_days": "Kalkulatu gabe: egunen bateko euria edo ET₀ falta da",
         "no_soil_moisture": "Kalkulatu gabe: lurzoruaren hezetasuna falta da",

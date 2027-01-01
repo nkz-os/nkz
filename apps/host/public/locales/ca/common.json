@@ -899,6 +899,8 @@
         "old_reading": "Sense calcular: la dada del temps és antiga",
         "no_rain": "Sense calcular: falta la pluja",
         "no_gusts": "Sense dada de ratxes previstes avui",
+        "no_rain_forecast": "Sense calcular: falta la previsió de pluja",
+        "rain_forecast": "Avui s'espera pluja",
         "no_temperature_humidity": "Sense calcular: falta la temperatura o la humitat",
         "incomplete_days": "Sense calcular: falta la pluja o l'ET₀ d'algun dia",
         "no_soil_moisture": "Sense calcular: falta la humitat del sòl",

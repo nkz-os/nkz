@@ -87,6 +87,8 @@ export interface AgroStatusResponse {
     spraying_reason: string | null;
     /** What was missing to judge the spraying, also when it was judged (gusts). */
     spraying_missing?: string[] | null;
+    /** Rain expected for the whole local day, mm. */
+    rain_forecast_mm?: number | null;
     irrigation_reason?: string | null;
     /** Last day of the water balance, `YYYY-MM-DD`. */
     balance_until?: string | null;

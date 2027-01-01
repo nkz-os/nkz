@@ -863,6 +863,8 @@
         "old_reading": "Sin calcular: el dato del tiempo es antiguo",
         "no_rain": "Sin calcular: falta la lluvia",
         "no_gusts": "Sin dato de rachas previstas hoy",
+        "no_rain_forecast": "Sin calcular: falta la previsión de lluvia",
+        "rain_forecast": "Hoy se espera lluvia",
         "no_temperature_humidity": "Sin calcular: falta la temperatura o la humedad",
         "incomplete_days": "Sin calcular: falta la lluvia o la ET₀ de algún día",
         "no_soil_moisture": "Sin calcular: falta la humedad del suelo",

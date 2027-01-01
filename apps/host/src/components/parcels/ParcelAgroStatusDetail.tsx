@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout } from 'lucide-react';
 import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
-import { judgedWithoutGusts, judgement, oldReadingAt, unknownTextKey } from '@/components/weather/agroLights';
+import { judgement, oldReadingAt, sprayingNotes, unknownTextKey } from '@/components/weather/agroLights';
 import { safeFixed } from '@/utils/format';
 import { DATE_TIME, SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
@@ -199,7 +199,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           badgeColor(semaphores.spraying),
           [
             metrics?.delta_t != null ? `ΔT: ${safeFixed(metrics.delta_t, 1)}°C` : null,
-            judgedWithoutGusts(status) ? t('weather.agro_panel.conditions.no_gusts') : null,
+            ...sprayingNotes(status, t),
           ].filter(Boolean).join(' · ') || undefined
         )}
 
