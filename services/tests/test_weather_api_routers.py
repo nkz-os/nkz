@@ -41,7 +41,7 @@ client = TestClient(app)
 
 AUTH = {"X-Tenant-ID": "test-tenant"}
 PARCEL_ID = "urn:ngsi-ld:AgriParcel:test-tenant:p1"
-NOW = datetime(2026, 6, 11, 12, 0, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc).replace(microsecond=0)
 
 PARCEL_ENTITY = {
     "id": PARCEL_ID,
@@ -147,7 +147,7 @@ REAL_WEATHER_OBSERVED = {
     "type": "WeatherObserved",
     "dateObserved": {
         "type": "Property",
-        "value": {"@type": "DateTime", "@value": "2026-06-11T11:00:00Z"},
+        "value": {"@type": "DateTime", "@value": NOW.strftime("%Y-%m-%dT%H:%M:%SZ")},
     },
     "refParcel": {"type": "Relationship", "object": PARCEL_ID},
     "airTemperature": {"type": "Property", "value": 21.0, "unitCode": "CEL"},
@@ -693,7 +693,7 @@ def recording_db(script, executed):
         def cursor(self, cursor_factory=None):
             return _Cur(self._script)
 
-    return lambda tenant_id="shared": _Conn(shared)
+    return lambda tenant_id="shared", statement_timeout_ms=None: _Conn(shared)
 
 
 class TestAgroStatusTelemetrySource:
@@ -721,7 +721,7 @@ class TestAgroStatusTelemetrySource:
         assert "https://saref.etsi.org/saref4agri/WeatherObserved" in live_p
         assert live_p[-1] == "%:parcel-p1"
         assert daily_p[-3] == "%:parcel-p1-daily"
-        assert daily_p[-1] - daily_p[-2] == timedelta(days=3)
+        assert daily_p[-1] - daily_p[-2] == timedelta(days=4)
 
     def test_live_and_daily_patterns_never_overlap(self):
         # SQL LIKE semantics: the live pattern has no trailing wildcard, so it
@@ -746,15 +746,16 @@ class TestAgroStatusTelemetrySource:
         assert w["eto_3d"] is None
         assert w["water_balance"] is None
 
-    def test_partial_daily_rows_report_what_exists(self):
+    def test_partial_daily_rows_are_not_a_three_day_sum(self):
         daily = [
             {"observed_at": NOW, "measurements": {"precipitation": 3.0, "et0": 2.0}},
             {"observed_at": NOW - timedelta(days=1), "measurements": {"precipitation": 1.0}},
         ]
         r = self._get([[], LIVE_ROW, daily], [])
         w = r.json()["weather"]
-        assert w["precipitation_3d"] == 4.0
-        assert w["eto_3d"] == 2.0  # only the day that has et0
+        assert w["precipitation_3d"] is None
+        assert w["eto_3d"] is None
+        assert w["water_balance"] is None
 
     def test_live_row_without_measurement_stays_none(self):
         row = {"observed_at": NOW, "measurements": {"airTemperature": 18.0}}

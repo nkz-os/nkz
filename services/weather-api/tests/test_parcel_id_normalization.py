@@ -78,7 +78,7 @@ def test_agro_status_normalizes_bare_id(monkeypatch):
         def __exit__(self, *a):
             return False
 
-    monkeypatch.setattr(parcels, "get_db_connection", lambda tid: _FakeConn())
+    monkeypatch.setattr(parcels, "get_db_connection", lambda *_: _FakeConn())
     monkeypatch.setattr(
         parcels,
         "calculate_agro_status",

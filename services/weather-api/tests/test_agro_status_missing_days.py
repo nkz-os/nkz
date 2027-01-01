@@ -24,11 +24,31 @@ def test_no_daily_rows_gives_unknown_precip():
     assert out["semaphores"]["workability"] != "too_dry"
 
 
-def test_partial_days_sum_what_exists():
-    days = [{"precip_mm": 2.0, "eto_mm": 1.5}, {"precip_mm": None, "eto_mm": 2.0}]
-    w = calculate_agro_status(42.8, -1.6, {}, dict(_OBS), weather_3d=days)["weather"]
-    assert w["precipitation_3d"] == 2.0
-    assert w["eto_3d"] == 3.5
+DAY = {"precip_mm": 2.0, "eto_mm": 4.0}
+
+
+def _balance(days):
+    out = calculate_agro_status(42.8, -1.6, {}, dict(_OBS), weather_3d=days)
+    w = out["weather"]
+    return (w["precipitation_3d"], w["eto_3d"], w["water_balance"],
+            out["semaphores"]["irrigation"], out["metrics"]["irrigation_reason"])
+
+
+def test_three_complete_days_give_a_balance():
+    assert _balance([DAY] * 3) == (6.0, 12.0, -6.0, "deficit", None)
+
+
+def test_a_missing_day_is_not_added_as_zero():
+    assert _balance([DAY] * 2) == (None, None, None, "unknown", "incomplete_days")
+
+
+def test_a_day_without_one_value_leaves_no_balance():
+    assert _balance([DAY, DAY, {**DAY, "eto_mm": None}]) == (6.0, None, None, "unknown", "incomplete_days")
+    assert _balance([DAY, DAY, {**DAY, "precip_mm": None}]) == (None, 12.0, None, "unknown", "incomplete_days")
+
+
+def test_an_impossible_closed_day_is_a_missing_one():
+    assert _balance([DAY, DAY, {**DAY, "precip_mm": -999}])[2:] == (None, "unknown", "incomplete_days")
 
 
 def test_weather_block_carries_the_reading_time():
@@ -39,3 +59,49 @@ def test_weather_block_carries_the_reading_time():
     assert w["observed_at"] == at
     w = calculate_agro_status(42.8, -1.6, {}, dict(_OBS))["weather"]
     assert w["observed_at"] is None
+
+
+def _closed_days(*ago, missing=None, zone="UTC"):
+    """What the real read returns when the closed days stored are these many days ago."""
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import MagicMock
+    from zoneinfo import ZoneInfo
+
+    from app.routers.parcels import _read_closed_days
+
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    full = {"precipitation": 2.0, "et0": 4.0}
+    cur = MagicMock()
+    cur.fetchall.return_value = [
+        {"observed_at": (today - timedelta(days=n - 1, seconds=1)).astimezone(ZoneInfo(zone)), "measurements": {"et0": 4.0} if n == missing else full}
+        for n in sorted(ago)]
+    days = _read_closed_days(cur, "tenant-a", "urn:ngsi-ld:AgriParcel:p1")
+    out = calculate_agro_status(42.8, -1.6, {}, dict(_OBS), weather_3d=days)["metrics"]
+    until = out["balance_until"] and (today.date() - datetime.fromisoformat(out["balance_until"]).date()).days
+    return [(today - d["observed_at"]).days + 1 for d in days], out["water_balance"], until
+
+
+def test_yesterday_stored_uses_the_last_three_days():
+    assert _closed_days(1, 2, 3, 4) == ([1, 2, 3], -6.0, 1)
+
+
+def test_before_yesterday_is_closed_the_three_days_before_it_are_used():
+    assert _closed_days(2, 3, 4) == ([2, 3, 4], -6.0, 2)
+
+
+def test_there_is_no_balance_further_back_nor_with_a_gap():
+    assert _closed_days(3, 4)[1:] == (None, None)
+    assert _closed_days(2, 4)[1:] == (None, None)
+    assert _closed_days(1, 3, 4)[1:] == (None, None)
+    assert _closed_days(1, 2, 4)[1:] == (None, None)
+
+
+def test_yesterday_without_rain_is_not_replaced_by_an_older_day():
+    assert _closed_days(1, 2, 3, 4, missing=1) == ([1, 2, 3], None, None)
+
+
+def test_the_time_zone_of_the_database_session_does_not_move_the_days():
+    for zone in ("Europe/Madrid", "America/Bogota"):
+        assert _closed_days(1, 2, 3, 4, zone=zone) == ([1, 2, 3], -6.0, 1)
+        assert _closed_days(1, 2, 3, zone=zone) == ([1, 2, 3], -6.0, 1)
+        assert _closed_days(2, 3, 4, zone=zone) == ([2, 3, 4], -6.0, 2)

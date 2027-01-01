@@ -30,7 +30,7 @@ class Database:
         self.opened = self.closed = 0
         self.log, self.aborted, self.last = [], False, ""
 
-    def connect(self, tenant):
+    def connect(self, tenant, limit_ms):
         if self.connect_error:
             raise psycopg2.OperationalError("down")
         self.opened += 1

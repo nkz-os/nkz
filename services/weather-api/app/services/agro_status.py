@@ -8,10 +8,41 @@ spraying, workability, and irrigation semaphores. No direct Open-Meteo dependenc
 """
 
 import logging
-from datetime import datetime, timezone
+import math
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+CLOSED_DAYS = 3
+# The series of a parcel is written every 2 hours. Older than this, a write was missed
+# and the wind may be another: it can still forbid spraying, not allow it.
+MAX_READING_AGE = timedelta(hours=3)
+CLOCK_TOLERANCE = timedelta(minutes=5)
+_POSSIBLE = {"temperature": (-90, 60), "humidity": (0, 100), "wind_speed": (0,), "wind_gusts": (0,)}
+
+
+def _number(value, lowest: float, highest: float = math.inf) -> Optional[float]:
+    """The value as a number, or None when it is not one or cannot be that magnitude (-999, NaN)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) and lowest <= number <= highest else None
+
+
+def _is_recent(observed_at) -> bool:
+    """Whether the time of the reading is known, not in the future and within MAX_READING_AGE."""
+    if isinstance(observed_at, str):
+        try:
+            observed_at = datetime.fromisoformat(observed_at.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return False
+    if not isinstance(observed_at, datetime):
+        return False
+    if observed_at.tzinfo is None:
+        observed_at = observed_at.replace(tzinfo=timezone.utc)
+    return -CLOCK_TOLERANCE <= datetime.now(timezone.utc) - observed_at <= MAX_READING_AGE
 
 
 def _calc_delta_t(temp_celsius: float, humidity_percent: float) -> Optional[float]:
@@ -19,7 +50,8 @@ def _calc_delta_t(temp_celsius: float, humidity_percent: float) -> Optional[floa
     try:
         from weather_utils.psychrometrics import calculate_delta_t
 
-        return calculate_delta_t(temp_celsius, humidity_percent) or None
+        # 0 is also what it gives when it cannot calculate; with this humidity it is saturated air.
+        return calculate_delta_t(temp_celsius, humidity_percent) if 0 < humidity_percent <= 100 else None
     except Exception:
         return None
 
@@ -57,8 +89,6 @@ def _validated_water_content(value, name: str) -> float:
     Anything else is a unit error or a nodata sentinel that survived ingestion,
     and both look like ordinary floats until something divides by them.
     """
-    import math
-
     try:
         v = float(value)
     except (TypeError, ValueError):
@@ -85,13 +115,13 @@ def _extract_soil_moisture(payload: dict) -> Optional[float]:
     measurements = payload.get("measurements")
     if isinstance(measurements, dict):
         for key in ("soilMoistureTop", "soilMoistureVwc", "soilMoisture"):
-            raw = _extract_float(measurements.get(key))
+            raw = _extract_float(measurements.get(key), None)
             if raw is not None:
                 break
     if raw is None:
-        raw = _extract_float(payload.get("soil_moisture"))
+        raw = _extract_float(payload.get("soil_moisture"), None)
     if raw is None:
-        raw = _extract_float(payload.get("moisture"))
+        raw = _extract_float(payload.get("moisture"), None)
     return _as_volumetric_fraction(raw)
 
 
@@ -103,8 +133,6 @@ def _as_volumetric_fraction(value: Optional[float]) -> Optional[float]:
     percentage and is divided; anything above 100, negative, or non-finite is not
     a water content at all and is dropped rather than fed to the semaphore.
     """
-    import math
-
     if value is None or not math.isfinite(value) or value < 0.0:
         return None
     if value <= 1.0:
@@ -231,6 +259,59 @@ def classify_workability(
         return "too_dry", None
     return "optimal", None
 
+def classify_spraying(
+    wind_kmh: Optional[float],
+    gusts_kmh: Optional[float],
+    delta_t: Optional[float],
+    precip: Optional[float],
+    precip_prob: Optional[float],
+    inversion_risk: bool,
+    sensitivity: str,
+    recent: bool,
+) -> tuple[str, Optional[str]]:
+    """Spraying state and its reason.
+
+    What is known can forbid; what is missing never allows. Gusts are the exception:
+    many stations do not give them, so their absence is reported, not decisive.
+    """
+    def above(value, limit):
+        return value is not None and value > limit
+
+    for forbids, reason in (
+        (above(gusts_kmh, 25), "wind_gusts"),
+        (inversion_risk, "inversion_risk"),
+        (above(wind_kmh, 20), "wind_speed"),
+        (above(delta_t, 10), "delta_t"),
+        (above(precip, 0.5), "precipitation"),
+    ):
+        if forbids:
+            return "not_suitable", reason
+    for value, reason in (
+        (wind_kmh, "no_wind"),
+        (delta_t, "no_temperature_humidity"),
+        (precip, "no_rain"),
+    ):
+        if value is None:
+            return "unknown", reason
+    if not recent:
+        return "unknown", "old_reading"
+    if not (wind_kmh < 15 and 2 <= delta_t <= 8):
+        return "caution", None
+    if above(precip_prob, 50):
+        return "caution", "rain_risk"
+    if sensitivity == "high":
+        return "caution", "crop_sensitive"
+    return "optimal", None
+
+
+def _sum_closed_days(days: list, key: str) -> Optional[float]:
+    """Sum over the closed days, or None unless every one of them carries the value."""
+    values = [_number(day.get(key), 0) for day in days]
+    if len(values) < CLOSED_DAYS or any(v is None for v in values):
+        return None
+    return sum(values)
+
+
 def calculate_agro_status(
     lat: float,
     lon: float,
@@ -302,14 +383,9 @@ def calculate_agro_status(
             logger.warning(f"Agro-status downscaling error: {exc}")
 
     # 2. Aggregate 3-day precipitation and ET0 from history
-    # None when no day carries the value: an absent record is not 0 mm.
-    precip_3d = None
-    et0_3d = None
-    for obs in weather_3d or []:
-        if obs.get("precip_mm") is not None:
-            precip_3d = (precip_3d or 0.0) + obs["precip_mm"]
-        if obs.get("eto_mm") is not None:
-            et0_3d = (et0_3d or 0.0) + obs["eto_mm"]
+    # A sum with a day missing is not a 3-day sum: it is unknown.
+    precip_3d = _sum_closed_days(weather_3d or [], "precip_mm")
+    et0_3d = _sum_closed_days(weather_3d or [], "eto_mm")
 
     weather_data = {
         "temperature": raw_temperature,
@@ -317,7 +393,7 @@ def calculate_agro_status(
         "wind_speed": weather_observation.get("wind_speed_ms"),
         "wind_direction": weather_observation.get("wind_direction_deg"),
         "pressure": weather_observation.get("pressure_hpa"),
-        "precipitation": weather_observation.get("precip_mm") or 0,
+        "precipitation": _number(weather_observation.get("precip_mm"), 0),
         "eto_today": weather_observation.get("eto_mm"),
         "precipitation_3d": round(precip_3d, 2) if precip_3d is not None else None,
         "eto_3d": round(et0_3d, 2) if et0_3d is not None else None,
@@ -333,7 +409,7 @@ def calculate_agro_status(
         "wind_speed": weather_data.get("wind_speed"),
         "wind_direction": weather_data.get("wind_direction"),
         "pressure": weather_data.get("pressure"),
-        "precipitation": weather_data.get("precipitation", 0),
+        "precipitation": weather_data.get("precipitation"),
         "precipitation_3d": weather_data.get("precipitation_3d"),
         "eto_today": weather_data.get("eto_today"),
         "eto_3d": weather_data.get("eto_3d"),
@@ -353,21 +429,21 @@ def calculate_agro_status(
 
     if sensor_data and sensor_data.get("payload"):
         payload = sensor_data["payload"]
-        if "temperature" in payload or "temp" in payload:
-            fused["temperature"] = payload.get("temperature") or payload.get("temp")
-            fused["sources"]["temperature"] = "SENSOR_REAL"
-        if "humidity" in payload:
-            fused["humidity"] = payload.get("humidity")
-            fused["sources"]["humidity"] = "SENSOR_REAL"
-        if "wind_speed" in payload:
-            fused["wind_speed"] = payload.get("wind_speed")
-            fused["sources"]["wind_speed"] = "SENSOR_REAL"
-        if "wind_direction" in payload:
-            fused["wind_direction"] = payload.get("wind_direction")
-            fused["sources"]["wind_direction"] = "SENSOR_REAL"
-        if "pressure" in payload:
-            fused["pressure"] = payload.get("pressure")
-            fused["sources"]["pressure"] = "SENSOR_REAL"
+        # A value that the sensor does not carry, that is impossible or that is old never
+        # replaces the one that is known.
+        recent = _is_recent(sensor_data.get("observed_at"))
+        for field, keys in (
+            ("temperature", ("temperature", "temp")),
+            ("humidity", ("humidity",)),
+            ("wind_speed", ("wind_speed",)),
+            ("wind_direction", ("wind_direction",)),
+            ("pressure", ("pressure",)),
+        ):
+            limits = _POSSIBLE.get(field, (-math.inf,))
+            value = next((v for k in keys if (v := _number(payload.get(k), *limits)) is not None), None)
+            if recent and value is not None:
+                fused[field] = value
+                fused["sources"][field] = "SENSOR_REAL"
         fused["source_confidence"] = "SENSOR_REAL"
         fused["sensor"] = {
             "external_id": sensor_data["external_id"],
@@ -384,10 +460,17 @@ def calculate_agro_status(
     if "temp_avg" in wm_fields:
         fused["sources"]["temperature"] = "WEATHER-MAP"
 
+    for field, limits in _POSSIBLE.items():
+        fused[field] = _number(fused[field], *limits)
+
     # 4. Calculate water balance
     fused["water_balance"] = _calc_water_balance(
         fused.get("precipitation_3d"), fused.get("eto_3d")
     )
+
+    # Last day of the balance: not always yesterday, which is closed some hours into today.
+    last_day = max((d["observed_at"] for d in weather_3d or [] if d.get("observed_at")), default=None)
+    balance_until = last_day.astimezone(timezone.utc).date().isoformat() if last_day and fused["water_balance"] is not None else None
 
     # 5. Calculate Delta-T
     delta_t = None
@@ -401,15 +484,15 @@ def calculate_agro_status(
         "irrigation": "unknown",
     }
 
-    wind_speed_ms = fused.get("wind_speed") or 0
-    wind_speed_kmh = wind_speed_ms * 3.6
-    wind_gusts_ms = fused.get("wind_gusts") or 0
-    wind_gusts_kmh = wind_gusts_ms * 3.6
-    precip = fused.get("precipitation") or 0
+    def kmh(ms):
+        return None if ms is None else ms * 3.6
+
+    wind_speed_kmh = kmh(fused.get("wind_speed"))
+    wind_gusts_kmh = kmh(fused.get("wind_gusts"))
+    precip = fused.get("precipitation")
 
     # 6a. Spraying semaphore
     precip_prob = weather_observation.get("precip_probability")
-    spraying_reason = None
 
     # Phenological stage awareness
     crop_stage = _extract_crop_stage(parcel_entity)
@@ -419,44 +502,25 @@ def calculate_agro_status(
     temp_min_24h = weather_observation.get("temp_min")
     temp_current = fused.get("temperature")
     inversion_risk = False
-    if temp_min_24h is not None and temp_current is not None:
+    if None not in (temp_min_24h, temp_current, wind_speed_kmh):
         delta_t_daynight = temp_current - temp_min_24h
         if delta_t_daynight > 15 and wind_speed_kmh < 5:
             inversion_risk = True
 
-    if delta_t is not None and wind_speed_kmh is not None:
-        if wind_gusts_kmh > 25:
-            semaphores["spraying"] = "not_suitable"
-            spraying_reason = "wind_gusts"
-        elif inversion_risk:
-            semaphores["spraying"] = "not_suitable"
-            spraying_reason = "inversion_risk"
-        elif wind_speed_kmh < 15 and 2 <= delta_t <= 8:
-            semaphores["spraying"] = "optimal"
-        elif wind_speed_kmh > 20 or delta_t > 10 or (precip and precip > 0.5):
-            semaphores["spraying"] = "not_suitable"
-            spraying_reason = (
-                "wind_speed"
-                if wind_speed_kmh > 20
-                else "delta_t"
-                if delta_t > 10
-                else "precipitation"
-            )
-        else:
-            semaphores["spraying"] = "caution"
-
-        # Degrade spraying based on rain risk and crop sensitivity
-        if (
-            semaphores["spraying"] == "optimal"
-            and precip_prob is not None
-            and precip_prob > 50
-        ):
-            semaphores["spraying"] = "caution"
-            spraying_reason = "rain_risk"
-
-        if semaphores["spraying"] == "optimal" and crop_sensitivity == "high":
-            semaphores["spraying"] = "caution"
-            spraying_reason = "crop_sensitive"
+    semaphores["spraying"], spraying_reason = classify_spraying(
+        wind_speed_kmh, wind_gusts_kmh, delta_t, precip, precip_prob,
+        inversion_risk, crop_sensitivity, _is_recent(weather_observation.get("observed_at")),
+    )
+    spraying_missing = [
+        name
+        for name, value in (
+            ("wind_speed", wind_speed_kmh),
+            ("temperature_humidity", delta_t),
+            ("precipitation", precip),
+            ("wind_gusts", wind_gusts_kmh),
+        )
+        if value is None
+    ]
 
     # 6b. Workability (tempero) semaphore: this parcel's soil moisture against the
     # limits the soil module publishes for its top horizon.
@@ -514,7 +578,8 @@ def calculate_agro_status(
     if (
         hydrologic_group
         and semaphores["workability"] == "too_wet"
-        and (recent_precip or 0) > 0
+        and recent_precip is not None
+        and recent_precip > 0
     ):
         recovery_hours = _estimate_recovery_hours(hydrologic_group, recent_precip)
 
@@ -538,6 +603,9 @@ def calculate_agro_status(
             "wind_gusts": fused.get("wind_gusts"),
             "precip_probability": precip_prob,
             "spraying_reason": spraying_reason,
+            "spraying_missing": spraying_missing,
+            "irrigation_reason": "incomplete_days" if water_balance is None else None,
+            "balance_until": balance_until,
             "soil_moisture": soil_moisture,
             # The host panel reads `metrics.moisture` as a PERCENT (it appends
             # `%`), while `soil_moisture` is the analytical 0-1 fraction. Keep
