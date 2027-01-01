@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { AssetListMemoryContext, type AssetListMemory, type ReloadReason, type RememberedAssets } from './assetListMemory';
 
 /** Holds the element list's memory for as long as the map page is open (see assetListMemory). */
@@ -15,14 +15,20 @@ export function AssetListMemoryProvider({ owner, children }: { owner: string; ch
     kept.current = null;
   }
 
-  // A list that is on screen when the owner changes drops what it shows and reads again.
+  // A list that is on screen when the owner changes drops what it shows before the browser paints, and reads again.
   const first = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (first.current) { first.current = false; return; }
     listeners.current.forEach((listener) => listener('owner'));
   }, [owner]);
 
-  const memory = useMemo<AssetListMemory>(() => ({
+  const memory = useMemo<AssetListMemory>(() => {
+    const announce = (reason: ReloadReason) => {
+      changeCount.current += 1;
+      if (kept.current) kept.current = { ...kept.current, stale: true };
+      listeners.current.forEach((listener) => listener(reason));
+    };
+    return {
     recall: () => kept.current,
     begin: () => ({ owner: ownerCount.current, changes: changeCount.current }),
     belongs: (ticket) => ticket.owner === ownerCount.current,
@@ -31,16 +37,13 @@ export function AssetListMemoryProvider({ owner, children }: { owner: string; ch
       const stale = incomplete || ticket.changes !== changeCount.current;
       kept.current = { assets, lastGood: new Map(lastGood), stale };
     },
-    invalidate: () => {
-      changeCount.current += 1;
-      if (kept.current) kept.current = { ...kept.current, stale: true };
-      listeners.current.forEach((listener) => listener('changed'));
-    },
+    invalidate: () => announce('changed'),
+    changedInList: () => announce('changed-in-list'),
     subscribe: (onReload) => {
       listeners.current.add(onReload);
       return () => { listeners.current.delete(onReload); };
     },
-  }), []);
+  }; }, []);
 
   return <AssetListMemoryContext.Provider value={memory}>{children}</AssetListMemoryContext.Provider>;
 }

@@ -161,6 +161,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
   const lastGood = useRef(new Map<string, UnifiedAsset[]>(kept?.lastGood ?? []));
   /** Whose list the last load was started for (see assetListMemory). */
   const loadingFor = useRef<number | undefined>(undefined);
+  const loadCount = useRef(0);
   const [filters, setFiltersState] = useState<AssetFilters>({
     ...DEFAULT_FILTERS,
     ...initialFilters,
@@ -182,6 +183,7 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
     }
     setError(null);
     const ticket = memoryRef.current?.begin();
+    const load = ++loadCount.current;
     loadingFor.current = ticket?.owner;
     
     // Each read is judged on its own: a failed one is never an empty one.
@@ -190,6 +192,8 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
       if (isUnknownTenantAnswer(err)) return [];
       throw err;
     })));
+    // A newer load was started since: only the last one asked may say what is listed.
+    if (load !== loadCount.current) return;
     // The list changed hands while this load was on its way: its answer is nobody's here.
     if (ticket && !memoryRef.current?.belongs(ticket)) return;
     const failed = results.flatMap((result, index) => (result.status === 'rejected' ? [ASSET_SOURCES[index][0]] : []));
@@ -399,7 +403,9 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
       }
 
       // Refresh; only what was deleted leaves the selection.
-      await fetchAssets(true);
+      // On the map page the page is told too (its map draws these elements); the list reads again either way.
+      if (memoryRef.current) memoryRef.current.changedInList();
+      else await fetchAssets(true);
       setSelectedAssets(prev => {
         const next = new Set(prev);
         ids.forEach(id => { if (!kept.has(id)) next.delete(id); });

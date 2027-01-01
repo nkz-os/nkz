@@ -138,6 +138,33 @@ describe('the element list on the map page', () => {
     await waitFor(() => expect(last().assets.map((a) => a.id)).toEqual([north.id, south.id]));
   });
 
+  it('lets only the last load asked say what is listed, whichever answers last', async () => {
+    let old: (value: unknown[]) => void = () => {};
+    parcelApi.listParcels.mockImplementationOnce(() => new Promise((resolve) => { old = resolve; }));
+    const { result } = renderHook(() => useAssetListMemory(), { wrapper: withList('acme:user-1', () => true) });
+    await act(async () => {});
+    // An element is created while the first load is on its way; the second load answers first.
+    parcels = [north, south];
+    act(() => result.current?.invalidate());
+    await waitFor(() => expect(last().assets.map((a) => a.id)).toEqual([north.id, south.id]));
+    await act(async () => { old([north]); });
+    expect(last().assets.map((a) => a.id)).toEqual([north.id, south.id]);
+    expect(result.current?.recall()?.assets.map((a) => a.id)).toEqual([north.id, south.id]);
+  });
+
+  it('tells the page when the list deletes an element, so that its map reads again', async () => {
+    const { result } = renderHook(() => useAssetListMemory(), { wrapper: withList('acme:user-1', () => true) });
+    await waitFor(() => expect(last().isLoading).toBe(false));
+    const told = vi.fn();
+    result.current?.subscribe(told);
+    parcelApi.deleteParcel.mockImplementation(async () => { parcels = []; });
+    const before = reads();
+    await act(async () => { await last().deleteAssets([north.id]); });
+    await waitFor(() => expect(last().assets).toEqual([]));
+    expect(told).toHaveBeenCalledWith('changed-in-list');
+    expect(reads()).toBe(before + 31);
+  });
+
   it('loads on every mount outside the map page, as before', async () => {
     const one = renderHook(() => useAssets());
     await waitFor(() => expect(one.result.current.isLoading).toBe(false));

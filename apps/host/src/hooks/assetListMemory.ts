@@ -23,8 +23,11 @@ export interface LoadTicket {
   changes: number;
 }
 
-/** Why a list on screen is told to read again: an element changed, or the list now belongs to someone else. */
-export type ReloadReason = 'changed' | 'owner';
+/**
+ * Why a list on screen is told to read again: an element changed (the page already knows), the list itself
+ * changed one (the page has to be told: its map draws those elements), or the list now belongs to someone else.
+ */
+export type ReloadReason = 'changed' | 'changed-in-list' | 'owner';
 
 export interface AssetListMemory {
   recall: () => RememberedAssets | null;
@@ -36,6 +39,8 @@ export interface AssetListMemory {
   remember: (ticket: LoadTicket, assets: UnifiedAsset[], lastGood: Map<string, UnifiedAsset[]>, incomplete: boolean) => void;
   /** An element was created, changed or deleted: a list on screen reloads now, a closed one when it opens. */
   invalidate: () => void;
+  /** The list deleted elements itself: the same, and the page learns of it too. */
+  changedInList: () => void;
   subscribe: (onReload: (reason: ReloadReason) => void) => () => void;
 }
 

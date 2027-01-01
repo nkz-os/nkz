@@ -50,6 +50,14 @@ describe('elements changed on the map page', () => {
     expect(listTold).toHaveBeenCalledWith('changed');
   });
 
+  it('reloads the map, once, when the element list says it deleted something', () => {
+    const { result } = page();
+    result.current.memory?.subscribe(listTold);
+    act(() => result.current.memory?.changedInList());
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(listTold).toHaveBeenCalledWith('changed-in-list');
+  });
+
   it('does the same when a module asks the viewer to refresh after creating an element', () => {
     const { result, rerender } = page();
     result.current.memory?.subscribe(listTold);
