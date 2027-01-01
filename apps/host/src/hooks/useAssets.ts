@@ -3,6 +3,7 @@
 // =============================================================================
 // Provides centralized state management for all assets in the platform.
 
+import { useAssetListMemory } from './assetListMemory';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '@/utils/logger';
@@ -143,15 +144,21 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
     initialSort = { field: 'name', direction: 'asc' },
   } = options;
   
+  // What this visit to the map already loaded, if anything (see assetListMemory).
+  const memory = useAssetListMemory();
+  const memoryRef = useRef(memory);
+  memoryRef.current = memory;
+  const kept = useRef(memory?.recall() ?? null).current;
+
   // State
-  const [assets, setAssets] = useState<UnifiedAsset[]>([]);
+  const [assets, setAssets] = useState<UnifiedAsset[]>(kept?.assets ?? []);
   const [selectedAssets, setSelectedAssets] = useState<Set<string>>(new Set());
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!kept);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [incomplete, setIncomplete] = useState(false);
   /** What each source gave the last time it answered. */
-  const lastGood = useRef(new Map<string, UnifiedAsset[]>());
+  const lastGood = useRef(new Map<string, UnifiedAsset[]>(kept?.lastGood ?? []));
   const [filters, setFiltersState] = useState<AssetFilters>({
     ...DEFAULT_FILTERS,
     ...initialFilters,
@@ -229,17 +236,22 @@ export function useAssets(options: UseAssetsOptions = {}): UseAssetsReturn {
     }
     logger.log(`[useAssets] Loaded ${allAssets.length} assets`);
     setAssets(allAssets);
+    // A load with a missing read is kept, but read again at the next chance.
+    memoryRef.current?.remember(allAssets, lastGood.current, failed.length > 0);
     setIncomplete(failed.length > 0);
     setIsLoading(false);
     setIsRefreshing(false);
   }, []);
   
-  // Auto-fetch on mount
+  // Auto-fetch on mount: not again when this visit already loaded the list and nothing changed since.
   useEffect(() => {
-    if (autoFetch) {
-      fetchAssets();
-    }
-  }, [autoFetch, fetchAssets]);
+    if (!autoFetch) return;
+    if (!kept) fetchAssets();
+    else if (kept.stale) fetchAssets(true);
+  }, [autoFetch, fetchAssets, kept]);
+
+  // An element created, changed or deleted elsewhere on the page: show it without a reload.
+  useEffect(() => memory?.subscribe(() => { fetchAssets(true); }), [memory, fetchAssets]);
   
   // Polling
   useEffect(() => {

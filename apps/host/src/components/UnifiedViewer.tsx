@@ -54,6 +54,7 @@ import {
 } from 'lucide-react';
 import { ParcelFocusButton } from '@/components/viewer/ParcelFocusButton';
 import { onEntitySaved } from '@/components/EntityEditor/events';
+import { AssetListMemoryProvider, useAssetListMemory } from '@/hooks/assetListMemory';
 
 // Opaque surface styles for viewer overlays
 const overlayPanel = {
@@ -294,7 +295,14 @@ const UnifiedViewerInner: React.FC = () => {
     }, [loadAllEntities]);
 
     // An entity saved in the editor: reload so the map and the details panel show it.
-    useEffect(() => onEntitySaved(() => { loadAllEntities(); }), [loadAllEntities]);
+    // The element list keeps what it loaded while the panel is closed: tell it when elements change.
+    const assetListMemory = useAssetListMemory();
+    const entitiesChanged = useCallback(async () => {
+        assetListMemory?.invalidate();
+        await loadAllEntities();
+    }, [assetListMemory, loadAllEntities]);
+
+    useEffect(() => onEntitySaved(() => { entitiesChanged(); }), [entitiesChanged]);
 
     // Stable reference for map + context panel: avoids Cesium fly-to on unrelated viewer re-renders.
     const selectedEntityForMap = useMemo(() => {
@@ -466,7 +474,7 @@ const UnifiedViewerInner: React.FC = () => {
             logger.debug('[UnifiedViewer] Parcel created successfully');
 
             // Reload parcels
-            await loadAllEntities();
+            await entitiesChanged();
 
             // Reset state
             handleCancelDrawing();
@@ -475,7 +483,7 @@ const UnifiedViewerInner: React.FC = () => {
             toast.error(failureMessage(t, error, t('parcel.save_error'), { withStatedReason: true }));
             throw error;
         }
-    }, [drawnGeometry, drawnArea, cadastralData, loadAllEntities, handleCancelDrawing, t, toast]);
+    }, [drawnGeometry, drawnArea, cadastralData, entitiesChanged, handleCancelDrawing, t, toast]);
 
 
     // Handle map entity selection
@@ -804,7 +812,7 @@ const UnifiedViewerInner: React.FC = () => {
                     newParcelClosed();
                 }}
                 onSuccess={() => {
-                    loadAllEntities();
+                    entitiesChanged();
                     newParcelCreated();
                 }}
             />
@@ -813,7 +821,7 @@ const UnifiedViewerInner: React.FC = () => {
             <PlacementToolbar
                 onConfirm={() => {
                     // Reload entities after placement
-                    loadAllEntities();
+                    entitiesChanged();
                 }}
                 onCancel={() => {
                     // Nothing extra needed, context handles state reset
@@ -826,9 +834,13 @@ const UnifiedViewerInner: React.FC = () => {
 
 /** Main UnifiedViewer with SlotRegistryProvider wrapper */
 export const UnifiedViewer: React.FC = () => {
+    // The element list's memory belongs to the signed-in person and their organisation.
+    const { user, tenantId } = useAuth();
     return (
         <SlotRegistryProvider respectViewerChoices>
-            <UnifiedViewerInner />
+            <AssetListMemoryProvider owner={`${tenantId}:${user?.id ?? ''}`}>
+                <UnifiedViewerInner />
+            </AssetListMemoryProvider>
         </SlotRegistryProvider>
     );
 };
