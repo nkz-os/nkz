@@ -169,9 +169,9 @@ def delete_device(iota_url: str, headers: dict, device_id: str, timeout: float =
     With `apikey`, only the device under that key: the agent may hold the same id twice in one
     service under two keys, and a bare DELETE removes either of them.
     """
-    params = {"apikey": apikey} if apikey else None
-    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, params=params,
-                           timeout=timeout)
+    by_key = {"params": {"apikey": apikey}} if apikey else {}  # without it, the call as it always was
+    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout,
+                           **by_key)
     return resp.status_code in (204, 404)
 
 
@@ -196,9 +196,9 @@ def get_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10
 
     Raises IotAgentError on any status other than 200 or a body that is not a JSON object.
     """
-    params = {"apikey": apikey} if apikey else None  # the device under that key only (see delete_device)
-    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, params=params,
-                        timeout=timeout)
+    by_key = {"params": {"apikey": apikey}} if apikey else {}  # that key's device only (see delete_device)
+    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout,
+                        **by_key)
     if resp.status_code != 200:
         raise IotAgentError(resp.status_code, resp.text)
     try:
