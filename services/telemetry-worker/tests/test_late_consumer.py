@@ -330,6 +330,12 @@ def test_a_failed_recompression_is_left_to_the_next_window_s_repair():
     assert ops.ops()[-2:] == [("compress", EV), ("compress", ME)]
     # Kept in memory: the catalog shows it only once overdue (after a restart, that is the record).
     assert c._left_decompressed == [ME]
+    left = REGISTRY.get_sample_value("late_chunks_left_decompressed", {"queue": "telemetry_late"})
+    assert left == 1.0  # what an alert reads
+    ops.results = {}
+    clock.now = at(11, 16)
+    once(c)
+    assert REGISTRY.get_sample_value("late_chunks_left_decompressed", {"queue": "telemetry_late"}) == 0.0
 
 
 def test_the_repair_runs_with_an_empty_queue_and_only_once_per_window():

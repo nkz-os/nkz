@@ -83,6 +83,10 @@ LATE_CONSUMER_ACTIVE = Gauge(
 LATE_QUEUE_DEPTH = Gauge("late_queue_depth", "Rows waiting in the late queue, written nowhere yet.", ["queue"])
 LATE_QUEUE_OLDEST_AGE = Gauge(
     "late_queue_oldest_age_seconds", "Age of the oldest row in the late queue (0 when empty).", ["queue"])
+LATE_CHUNKS_LEFT = Gauge(
+    "late_chunks_left_decompressed",
+    "Chunks the late-queue consumer decompressed and could not compress again, or that its last repair "
+    "left; no week starts while above 0.", ["queue"])
 LATE_CHUNK_OPS = Counter(
     "late_chunk_operations_total", "Chunk operations of the late-queue consumer, by result.", ["operation", "result"])
 LATE_WINDOWS = Counter("late_windows_total", "Windows in which the late-queue consumer took a week.", ["result"])
@@ -403,6 +407,9 @@ class LateQueueConsumer(InboxConsumer):
                 except KeyError:
                     pass
 
+    def _publish_left(self) -> None:
+        LATE_CHUNKS_LEFT.labels(queue=self._queue).set(len(set(self._left_decompressed) | set(self._unrepaired)))
+
     async def _refresh_stats(self) -> None:
         try:
             async with asyncio.timeout(STATS_TIMEOUT_SECONDS):
@@ -437,6 +444,7 @@ class LateQueueConsumer(InboxConsumer):
             # A catalog read that raises leaves the window unmarked: the next pass repairs first.
             done, self._unrepaired = await self._repair(window, deadline)
             self._repaired_window = window
+            self._publish_left()
             if done and not self._unrepaired and (
                     self._left(deadline) < DECOMPRESS_CAP_SECONDS + WRITE_CAP_SECONDS + COMPRESS_CAP_SECONDS):
                 logger.info(f"late_window_used_by_repair queue={self._queue}")
@@ -580,5 +588,6 @@ class LateQueueConsumer(InboxConsumer):
             else:
                 if chunk not in self._left_decompressed:
                     self._left_decompressed.append(chunk)
+                self._publish_left()
                 logger.warning(f"late_chunk_left_decompressed queue={self._queue} chunk={chunk}: "
                                "compressed first by the next window, which starts no week until it is")
