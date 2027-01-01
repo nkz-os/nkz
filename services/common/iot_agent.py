@@ -162,9 +162,16 @@ def provision_device(iota_url: str, headers: dict, *, apikey: str, device_id: st
         raise IotAgentError(resp.status_code, resp.text)
 
 
-def delete_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10) -> bool:
-    """Delete a device. True when it is gone (204 or 404)."""
-    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout)
+def delete_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10,
+                  apikey: Optional[str] = None) -> bool:
+    """Delete a device. True when it is gone (204 or 404).
+
+    With `apikey`, only the device under that key: the agent may hold the same id twice in one
+    service under two keys, and a bare DELETE removes either of them.
+    """
+    params = {"apikey": apikey} if apikey else None
+    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, params=params,
+                           timeout=timeout)
     return resp.status_code in (204, 404)
 
 
@@ -183,12 +190,15 @@ def update_device_attributes(iota_url: str, headers: dict, device_id: str,
         raise IotAgentError(resp.status_code, resp.text)
 
 
-def get_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10) -> dict:
+def get_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10,
+               apikey: Optional[str] = None) -> dict:
     """The agent's own document of a device (`GET /iot/devices/{id}`).
 
     Raises IotAgentError on any status other than 200 or a body that is not a JSON object.
     """
-    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout)
+    params = {"apikey": apikey} if apikey else None  # the device under that key only (see delete_device)
+    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, params=params,
+                        timeout=timeout)
     if resp.status_code != 200:
         raise IotAgentError(resp.status_code, resp.text)
     try:

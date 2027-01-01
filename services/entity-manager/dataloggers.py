@@ -1100,8 +1100,9 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
         create()
         return
     except _LOST_ANSWER as exc:
-        # The answer is lost (timed out, connection refused or cut): the agent may still have
-        # created it. Any other transport error (a bad URL) never reached it: the 502 below.
+        # No answer (timed out, connection refused or cut): the agent may have created it (a
+        # refused connection never did; the removal then finds nothing). Any other transport error
+        # (a bad URL) never reached it: the 502 below.
         logger.error("IoT Agent provisioning answer lost: device=%s error=%s", external_id, type(exc).__name__)
         _remove_lost_iota_device(tenant, apikey, external_id, urn)
         raise ApiError(503, 'IoT Agent did not answer; try again', 'iota_device')
@@ -1131,11 +1132,12 @@ _LOST_ANSWER = (requests.exceptions.Timeout, requests.exceptions.ConnectionError
 IOTA_RECOVERY_TIMEOUT_SECONDS = 5
 
 
-def _agent_device(tenant: str, external_id: str) -> Optional[dict]:
-    """The agent's document of `external_id`; None when it cannot be read (absent included)."""
+def _agent_device(tenant: str, apikey: str, external_id: str) -> Optional[dict]:
+    """The agent's document of `external_id` under `apikey`; None when it cannot be read (absent
+    included). Keyed on the apikey: a twin of the id under another key is never the one read."""
     try:
         return iot_agent.get_device(iota_url(), iota_headers(tenant), external_id,
-                                    timeout=IOTA_RECOVERY_TIMEOUT_SECONDS)
+                                    timeout=IOTA_RECOVERY_TIMEOUT_SECONDS, apikey=apikey)
     except Exception as exc:
         logger.error("IoT Agent device read failed: device=%s error=%s", external_id, type(exc).__name__)
         return None
@@ -1154,7 +1156,7 @@ def _remove_lost_iota_device(tenant: str, apikey: str, external_id: str, urn: st
     sensor can be at the agent step. Absent, unreadable, someone else's or not removable: left
     alone (a retry's 409 path deals with a leftover of ours).
     """
-    document = _agent_device(tenant, external_id)
+    document = _agent_device(tenant, apikey, external_id)
     if document is None:
         return
     if not _is_ours(document, apikey, urn):
@@ -1162,11 +1164,14 @@ def _remove_lost_iota_device(tenant: str, apikey: str, external_id: str, urn: st
                        "device=%s entity=%s", external_id, urn)
         return
     try:
-        iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id,
-                                timeout=IOTA_RECOVERY_TIMEOUT_SECONDS)
+        gone = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id,
+                                       timeout=IOTA_RECOVERY_TIMEOUT_SECONDS, apikey=apikey)
     except Exception as exc:
         logger.error("IoT Agent removal after a lost answer failed: device=%s error=%s",
                      external_id, type(exc).__name__)
+        return
+    if not gone:
+        logger.error("IoT Agent removal after a lost answer refused: device=%s", external_id)
 
 
 def _remove_leftover_iota_device(tenant: str, apikey: str, external_id: str, urn: str) -> None:
@@ -1178,7 +1183,7 @@ def _remove_leftover_iota_device(tenant: str, apikey: str, external_id: str, urn
     entity that did not exist). A device that cannot be read, a link that cannot be read, or a
     removal that fails: 503, nothing removed. Someone else's device: 409.
     """
-    document = _agent_device(tenant, external_id)
+    document = _agent_device(tenant, apikey, external_id)
     if document is None:
         raise ApiError(503, 'IoT Agent device could not be read; try again', 'iota_device')
     if not _is_ours(document, apikey, urn):
@@ -1197,7 +1202,7 @@ def _remove_leftover_iota_device(tenant: str, apikey: str, external_id: str, urn
         raise ApiError(409, f'Sensor "{external_id}" is still linked to a datalogger', 'iota_device')
     try:
         gone = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id,
-                                       timeout=IOTA_RECOVERY_TIMEOUT_SECONDS)
+                                       timeout=IOTA_RECOVERY_TIMEOUT_SECONDS, apikey=apikey)
     except Exception as exc:
         logger.error("IoT Agent leftover removal failed: device=%s error=%s", external_id, type(exc).__name__)
         gone = False

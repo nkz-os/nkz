@@ -8,7 +8,11 @@ headers), same apikey, same entity name, the entity created by this very request
 error, never a removal.
 """
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
+
+import pytest
+import requests
 
 from tests.telemetry_fakes import AUTH, PARCEL, PROFILE, TENANT, FakeState, client, seed_datalogger, wired
 
@@ -19,6 +23,14 @@ URN = f"urn:ngsi-ld:Device:{TENANT}:S1"
 BASE = {"external_id": "S1", "name": "Sensor 1", "profile": "p",
         "location": {"lat": 42.0, "lon": -2.0}, "controlledAsset": [PARCEL],
         "datalogger_id": DL}
+
+
+@pytest.fixture(autouse=True)
+def _tenant_headers(monkeypatch):
+    """The FIWARE headers' tenant as the real inject_fiware_headers sets it (the shared fakes drop it)."""
+    monkeypatch.setattr(dataloggers, "iota_headers", lambda tenant: {
+        "Content-Type": "application/json", "NGSILD-Tenant": tenant, "Fiware-Service": tenant,
+        "Fiware-ServicePath": "/"})
 
 
 def _state():
@@ -59,10 +71,19 @@ def test_a_lost_answer_after_the_agent_created_the_device_removes_it_and_answers
     assert w.orion.entities == {} and st.devices == []
 
 
-def test_a_cut_connection_is_a_lost_answer_too():
+@pytest.mark.parametrize("error", [requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError])
+def test_a_cut_connection_is_a_lost_answer_too(error):
     st = _state()
-    st.iota_lost_replies = ["cut"]
+    st.iota_lost_replies = ["after"]
     with wired(st) as w:
+        real = w.iota.provision_device
+
+        def created_then_cut(*a, **kw):
+            try:
+                real(*a, **kw)
+            except requests.exceptions.ReadTimeout:
+                raise error("cut")
+        w.iota.provision_device = created_then_cut
         r = _register(client())
     assert r.status_code == 503
     assert st.iota_devices == {} and w.orion.entities == {}
@@ -130,13 +151,42 @@ def test_a_device_of_another_entity_under_the_id_is_a_conflict_and_is_left_in_pl
     assert not _calls(st, "delete") and w.orion.entities == {}
 
 
-def test_a_device_under_another_apikey_is_a_conflict_and_is_left_in_place():
+def test_the_reads_and_removals_name_our_tenant_service_and_our_apikey():
     st = _state()
+    _leftover(st)
+    with wired(st):
+        assert _register(client()).status_code == 201
+    assert st.iota_calls == [("provision", TENANT, "KEY123"), ("get", TENANT, "KEY123"),
+                             ("delete", TENANT, "KEY123"), ("provision", TENANT, "KEY123")]
+
+
+def test_a_twin_of_the_id_under_another_apikey_is_never_read_nor_removed():
+    st = _state()
+    _leftover(st, apikey="anotherkey")  # the fake answers 409 on the id alone; the agent reads by key
+    with wired(st):
+        r = _register(client())
+    assert r.status_code == 503
+    assert st.iota_devices["S1"]["apikey"] == "anotherkey" and not _calls(st, "delete")
+
+
+def test_an_agent_that_ignores_the_apikey_filter_still_never_removes_another_key_s_device():
+    st = _state()
+    st.iota_ignores_apikey = True
     _leftover(st, apikey="anotherkey")
     with wired(st):
         r = _register(client())
     assert r.status_code == 409
     assert st.iota_devices["S1"]["apikey"] == "anotherkey" and not _calls(st, "delete")
+
+
+def test_an_entity_that_appears_in_orion_before_our_create_leaves_the_agent_untouched():
+    import blueprints.sensors as sensors
+    st = _state()
+    _leftover(st)
+    with wired(st), patch.object(sensors, "_orion_create", lambda t, e: SimpleNamespace(status_code=409)):
+        r = _register(client())
+    assert r.status_code == 409
+    assert not any(e[0] == "iota" for e in st.log) and "S1" in st.iota_devices
 
 
 def test_a_leftover_whose_entity_still_has_a_datalogger_link_is_a_conflict_and_is_left_in_place():
@@ -200,14 +250,24 @@ def test_a_leftover_that_cannot_be_removed_is_retryable():
     assert len(_calls(st, "provision")) == 1  # no new try over a device that is still there
 
 
+def test_a_leftover_removal_that_times_out_is_retryable_with_no_new_try():
+    st = _state()
+    _leftover(st)
+    st.fail["iota_delete"] = "timeout"
+    with wired(st):
+        r = _register(client())
+    assert r.status_code == 503
+    assert len(_calls(st, "provision")) == 1
+
+
 def test_a_device_created_again_between_removal_and_creation_is_retryable_not_a_loop():
     st = _state()
     _leftover(st)
     with wired(st) as w:
         real_delete = w.iota.delete_device
 
-        def delete_then_a_late_create(url, headers, device_id, timeout=None):
-            ok = real_delete(url, headers, device_id, timeout=timeout)
+        def delete_then_a_late_create(url, headers, device_id, timeout=None, apikey=None):
+            ok = real_delete(url, headers, device_id, timeout=timeout, apikey=apikey)
             _leftover(st)  # the first attempt's request lands in the agent only now
             return ok
         w.iota.delete_device = delete_then_a_late_create
@@ -220,6 +280,16 @@ def test_a_device_created_again_between_removal_and_creation_is_retryable_not_a_
 
 
 def test_the_calls_after_a_lost_answer_use_the_short_timeout():
+    st = _state()
+    st.iota_lost_replies = ["after"]
+    with wired(st):
+        assert _register(client()).status_code == 503
+    t = dataloggers.IOTA_RECOVERY_TIMEOUT_SECONDS
+    assert st.iota_timeouts == [("provision", None), ("get", t), ("delete", t)]
+    assert st.iota_calls[1:] == [("get", TENANT, "KEY123"), ("delete", TENANT, "KEY123")]
+
+
+def test_the_calls_over_a_leftover_use_the_short_timeout():
     st = _state()
     _leftover(st)
     with wired(st):
