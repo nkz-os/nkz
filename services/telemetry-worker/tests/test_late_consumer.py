@@ -566,3 +566,23 @@ def test_a_failed_catalog_read_starts_no_week_and_the_next_pass_reads_it_again_f
     clock.advance(30)
     assert once(c) == 1
     assert len(ops.repair_reads) == 2
+
+
+def test_a_chunk_left_decompressed_that_no_longer_exists_is_dropped_and_weeks_go_on():
+    c, inbox, ops, proc, clock = make([row(1, "E")], at(10, 16), results={("compress", ME): "lock_timeout"})
+    assert once(c) == 1 and c._left_decompressed == [ME]
+    ops.results = {("compress", ME): "gone"}  # dropped meanwhile (a manual operation)
+    inbox.rows = [row(2, "F")]
+    clock.now = at(11, 16)
+    assert once(c) == 1 and c._left_decompressed == []
+    assert ops.ops()[4] == ("compress", ME) and ops.ops()[5] == ("decompress", EV)
+
+
+def test_the_left_gauge_is_exported_by_the_lock_holder_only():
+    c, *_ = make([], at(10, 16))
+    q = {"queue": "telemetry_late"}
+    lc.LATE_CHUNKS_LEFT.labels(queue="telemetry_late").set(5)  # a stale value from before
+    c._set_active(True)
+    assert REGISTRY.get_sample_value("late_chunks_left_decompressed", q) == 0.0
+    c._set_active(False)
+    assert REGISTRY.get_sample_value("late_chunks_left_decompressed", q) is None

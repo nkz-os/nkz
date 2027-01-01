@@ -193,7 +193,8 @@ class ChunkOps:
         return result
 
     async def compress(self, chunk: str, seconds: float) -> str:
-        """'ok', 'lock_timeout', 'cut' or 'error' (the chunk then stays decompressed: tried again later).
+        """'ok', 'lock_timeout', 'cut' or 'error' (the chunk then stays decompressed: tried again later);
+        'gone' when the chunk no longer exists (dropped meanwhile): nothing left to compress.
 
         Every lock the compression waits for is bounded by the lock timeout: with an open reader of
         the chunk it gives up instead of queueing each new reader behind it for the whole cap."""
@@ -208,6 +209,9 @@ class ChunkOps:
             result = "ok"
         except asyncpg.exceptions.LockNotAvailableError:
             result = "lock_timeout"
+        except asyncpg.exceptions.UndefinedTableError:
+            logger.warning(f"late_chunk_gone operation=compress chunk={chunk}")
+            result = "gone"
         except (asyncpg.exceptions.QueryCanceledError, asyncio.TimeoutError):
             result = "cut"
         except Exception as exc:
@@ -390,7 +394,7 @@ class LateQueueConsumer(InboxConsumer):
         self._left_decompressed: List[str] = []  # chunks this consumer could not compress again
         self._unrepaired: List[str] = []  # what the last repair left: no week starts meanwhile
         for op, result in (("decompress", "ok"), ("decompress", "lock_timeout"), ("decompress", "cut"),
-                           ("decompress", "error"), ("compress", "ok"), ("compress", "lock_timeout"), ("compress", "cut"),
+                           ("decompress", "error"), ("compress", "ok"), ("compress", "lock_timeout"), ("compress", "gone"), ("compress", "cut"),
                            ("compress", "error"), ("vacuum", "ok"), ("vacuum", "cut"), ("vacuum", "error")):
             LATE_CHUNK_OPS.labels(operation=op, result=result)  # exported at 0 from the start
         for result in ("ok", "lock_timeout", "cut", "error", "no_budget", "partial"):
@@ -400,8 +404,10 @@ class LateQueueConsumer(InboxConsumer):
     def _set_active(self, active: bool) -> None:
         self._holds_lock = active
         LATE_CONSUMER_ACTIVE.labels(queue=self._queue).set(1 if active else 0)
-        if not active:
-            for gauge in (LATE_QUEUE_DEPTH, LATE_QUEUE_OLDEST_AGE):
+        if active:
+            self._publish_left()  # exported from the lock on, 0 when nothing is left
+        else:
+            for gauge in (LATE_QUEUE_DEPTH, LATE_QUEUE_OLDEST_AGE, LATE_CHUNKS_LEFT):
                 try:
                     gauge.remove(self._queue)
                 except KeyError:
@@ -515,7 +521,7 @@ class LateQueueConsumer(InboxConsumer):
             self._done_window, done = window, True
             logger.warning(f"late_repair queue={self._queue} action={action} chunk={chunk}")
             if action == "compress":
-                if await self._ops.compress(chunk, cap) == "ok":
+                if await self._ops.compress(chunk, cap) in ("ok", "gone"):
                     if chunk in self._left_decompressed:
                         self._left_decompressed.remove(chunk)
                 else:
@@ -583,7 +589,7 @@ class LateQueueConsumer(InboxConsumer):
         compresses only what is left). One that fails stays for the next window's repair."""
         for chunk in list(chunks):
             seconds = max(min(COMPRESS_CAP_SECONDS, self._left(deadline)), 1)
-            if await self._ops.compress(chunk, seconds) == "ok":
+            if await self._ops.compress(chunk, seconds) in ("ok", "gone"):
                 chunks.remove(chunk)
             else:
                 if chunk not in self._left_decompressed:

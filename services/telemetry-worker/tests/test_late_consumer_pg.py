@@ -442,3 +442,18 @@ def test_a_compression_waits_for_a_reader_at_most_the_lock_timeout_and_leaves_th
         assert after == "ok" and compressed is True
     finally:
         _teardown()
+
+
+@db
+def test_compressing_a_chunk_that_no_longer_exists_says_gone():
+    async def scenario():
+        sink, _inbox, _consumer = await _setup()
+        try:
+            return await lc.ChunkOps(sink._pool).compress("_timescaledb_internal._hyper_999999_999999_chunk", 10)
+        finally:
+            await sink.stop()
+
+    try:
+        assert asyncio.run(scenario()) == "gone"
+    finally:
+        _teardown()
