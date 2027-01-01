@@ -263,18 +263,23 @@ def test_a_device_on_a_shared_profile_loses_only_its_catalogue_row(world):
     assert (after["catalogue"], after["profiles"]) == ([], [("p",)])
 
 
-def test_a_namesake_still_on_a_logger_keeps_the_shared_catalogue_row(world):
-    # The Device dev-a stays on its logger; the machine of the same external id is the one deleted.
-    q = world["q"]
-    q("UPDATE sensors SET profile_id = (SELECT id FROM sensor_profiles WHERE tenant_id = %s AND code = 'p') "
-      "WHERE tenant_id = %s RETURNING id", TENANT, TENANT)
-    q("INSERT INTO iot_datalogger_devices (datalogger_id, tenant_id, device_urn, external_id) "
-      "VALUES (%s, %s, %s, %s) RETURNING device_urn", world["dl"], TENANT, URN, EXT)
+def test_deleting_a_machine_never_touches_the_catalogue_row_of_the_device_of_the_same_id(world):
+    # Only Devices write `sensors` rows. The Device dev-a is on no logger row here (its unlink committed,
+    # say): deleting the machine of the same external id still leaves the Device's row and profiles.
     before = snapshot(world, TENANT)
     assert link_confirm.device_removed(TENANT, MACHINE, "installer-1") is None
     after = snapshot(world, TENANT)
     assert after["catalogue"] == [(EXT,)] and after["profiles"] == before["profiles"]
     assert after["sensor"] == before["sensor"]                                # the Device's sensor is not touched
+
+
+def test_a_device_loses_its_catalogue_row_even_with_a_machine_of_the_same_id_on_a_logger(world):
+    q = world["q"]
+    q("INSERT INTO iot_datalogger_devices (datalogger_id, tenant_id, device_urn, external_id) "
+      "VALUES (%s, %s, %s, %s) RETURNING device_urn", world["dl"], TENANT, MACHINE, EXT)
+    link_confirm.device_removed(TENANT, URN, "installer-1")
+    after = snapshot(world, TENANT)
+    assert (after["catalogue"], after["profiles"]) == ([], [("p",)])
 
 
 def test_a_sensor_placed_on_another_device_after_the_read_is_not_released(world):

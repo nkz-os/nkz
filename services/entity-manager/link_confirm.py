@@ -398,9 +398,9 @@ def device_removed(tenant: str, device_urn: str, user: str) -> Optional[str]:
     Called after the Device's entity and agent device were deleted. One transaction
     (`_forget_device`) removes what the platform keeps for it: its open deployment is closed (kept as
     history), the declared sensors placed on it go back to `pending` (placeable again with new ids),
-    its row in the `sensors` catalogue is deleted (unless a namesake of the other entity type still on a
-    logger owns it), and then its instance profile (the catalogue row references it, so the row goes
-    first). The history of profile mappings, the closed deployments and
+    its row in the `sensors` catalogue is deleted (a Device's only: a ManufacturingMachine of the same
+    external id never writes that row), and then its instance profile (the catalogue row references it,
+    so the row goes first). The history of profile mappings, the closed deployments and
     their change log stay. Every statement is a no-op when there is nothing left to do, so a call that
     failed is finished by the same call again.
 
@@ -442,16 +442,10 @@ def _forget_device(tenant: str, device_urn: str, external_id: str, found: list, 
                         (dl_id, tenant, sensor_uid, device_urn))
             if cur.rowcount:
                 released.append((dl_id, sensor_uid))
-        # The catalogue row is a projection of the Device and references its profile: it goes first. It is
-        # keyed by external id only, so a Device and a ManufacturingMachine of the same external id share it:
-        # it is this Device's when it is on this Device's instance profile, and otherwise it goes only when
-        # no namesake is still on a logger (that one's notifications write the row).
-        cur.execute("DELETE FROM sensors WHERE tenant_id = %s AND external_id = %s "
-                    "AND (profile_id IN (SELECT id FROM sensor_profiles WHERE tenant_id = %s "
-                    "AND instance_device_urn = %s) "
-                    "OR NOT EXISTS (SELECT 1 FROM iot_datalogger_devices WHERE tenant_id = %s "
-                    "AND external_id = %s AND device_urn <> %s))",
-                    (tenant, external_id, tenant, device_urn, tenant, external_id, device_urn))
+        # The catalogue row is a projection of the Device (only Devices and legacy AgriSensors write it, never
+        # a ManufacturingMachine) and references its profile: it goes first.
+        if dataloggers.is_device_type(device_urn):
+            cur.execute("DELETE FROM sensors WHERE tenant_id = %s AND external_id = %s", (tenant, external_id))
         # By the Device, not by a sensor's profile code: an instance profile left without its sensor goes too.
         cur.execute("DELETE FROM sensor_profiles WHERE tenant_id = %s AND instance_device_urn = %s",
                     (tenant, device_urn))

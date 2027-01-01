@@ -277,17 +277,8 @@ class _Cursor:
                 del self.conn.state.profiles[c]
             self._rowcount = len(codes)
         elif sql.startswith("DELETE FROM sensors WHERE tenant_id = %s AND external_id = %s"):
-            tenant, ext, tenant2, urn, tenant3, ext2, urn2 = params
-            assert tenant == tenant2 == tenant3 and ext == ext2 and urn == urn2
-            row = self.conn.state.catalogue.get(ext)
-            own = row is not None and (self.conn.state.profiles.get(row.get("profile_code")) or {}).get(
-                "instance_device_urn") == urn
-            namesake = any(d["external_id"] == ext and d["device_urn"] != urn and d["tenant_id"] == tenant
-                           for d in w["devices"])
-            self._rowcount = 0
-            if row is not None and (own or not namesake):
-                del self.conn.state.catalogue[ext]
-                self._rowcount = 1
+            tenant, ext = params
+            self._rowcount = 1 if self.conn.state.catalogue.pop(ext, None) is not None else 0
             self.conn.state.log.append(("catalogue", "delete", ext, self._rowcount))
         elif sql.startswith("DELETE FROM sensor_profiles"):
             code, tenant, instance_urn = params  # only an instance profile of that Device

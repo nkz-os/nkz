@@ -73,7 +73,7 @@ def test_a_farmer_removing_a_machine_leaves_everything_of_its_registered_namesak
                                              device_urn=sensor, external_id="tractor_1", profile_code="p1",
                                              state="connected")
     measurement = f"urn:ngsi-ld:DeviceMeasurement:{TENANT}:tractor_1-temperature"
-    st.catalogue["tractor_1"] = {"profile_code": "p1"}   # the row the registered sensor's notifications write
+    st.catalogue["tractor_1"] = {"profile_code": "p1"}   # the registered Device's row (machines write none)
     closed = MagicMock(return_value=None)
     with wired(st) as w, _as(FARMER), patch.object(deployments, "close_open_on", closed), \
             patch.object(link_confirm, "device_removed", wraps=link_confirm.device_removed) as release:
@@ -91,8 +91,8 @@ def test_a_farmer_removing_a_machine_leaves_everything_of_its_registered_namesak
     assert st.declared_sensors[(DL, "probe")]["state"] == "connected"
     assert [c.args[2] for c in closed.call_args_list] == [TRACTOR]
     assert [c.args[1] for c in release.call_args_list] == [TRACTOR]
-    assert st.catalogue == {"tractor_1": {"profile_code": "p1"}}   # the namesake's catalogue row stays
-    assert ("catalogue", "delete", "tractor_1", 0) in st.log
+    assert st.catalogue == {"tractor_1": {"profile_code": "p1"}}   # the Device's catalogue row stays
+    assert not [e for e in st.log if e[:2] == ("catalogue", "delete")]   # a machine deletes no catalogue row
 
 
 # ── a registration fact: installers only, nothing changes for anyone else ───────────────
