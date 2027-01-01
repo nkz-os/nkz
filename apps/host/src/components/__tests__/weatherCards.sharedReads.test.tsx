@@ -465,6 +465,41 @@ describe('the lights of the agronomic panel', () => {
     expect(document.body.textContent).not.toMatch(/constructor/);
   });
 
+  it('do not call the spraying good without a wind, as an older service does', async () => {
+    await withParcel({ semaphores: judged, metrics: { ...metrics, wind_speed: null } });
+    expect(screen.getByText(`${C}no_wind`)).toBeTruthy();
+    expect(screen.queryByText(`${C}spraying_optimal`)).toBeNull();
+    expect(coloured()).toBe(2);
+  });
+
+  it('keep a "do not treat" without a wind', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'not_suitable' }, metrics: { ...metrics, wind_speed: null } });
+    expect(screen.getByText(`${C}spraying_not_suitable`)).toBeTruthy();
+  });
+
+  it('date a judgement made with an old reading', async () => {
+    await withParcel({ semaphores: judged, metrics, weather: { observed_at: new Date(Date.now() - 4 * 86_400_000).toISOString() } });
+    expect(screen.getByText('weather.reading_from')).toBeTruthy();
+  });
+
+  it('date a reading the service calls old, and say up to when the balance goes', async () => {
+    await withParcel({
+      semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'old_reading', balance_until: '2026-12-30' },
+      weather: { observed_at: new Date(Date.now() - 5 * 3_600_000).toISOString() },
+    });
+    expect(screen.getByText(`${C}old_reading`)).toBeTruthy();
+    expect(screen.getByText('weather.reading_from')).toBeTruthy();
+    expect(screen.getByText(/weather\.agro_panel\.balance_until/)).toBeTruthy();
+  });
+
+  it('can be asked again when there is no reading and the status failed', async () => {
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    agroStatus.mockImplementation(() => Promise.reject(httpError(503, { retry_after: 5 })));
+    page();
+    expect(await screen.findByText('weather.unavailable')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /weather\.retry_in:/ })).toBeTruthy();
+  });
+
   it('say that gusts were not looked at only beside a judgement', async () => {
     await withParcel({ semaphores: judged, metrics: { ...metrics, spraying_missing: ['wind_gusts'] } });
     expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();

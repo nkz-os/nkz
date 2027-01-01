@@ -1,4 +1,5 @@
 import type { AgroStatusResponse } from '@/services/api';
+import { isStale } from '@/services/weatherReads';
 import type { AgroRead } from '@/services/agroStatusReads';
 
 export type LightName = 'spraying' | 'workability' | 'irrigation';
@@ -14,6 +15,7 @@ const JUDGED: Record<LightName, Record<string, LightColor>> = {
 
 /** Why the service did not judge. A code that is not here gets the general text, never the code itself. */
 const REASONS = new Map<string, string>([
+  ['old_reading', 'old_reading'],
   ['no_wind', 'no_wind'],
   ['no_temperature_humidity', 'no_temperature_humidity'],
   ['no_rain', 'no_rain'],
@@ -23,6 +25,17 @@ const REASONS = new Map<string, string>([
   ['invalid_thresholds', 'no_soil_limits'],
 ]);
 
+/**
+ * The judgement of the service for one light, `unknown` when there is none.
+ * An older service takes a missing wind as calm and calls the spraying good:
+ * without a wind, only a "do not treat" holds.
+ */
+export function judgement(name: LightName, status: AgroStatusResponse | null): string {
+  const value = status?.semaphores[name] ?? 'unknown';
+  if (name === 'spraying' && value !== 'not_suitable' && status?.metrics?.wind_speed == null) return 'unknown';
+  return value;
+}
+
 /** Text key of a light the service left `unknown`. */
 export function unknownTextKey(name: LightName, status: AgroStatusResponse | null): string {
   // The water balance is made of the closed days; the other two, of the current weather.
@@ -30,13 +43,20 @@ export function unknownTextKey(name: LightName, status: AgroStatusResponse | nul
   if (parts.includes('unavailable')) return `${TEXTS}weather_not_read`;
   if (parts.includes('no_data')) return `${TEXTS}no_data_yet`;
   const reason = (status?.metrics as Record<string, unknown> | null | undefined)?.[`${name}_reason`];
+  if (name === 'spraying' && status && status.semaphores.spraying !== 'unknown') return `${TEXTS}no_wind`;
   return `${TEXTS}${(typeof reason === 'string' && REASONS.get(reason)) || 'not_calculated'}`;
+}
+
+/** When the reading behind a status was taken, if it is old enough to say so: for the service, or after two days. */
+export function oldReadingAt(status: AgroStatusResponse | null): string | null {
+  const at = status?.weather?.observed_at ?? null;
+  return at && (status?.metrics?.spraying_reason === 'old_reading' || isStale(status?.weather, Date.now())) ? at : null;
 }
 
 /** Spraying can be judged without gusts; then it is said that they were not looked at. */
 export function judgedWithoutGusts(status: AgroStatusResponse | null): boolean {
   const missing = status?.metrics?.spraying_missing;
-  return status?.semaphores.spraying !== 'unknown' && Array.isArray(missing) && missing.includes('wind_gusts');
+  return judgement('spraying', status) !== 'unknown' && Array.isArray(missing) && missing.includes('wind_gusts');
 }
 
 /**
@@ -48,8 +68,8 @@ export function agroLight(name: LightName, read: AgroRead | null, hasParcel: boo
   if (!hasParcel) return { color: 'gray', textKey: `${TEXTS}needs_parcel` };
   if (!read) return { color: 'gray', textKey: `${TEXTS}calculating` };
   const status = read.state === 'none' ? null : read.status;
-  const value = status?.semaphores[name];
-  const color = value && JUDGED[name][value];
+  const value = judgement(name, status);
+  const color = JUDGED[name][value];
   // A judgement holds whatever else could not be read.
   if (color) return { color, textKey: `${TEXTS}${name}_${value}` };
   if (read.state === 'failed' && !status) return { color: 'gray', textKey: `${TEXTS}weather_not_read` };

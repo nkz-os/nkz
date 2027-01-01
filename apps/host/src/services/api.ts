@@ -88,6 +88,8 @@ export interface AgroStatusResponse {
     /** What was missing to judge the spraying, also when it was judged (gusts). */
     spraying_missing?: string[] | null;
     irrigation_reason?: string | null;
+    /** Last day of the water balance, `YYYY-MM-DD`. */
+    balance_until?: string | null;
     moisture: number | null;
     soil_moisture_provenance?: 'iot_sensor' | 'parcel_weather' | null;
     // Tempero: limits published by the soil module; `regional_estimate` when the

@@ -13,15 +13,12 @@ vi.mock('@/services/api', () => ({
   },
 }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key, language: 'en' }) }));
-vi.mock('@/utils/dateLocale', async (original) => ({
-  ...(await original<typeof import('@/utils/dateLocale')>()), formatDate: (value: unknown) => String(value),
-}));
 
 const zone = process.env.TZ;
 afterEach(() => { vi.useRealTimers(); process.env.TZ = zone; });
 
 describe('the day of a forecast', () => {
-  it.each(['Europe/Madrid', 'Atlantic/Azores', 'UTC'])('starts today with the data of today in %s', async (tz) => {
+  it.each(['Europe/Madrid', 'Atlantic/Azores', 'America/Bogota', 'UTC'])('starts today with the data of today in %s', async (tz) => {
     process.env.TZ = tz;
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2027-01-02T12:00:00Z'));
@@ -30,9 +27,9 @@ describe('the day of a forecast', () => {
       data: url.includes('/parcel/') ? { observations: [day('2027-01-02', 11), day('2027-01-03', 22)] } : {},
     }));
     render(<WeatherWidget />);
-    const today = await screen.findByText('2027-01-02');
+    const today = await screen.findByText(/^(2 Sat|Sat,? 2)$/);
     expect(today.parentElement?.textContent).toContain('11°');
-    expect(screen.getByText('2027-01-03').parentElement?.textContent).toContain('22°');
+    expect(screen.getByText(/^(3 Sun|Sun,? 3)$/).parentElement?.textContent).toContain('22°');
   });
 
   it('is the local day of a moment, and nothing for what is not a date', () => {

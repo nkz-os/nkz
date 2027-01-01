@@ -820,7 +820,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   {forecast.slice(0, 5).map((day, idx) => (
                     <div key={idx} className="bg-nkz-bg-secondary rounded-lg p-3 text-center">
                       <p className="text-xs text-nkz-text-secondary mb-2">
-                        {formatDate(day.fecha, language, WEEKDAY_DAY)}
+                        {/* With its time: a bare date is read as UTC, the day before west of it. */}
+                        {formatDate(`${day.fecha}T00:00:00`, language, WEEKDAY_DAY)}
                       </p>
                       <div className="flex items-center justify-center gap-2 mb-2">
                         <span className="text-lg font-bold text-nkz-text-primary">{day.t_maxima != null ? `${day.t_maxima.toFixed(0)}°` : '—'}</span>

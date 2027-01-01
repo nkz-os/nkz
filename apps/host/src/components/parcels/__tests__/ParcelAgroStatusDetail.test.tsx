@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ParcelAgroStatusDetail } from '../ParcelAgroStatusDetail';
 
 const getParcelAgroStatus = vi.fn();
@@ -7,6 +7,7 @@ vi.mock('@/services/api', () => ({ default: { getParcelAgroStatus: (...a: unknow
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k), i18n: { language: 'en' } }),
 }));
+vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
 vi.mock('@/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
 describe('ParcelAgroStatusDetail', () => {
@@ -23,7 +24,7 @@ describe('ParcelAgroStatusDetail', () => {
       source_confidence: 'SENSOR_REAL',
       timestamp: '2026-12-01T10:00:00Z',
       semaphores: { spraying: 'optimal', workability: 'too_wet', irrigation: 'deficit' },
-      metrics: { temperature: 12.3, humidity: 60, delta_t: 4.2, water_balance: -3.5, moisture: 31 },
+      metrics: { temperature: 12.3, humidity: 60, delta_t: 4.2, water_balance: -3.5, moisture: 31, wind_speed: 2 },
     });
     const { container } = render(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p1" />);
     expect(await screen.findByText('parcelAgroStatus.title')).toBeInTheDocument();
@@ -46,7 +47,7 @@ describe('ParcelAgroStatusDetail', () => {
   });
 
   it('drops the answer of the parcel shown before', async () => {
-    const status = (spraying: string) => ({ semaphores: { spraying, workability: 'optimal', irrigation: 'satisfied' }, metrics: {} });
+    const status = (spraying: string) => ({ semaphores: { spraying, workability: 'optimal', irrigation: 'satisfied' }, metrics: { wind_speed: 2 } });
     let late: (v: unknown) => void = () => {};
     getParcelAgroStatus.mockImplementation((id: string) => (id.endsWith('p1') ? new Promise((resolve) => { late = resolve; }) : Promise.resolve(status('not_suitable'))));
     const { rerender } = render(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p1" />);
@@ -54,5 +55,20 @@ describe('ParcelAgroStatusDetail', () => {
     await screen.findByText('parcelAgroStatus.spraying_not_suitable');
     await act(async () => { late(status('optimal')); });
     expect(screen.getByText('parcelAgroStatus.spraying_not_suitable')).toBeInTheDocument();
+  });
+
+  it('asks again when the person says so, after the wait', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    getParcelAgroStatus.mockReset();
+    getParcelAgroStatus.mockRejectedValueOnce({ response: { status: 503, data: { retry_after: 5 } } });
+    getParcelAgroStatus.mockResolvedValue({ semaphores: { spraying: 'unknown', workability: 'optimal', irrigation: 'satisfied' }, metrics: {} });
+    render(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p1" />);
+    await screen.findByText('parcelAgroStatus.load_error');
+    expect(screen.getByRole('button')).toBeDisabled();
+    await act(async () => { vi.advanceTimersByTime(6_000); });
+    expect(getParcelAgroStatus).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole('button', { name: 'retry' }, { timeout: 4000 }));
+    expect(await screen.findByText('parcelAgroStatus.workability_optimal')).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

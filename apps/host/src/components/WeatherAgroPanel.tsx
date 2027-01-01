@@ -26,8 +26,8 @@ import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readParcelWeather } from '@/services/weatherReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
-import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
-import { agroLight, judgedWithoutGusts, type LightColor } from '@/components/weather/agroLights';
+import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
+import { agroLight, judgedWithoutGusts, oldReadingAt, type LightColor } from '@/components/weather/agroLights';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -341,10 +341,12 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const soilMoisture = agroStatus?.metrics?.moisture ?? null;
   const waterBalance = agroStatus?.metrics?.water_balance ?? null;
   // Beside a judgement, the values it was made with; without one, those of the reading.
-  const windSpeed = agroStatus ? agroStatus.metrics?.wind_speed : currentWeather?.wind_speed_ms;
-  const deltaT = agroStatus ? agroStatus.metrics?.delta_t : currentWeather?.delta_t;
-  const rainProbability = agroStatus ? agroStatus.metrics?.precip_probability : currentWeather?.metadata?.precipitation_probability;
+  const windSpeed = agroStatus?.metrics ? agroStatus.metrics.wind_speed : currentWeather?.wind_speed_ms;
+  const deltaT = agroStatus?.metrics ? agroStatus.metrics.delta_t : currentWeather?.delta_t;
+  const rainProbability = agroStatus?.metrics ? agroStatus.metrics.precip_probability : currentWeather?.metadata?.precipitation_probability;
   const agroWait = agro?.state === 'failed' ? agro : null;
+  const oldAt = oldReadingAt(agroStatus) ?? (currentWeather && isOldReading(currentWeather, Date.now()) ? currentWeather.observed_at : null);
+  const balanceUntil = waterBalance === null ? null : agroStatus?.metrics?.balance_until;
 
   const getStatusIcon = (color: LightColor) => {
     switch (color) {
@@ -376,7 +378,9 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const nowhere = !selectedMunicipalityCode && !effectiveParcelId;
   const readingWait = reading.kind === 'failed' ? reading : null;
   const shownReading: WeatherReading = reading.kind === 'none' && nowhere && homeRetryWait
-    ? { kind: 'failed', ...homeRetryWait } : reading;
+    ? { kind: 'failed', ...homeRetryWait }
+    // No reading and a status that could not be had: that is worth asking again, not just "no data".
+    : agroWait ? { kind: 'failed', retryAfter: agroWait.retryAfter, at: agroWait.at } : reading;
 
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
@@ -523,9 +527,9 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           </div>
         ) : currentWeather || judged ? (
           <>
-          {currentWeather && isOldReading(currentWeather, Date.now()) && (
+          {oldAt && (
             <p role="status" className="mb-4 text-sm font-medium text-nkz-warning-strong">
-              {t('weather.reading_from', { date: formatDate(currentWeather.observed_at, language, SHORT_DAY_TIME) })}
+              {t('weather.reading_from', { date: formatDate(oldAt, language, SHORT_DAY_TIME) })}
             </p>
           )}
           {(agroWait ?? readingWait) && (
@@ -639,6 +643,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 </div>
                 <div className="text-xs text-nkz-muted mt-2">
                   {t('weather.agro_panel.precip_eto_accumulated')}
+                  {balanceUntil && ` · ${t('weather.agro_panel.balance_until', { date: formatDate(`${balanceUntil}T00:00:00`, language, WEEKDAY_DAY) })}`}
                 </div>
               </div>
             </div>

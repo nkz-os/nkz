@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout } from 'lucide-react';
 import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
-import { judgedWithoutGusts, unknownTextKey } from '@/components/weather/agroLights';
+import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
+import { judgedWithoutGusts, judgement, oldReadingAt, unknownTextKey } from '@/components/weather/agroLights';
 import { safeFixed } from '@/utils/format';
-import { DATE_TIME, formatDate } from '@/utils/dateLocale';
+import { DATE_TIME, SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
 
 interface ParcelAgroStatusDetailProps {
@@ -84,6 +85,7 @@ const badgeColor = (value: Semaphore) => {
 export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ parcelId }) => {
   const { t, i18n } = useTranslation();
   const [read, setRead] = useState<AgroRead | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setRead(null);
@@ -92,7 +94,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
     let current = true;
     readAgroStatus(parcelId).then((answer) => { if (current) setRead(answer); });
     return () => { current = false; };
-  }, [parcelId]);
+  }, [parcelId, attempt]);
 
   const status = read && read.state !== 'none' ? read.status : null;
 
@@ -110,6 +112,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
       <div className="flex items-center gap-2 text-sm text-nkz-danger-strong bg-nkz-danger-soft border border-nkz-danger/30 rounded px-3 py-2">
         <AlertCircle className="w-4 h-4" />
         <span>{t('parcelAgroStatus.load_error')}</span>
+        <RetryAfterButton size="sm" wait={read} onRetry={() => setAttempt((n) => n + 1)} />
       </div>
     );
   }
@@ -122,7 +125,13 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
     );
   }
 
-  const { semaphores, source_confidence, metrics } = status;
+  const { source_confidence, metrics } = status;
+  const oldAt = oldReadingAt(status);
+  const semaphores = {
+    spraying: judgement('spraying', status) as Semaphore,
+    workability: judgement('workability', status) as Semaphore,
+    irrigation: judgement('irrigation', status) as Semaphore,
+  };
 
   const statusKey = (type: keyof typeof STATUS_KEY, value: Semaphore) => (
     value === 'unknown' ? unknownTextKey(type, status) : `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`
@@ -172,6 +181,15 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
         </div>
       </div>
 
+      {oldAt && (
+        <p role="status" className="text-sm font-medium text-nkz-warning-strong">
+          {t('weather.reading_from', { date: formatDate(oldAt, i18n?.language, SHORT_DAY_TIME) })}
+        </p>
+      )}
+      {read?.state === 'failed' && (
+        <RetryAfterButton size="sm" wait={read} onRetry={() => setAttempt((n) => n + 1)} />
+      )}
+
       {/* Expanded metrics grid */}
       <div className="grid grid-cols-1 gap-3 mb-4">
         {detailRow(
@@ -205,7 +223,10 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           <Thermometer className="w-5 h-5" />,
           badgeColor(semaphores.irrigation),
           metrics?.water_balance != null
-            ? t('parcelAgroStatus.water_balance_3d', { value: `${metrics.water_balance > 0 ? '+' : ''}${safeFixed(metrics.water_balance)}` })
+            ? [
+                t('parcelAgroStatus.water_balance_3d', { value: `${metrics.water_balance > 0 ? '+' : ''}${safeFixed(metrics.water_balance)}` }),
+                metrics.balance_until ? t('weather.agro_panel.balance_until', { date: formatDate(`${metrics.balance_until}T00:00:00`, i18n?.language, WEEKDAY_DAY) }) : null,
+              ].filter(Boolean).join(' · ')
             : undefined
         )}
       </div>
