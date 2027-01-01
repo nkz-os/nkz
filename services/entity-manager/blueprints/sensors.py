@@ -971,15 +971,10 @@ def delete_sensor_device(device_urn):
     if dataloggers.removal_needs_installer(tenant_id, device_urn):
         _require_installer()
     dataloggers.delete_device(tenant_id, device_urn)
-    # After the entity is gone, so a half-deleted device keeps its deployment and a
-    # retry of this call finishes the job (every step is idempotent).
-    try:
-        deployments.close_open_deployment(tenant_id, device_urn, _actor(), 'device deleted')
-    except Exception as exc:
-        logger.error("device deleted but its open deployment was not closed tenant=%s device=%s "
-                     "error=%s", tenant_id, device_urn, type(exc).__name__)
-        raise
-    link_confirm.device_removed(tenant_id, device_urn, _actor())   # its sensor is placeable again
+    # After the entity is gone, so a half-deleted device keeps its rows and a retry of this call
+    # finishes the job (every step is idempotent): one transaction closes its deployment, releases
+    # its declared sensor, and deletes its catalogue row and its instance profile.
+    link_confirm.device_removed(tenant_id, device_urn, _actor())
     return '', 204
 
 

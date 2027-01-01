@@ -103,7 +103,7 @@ def env(current=None, registered=True):
         with patch.object(sensors, "requests", orion), patch.object(dataloggers, "requests", orion), \
                 patch.object(sensors.deployments, "open_deployment", d.open), \
                 patch.object(sensors.deployments, "delete_deployment", d.delete), \
-                patch.object(sensors.deployments, "close_open_deployment", d.close), \
+                patch.object(sensors.deployments, "close_open_on", d.close), \
                 patch.object(sensors.deployments, "revert_open", d.revert), \
                 patch.object(sensors.deployments, "correct_deployment", d.correct), \
                 patch.object(sensors.deployments, "current_deployment", d.current), \
@@ -290,18 +290,17 @@ def test_delete_device_closes_its_open_deployment():
     with env() as e:
         r = _send(client(), "delete", f"/api/sensors/devices/{URN}")
     assert r.status_code == 204
-    args = e.dep.close.call_args[0]
-    assert args[0] == TENANT and args[1] == URN and args[3] == "device deleted"
+    args = e.dep.close.call_args[0]      # (cursor of the one transaction, tenant, urn, actor, reason)
+    assert args[1] == TENANT and args[2] == URN and args[4] == "device deleted"
 
 
 def test_delete_device_close_failure_is_logged_and_502(caplog):
-    import dataloggers
     with env() as e:
-        e.dep.close.side_effect = dataloggers.ApiError(502, "Database error", "db")
+        e.dep.close.side_effect = RuntimeError("database down")
         with caplog.at_level("ERROR"):
             r = _send(client(), "delete", f"/api/sensors/devices/{URN}")
-    assert r.status_code == 502
-    assert any("open deployment was not closed" in m and URN in m for m in caplog.messages)
+    assert r.status_code == 502 and r.get_json().get("step") == "db"
+    assert any("step db failed in _forget_device: RuntimeError" in m for m in caplog.messages)
 
 
 @pytest.mark.parametrize("method,path,body", [
