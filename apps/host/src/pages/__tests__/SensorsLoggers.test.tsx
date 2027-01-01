@@ -105,6 +105,25 @@ describe('Sensors page: dataloggers and parcels', () => {
     expect(screen.getByRole('region', { name: 'sensors.loggers.title' })).toBeTruthy();
   });
 
+  it('starts folded on a phone, opens on request, and names the datalogger chosen when folded again', async () => {
+    const matchMedia = vi.fn().mockReturnValue({ matches: false });
+    vi.stubGlobal('matchMedia', matchMedia);
+    try {
+      await show();
+      const strip = screen.getByRole('region', { name: 'sensors.loggers.title' });
+      const fold = within(strip).getByRole('button', { name: /sensors\.loggers\.title/ });
+      expect(fold).toHaveAttribute('aria-expanded', 'false');
+      expect(within(strip).queryByRole('button', { name: /Barn/ })).toBeNull();
+      fireEvent.click(fold);
+      fireEvent.click(within(strip).getByRole('button', { name: /Barn/ }));
+      fireEvent.click(fold);
+      expect(fold.textContent).toContain('Barn');
+      expect(sensorNames()).toEqual(['Probe b']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('says the datalogger is not available when that read fails, and still lists the sensors', async () => {
     listDataloggers.mockRejectedValue(new Error('Request failed with status code 500'));
     await show();
