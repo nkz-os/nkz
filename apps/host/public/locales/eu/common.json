@@ -781,6 +781,9 @@
     "under_canopy": "Zuhaitz-estalkipean (eguzki-panela)"
   },
   "weather": {
+    "temperature_day_mean": "Gaurko batez besteko tenperatura",
+    "humidity_day_mean": "Gaurko batez besteko hezetasuna",
+    "wind_forecast_23h": "Aurreikusitako haizea (23:00)",
     "forecast_unavailable": "Iragarpena ez dago erabilgarri.",
     "forecast_needs_parcel": "Iragarpena lursail baterako kalkulatzen da.",
     "alert_category_default": "Meteorologikoa",

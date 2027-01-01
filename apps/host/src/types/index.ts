@@ -192,6 +192,11 @@ export interface WeatherStation extends EntityVisualAttributes {
       coordinates: [number, number];
     };
   };
+  /**
+   * Computed by the weather service for a parcel, not measured: its temperature and
+   * humidity are means of the day, its wind the forecast for 23:00.
+   */
+  computed?: boolean;
   /** Latest readings as plain numbers; one the station does not carry is absent. */
   readings?: {
     temperature?: number;

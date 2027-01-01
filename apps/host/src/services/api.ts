@@ -1012,13 +1012,15 @@ class ApiService {
       type: 'WeatherStation',
       name: text(w.name, 'Weather Station'),
       location: w.location,
+      // The weather service names the station it computes for a parcel «…:parcel-<id>».
+      computed: /:parcel-[^:]+$/.test(String(w.id ?? '')),
       readings: {
-        temperature: reading(w.temperature),
         // Standard name first, older name after. Relative humidity is expected in percent (unitCode P1), as the platform writes it.
+        temperature: reading(w.airTemperature, w.temperature),
         humidity: reading(w.relativeHumidity, w.humidity),
         pressure: reading(w.atmosphericPressure, w.pressure),
         windSpeed: reading(w.windSpeed),
-        observedAt: observed(w, [w.temperature, w.relativeHumidity, w.humidity, w.atmosphericPressure, w.pressure, w.windSpeed]),
+        observedAt: observed(w, [w.airTemperature, w.temperature, w.relativeHumidity, w.humidity, w.atmosphericPressure, w.pressure, w.windSpeed]),
       },
       ...pickVisual(w),
       // Keeps the station under its parcel in the asset tree.

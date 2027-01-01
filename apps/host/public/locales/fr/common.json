@@ -834,6 +834,9 @@
     "under_canopy": "Sous couvert (panneau solaire)"
   },
   "weather": {
+    "temperature_day_mean": "Température moyenne du jour",
+    "humidity_day_mean": "Humidité moyenne du jour",
+    "wind_forecast_23h": "Vent prévu (23 h)",
     "forecast_unavailable": "Prévision indisponible.",
     "forecast_needs_parcel": "La prévision est calculée pour une parcelle.",
     "alert_category_default": "Météorologique",

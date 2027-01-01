@@ -780,6 +780,9 @@
     "map_picker_instructions": "Haz clic en el mapa para seleccionar la ubicación del sensor"
   },
   "weather": {
+    "temperature_day_mean": "Temperatura media de hoy",
+    "humidity_day_mean": "Humedad media de hoy",
+    "wind_forecast_23h": "Viento previsto (23 h)",
     "forecast_unavailable": "Previsión no disponible.",
     "forecast_needs_parcel": "La previsión se calcula para una parcela.",
     "alert_category_default": "Meteorológica",

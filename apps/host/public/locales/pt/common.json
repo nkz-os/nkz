@@ -834,6 +834,9 @@
     "under_canopy": "Sob copado (painel solar)"
   },
   "weather": {
+    "temperature_day_mean": "Temperatura média de hoje",
+    "humidity_day_mean": "Humidade média de hoje",
+    "wind_forecast_23h": "Vento previsto (23 h)",
     "forecast_unavailable": "Previsão não disponível.",
     "forecast_needs_parcel": "A previsão é calculada para uma parcela.",
     "alert_category_default": "Meteorológica",

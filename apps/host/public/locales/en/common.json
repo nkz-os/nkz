@@ -780,6 +780,9 @@
     "under_canopy": "Under canopy (solar panel)"
   },
   "weather": {
+    "temperature_day_mean": "Mean temperature today",
+    "humidity_day_mean": "Mean humidity today",
+    "wind_forecast_23h": "Forecast wind (23:00)",
     "forecast_unavailable": "Forecast not available.",
     "forecast_needs_parcel": "The forecast is made for a parcel.",
     "alert_category_default": "Weather",
