@@ -121,10 +121,10 @@ class FakeConn:
 def fake_db(script):
     """get_db_connection replacement; the script is shared across connections."""
     shared = list(script)
-    return lambda tenant_id="shared": FakeConn(shared)
+    return lambda tenant_id="shared", statement_timeout_ms=None: FakeConn(shared)
 
 
-def db_down(tenant_id="shared"):
+def db_down(tenant_id="shared", statement_timeout_ms=None):
     raise RuntimeError("db down")
 
 
@@ -525,7 +525,8 @@ class TestObservationsEndpoints:
         with patch("app.routers.observations.get_db_connection", fake_db([[]])):
             r = client.get("/api/weather/observations/latest", headers=AUTH)
         assert r.status_code == 200
-        assert r.json() == {"observations": []}
+        assert r.json()["observations"] == []
+        assert r.json()["since"]  # the start of what was read
 
     def test_observations_with_filters(self):
         rows = [

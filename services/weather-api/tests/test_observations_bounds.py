@@ -43,6 +43,12 @@ class Db:
     def close(self):
         self.closed = True
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
     @property
     def statement(self):
         return self.cur.execute.call_args[0]
@@ -88,13 +94,26 @@ def test_the_start_asked_for_is_kept(monkeypatch, client):
 def test_an_end_alone_gets_the_window_before_it(monkeypatch, client):
     db = _use(monkeypatch, Db())
     client.get(ROUTES[1], params={"end_date": "2026-03-10"})
-    assert _start(db) == datetime(2026, 3, 10) - timedelta(days=obs.RECENT_DAYS)
+    assert _start(db) == datetime(2026, 3, 10, tzinfo=timezone.utc) - timedelta(days=obs.RECENT_DAYS)
+
+
+def test_an_end_still_to_come_counts_from_now(monkeypatch, client):
+    db = _use(monkeypatch, Db())
+    client.get(ROUTES[1], params={"end_date": (NOW + timedelta(days=30)).isoformat()})
+    assert abs(_start(db) - (NOW - timedelta(days=obs.RECENT_DAYS))) < timedelta(minutes=5)
+
+
+@pytest.mark.parametrize("end", ["2026-3-10", "0001-01-01", "soon"])
+def test_an_end_that_gives_no_window_is_refused(monkeypatch, client, end):
+    db = _use(monkeypatch, Db())
+    assert client.get(ROUTES[1], params={"end_date": end}).status_code == 400
+    assert db.asked is None
 
 
 def test_the_forecast_keeps_its_own_window(monkeypatch, client):
     db = _use(monkeypatch, Db())
     client.get(ROUTES[1], params={"data_type": "FORECAST"})
-    assert _start(db).replace(tzinfo=timezone.utc) > NOW - timedelta(hours=2)
+    assert _start(db) > NOW - timedelta(hours=2)
 
 
 @pytest.mark.parametrize("error", [psycopg2.errors.QueryCanceled("x"), psycopg2.OperationalError("x")])
@@ -104,6 +123,7 @@ def test_a_cancelled_read_is_503_and_not_an_empty_list(monkeypatch, client, rout
     answer = client.get(route)
     assert answer.status_code == 503
     assert answer.headers["Retry-After"] == str(obs.RETRY_AFTER_S)
+    assert answer.json()["retry_after"] == obs.RETRY_AFTER_S
     assert "observations" not in answer.json()
     assert db.closed
 
@@ -138,6 +158,16 @@ def test_the_server_gets_the_timeout_in_the_transaction(monkeypatch):
     calls = [c[0] for c in conn.cursor.return_value.__enter__.return_value.execute.call_args_list]
     assert ("SELECT set_config('statement_timeout', %s, true)", ("8000",)) in calls
     assert seen["connect_timeout"] == deps.CONNECT_TIMEOUT_S
+
+
+def test_a_connection_that_cannot_be_set_up_is_closed_and_refused(monkeypatch):
+    conn = MagicMock()
+    conn.cursor.return_value.__enter__.return_value.execute.side_effect = psycopg2.OperationalError("lost")
+    conn.cursor.return_value.__exit__.return_value = False
+    monkeypatch.setattr(deps.psycopg2, "connect", lambda url, **k: conn)
+    with pytest.raises(psycopg2.OperationalError):
+        deps.get_db_connection("tenant-a", 8000)
+    conn.close.assert_called_once()
 
 
 def test_without_a_limit_the_statement_timeout_is_left_alone(monkeypatch):

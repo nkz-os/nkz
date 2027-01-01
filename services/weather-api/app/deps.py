@@ -30,7 +30,9 @@ def get_db_connection(tenant_id: str = SHARED_TENANT, statement_timeout_ms: Opti
                     (str(int(statement_timeout_ms)),),
                 )
     except Exception:
-        conn.rollback()
+        # Without its tenant and its limit the connection must not be used.
+        conn.close()
+        raise
     return conn
 
 

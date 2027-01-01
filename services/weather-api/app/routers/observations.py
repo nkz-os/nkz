@@ -65,13 +65,16 @@ RETRY_AFTER_S = 30
 
 
 def _recent_start(end_date: Optional[str] = None) -> str:
-    """Start of the default window: RECENT_DAYS before the end asked for, or before now."""
+    """Start of the default window: RECENT_DAYS before now, or before the end asked for if it is past.
+
+    Raises ValueError or OverflowError when the end gives no window.
+    """
     end = datetime.now(timezone.utc)
     if end_date:
-        try:
-            end = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
-        except ValueError:
-            pass        # the database refuses it, as before
+        asked = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+        if asked.tzinfo is None:
+            asked = asked.replace(tzinfo=timezone.utc)
+        end = min(end, asked)
     return (end - timedelta(days=RECENT_DAYS)).isoformat()
 
 
@@ -79,7 +82,8 @@ def _unavailable(exc: Exception) -> JSONResponse:
     """Database out of reach or statement cancelled: never an empty list."""
     logger.error("Weather observations unavailable: %s", type(exc).__name__)
     return JSONResponse(
-        {"error": "Weather observations temporarily unavailable"},
+        # In the body too: a browser on another origin is not shown the header.
+        {"error": "Weather observations temporarily unavailable", "retry_after": RETRY_AFTER_S},
         status_code=503,
         headers={"Retry-After": str(RETRY_AFTER_S)},
     )
@@ -268,14 +272,17 @@ def get_weather_observations(
 
     # FORECAST default window
     if data_type == "FORECAST" and not start_date and not end_date:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         start_date = (now - timedelta(hours=1)).isoformat()
         end_date = (now + timedelta(days=8)).isoformat()
         limit = min(limit, 250) if limit <= 100 else limit
     if data_type == "FORECAST" and limit == 100:
         limit = 250
     if not start_date:
-        start_date = _recent_start(end_date)
+        try:
+            start_date = _recent_start(end_date)
+        except (ValueError, OverflowError):
+            return JSONResponse({"error": "end_date must be an ISO 8601 date"}, status_code=400)
 
     try:
         observations = _fetch_from_telemetry_events(
