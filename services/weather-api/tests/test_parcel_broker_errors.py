@@ -45,6 +45,8 @@ def client():
 
 def _answer(status, body=None):
     resp = MagicMock(status_code=status)
+    if status >= 400:
+        resp.raise_for_status.side_effect = requests.exceptions.HTTPError(str(status))
     resp.json.return_value = body if body is not None else {}
     return resp
 
@@ -92,10 +94,38 @@ def test_an_unreadable_answer_is_503(monkeypatch, client, route):
     _is_unavailable(client.get(route))
 
 
-@pytest.mark.parametrize("error", [requests.exceptions.ReadTimeout("x"), requests.exceptions.ConnectionError("x")])
-def test_the_weather_read_of_the_broker_is_503_too(monkeypatch, client, error):
-    _broker(monkeypatch, _answer(200, PARCEL), error)
+@pytest.mark.parametrize("body", [[], "x", 0])
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_body_that_is_not_an_entity_is_503(monkeypatch, client, route, body):
+    _broker(monkeypatch, _answer(200, body))
+    _is_unavailable(client.get(route))
+
+
+def _not_json():
+    broken = _answer(200)
+    broken.json.side_effect = ValueError("not json")
+    return broken
+
+
+@pytest.mark.parametrize("second", [
+    requests.exceptions.ReadTimeout("x"), requests.exceptions.ConnectionError("x"), _answer(500), _not_json()])
+def test_the_weather_read_of_the_broker_is_503_too(monkeypatch, client, second):
+    _broker(monkeypatch, _answer(200, PARCEL), second)
     _is_unavailable(client.get(ROUTES[0]))
+
+
+def test_a_forecast_does_not_read_current_weather(monkeypatch, client):
+    get = _broker(monkeypatch, _answer(200, PARCEL), _answer(500))
+    assert client.get(ROUTES[0], params={"data_type": "FORECAST"}).status_code == 502
+    assert get.call_args.args[0].endswith("/forecast")
+
+
+@pytest.mark.parametrize("route, timeout", [
+    *[(r, parcels.BROKER_TIMEOUT_S) for r in ROUTES[:3]], *[(r, parcels.MODULE_BROKER_TIMEOUT_S) for r in ROUTES[3:]]])
+def test_only_the_portal_routes_have_the_short_wait(monkeypatch, client, route, timeout):
+    get = _broker(monkeypatch, _answer(404))
+    client.get(route)
+    assert get.call_args.kwargs["timeout"] == timeout
 
 
 def test_a_slow_forecast_provider_is_not_blamed_on_the_broker(monkeypatch, client):

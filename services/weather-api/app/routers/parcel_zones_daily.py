@@ -26,7 +26,7 @@ from app.routers.parcel_daily import (
     _num,
     _parse_day,
 )
-from app.routers.parcels import _normalize_parcel_id, _read_parcel
+from app.routers.parcels import MODULE_BROKER_TIMEOUT_S, _normalize_parcel_id, _read_parcel
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ def get_parcel_zones_daily(
         d0 = d1 - timedelta(days=MAX_RANGE_DAYS - 1)
 
     parcel_urn = _normalize_parcel_id(parcel_id)
-    _, failure = _read_parcel(parcel_urn, tenant_id)
+    _, failure = _read_parcel(parcel_urn, tenant_id, MODULE_BROKER_TIMEOUT_S)
     if failure is not None:
         return failure
     bare = parcel_urn.split(":")[-1]

@@ -42,10 +42,12 @@ router = APIRouter(prefix="/api/weather", tags=["parcels"])
 # (precipitation, wind, soil moisture).
 ALTITUDE_WEIGHT_KM_PER_100M = 10.0
 
-# The portal stops waiting at 15 s; an answer later than that only keeps a thread busy.
+# The portal stops waiting at 15 s; an answer later than that only keeps a thread busy. These are
+# connect and read timeouts, not a hard bound: name lookup or a trickled body can take longer.
 ANSWER_BUDGET_S = 14
 CONNECT_TIMEOUT_S = 2
 BROKER_TIMEOUT_S = (CONNECT_TIMEOUT_S, 3)
+MODULE_BROKER_TIMEOUT_S = 10    # routes called by modules in the background, outside that budget
 PROVIDER_TIMEOUT_S = 10
 _monotonic = time.monotonic
 
@@ -274,7 +276,7 @@ def _normalize_parcel_id(parcel_id: str) -> str:
     return parcel_id
 
 
-def _read_parcel(parcel_id: str, tenant_id: str) -> tuple:
+def _read_parcel(parcel_id: str, tenant_id: str, timeout=BROKER_TIMEOUT_S) -> tuple:
     """(parcel, None), or (None, answer to return).
 
     404 only when the broker says the parcel does not exist. Any other failure is
@@ -284,13 +286,17 @@ def _read_parcel(parcel_id: str, tenant_id: str) -> tuple:
         resp = requests.get(
             f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
             headers=_orion_headers(tenant_id),
-            timeout=BROKER_TIMEOUT_S,
+            timeout=timeout,
         )
         if resp.status_code == 404:
             return None, JSONResponse({"error": "Parcel not found"}, status_code=404)
         if resp.status_code == 200:
-            return resp.json(), None
-        reason = f"status {resp.status_code}"
+            entity = resp.json()
+            if isinstance(entity, dict):
+                return entity, None
+            reason = "body is not an entity"
+        else:
+            reason = f"status {resp.status_code}"
     except (requests.exceptions.RequestException, ValueError) as e:
         reason = type(e).__name__
     logger.error("Parcel read from the broker failed: %s", reason)
@@ -525,25 +531,26 @@ def get_parcel_weather(
             parcel_slope = float(ts.get("value", 0) or 0)
 
         # Step 4: Try to find linked WeatherObserved entity in Orion-LD.
+        # Not for FORECAST: the entity only stores current conditions.
         # Query by locatedAt relationship only — DO NOT filter by type.
         # (FALSE-ZERO guard: stored type URI may differ from context expansion.)
-        try:
-            wo_resp = requests.get(
-                f"{settings.orion_url}/ngsi-ld/v1/entities",
-                params={
-                    "q": f'locatedAt=="{parcel_id}"',
-                    "limit": 10,
-                },
-                headers=_orion_query_headers(tenant_id),
-                timeout=BROKER_TIMEOUT_S,
-            )
-        except requests.exceptions.RequestException as e:
-            logger.error("Weather read from the broker failed: %s", type(e).__name__)
-            return unavailable("Parcel weather temporarily unavailable")
-
         wo_entity = None
-        if wo_resp.status_code == 200:
-            wo_data = wo_resp.json()
+        if data_type != "FORECAST":
+            try:
+                wo_resp = requests.get(
+                    f"{settings.orion_url}/ngsi-ld/v1/entities",
+                    params={
+                        "q": f'locatedAt=="{parcel_id}"',
+                        "limit": 10,
+                    },
+                    headers=_orion_query_headers(tenant_id),
+                    timeout=BROKER_TIMEOUT_S,
+                )
+                wo_resp.raise_for_status()
+                wo_data = wo_resp.json()
+            except (requests.exceptions.RequestException, ValueError) as e:
+                logger.error("Weather read from the broker failed: %s", type(e).__name__)
+                return unavailable("Parcel weather temporarily unavailable")
             if isinstance(wo_data, dict):
                 wo_data = [wo_data]
             # Skip the closed-day series entity (dailySummary true, #1043): it
@@ -574,10 +581,8 @@ def get_parcel_weather(
             if not has_weather_attrs:
                 wo_entity = None  # not a WeatherObserved entity — skip
 
-        if wo_entity and data_type != "FORECAST":
-            # Use cached WeatherObserved for HISTORY only.
-            # FORECAST must reach Open-Meteo for future predictions —
-            # the WeatherObserved entity only stores current conditions.
+        if wo_entity:
+            # Use cached WeatherObserved (HISTORY only, see step 4).
             # Normalize to same schema as on-the-fly response
             wo_attrs = wo_entity if isinstance(wo_entity, dict) else {}
 

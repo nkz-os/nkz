@@ -98,7 +98,7 @@ def env(monkeypatch):
     arch = Archive(clock=clock)
     holder = {"arch": arch, "clock": clock, "entity": _entity()}
     monkeypatch.setattr(ph, "history_year", lambda *a, **k: holder["arch"](*a, **k))
-    monkeypatch.setattr(ph, "_read_parcel", lambda urn, tid: (
+    monkeypatch.setattr(ph, "_read_parcel", lambda urn, tid, _timeout: (
         (holder["entity"], None) if holder["entity"] is not None else (None, ph._error("parcel not found", 404))))
     monkeypatch.setattr(ph, "_today", lambda: TODAY)
     monkeypatch.setattr(ph, "_monotonic", lambda: clock[0])
@@ -312,7 +312,7 @@ def test_latest_falls_back_to_previous_year_early_in_january(env, monkeypatch):
 def test_deadline_starts_at_handler_entry(env, monkeypatch):
     c, h = env
     h["arch"] = Archive(advance=0.5, clock=h["clock"])
-    monkeypatch.setattr(ph, "_read_parcel", lambda urn, tid: (h["clock"].__setitem__(0, 15.0), (h["entity"], None))[1])
+    monkeypatch.setattr(ph, "_read_parcel", lambda urn, tid, _timeout: (h["clock"].__setitem__(0, 15.0), (h["entity"], None))[1])
     b = _get(c, vars="tmax_c", start="2020-03-01", end="2020-03-05")
     assert b.status_code == 200
     assert b.json()["incomplete_years"] == [2020] and b.json()["days"] == []

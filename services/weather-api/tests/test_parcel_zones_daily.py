@@ -54,7 +54,7 @@ def client(monkeypatch):
         monkeypatch.setattr(pz, "get_db_connection", lambda tid: conn)
         return conn
 
-    monkeypatch.setattr(pz, "_read_parcel", lambda urn, tid: ({"id": urn}, None))
+    monkeypatch.setattr(pz, "_read_parcel", lambda urn, tid, _timeout: ({"id": urn}, None))
     holder["install"] = install
     yield TestClient(app), holder
     app.dependency_overrides.pop(require_auth, None)
@@ -136,7 +136,7 @@ def test_invalid_dates_400(client, qs):
 def test_unknown_parcel_404(client, monkeypatch):
     c, h = client
     h["install"]([])
-    monkeypatch.setattr(pz, "_read_parcel", lambda urn, tid: (None, pz._error("parcel not found", 404)))
+    monkeypatch.setattr(pz, "_read_parcel", lambda urn, tid, _timeout: (None, pz._error("parcel not found", 404)))
     assert _get(c).status_code == 404
 
 
