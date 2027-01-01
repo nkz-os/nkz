@@ -105,9 +105,6 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
         {formData.macroCategory === 'assets' ? t('wizard.geometry.title_asset') : t('wizard.steps.location')}
       </h3>
 
-      {/* A parcel is found on the map before it is drawn */}
-      {entityType === 'AgriParcel' && <PlaceFinder />}
-
       {/* A parcel inside another one: chosen here, because the outline is checked against the parent */}
       {entityType === 'AgriParcel' && (
         <details open={assetData?.isSubdivision || undefined}>
@@ -216,6 +213,8 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
             onGeometryChange={handleGeometryChange}
             onValidationChange={(valid, err) => setValidationError(valid ? null : (err ?? null))}
             height="h-96"
+            // A parcel is found on the map first: going to a place starts the drawing there.
+            mapIntro={entityType === 'AgriParcel' ? (begin) => <PlaceFinder onArrived={begin} /> : undefined}
           />
 
           {isDevice && (

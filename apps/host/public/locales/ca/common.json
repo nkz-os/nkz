@@ -1127,11 +1127,12 @@
       "label": "Acosta el mapa a la teva finca",
       "placeholder": "Poble, municipi o adreça",
       "my_position": "Ves a la meva ubicació",
-      "went": "El mapa ara és a {{place}}. Prem «Comença a dibuixar».",
+      "went": "El mapa ara és a {{place}}. Acosta't fins a veure la teva parcel·la i marca'n les cantonades.",
+      "went_position": "El mapa ara és a la teva ubicació. Acosta't fins a veure la teva parcel·la i marca'n les cantonades.",
       "position_unavailable": "No hem pogut llegir la teva ubicació. Cerca el poble o acosta't amb el mapa.",
       "search_unavailable": "La cerca no respon ara. Acosta't amb el mapa.",
       "no_results": "No hem trobat aquest lloc. Prova amb el poble més proper.",
-      "hint": "Cerca el poble o l'adreça, o acosta't amb el mapa, fins a veure la teva parcel·la."
+      "hint": "Cerca el poble o l'adreça de la teva finca: el mapa hi anirà perquè dibuixis la parcel·la."
     },
     "asset": {
       "title": "Dades de l'element",

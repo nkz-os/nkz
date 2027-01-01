@@ -38,6 +38,8 @@ interface GeometryEditorProps {
   onValidationChange?: (isValid: boolean, error?: string) => void;
   height?: string;
   disabled?: boolean;
+  /** Shown above the drawing tool when the main map is the canvas; receives the way to start drawing on it. */
+  mapIntro?: (beginDrawing: () => void) => React.ReactNode;
 }
 
 export const GeometryEditor: React.FC<GeometryEditorProps> = ({
@@ -48,13 +50,14 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
   onGeometryChange,
   onValidationChange,
   height = 'h-96',
-  disabled = false
+  disabled = false,
+  mapIntro,
 }) => {
   const { t } = useI18n();
   // t is not memoized; keep a ref so callbacks can translate without changing their identity
   const tRef = useRef(t);
   tRef.current = t;
-  const { cesiumViewer, startDrawing } = useViewer(); // Use generic viewer context
+  const { cesiumViewer, startDrawing, mapMode } = useViewer(); // Use generic viewer context
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
   const handlerRef = useRef<any>(null);
@@ -648,8 +651,31 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
     }
   };
 
+  // Hands the main map over for drawing: the wizard steps aside until the shape is closed.
+  const beginDrawing = () => {
+    if (mapMode === 'DRAW_GEOMETRY') return;
+    startDrawing(geometryType, (geom) => {
+      setCurrentGeometry(geom);
+      onGeometryChange(geom);
+      // Calculate area if polygon
+      if (geom.type === 'Polygon') {
+        setArea(calculatePolygonAreaHectares(geom as Polygon));
+      }
+      // Validate
+      if (parentGeometry) {
+        const val = validateGeometryWithinParent(geom, parentGeometry.geometry);
+        setValidationError(val.valid ? null : val.error || t('wizard.geometry_editor.invalid'));
+        onValidationChange?.(val.valid, val.error);
+      } else {
+        setValidationError(null);
+        onValidationChange?.(true);
+      }
+    });
+  };
+
   return (
     <div className="space-y-3">
+      {cesiumViewer && !currentGeometry && mapIntro?.(beginDrawing)}
       <div className={`${height} rounded-lg overflow-hidden border border-nkz-border bg-nkz-bg-secondary relative`}>
         {cesiumViewer ? (
           // Global Viewer Mode UI
@@ -675,25 +701,7 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
             <div className="flex gap-3">
               <Button
                 variant="primary"
-                onClick={() => {
-                  startDrawing(geometryType, (geom) => {
-                    setCurrentGeometry(geom);
-                    onGeometryChange(geom);
-                    // Calculate area if polygon
-                    if (geom.type === 'Polygon') {
-                      setArea(calculatePolygonAreaHectares(geom as Polygon));
-                    }
-                    // Validate
-                    if (parentGeometry) {
-                      const val = validateGeometryWithinParent(geom, parentGeometry.geometry);
-                      setValidationError(val.valid ? null : val.error || t('wizard.geometry_editor.invalid'));
-                      onValidationChange?.(val.valid, val.error);
-                    } else {
-                      setValidationError(null);
-                      onValidationChange?.(true);
-                    }
-                  });
-                }}
+                onClick={beginDrawing}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium transition shadow-sm"
               >
                 {geometryType === 'Point' ? (

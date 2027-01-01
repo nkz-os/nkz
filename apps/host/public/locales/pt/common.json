@@ -1127,11 +1127,12 @@
       "label": "Aproxime o mapa da sua exploração",
       "placeholder": "Aldeia, município ou morada",
       "my_position": "Ir para a minha posição",
-      "went": "O mapa está agora em {{place}}. Prima «Começar a desenhar».",
+      "went": "O mapa está agora aqui: {{place}}. Aproxime-se até ver a sua parcela e marque os cantos.",
+      "went_position": "O mapa está agora na sua posição. Aproxime-se até ver a sua parcela e marque os cantos.",
       "position_unavailable": "Não conseguimos ler a sua posição. Procure a aldeia ou aproxime-se com o mapa.",
       "search_unavailable": "A pesquisa não responde agora. Aproxime-se com o mapa.",
       "no_results": "Não encontrámos esse lugar. Tente a aldeia mais próxima.",
-      "hint": "Procure a aldeia ou a morada, ou aproxime-se com o mapa, até ver a sua parcela."
+      "hint": "Procure a aldeia ou a morada da sua exploração: o mapa vai até lá para desenhar a parcela."
     },
     "asset": {
       "title": "Dados do elemento",

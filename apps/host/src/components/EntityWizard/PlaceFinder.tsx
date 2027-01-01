@@ -11,15 +11,16 @@ import type { GeocodeResult } from '@/types/geocode';
 /**
  * Brings the map to the place where the parcel is, before drawing it: an account with no
  * parcels opens the map on the whole continent. Uses the map's own place search; the
- * device position is read only when the person asks for it.
+ * device position is read only when the person asks for it. Going to a place starts the
+ * drawing, because the map cannot be seen behind the wizard.
  */
-export function PlaceFinder() {
+export function PlaceFinder({ onArrived }: { onArrived?: () => void }) {
   const cesiumViewer = useViewerOptional()?.cesiumViewer;
   // No main map (the wizard opened outside it): nothing to bring anywhere.
-  return cesiumViewer ? <PlaceSearch cesiumViewer={cesiumViewer} /> : null;
+  return cesiumViewer ? <PlaceSearch cesiumViewer={cesiumViewer} onArrived={onArrived} /> : null;
 }
 
-function PlaceSearch({ cesiumViewer }: { cesiumViewer: any }) {
+function PlaceSearch({ cesiumViewer, onArrived }: { cesiumViewer: any; onArrived?: () => void }) {
   const { t, language } = useI18n();
   const { results, loading, error, search, clear } = useGeocoder({ lang: language });
   const [query, setQuery] = useState('');
@@ -27,11 +28,13 @@ function PlaceSearch({ cesiumViewer }: { cesiumViewer: any }) {
   const [locating, setLocating] = useState(false);
   const [locationProblem, setLocationProblem] = useState(false);
 
-  const go = (result: GeocodeResult, label: string) => {
+  // The wizard covers the map: once there, it steps aside so the place can be seen and drawn on.
+  const go = (result: GeocodeResult, message: string) => {
     flyToForResult(cesiumViewer, result);
-    setWent(label);
+    setWent(message);
     setQuery('');
     clear();
+    onArrived?.();
   };
 
   const goToMyPosition = () => {
@@ -44,7 +47,7 @@ function PlaceSearch({ cesiumViewer }: { cesiumViewer: any }) {
         go({
           label: '', lat: position.coords.latitude, lon: position.coords.longitude,
           bbox: null, type: 'street', countryCode: '',
-        }, t('wizard.place.my_position'));
+        }, t('wizard.place.went_position'));
       },
       () => { setLocating(false); setLocationProblem(true); },
       { enableHighAccuracy: true, timeout: 15000 },
@@ -81,7 +84,7 @@ function PlaceSearch({ cesiumViewer }: { cesiumViewer: any }) {
         <ul className="border border-nkz-border rounded-lg divide-y divide-nkz-border overflow-hidden">
           {results.map((result) => (
             <li key={`${result.lat},${result.lon},${result.label}`}>
-              <Button type="button" variant="ghost" onClick={() => go(result, result.name ?? result.label)}
+              <Button type="button" variant="ghost" onClick={() => go(result, t('wizard.place.went', { place: result.name ?? result.label }))}
                 className="w-full justify-start gap-2 px-3 py-2 text-left text-sm rounded-none">
                 <MapPin className="w-4 h-4 shrink-0 text-nkz-text-muted" />
                 <span className="min-w-0">
@@ -94,7 +97,7 @@ function PlaceSearch({ cesiumViewer }: { cesiumViewer: any }) {
         </ul>
       )}
       <p role="status" className="text-xs text-nkz-text-muted">
-        {went ? t('wizard.place.went', { place: went })
+        {went ? went
           : locationProblem ? t('wizard.place.position_unavailable')
           : error ? t('wizard.place.search_unavailable')
           : searched && !loading && results.length === 0 ? t('wizard.place.no_results')

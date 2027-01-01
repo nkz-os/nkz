@@ -1127,11 +1127,12 @@
       "label": "Amenez la carte sur votre exploitation",
       "placeholder": "Village, commune ou adresse",
       "my_position": "Aller à ma position",
-      "went": "La carte est maintenant à {{place}}. Appuyez sur « Commencer à dessiner ».",
+      "went": "La carte est maintenant à {{place}}. Zoomez jusqu’à voir votre parcelle et marquez ses coins.",
+      "went_position": "La carte est maintenant à votre position. Zoomez jusqu’à voir votre parcelle et marquez ses coins.",
       "position_unavailable": "Nous n’avons pas pu lire votre position. Cherchez le village ou déplacez la carte.",
       "search_unavailable": "La recherche ne répond pas pour le moment. Déplacez la carte.",
       "no_results": "Nous n’avons pas trouvé ce lieu. Essayez le village le plus proche.",
-      "hint": "Cherchez le village ou l’adresse, ou déplacez la carte, jusqu’à voir votre parcelle."
+      "hint": "Cherchez le village ou l’adresse de votre exploitation : la carte s’y rend pour que vous dessiniez la parcelle."
     },
     "asset": {
       "title": "Détails de l'élément",

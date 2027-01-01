@@ -370,7 +370,7 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
     const minPoints = drawingType === 'Polygon' ? 3 : 2;
 
     return (
-        <div className="absolute top-20 left-1/2 transform -translate-x-1/2 w-max max-w-[calc(100vw-2rem)] bg-nkz-surface border border-nkz-border px-4 py-2 rounded-lg shadow-lg z-50 pointer-events-none">
+        <div className="absolute top-20 left-1/2 transform -translate-x-1/2 w-max max-w-[min(28rem,calc(100vw-2rem))] bg-nkz-surface border border-nkz-border px-4 py-2 rounded-lg shadow-lg z-50 pointer-events-none">
             <p className="text-sm font-medium text-nkz-text-primary flex items-center gap-2">
                 <span className="w-2 h-2 shrink-0 rounded-full bg-nkz-info animate-pulse"></span>
                 {getInstructions()}
