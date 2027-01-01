@@ -57,7 +57,7 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
   // t is not memoized; keep a ref so callbacks can translate without changing their identity
   const tRef = useRef(t);
   tRef.current = t;
-  const { cesiumViewer, startDrawing, mapMode } = useViewer(); // Use generic viewer context
+  const { cesiumViewer, startDrawing, mapMode, drawingType } = useViewer(); // Use generic viewer context
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
   const handlerRef = useRef<any>(null);
@@ -653,7 +653,8 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
 
   // Hands the main map over for drawing: the wizard steps aside until the shape is closed.
   const beginDrawing = () => {
-    if (mapMode === 'DRAW_GEOMETRY') return;
+    // Already drawing this shape: starting again would throw away the corners marked so far.
+    if (mapMode === 'DRAW_GEOMETRY' && drawingType === geometryType) return;
     startDrawing(geometryType, (geom) => {
       setCurrentGeometry(geom);
       onGeometryChange(geom);

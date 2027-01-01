@@ -41,14 +41,33 @@ describe('the address that asks for a new parcel', () => {
 describe('arriving with the request', () => {
   const at = (path: string, mayCreate: boolean) => {
     const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>;
-    return renderHook(() => ({ ...useNewParcelRequest(mayCreate), search: useLocation().search }), { wrapper });
+    return renderHook(() => {
+      const location = useLocation();
+      return { ...useNewParcelRequest(mayCreate), search: location.search, pathname: location.pathname };
+    }, { wrapper });
   };
   it('opens once and leaves the address clean, so a reload does not repeat it', () => {
     const { result } = at('/entities?new=parcel&from=dashboard', true);
     expect(result.current.request).toEqual({ from: 'dashboard' });
     expect(result.current.search).toBe('');
-    act(() => result.current.clear());
+    act(() => result.current.closed());
     expect(result.current.request).toBeNull();
+  });
+  it('sends a person who gives up back to the Panel they came from', () => {
+    const { result } = at('/entities?new=parcel&from=dashboard', true);
+    act(() => result.current.closed());
+    expect(result.current.pathname).toBe('/dashboard');
+  });
+  it('keeps a person who created the parcel on the map: the wizard reports success, then closes', () => {
+    const { result } = at('/entities?new=parcel&from=dashboard', true);
+    act(() => { result.current.created(); result.current.closed(); });
+    expect(result.current.pathname).toBe('/entities');
+    expect(result.current.request).toBeNull();
+  });
+  it('stays on the map when the person was already there', () => {
+    const { result } = at('/entities?new=parcel', true);
+    act(() => result.current.closed());
+    expect(result.current.pathname).toBe('/entities');
   });
   it('does nothing for a person who may not create elements, and still cleans the address', () => {
     const { result } = at('/entities?new=parcel', false);

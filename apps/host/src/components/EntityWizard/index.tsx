@@ -40,7 +40,10 @@ import type { EntityWizardProps, GeoAssetFormData, IoTSensorFormData, FleetFormD
 import type { StepId } from './types';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
-import { NARROW_SCREEN_QUERY, useScreenMatches } from '@/context/viewerPanels';
+import { useScreenMatches } from '@/context/viewerPanels';
+
+// Below this width the side panel and the drawing bar do not fit next to each other.
+const PANEL_BESIDE_BAR_QUERY = '(max-width: 1023px)';
 
 // ─── Step icon map ───────────────────────────────────────────────────────────
 
@@ -176,9 +179,9 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
     || (mapMode as string) === 'DRAW_GEOMETRY'
     || (mapMode as string) === 'PICK_LOCATION';
 
-  // On a narrow screen the panel would cover the map being drawn on: it steps aside until the
-  // outline is closed or cancelled (the drawing bar has its own buttons).
-  const narrowScreen = useScreenMatches(NARROW_SCREEN_QUERY);
+  // On a phone or tablet the panel would cover the map and the drawing bar: it steps aside until
+  // the shape is closed or cancelled (the drawing bar has its own buttons).
+  const narrowScreen = useScreenMatches(PANEL_BESIDE_BAR_QUERY);
   const hiddenWhileDrawing = narrowScreen && (mapMode as string) === 'DRAW_GEOMETRY';
 
   // Reset placement state when wizard resets, and when the type changes (a mode such as

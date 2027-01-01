@@ -1077,6 +1077,7 @@
       "went_position": "The map is now at your position. Zoom in until you see your parcel and mark its corners.",
       "position_unavailable": "We could not read your position. Search for the village or move the map.",
       "search_unavailable": "The search is not answering now. Move the map instead.",
+      "searching": "Searching…",
       "no_results": "We did not find that place. Try the nearest village.",
       "hint": "Search for the village or address of your farm: the map goes there so you can draw the parcel."
     },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LocateFixed, MapPin, Loader2 } from 'lucide-react';
 import { Button, Input } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
@@ -15,18 +15,31 @@ import type { GeocodeResult } from '@/types/geocode';
  * drawing, because the map cannot be seen behind the wizard.
  */
 export function PlaceFinder({ onArrived }: { onArrived?: () => void }) {
-  const cesiumViewer = useViewerOptional()?.cesiumViewer;
+  const viewer = useViewerOptional();
+  const cesiumViewer = viewer?.cesiumViewer;
   // No main map (the wizard opened outside it): nothing to bring anywhere.
-  return cesiumViewer ? <PlaceSearch cesiumViewer={cesiumViewer} onArrived={onArrived} /> : null;
+  return cesiumViewer ? <PlaceSearch cesiumViewer={cesiumViewer} drawing={viewer?.mapMode === 'DRAW_GEOMETRY'} onArrived={onArrived} /> : null;
 }
 
-function PlaceSearch({ cesiumViewer, onArrived }: { cesiumViewer: any; onArrived?: () => void }) {
+function PlaceSearch({ cesiumViewer, drawing, onArrived }: { cesiumViewer: any; drawing: boolean; onArrived?: () => void }) {
   const { t, language } = useI18n();
   const { results, loading, error, search, clear } = useGeocoder({ lang: language });
   const [query, setQuery] = useState('');
   const [went, setWent] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationProblem, setLocationProblem] = useState(false);
+  // A search has answered for what is typed now: until then "not found" would be a guess.
+  const [settled, setSettled] = useState(false);
+  const wasLoading = useRef(false);
+  useEffect(() => {
+    if (wasLoading.current && !loading) setSettled(true);
+    wasLoading.current = loading;
+  }, [loading]);
+  // The device position answers late: act on it with what is current then, and not at all once gone.
+  const arrived = useRef(onArrived);
+  arrived.current = onArrived;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   // The wizard covers the map: once there, it steps aside so the place can be seen and drawn on.
   const go = (result: GeocodeResult, message: string) => {
@@ -34,7 +47,7 @@ function PlaceSearch({ cesiumViewer, onArrived }: { cesiumViewer: any; onArrived
     setWent(message);
     setQuery('');
     clear();
-    onArrived?.();
+    arrived.current?.();
   };
 
   const goToMyPosition = () => {
@@ -42,6 +55,7 @@ function PlaceSearch({ cesiumViewer, onArrived }: { cesiumViewer: any; onArrived
     setLocationProblem(false);
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (!mounted.current) return;
         setLocating(false);
         // Street height: close enough to tell one field from the next.
         go({
@@ -49,7 +63,7 @@ function PlaceSearch({ cesiumViewer, onArrived }: { cesiumViewer: any; onArrived
           bbox: null, type: 'street', countryCode: '',
         }, t('wizard.place.went_position'));
       },
-      () => { setLocating(false); setLocationProblem(true); },
+      () => { if (mounted.current) { setLocating(false); setLocationProblem(true); } },
       { enableHighAccuracy: true, timeout: 15000 },
     );
   };
@@ -67,7 +81,10 @@ function PlaceSearch({ cesiumViewer, onArrived }: { cesiumViewer: any; onArrived
           id="place-finder"
           type="search"
           value={query}
-          onChange={(e: any) => { setQuery(e.target.value); setWent(null); search(e.target.value); }}
+          onChange={(e: any) => {
+            setQuery(e.target.value); setWent(null); setLocationProblem(false); setSettled(false);
+            search(e.target.value);
+          }}
           placeholder={t('wizard.place.placeholder')}
           className="flex-1 min-w-0 px-3 py-2 border border-nkz-border rounded-lg text-sm"
           autoComplete="off"
@@ -97,10 +114,10 @@ function PlaceSearch({ cesiumViewer, onArrived }: { cesiumViewer: any; onArrived
         </ul>
       )}
       <p role="status" className="text-xs text-nkz-text-muted">
-        {went ? went
+        {went && drawing ? went
           : locationProblem ? t('wizard.place.position_unavailable')
           : error ? t('wizard.place.search_unavailable')
-          : searched && !loading && results.length === 0 ? t('wizard.place.no_results')
+          : searched && results.length === 0 ? t(settled && !loading ? 'wizard.place.no_results' : 'wizard.place.searching')
           : t('wizard.place.hint')}
       </p>
     </div>

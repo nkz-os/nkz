@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PlacementState, PlacementAction } from '@/machines/placementMachine';
 import { useWizard } from '../WizardContext';
 import { GeometryEditor } from '../GeometryEditor';
@@ -64,6 +64,14 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
         : undefined,
     [devicePrimaryParcel],
   );
+
+  // No longer part of another parcel: what was said about the parent no longer holds.
+  const isSubdivision = !!(formData as GeoAssetFormData | null)?.isSubdivision;
+  const wasSubdivision = useRef(isSubdivision);
+  useEffect(() => {
+    if (wasSubdivision.current && !isSubdivision) setValidationError(null);
+    wasSubdivision.current = isSubdivision;
+  }, [isSubdivision, setValidationError]);
 
   if (!formData) return null;
 

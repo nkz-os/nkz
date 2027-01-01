@@ -1078,6 +1078,7 @@
       "went_position": "Mapa orain zure kokapenean dago. Hurbildu zure lursaila ikusi arte eta markatu izkinak.",
       "position_unavailable": "Ezin izan dugu zure kokapena irakurri. Bilatu herria edo hurbildu maparekin.",
       "search_unavailable": "Bilaketak ez du erantzuten orain. Hurbildu maparekin.",
+      "searching": "Bilatzen…",
       "no_results": "Ez dugu leku hori aurkitu. Saiatu herri hurbilenarekin.",
       "hint": "Bilatu zure ustiategiaren herria edo helbidea: mapa hara joango da lursaila marraz dezazun."
     },

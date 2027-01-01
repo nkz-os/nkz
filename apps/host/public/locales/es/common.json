@@ -1077,6 +1077,7 @@
       "went_position": "El mapa está ahora en tu ubicación. Acércate hasta ver tu parcela y marca sus esquinas.",
       "position_unavailable": "No hemos podido leer tu ubicación. Busca el pueblo o acércate con el mapa.",
       "search_unavailable": "La búsqueda no responde ahora. Acércate con el mapa.",
+      "searching": "Buscando…",
       "no_results": "No encontramos ese lugar. Prueba con el pueblo más cercano.",
       "hint": "Busca el pueblo o la dirección de tu finca: el mapa irá allí para que dibujes la parcela."
     },

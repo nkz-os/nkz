@@ -1131,6 +1131,7 @@
       "went_position": "La carte est maintenant à votre position. Zoomez jusqu’à voir votre parcelle et marquez ses coins.",
       "position_unavailable": "Nous n’avons pas pu lire votre position. Cherchez le village ou déplacez la carte.",
       "search_unavailable": "La recherche ne répond pas pour le moment. Déplacez la carte.",
+      "searching": "Recherche…",
       "no_results": "Nous n’avons pas trouvé ce lieu. Essayez le village le plus proche.",
       "hint": "Cherchez le village ou l’adresse de votre exploitation : la carte s’y rend pour que vous dessiniez la parcelle."
     },

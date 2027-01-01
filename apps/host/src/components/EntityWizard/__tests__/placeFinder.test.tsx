@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 
 const flyTo = vi.fn();
 const search = vi.fn();
 const clear = vi.fn();
 const geocoder = { results: [] as unknown[], loading: false, error: null as string | null, search, clear };
 let viewer: unknown = { id: 'viewer' };
+let mapMode = 'DRAW_GEOMETRY';
 
 vi.mock('@/context/I18nContext', () => ({
   useI18n: () => ({
@@ -13,7 +14,7 @@ vi.mock('@/context/I18nContext', () => ({
     language: 'es',
   }),
 }));
-vi.mock('@/context/ViewerContext', () => ({ useViewerOptional: () => ({ cesiumViewer: viewer }) }));
+vi.mock('@/context/ViewerContext', () => ({ useViewerOptional: () => ({ cesiumViewer: viewer, mapMode }) }));
 vi.mock('@/hooks/useGeocoder', () => ({ useGeocoder: () => geocoder }));
 vi.mock('@/utils/cameraFraming', () => ({ flyToForResult: (...a: unknown[]) => flyTo(...a) }));
 
@@ -29,7 +30,7 @@ const setGeolocation = (value: unknown) =>
 
 beforeEach(() => {
   flyTo.mockClear(); search.mockClear(); clear.mockClear();
-  geocoder.results = []; geocoder.error = null; viewer = { id: 'viewer' };
+  geocoder.results = []; geocoder.error = null; geocoder.loading = false; viewer = { id: 'viewer' }; mapMode = 'DRAW_GEOMETRY';
 });
 afterEach(() => setGeolocation(geolocation));
 
@@ -51,7 +52,22 @@ describe('PlaceFinder', () => {
     const { rerender } = render(<PlaceFinder />);
     expect(screen.getByRole('status').textContent).toBe('wizard.place.hint');
     fireEvent.change(screen.getByLabelText('wizard.place.label'), { target: { value: 'zzzz' } });
+    // Nothing has answered yet: it is searching, not "not found".
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.searching');
+    geocoder.loading = true;
+    rerender(<PlaceFinder />);
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.searching');
+    geocoder.loading = false;
+    rerender(<PlaceFinder />);
     expect(screen.getByRole('status').textContent).toBe('wizard.place.no_results');
+    // Typing again starts over.
+    fireEvent.change(screen.getByLabelText('wizard.place.label'), { target: { value: 'zzzzy' } });
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.searching');
+    fireEvent.change(screen.getByLabelText('wizard.place.label'), { target: { value: 'zzzz' } });
+    geocoder.loading = true;
+    rerender(<PlaceFinder />);
+    geocoder.loading = false;
+    rerender(<PlaceFinder />);
     geocoder.error = 'search_unavailable';
     rerender(<PlaceFinder />);
     expect(screen.getByRole('status').textContent).toBe('wizard.place.search_unavailable');
@@ -81,6 +97,37 @@ describe('PlaceFinder', () => {
     expect(onArrived).not.toHaveBeenCalled();
   });
 
+  it('uses what is current when a late position arrives, and ignores it once gone', () => {
+    let answer: (p: unknown) => void = () => undefined;
+    setGeolocation({ getCurrentPosition: (ok: (p: unknown) => void) => { answer = ok; } });
+    const first = vi.fn();
+    const latest = vi.fn();
+    const { rerender, unmount } = render(<PlaceFinder onArrived={first} />);
+    fireEvent.click(screen.getByText('wizard.place.my_position'));
+    rerender(<PlaceFinder onArrived={latest} />);
+    act(() => answer({ coords: { latitude: 43.1, longitude: -2.2 } }));
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledTimes(1);
+
+    flyTo.mockClear(); latest.mockClear();
+    fireEvent.click(screen.getByText('wizard.place.my_position'));
+    unmount();
+    answer({ coords: { latitude: 43.1, longitude: -2.2 } });
+    expect(flyTo).not.toHaveBeenCalled();
+    expect(latest).not.toHaveBeenCalled();
+  });
+
+  it('stops saying "mark its corners" once the drawing is over', () => {
+    geocoder.results = [village];
+    const { rerender } = render(<PlaceFinder />);
+    fireEvent.change(screen.getByLabelText('wizard.place.label'), { target: { value: 'villa' } });
+    fireEvent.click(screen.getByText('Villa Ejemplo'));
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.went:Villa Ejemplo');
+    mapMode = 'VIEW';
+    rerender(<PlaceFinder />);
+    expect(screen.getByRole('status').textContent).toBe('wizard.place.hint');
+  });
+
   it('shows nothing without the main map', () => {
     viewer = null;
     const { container } = render(<PlaceFinder />);
@@ -92,9 +139,9 @@ describe('GeometryEditor on the main map', () => {
   it('offers the intro with the way to start drawing, and drops it once a shape exists', async () => {
     vi.resetModules();
     const startDrawing = vi.fn();
-    const state = { mapMode: 'VIEW' };
+    const state = { mapMode: 'VIEW', drawingType: null as string | null };
     vi.doMock('@/context/ViewerContext', () => ({
-      useViewer: () => ({ cesiumViewer: { id: 'viewer' }, startDrawing, mapMode: state.mapMode }),
+      useViewer: () => ({ cesiumViewer: { id: 'viewer' }, startDrawing, mapMode: state.mapMode, drawingType: state.drawingType }),
     }));
     const { GeometryEditor } = await import('../GeometryEditor');
     const intro = (begin: () => void) => <button onClick={begin}>go-there</button>;
@@ -107,9 +154,16 @@ describe('GeometryEditor on the main map', () => {
 
     // Already drawing: going somewhere else must not restart the shape.
     state.mapMode = 'DRAW_GEOMETRY';
+    state.drawingType = 'Polygon';
     rerender(<GeometryEditor geometryType="Polygon" onGeometryChange={() => undefined} mapIntro={intro} />);
     fireEvent.click(screen.getByText('go-there'));
     expect(startDrawing).toHaveBeenCalledTimes(1);
+
+    // Drawing another kind of shape (left over from before): this one does start.
+    state.drawingType = 'Point';
+    rerender(<GeometryEditor geometryType="Polygon" onGeometryChange={() => undefined} mapIntro={intro} />);
+    fireEvent.click(screen.getByText('go-there'));
+    expect(startDrawing).toHaveBeenCalledTimes(2);
 
     const shape = { type: 'Polygon' as const, coordinates: [[[0, 0], [0, 1], [1, 1], [0, 0]]] };
     rerender(

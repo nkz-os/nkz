@@ -19,7 +19,6 @@ import { ParcelForm } from '@/components/parcels/ParcelForm';
 import { useViewer } from '@/context/ViewerContext';
 import { ENTITY_CREATOR_ROLES } from '@/components/EntityWizard/parcelEntry';
 import { useNewParcelRequest } from '@/components/EntityWizard/useNewParcelRequest';
-import { useNavigate } from 'react-router-dom';
 import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, bottomBarInsets, useScreenMatches } from '@/context/viewerPanels';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { useAuth } from '@/context/KeycloakAuthContext';
@@ -72,7 +71,6 @@ const PanelLoadingFallback: React.FC = () => (
 /** Inner viewer component that uses SlotRegistry */
 const UnifiedViewerInner: React.FC = () => {
     const { hasAnyRole } = useAuth();
-    const navigate = useNavigate();
     const { modules } = useModules();
     const { t } = useI18n();
     const { showNotification } = useNotification();
@@ -183,8 +181,10 @@ const UnifiedViewerInner: React.FC = () => {
     const [_isLoading, setIsLoading] = useState(true);
     const [isWizardOpen, setIsWizardOpen] = useState(false);
     // A new parcel asked for from another screen: the wizard opens on its outline step.
-    const { request: newParcel, clear: clearNewParcel } = useNewParcelRequest(hasAnyRole(ENTITY_CREATOR_ROLES));
+    const { request: newParcel, created: newParcelCreated, closed: newParcelClosed } = useNewParcelRequest(hasAnyRole(ENTITY_CREATOR_ROLES));
     useEffect(() => { if (newParcel) setIsWizardOpen(true); }, [newParcel]);
+    // The drawing mode lives above this page: leaving the map mid-drawing must not carry it along.
+    useEffect(() => () => cancelDrawing(), [cancelDrawing]);
 
     // Drawing state (for DRAW_PARCEL mode)
     const [drawnGeometry, setDrawnGeometry] = useState<GeoPolygon | null>(null);
@@ -798,16 +798,14 @@ const UnifiedViewerInner: React.FC = () => {
                 skipTypeStep={newParcel !== null}
                 onClose={() => {
                     // Nothing half drawn stays on the map, and a person sent here goes back where they came from.
+                    // (unless they created the parcel: then they stay on the map, where it now is).
                     cancelDrawing();
                     setIsWizardOpen(false);
-                    const from = newParcel?.from;
-                    clearNewParcel();
-                    if (from === 'dashboard') navigate('/dashboard');
+                    newParcelClosed();
                 }}
                 onSuccess={() => {
                     loadAllEntities();
-                    clearNewParcel();
-                    setIsWizardOpen(false);
+                    newParcelCreated();
                 }}
             />
 
