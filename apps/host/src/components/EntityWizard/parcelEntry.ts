@@ -13,8 +13,11 @@ const PARAM = 'new';
 const VALUE = 'parcel';
 const FROM = 'from';
 
+/** The page of the 3D map. */
+export const NEW_PARCEL_PAGE = '/entities';
+
 export function newParcelPath(from?: NewParcelOrigin): string {
-  return `/entities?${PARAM}=${VALUE}${from ? `&${FROM}=${from}` : ''}`;
+  return `${NEW_PARCEL_PAGE}?${PARAM}=${VALUE}${from ? `&${FROM}=${from}` : ''}`;
 }
 
 export function readNewParcel(search: string): { requested: boolean; from: NewParcelOrigin | null } {

@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { newParcelPath, readNewParcel, withoutNewParcel } from '../parcelEntry';
 import { useNewParcelRequest } from '../useNewParcelRequest';
+import { ParcelGoesToMap } from '../ParcelGoesToMap';
 import { WizardProvider, useWizard } from '../WizardContext';
 import { StepGeoAssetConfig } from '../steps/StepGeoAssetConfig';
 import { submitGeoAsset } from '../submission/submitGeoAsset';
@@ -183,5 +184,38 @@ describe('the outline step', () => {
     expect(container.querySelector('output')?.textContent).toBe('wizard.validation.outline_required');
     fireEvent.click(screen.getByText('draw'));
     expect(container.querySelector('output')?.textContent).toBe('no-error');
+  });
+});
+
+describe('picking "parcel" in a wizard opened away from the map', () => {
+  const open = (path: string, type: string, onLeave = vi.fn()) => {
+    const Pick = () => { const w = useWizard(); return <button onClick={() => w.setEntityType(type)}>pick</button>; };
+    const Where = () => { const l = useLocation(); return <output>{l.pathname + l.search}</output>; };
+    const view = render(
+      <MemoryRouter initialEntries={[path]}>
+        <WizardProvider><ParcelGoesToMap onLeave={onLeave} /><Pick /></WizardProvider>
+        <Where />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('pick'));
+    const where = view.container.querySelector('output')?.textContent;
+    view.unmount();
+    return { where, onLeave };
+  };
+  it('closes it and opens the map, remembering the Panel', () => {
+    const { where, onLeave } = open('/dashboard', 'AgriParcel');
+    expect(where).toBe('/entities?new=parcel&from=dashboard');
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+  it('does the same from any other screen, with nowhere to go back to', () => {
+    expect(open('/sensors', 'AgriParcel').where).toBe('/entities?new=parcel');
+  });
+  it('leaves the map page and the other types alone', () => {
+    const onMap = open('/entities', 'AgriParcel');
+    expect(onMap.where).toBe('/entities');
+    expect(onMap.onLeave).not.toHaveBeenCalled();
+    const building = open('/dashboard', 'AgriBuilding');
+    expect(building.where).toBe('/dashboard');
+    expect(building.onLeave).not.toHaveBeenCalled();
   });
 });

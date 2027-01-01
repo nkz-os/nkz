@@ -41,6 +41,8 @@ import type { StepId } from './types';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { useScreenMatches } from '@/context/viewerPanels';
+import { useInRouterContext } from 'react-router-dom';
+import { ParcelGoesToMap } from './ParcelGoesToMap';
 
 // Below this width the side panel and the drawing bar do not fit next to each other.
 const PANEL_BESIDE_BAR_QUERY = '(max-width: 1023px)';
@@ -426,9 +428,11 @@ export const EntityWizard: React.FC<EntityWizardProps> = ({
   initialEntityType,
   skipTypeStep,
 }) => {
+  const inRouter = useInRouterContext();
   if (!isOpen) return null;
   return (
     <WizardProvider initialEntityType={initialEntityType} skipTypeStep={skipTypeStep}>
+      {inRouter && <ParcelGoesToMap onLeave={onClose} />}
       <InnerWizard onClose={onClose} onSuccess={onSuccess} />
     </WizardProvider>
   );
