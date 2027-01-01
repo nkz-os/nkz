@@ -17,6 +17,7 @@ import { MapToolbar } from '@/components/viewer/MapToolbar';
 import { MapDrawingOverlay } from '@/components/viewer/MapDrawingOverlay';
 import { ParcelForm } from '@/components/parcels/ParcelForm';
 import { useViewer } from '@/context/ViewerContext';
+import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, bottomBarInsets, useScreenMatches } from '@/context/viewerPanels';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useModules } from '@/context/ModuleContext';
@@ -102,10 +103,19 @@ const UnifiedViewerInner: React.FC = () => {
         clearFocusParcel,
     } = useViewer();
 
+    // On a phone a panel has no expanded step: it would be no wider than compact.
+    const panelsExpandable = !useScreenMatches(NARROW_SCREEN_QUERY);
+    const onePanelOnly = useScreenMatches(ONE_PANEL_QUERY);
+
     // Local expanded state for left panel
     const [isLeftPanelExpanded, setIsLeftPanelExpanded] = useState(false);
     // Local expanded state for right panel
     const [isRightPanelExpanded, setIsRightPanelExpanded] = useState(false);
+
+    // A panel closed by anything other than its own toggle (the other side opening,
+    // focus mode) comes back compact, not in the size it had.
+    useEffect(() => { if (!isLeftPanelOpen) setIsLeftPanelExpanded(false); }, [isLeftPanelOpen]);
+    useEffect(() => { if (!isRightPanelOpen) setIsRightPanelExpanded(false); }, [isRightPanelOpen]);
 
     // Derived current state for left panel
     const sidebarState: SidebarState = !isLeftPanelOpen ? 'closed' : isLeftPanelExpanded ? 'expanded' : 'compact';
@@ -508,6 +518,9 @@ const UnifiedViewerInner: React.FC = () => {
     // null = never saved (initial mount or focus was never entered).
     // boolean = saved pre-focus state (panel was open/closed before focus).
     const preFocusLeftPanelOpen = useRef<boolean | null>(null);
+    // Read at restore time only; not a reason to re-run the effect.
+    const rightPanelKeepsItsPlace = useRef(false);
+    rightPanelKeepsItsPlace.current = onePanelOnly && isRightPanelOpen;
     useEffect(() => {
         if (isFocusMode) {
             // Save pre-focus state ONCE when entering focus mode.
@@ -521,7 +534,8 @@ const UnifiedViewerInner: React.FC = () => {
         } else if (preFocusLeftPanelOpen.current !== null) {
             // Only restore if we actually saved a pre-focus state.
             // Prevents setLeftPanelOpen(false) on initial mount (bug fix).
-            setLeftPanelOpen(preFocusLeftPanelOpen.current);
+            // Where only one panel fits, an open right panel is not pushed out.
+            if (!rightPanelKeepsItsPlace.current) setLeftPanelOpen(preFocusLeftPanelOpen.current);
             preFocusLeftPanelOpen.current = null;
         }
     }, [isFocusMode, setLeftPanelOpen]);
@@ -637,6 +651,7 @@ const UnifiedViewerInner: React.FC = () => {
                     state={sidebarState}
                     onStateChange={handleLeftStateChange}
                     variant="solid"
+                    expandable={panelsExpandable}
                     labels={{
                         openLabel: t('viewer.sidebar.open'),
                         expandLabel: t('viewer.sidebar.expand'),
@@ -665,6 +680,7 @@ const UnifiedViewerInner: React.FC = () => {
                     state={rightSidebarState}
                     onStateChange={handleRightStateChange}
                     variant="solid"
+                    expandable={panelsExpandable}
                     labels={{
                         openLabel: t('viewer.sidebar.open'),
                         expandLabel: t('viewer.sidebar.expand'),
@@ -729,10 +745,7 @@ const UnifiedViewerInner: React.FC = () => {
             {/* Bottom Panel - Timeline (uses SlotRenderer) */}
             <div
                 className="absolute right-4 bottom-0 z-30 transition-all duration-500 ease-in-out"
-                style={{
-                    left: sidebarState === 'expanded' ? '650px' : sidebarState === 'compact' ? '380px' : '16px',
-                    marginRight: rightSidebarState === 'expanded' ? '600px' : rightSidebarState === 'compact' ? '400px' : '0px',
-                }}
+                style={bottomBarInsets(sidebarState, rightSidebarState, onePanelOnly)}
             >
                 <Button variant="ghost"
                     onClick={toggleBottomPanel}
@@ -748,7 +761,7 @@ const UnifiedViewerInner: React.FC = () => {
                     // a module never spills over the map.
                     <div className={`mb-4 rounded-xl ${overlayPanel.base} flex flex-col overflow-hidden`}>
                         <Suspense fallback={<PanelLoadingFallback />}>
-                            <div className="overflow-y-auto max-h-[40vh] min-h-0 border-b border-nkz-border">
+                            <div className="overflow-y-auto max-h-[30vh] sm:max-h-[40vh] min-h-0 border-b border-nkz-border">
                                 <ViewerTimeline range={timeline.range} source={timeline.source} today={timeline.today} />
                                 <SlotRenderer slot="bottom-panel" className="flex flex-col gap-2 p-2" />
                             </div>

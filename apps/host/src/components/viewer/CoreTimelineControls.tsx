@@ -4,6 +4,7 @@
 // Renders a Today button (moves the shared cursor to today) and window buttons
 // (7/30/90/All) that drive which field-photo markers are visible via
 // ViewerContext. The cursor itself is moved on the time axis.
+// On a phone the controls take two rows and the tags scroll sideways in one line.
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +32,8 @@ export const CoreTimelineControls: React.FC = () => {
     };
 
     return (
-        <div className="flex items-center gap-4 px-4 w-full text-nkz-text-secondary">
+        <div className="flex flex-col gap-2 px-4 w-full text-nkz-text-secondary sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex items-center gap-4 sm:contents">
             <Button
                 type="button"
                 onClick={() => setCurrentDate(new Date(snapToUtcDay(Date.now())))}
@@ -40,8 +42,8 @@ export const CoreTimelineControls: React.FC = () => {
                 {t('viewer.timeline.today')}
             </Button>
 
-            <div className="flex items-center gap-2">
-                <span className="text-xs text-nkz-text-muted">{t('viewer.fieldPhotos.window')}</span>
+            <div role="group" aria-label={t('viewer.fieldPhotos.window')} className="flex items-center gap-2">
+                <span className="hidden text-xs text-nkz-text-muted sm:inline">{t('viewer.fieldPhotos.window')}</span>
                 {WINDOWS.map(w => (
                     <Button variant="ghost"
                         key={w.key}
@@ -58,14 +60,19 @@ export const CoreTimelineControls: React.FC = () => {
                     </Button>
                 ))}
             </div>
+            </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs text-nkz-text-muted">{t('viewer.fieldPhotos.filterTags')}</span>
+            <div
+                role="group"
+                aria-label={t('viewer.fieldPhotos.filterTags')}
+                className="flex items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible"
+            >
+                <span className="shrink-0 text-xs text-nkz-text-muted">{t('viewer.fieldPhotos.filterTags')}</span>
                 <Button variant="ghost"
                     type="button"
                     aria-pressed={photoTags === null}
                     onClick={() => setPhotoTags(null)}
-                    className={`px-2 py-1 text-xs rounded-lg transition-all ${
+                    className={`shrink-0 whitespace-nowrap px-2 py-1 text-xs rounded-lg transition-all sm:shrink sm:whitespace-normal ${
                             photoTags === null
                                 ? 'bg-nkz-info-soft text-nkz-info-strong border border-nkz-info/30'
                                 : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'
@@ -78,7 +85,7 @@ export const CoreTimelineControls: React.FC = () => {
                         type="button"
                         aria-pressed={photoTags === null || photoTags.has(tag)}
                         onClick={() => toggleTag(tag)}
-                        className={`px-2 py-1 text-xs rounded-lg transition-all ${
+                        className={`shrink-0 whitespace-nowrap px-2 py-1 text-xs rounded-lg transition-all sm:shrink sm:whitespace-normal ${
                             photoTags === null || photoTags.has(tag)
                                 ? 'bg-nkz-info-soft text-nkz-info-strong border border-nkz-info/30'
                                 : 'bg-nkz-surface-sunken text-nkz-text-muted hover:bg-nkz-border'

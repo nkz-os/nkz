@@ -2,6 +2,9 @@
  * SidebarShell — compound component for left/right sidebar rails.
  *
  * State machine: closed → compact → expanded → closed (click cycle).
+ * With `expandable={false}` the cycle is closed → compact → closed.
+ * The panel never grows wider than the screen minus `screenMargin`, so
+ * its toggle stays on screen and some map stays visible.
  * Supports drag-resize on the inner edge.
  *
  * Sub-components:
@@ -44,6 +47,10 @@ interface SidebarShellRootProps {
   expandedWidth?: number;
   minWidth?: number;
   maxWidth?: number;
+  /** Screen width (px) the open panel always leaves free. Holds the toggle and a strip of map. */
+  screenMargin?: number;
+  /** When false there is no expanded step: the toggle of an open panel closes it. */
+  expandable?: boolean;
   children: React.ReactNode;
   className?: string;
   /**
@@ -62,6 +69,17 @@ interface SidebarShellRootProps {
 
 const STATE_CYCLE: SidebarState[] = ['closed', 'compact', 'expanded', 'closed'];
 
+/** Next state on a toggle click. */
+export function nextSidebarState(state: SidebarState, expandable: boolean): SidebarState {
+  if (!expandable) return state === 'closed' ? 'compact' : 'closed';
+  return STATE_CYCLE[(STATE_CYCLE.indexOf(state) + 1) % STATE_CYCLE.length];
+}
+
+/** CSS width of an open panel: the wanted width, never more than the screen minus the margin. */
+export function shownSidebarWidth(width: number, screenMargin: number): string {
+  return `min(${width}px, calc(100vw - ${screenMargin}px))`;
+}
+
 // ---------------------------------------------------------------------------
 // Root
 // ---------------------------------------------------------------------------
@@ -75,6 +93,8 @@ function SidebarShellRoot({
   expandedWidth = 650,
   minWidth = 320,
   maxWidth = 720,
+  screenMargin = 72,
+  expandable = true,
   children,
   className,
   labels: labelsProp,
@@ -89,10 +109,29 @@ function SidebarShellRoot({
     ...labelsProp,
   };
   const isOpen = state !== 'closed';
+  // The toggle of an open panel either expands it or closes it.
+  const togglesToExpand = state === 'compact' && expandable;
+  const closesWithoutExpanding = state === 'compact' && !expandable;
   const [width, setWidth] = useState(
     state === 'expanded' ? expandedWidth : compactWidth,
   );
   const resizingRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  // The content is removed when the panel closes. If the keyboard focus was in
+  // it (the panel was closed from outside, not with its toggle), it goes to the
+  // toggle instead of being lost.
+  const focusInside = useRef(false);
+  const wasOpen = useRef(isOpen);
+  useEffect(() => {
+    const closedNow = wasOpen.current && !isOpen;
+    wasOpen.current = isOpen;
+    if (!closedNow || !focusInside.current) return;
+    focusInside.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) toggleRef.current?.focus();
+  }, [isOpen]);
 
   // Sync width when state changes
   useEffect(() => {
@@ -100,9 +139,8 @@ function SidebarShellRoot({
   }, [state, compactWidth, expandedWidth]);
 
   const handleCycle = useCallback(() => {
-    const idx = STATE_CYCLE.indexOf(state);
-    onStateChange(STATE_CYCLE[(idx + 1) % STATE_CYCLE.length]);
-  }, [state, onStateChange]);
+    onStateChange(nextSidebarState(state, expandable));
+  }, [state, expandable, onStateChange]);
 
   // --------------- Drag resize ---------------
 
@@ -112,7 +150,8 @@ function SidebarShellRoot({
       resizingRef.current = true;
 
       const startX = e.clientX;
-      const startWidth = width;
+      // Start from the width on screen: the wanted width may be larger than the screen allows.
+      const startWidth = rootRef.current?.getBoundingClientRect().width || width;
 
       const handleMouseMove = (me: MouseEvent) => {
         if (!resizingRef.current) return;
@@ -154,18 +193,21 @@ function SidebarShellRoot({
 
   return (
     <div
+      ref={rootRef}
       className={clsx(
         'relative h-full z-nkz-rail pointer-events-auto',
         isOpen ? 'overflow-visible' : 'border-0 shadow-none bg-transparent',
       )}
       style={{
-        width: isOpen ? `${width}px` : 'auto',
-        minWidth: isOpen ? `${width}px` : undefined,
+        width: isOpen ? shownSidebarWidth(width, screenMargin) : 'auto',
+        minWidth: isOpen ? shownSidebarWidth(width, screenMargin) : undefined,
       }}
     >
       {/* Toggle button — anchored with fixed offset to avoid clipping */}
       <button
+        ref={toggleRef}
         onClick={handleCycle}
+        aria-expanded={isOpen}
         className={clsx(
           'absolute top-1/2 -translate-y-1/2 z-50 group',
           'p-2 rounded-full',
@@ -179,12 +221,12 @@ function SidebarShellRoot({
         )}
         title={
           isOpen
-            ? (state === 'compact' ? labels.expandLabel : labels.closeLabel)
+            ? (togglesToExpand ? labels.expandLabel : labels.closeLabel)
             : labels.openLabel
         }
         aria-label={
           isOpen
-            ? (state === 'compact' ? labels.expandLabel : labels.closeLabel)
+            ? (togglesToExpand ? labels.expandLabel : labels.closeLabel)
             : labels.openLabel
         }
       >
@@ -197,6 +239,8 @@ function SidebarShellRoot({
           className={
             !isOpen
               ? (side === 'left' ? '' : 'rotate-180')
+              : closesWithoutExpanding
+                ? 'rotate-180'
               : state === 'compact'
                 ? (side === 'left' ? 'rotate-0' : 'rotate-180')
                 : (side === 'left' ? 'rotate-180' : 'rotate-0')
@@ -220,7 +264,7 @@ function SidebarShellRoot({
         )}>
           {!isOpen
             ? labels.openTooltip
-            : state === 'compact'
+            : togglesToExpand
               ? labels.expandTooltip
               : labels.closeTooltip
           }
@@ -230,6 +274,11 @@ function SidebarShellRoot({
       {/* Content container with overflow hidden — only rendered when open */}
       {isOpen && (
         <div
+          onFocus={() => { focusInside.current = true; }}
+          onBlur={(e) => {
+            // Leaving for another element clears it; a blur to nowhere (the content was removed) does not.
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) focusInside.current = false;
+          }}
           className={clsx(
             'flex flex-col h-full',
             surfaceClass,
