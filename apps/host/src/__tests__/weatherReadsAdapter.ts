@@ -42,9 +42,5 @@ export async function adaptWeatherReads(fakes: { parcel?: Fake; latest?: Fake; o
       outcome(() => (fakes.parcel ?? none)(id, { source: q.source, data_type: q.dataType, limit: q.limit }), actual.retryAfterOf),
     readLatestObservations: (q: { municipalityCode: string; source?: string; dataType?: string }) =>
       outcome(() => (fakes.latest ?? none)({ municipality_code: q.municipalityCode, source: q.source, data_type: q.dataType }), actual.retryAfterOf),
-    readObservations: (q: { municipalityCode: string; source?: string; dataType?: string; startDate?: string; limit?: number }) =>
-      outcome(() => (fakes.observations ?? none)({
-        municipality_code: q.municipalityCode, source: q.source, data_type: q.dataType, start_date: q.startDate, limit: q.limit,
-      }), actual.retryAfterOf),
   };
 }

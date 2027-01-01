@@ -780,7 +780,8 @@
     "map_picker_instructions": "Haz clic en el mapa para seleccionar la ubicación del sensor"
   },
   "weather": {
-    "forecast_unavailable": "Previsión no disponible. Los datos se están cargando en segundo plano.",
+    "forecast_unavailable": "Previsión no disponible.",
+    "forecast_needs_parcel": "La previsión se calcula para una parcela.",
     "alert_category_default": "Meteorológica",
     "page_title": "Información Meteorológica",
     "page_subtitle": "Datos meteorológicos para tu explotación",

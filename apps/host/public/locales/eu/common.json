@@ -781,7 +781,8 @@
     "under_canopy": "Zuhaitz-estalkipean (eguzki-panela)"
   },
   "weather": {
-    "forecast_unavailable": "Iragarpena ez dago erabilgarri. Datuak atzeko planoan kargatzen ari dira.",
+    "forecast_unavailable": "Iragarpena ez dago erabilgarri.",
+    "forecast_needs_parcel": "Iragarpena lursail baterako kalkulatzen da.",
     "alert_category_default": "Meteorologikoa",
     "page_title": "Meteorologia-informazioa",
     "page_subtitle": "Datu meteorologikoak zure ustiategiarentzat",

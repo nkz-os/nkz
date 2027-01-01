@@ -119,16 +119,18 @@ describe('WeatherWidget wind tile', () => {
     });
 
     it('shows calm wind as 0 km/h, not as missing', async () => {
-      renderWith({ wind_speed_ms: 0, wind_direction_deg: 225 });
+      renderWith({ wind_speed_ms: 0, wind_direction_deg: 0 });
       const tile = await windTile();
       await waitFor(() => expect(tile).toHaveTextContent('0 km/h'));
+      expect(tile).toHaveTextContent('0°');
       expect(tile).not.toHaveTextContent('N/A km/h');
     });
 
-    it('shows N/A when the observation has no wind speed', async () => {
+    it('shows a gap, neither a number nor a direction, when the observation has no wind', async () => {
       renderWith({});
       const tile = await windTile();
-      await waitFor(() => expect(tile).toHaveTextContent('N/A km/h'));
+      await waitFor(() => expect(tile).toHaveTextContent('—'));
+      expect(tile).not.toHaveTextContent(/km\/h|N|°/);
     });
   });
 
@@ -159,10 +161,11 @@ describe('WeatherWidget wind tile', () => {
       expect(tile).not.toHaveTextContent('N/A km/h');
     });
 
-    it('shows N/A when the observation has no wind speed', async () => {
+    it('shows a gap, neither a number nor a direction, when the observation has no wind', async () => {
       renderWith({});
       const tile = await windTile();
-      await waitFor(() => expect(tile).toHaveTextContent('N/A km/h'));
+      await waitFor(() => expect(tile).toHaveTextContent('—'));
+      expect(tile).not.toHaveTextContent(/km\/h|N|°/);
     });
   });
 });

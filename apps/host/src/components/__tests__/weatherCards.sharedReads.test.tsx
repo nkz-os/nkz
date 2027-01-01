@@ -413,7 +413,8 @@ describe('the lights of the agronomic panel', () => {
     await withParcel(httpError(500), { wind_speed_ms: 1, delta_t: 5, precip_mm: 9, eto_mm: 1 });
     expect(screen.getAllByText(`${C}weather_not_read`)).toHaveLength(3);
     expect(coloured()).toBe(0);
-    expect(screen.queryByText(/ mm$/)).toBeNull();
+    // A balance carries its sign; the millimetres without one are the forecast's.
+    expect(screen.queryByText(/^[+-][\d.]+ mm$/)).toBeNull();
   });
 
   it('say they are being calculated until the service answers', async () => {
@@ -450,7 +451,8 @@ describe('the lights of the agronomic panel', () => {
     await withParcel({ weather_status: 'ok', closed_days_status: 'unavailable', semaphores: { ...judged, irrigation: 'unknown' }, metrics: { ...metrics, water_balance: null } });
     expect(screen.getAllByText(`${C}weather_not_read`)).toHaveLength(1);
     expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
-    expect(screen.queryByText(/ mm$/)).toBeNull();
+    // A balance carries its sign; the millimetres without one are the forecast's.
+    expect(screen.queryByText(/^[+-][\d.]+ mm$/)).toBeNull();
   });
 
   it('say there is no data yet when there is none', async () => {
@@ -550,5 +552,33 @@ describe('the forecast of a day without temperatures', () => {
     await screen.findByText('weather.forecast_5_days');
     expect(screen.queryByText('0°')).toBeNull();
     expect(screen.queryAllByText('N/A°')).toHaveLength(0);
+  });
+});
+
+describe('the rain of the forecast', () => {
+  const forecastOf = async (rain: Record<string, unknown>) => {
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    answers[parcelUrl] = () => ({ observations: [{ ...row, ...rain }] });
+    page();
+    await screen.findByText('weather.forecast_5_days');
+  };
+
+  it('is the probability and the millimetres the service gives', async () => {
+    await forecastOf({ precip_mm: 3, precip_probability: 94 });
+    expect(screen.getByText(/94%/)).toBeTruthy();
+    expect(screen.getByText('3.0 mm')).toBeTruthy();
+  });
+
+  it('has no probability, nor a clear sky, when the service gives none', async () => {
+    await forecastOf({ precip_mm: null, precip_probability: null });
+    expect(screen.queryByText(/💧/)).toBeNull();
+    expect(screen.queryByText(/Despejado|Lluvia/)).toBeNull();
+  });
+
+  it('is not asked for a municipality, which has none, and says so', async () => {
+    answers[LATEST] = () => ({ observations: [row] });
+    page({ municipalityCode: '00001' });
+    expect(await screen.findByText(/weather\.forecast_needs_parcel/)).toBeTruthy();
+    expect(asked(SERIES)).toBe(0);
   });
 });

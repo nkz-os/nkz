@@ -780,7 +780,8 @@
     "under_canopy": "Under canopy (solar panel)"
   },
   "weather": {
-    "forecast_unavailable": "Forecast not available. The data is loading in the background.",
+    "forecast_unavailable": "Forecast not available.",
+    "forecast_needs_parcel": "The forecast is made for a parcel.",
     "alert_category_default": "Weather",
     "page_title": "Weather Information",
     "page_subtitle": "Weather data for your farm",

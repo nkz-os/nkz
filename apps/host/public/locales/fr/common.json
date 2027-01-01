@@ -834,7 +834,8 @@
     "under_canopy": "Sous couvert (panneau solaire)"
   },
   "weather": {
-    "forecast_unavailable": "Prévision indisponible. Les données se chargent en arrière-plan.",
+    "forecast_unavailable": "Prévision indisponible.",
+    "forecast_needs_parcel": "La prévision est calculée pour une parcelle.",
     "alert_category_default": "Météorologique",
     "page_title": "Informations météorologiques",
     "page_subtitle": "Données météorologiques pour votre exploitation",

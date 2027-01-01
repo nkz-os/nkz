@@ -834,7 +834,8 @@
     "under_canopy": "Sob copado (painel solar)"
   },
   "weather": {
-    "forecast_unavailable": "Previsão não disponível. Os dados estão a carregar em segundo plano.",
+    "forecast_unavailable": "Previsão não disponível.",
+    "forecast_needs_parcel": "A previsão é calculada para uma parcela.",
     "alert_category_default": "Meteorológica",
     "page_title": "Informação meteorológica",
     "page_subtitle": "Dados meteorológicos para a sua exploração",

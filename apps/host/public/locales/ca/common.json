@@ -834,7 +834,8 @@
     "under_canopy": "Sota la capçada (panell solar)"
   },
   "weather": {
-    "forecast_unavailable": "Previsió no disponible. Les dades s'estan carregant en segon pla.",
+    "forecast_unavailable": "Previsió no disponible.",
+    "forecast_needs_parcel": "La previsió es calcula per a una parcel·la.",
     "alert_category_default": "Meteorològica",
     "page_title": "Informació meteorològica",
     "page_subtitle": "Dades meteorològiques per a la teva explotació",

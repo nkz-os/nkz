@@ -91,20 +91,6 @@ export function readLatestObservations(query: PlaceQuery): Promise<WeatherRead> 
   }));
 }
 
-export interface ObservationsQuery extends PlaceQuery {
-  startDate?: string;
-  endDate?: string;
-  limit?: number;
-}
-
-export function readObservations(query: ObservationsQuery): Promise<WeatherRead> {
-  if (!query.municipalityCode) return Promise.resolve({ state: 'empty', since: null, body: null });
-  return read('/api/weather/observations', clean({
-    municipality_code: query.municipalityCode, source: query.source, data_type: query.dataType,
-    start_date: query.startDate, end_date: query.endDate, limit: query.limit,
-  }));
-}
-
 export interface ParcelWeatherBody {
   parcel_id?: string;
   municipality_code?: string;

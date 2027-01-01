@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { WeatherWidget } from '../WeatherWidget';
-import { forecastDay } from '@/utils/forecastDay';
+import { forecastDay } from '@/utils/dailyForecast';
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock('@/services/api', () => ({
