@@ -898,7 +898,7 @@
         "no_wind": "Non calculé : vent manquant",
         "old_reading": "Non calculé : la donnée météo est ancienne",
         "no_rain": "Non calculé : pluie manquante",
-        "no_gusts": "Pas de données de rafales",
+        "no_gusts": "Pas de données sur les rafales prévues aujourd'hui",
         "no_temperature_humidity": "Non calculé : température ou humidité manquante",
         "incomplete_days": "Non calculé : pluie ou ET₀ manquante pour un des jours",
         "no_soil_moisture": "Non calculé : humidité du sol manquante",

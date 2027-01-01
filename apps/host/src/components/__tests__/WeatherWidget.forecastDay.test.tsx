@@ -38,4 +38,10 @@ describe('the day of a forecast', () => {
     expect(forecastDay('soon')).toBeNull();
     expect(forecastDay(null)).toBeNull();
   });
+
+  it('tells the two forms the service writes apart: a day of a parcel, and the moment of a station', () => {
+    process.env.TZ = 'Atlantic/Azores';
+    expect(forecastDay('2027-01-02')).toBe('2027-01-02');
+    expect(forecastDay('2027-01-02T00:30:00+00:00')).toBe('2027-01-01');
+  });
 });

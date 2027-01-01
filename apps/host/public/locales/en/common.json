@@ -844,7 +844,7 @@
         "no_wind": "Not calculated: wind missing",
         "old_reading": "Not calculated: the weather reading is old",
         "no_rain": "Not calculated: rain missing",
-        "no_gusts": "No gust data",
+        "no_gusts": "No data on gusts expected today",
         "no_temperature_humidity": "Not calculated: temperature or humidity missing",
         "incomplete_days": "Not calculated: rain or ET₀ missing for some day",
         "no_soil_moisture": "Not calculated: soil moisture missing",

@@ -898,7 +898,7 @@
         "no_wind": "Sem calcular: falta o vento",
         "old_reading": "Sem calcular: o dado do tempo é antigo",
         "no_rain": "Sem calcular: falta a chuva",
-        "no_gusts": "Sem dados de rajadas",
+        "no_gusts": "Sem dados de rajadas previstas para hoje",
         "no_temperature_humidity": "Sem calcular: falta a temperatura ou a humidade",
         "incomplete_days": "Sem calcular: falta a chuva ou a ET₀ de algum dia",
         "no_soil_moisture": "Sem calcular: falta a humidade do solo",
