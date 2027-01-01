@@ -10,11 +10,12 @@ table is no longer read.
 from common.tenant_constants import SHARED_TENANT
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
+from psycopg2 import OperationalError
 from psycopg2.extras import RealDictCursor
 
 from app.auth import require_auth_optional
@@ -55,6 +56,34 @@ _WEATHER_ENTITY_TYPES = (
     "https://saref.etsi.org/saref4agri/WeatherObserved",
 )
 
+# These routes name no device, so without a start the whole weather history of the
+# tenant is read, compressed chunks included. A station reports every hour: one silent
+# for a week has no current weather to show. The window start is returned as ``since``.
+RECENT_DAYS = 7
+STATEMENT_TIMEOUT_MS = 8000     # well under the 30 s the gateway waits
+RETRY_AFTER_S = 30
+
+
+def _recent_start(end_date: Optional[str] = None) -> str:
+    """Start of the default window: RECENT_DAYS before the end asked for, or before now."""
+    end = datetime.now(timezone.utc)
+    if end_date:
+        try:
+            end = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+        except ValueError:
+            pass        # the database refuses it, as before
+    return (end - timedelta(days=RECENT_DAYS)).isoformat()
+
+
+def _unavailable(exc: Exception) -> JSONResponse:
+    """Database out of reach or statement cancelled: never an empty list."""
+    logger.error("Weather observations unavailable: %s", type(exc).__name__)
+    return JSONResponse(
+        {"error": "Weather observations temporarily unavailable"},
+        status_code=503,
+        headers={"Retry-After": str(RETRY_AFTER_S)},
+    )
+
 
 def _fetch_from_telemetry_events(
     tenant_id: str,
@@ -72,7 +101,8 @@ def _fetch_from_telemetry_events(
     (ParcelWeatherEngine path). Absent measurements are omitted, never zeroed.
     Raises on database errors so callers can answer 500 instead of an empty list.
     """
-    with get_db_connection(tenant_id) as conn:
+    conn = get_db_connection(tenant_id, STATEMENT_TIMEOUT_MS)
+    try:
         cur = conn.cursor(cursor_factory=RealDictCursor)
 
         # Build the base WHERE clause
@@ -135,6 +165,8 @@ def _fetch_from_telemetry_events(
 
         cur.execute(query, params)
         rows = cur.fetchall()
+        if latest_only:     # callers show the first station: the freshest one
+            rows = sorted(rows, key=lambda row: row["observed_at"], reverse=True)
         cur.close()
 
         # Map telemetry measurement keys → weather_observations column names
@@ -179,6 +211,8 @@ def _fetch_from_telemetry_events(
             observations.append(obs)
 
         return observations
+    finally:
+        conn.close()
 
 
 @router.get("/observations/latest")
@@ -191,9 +225,11 @@ def get_latest_weather_observations(
     """Get latest weather observations for tenant locations.
 
     Source: telemetry_events WeatherObserved (parcel virtual stations).
+    Freshest station first. Stations silent since ``since`` are not listed.
     """
     if not tenant_id:
         tenant_id = SHARED_TENANT
+    since = _recent_start()
 
     try:
         observations = _fetch_from_telemetry_events(
@@ -201,9 +237,12 @@ def get_latest_weather_observations(
             municipality_code=municipality_code,
             source=source,
             data_type=data_type,
+            start_date=since,
             latest_only=True,
         )
-        return {"observations": observations}
+        return {"observations": observations, "since": since}
+    except OperationalError as e:
+        return _unavailable(e)
     except Exception as e:
         logger.error(f"Error getting latest weather observations: {e}")
         return JSONResponse({"error": "Database error"}, status_code=500)
@@ -222,6 +261,7 @@ def get_weather_observations(
     """Get weather observations with optional filters.
 
     Source: telemetry_events WeatherObserved (parcel virtual stations).
+    Without ``start_date`` only the last RECENT_DAYS are read; ``since`` tells the start used.
     """
     if not tenant_id:
         tenant_id = SHARED_TENANT
@@ -234,6 +274,8 @@ def get_weather_observations(
         limit = min(limit, 250) if limit <= 100 else limit
     if data_type == "FORECAST" and limit == 100:
         limit = 250
+    if not start_date:
+        start_date = _recent_start(end_date)
 
     try:
         observations = _fetch_from_telemetry_events(
@@ -248,7 +290,10 @@ def get_weather_observations(
         return {
             "observations": observations,
             "count": len(observations),
+            "since": start_date,
         }
+    except OperationalError as e:
+        return _unavailable(e)
     except Exception as e:
         logger.error(f"Error getting weather observations: {e}")
         return JSONResponse({"error": "Database error"}, status_code=500)
