@@ -219,11 +219,11 @@ def test_release_while_a_placement_holds_the_sensor_is_409_and_writes_nothing(mo
         before = copy.deepcopy(st.declared_sensors)
         w.locks.held.add(w.locks.key())
         with pytest.raises(dataloggers.ApiError) as exc:
-            link_confirm.release_device(TENANT, urn, "u1")
+            link_confirm.device_removed(TENANT, urn, "u1")
         assert (exc.value.status, exc.value.message) == (409, "placement_in_progress")
         assert st.declared_sensors == before
         w.locks.held.clear()
-        assert link_confirm.release_device(TENANT, urn, "u1") == DL
+        assert link_confirm.device_removed(TENANT, urn, "u1") == DL
         assert w.locks.held == set()
     assert st.declared_sensors[(DL, SENSOR)]["state"] == "pending"
 

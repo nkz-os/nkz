@@ -37,6 +37,7 @@ class FakeState:
         self.devices = []
         self.profiles = {}
         self.profile_history = []  # rows of sensor_profile_history, in order
+        self.catalogue = {}  # external_id -> row of the `sensors` catalogue ({"profile_code": ...})
         self.log = _Log(self)
         self.suspended = set()
         self.missing_clients = set()
@@ -268,6 +269,17 @@ class _Cursor:
                 if "RETURNING" in sql:
                     self._rows = [{c.strip(): row.get(c.strip())
                                    for c in sql.split(" RETURNING ")[1].split(",")}]
+        elif sql.startswith("DELETE FROM sensor_profiles WHERE tenant_id = %s AND instance_device_urn = %s"):
+            tenant, instance_urn = params  # every instance profile of that Device
+            codes = [c for c, r in self.conn.state.profiles.items()
+                     if r.get("tenant_id") == tenant and r.get("instance_device_urn") == instance_urn]
+            for c in codes:
+                del self.conn.state.profiles[c]
+            self._rowcount = len(codes)
+        elif sql.startswith("DELETE FROM sensors WHERE tenant_id = %s AND external_id = %s"):
+            tenant, ext = params
+            self._rowcount = 1 if self.conn.state.catalogue.pop(ext, None) is not None else 0
+            self.conn.state.log.append(("catalogue", "delete", ext, self._rowcount))
         elif sql.startswith("DELETE FROM sensor_profiles"):
             code, tenant, instance_urn = params  # only an instance profile of that Device
             row = self.conn.state.profiles.get(code)
@@ -516,9 +528,12 @@ class _Cursor:
                 row.update(state="connected", external_id=ext, device_urn=urn)
                 self._rowcount = 1
         elif sql.startswith("UPDATE iot_datalogger_declared_sensors SET state = 'pending'"):
-            dl, tenant, uid = params
+            dl, tenant, uid, *on_device = params   # `_forget_device` adds "AND device_urn = %s"
             row = w["declared_sensors"][(str(dl), uid)]
             assert row["tenant_id"] == tenant
+            if on_device and row.get("device_urn") != on_device[0]:
+                self._rowcount = 0
+                return
             row.update(state="pending", external_id=None, device_urn=None, profile_code=None)
             if "device_update_pending = false" in sql:
                 row["device_update_pending"] = False
@@ -1051,6 +1066,7 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
 
     import blueprints.notifications as notifications
     import deployments
+    import link_confirm  # its device deletion writes in one transaction of its own
     import notification_handler
     import registration_subscriptions
 
@@ -1103,6 +1119,8 @@ def wired(state, monkeypatch=None, host="mqtt.example.org", port="8883"):
          ExitStack() as more:
         # A second stack: Python caps statically nested blocks at 20.
         more.enter_context(patch.object(notifications, "ensure_device_measurement_subscriptions", bridge))
+        more.enter_context(patch.object(deployments, "close_open_on", lambda cur, tenant, urn, actor, reason: None))
+        more.enter_context(patch.object(link_confirm, "get_db_connection_with_tenant", db))
         more.enter_context(patch.object(registration_subscriptions, "ensure_device_registration", registration))
         more.enter_context(patch.object(notification_handler, "_handle_agrisensor", sensor_row))
         yield SimpleNamespace(orion=orion, dynsec=dyn, iota=iota, state=state)

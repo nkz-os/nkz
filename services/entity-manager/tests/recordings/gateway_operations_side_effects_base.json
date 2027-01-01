@@ -113,6 +113,16 @@
    "orion",
    "delete",
    "urn:ngsi-ld:Device:tenant-a:S1"
+  ],
+  [
+   "catalogue",
+   "delete",
+   "S1",
+   0
+  ],
+  [
+   "sql",
+   "commit"
   ]
  ],
  "enable:fail": [

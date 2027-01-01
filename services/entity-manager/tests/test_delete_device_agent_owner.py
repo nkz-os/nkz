@@ -33,6 +33,7 @@ def test_the_registered_entity_keeps_its_agent_device_when_its_namesake_is_delet
     st = _state()
     sensor = seed_device(st, DL, "S1")            # registered: link row + agent device
     _agent_device(st, "S1", sensor)
+    st.catalogue["S1"] = {"profile_code": "p"}    # the Device's catalogue row
     with wired(st) as w:
         w.orion.entities[sensor] = {"id": sensor}
         w.orion.entities[MACHINE] = {"id": MACHINE}  # same externalId, created elsewhere
@@ -44,12 +45,14 @@ def test_the_registered_entity_keeps_its_agent_device_when_its_namesake_is_delet
     assert MACHINE not in w.orion.entities and sensor in w.orion.entities
     assert [d["device_urn"] for d in st.devices] == [sensor]
     assert any("belongs to another entity" in m for m in caplog.messages)
+    assert st.catalogue == {"S1": {"profile_code": "p"}}
 
 
 def test_the_entity_s_own_agent_device_is_read_then_deleted():
     st = _state()
     sensor = seed_device(st, DL, "S1")
     _agent_device(st, "S1", sensor)
+    st.catalogue["S1"] = {"profile_code": "p"}
     with wired(st) as w:
         w.orion.entities[sensor] = {"id": sensor}
         r = client().delete(f"/api/sensors/devices/{sensor}", headers=AUTH)
@@ -57,6 +60,7 @@ def test_the_entity_s_own_agent_device_is_read_then_deleted():
     assert "S1" not in st.iota_devices and sensor not in w.orion.entities
     gets = st.log.index(("iota", "get", "S1"))
     assert st.log.index(("iota", "delete", "S1")) > gets
+    assert st.catalogue == {} and ("catalogue", "delete", "S1", 1) in st.log   # its catalogue row went with it
 
 
 def test_a_machine_with_no_agent_device_is_deleted_without_an_agent_delete():

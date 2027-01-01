@@ -51,7 +51,7 @@ import logging
 import re
 import secrets
 import unicodedata
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import Optional
 
 import psycopg2
@@ -390,67 +390,67 @@ def _changed_during_placement() -> ApiError:
     return ApiError(409, "Datalogger link changed during placement", "link")
 
 
-# -- a Device that was deleted or unlinked ---------------------------------
+# -- a Device that was deleted ----------------------------------------------
 
-def release_device(tenant: str, device_urn: str, user: str) -> Optional[str]:
-    """Return the declared sensor placed on `device_urn` to `pending`; its datalogger id, or None.
+def device_removed(tenant: str, device_urn: str, user: str) -> Optional[str]:
+    """The PostgreSQL rows of a Device the broker and the IoT Agent no longer hold, then its logger.
 
-    For a Device that is gone (deleted, or no longer linked): the sensor can be placed again with new
-    ids. Only the placement is cleared (`state`, `device_urn`, `external_id`, `profile_code`) and the
-    sensor's instance profile row is deleted (the Device's deletion leaves it); the declaration, the
-    outputs, the history of profile mappings and the routed outputs stay. None, with one read and no
-    lock, when no declared sensor points at the Device.
+    Called after the Device's entity and agent device were deleted. One transaction
+    (`_forget_device`) removes what the platform keeps for it: its open deployment is closed (kept as
+    history), the declared sensors placed on it go back to `pending` (placeable again with new ids),
+    its row in the `sensors` catalogue is deleted (a Device's only: a ManufacturingMachine of the same
+    external id never writes that row), and then its instance profile (the catalogue row references it,
+    so the row goes first). The history of profile mappings, the closed deployments and
+    their change log stay. Every statement is a no-op when there is nothing left to do, so a call that
+    failed is finished by the same call again.
 
-    The placement lock of the sensor is taken without waiting, as `confirm_sensor` takes it: when a
-    placement or an output change of the same sensor is running this is 409 `placement_in_progress`
-    having written nothing, and the same call can be repeated.
+    The placement lock of each of its declared sensors is taken before, without waiting, as
+    `confirm_sensor` takes it: when a placement or an output change of the same sensor is running this
+    is 409 `placement_in_progress` having written nothing, and the same call can be repeated.
+
+    Returns the datalogger id a sensor was released from (None when there was none). After the commit
+    the routing document is rebuilt for each such logger in `platform` state; a failing rebuild raises
+    its ApiError (5xx, step `routing`) and leaves the rest in place: `activate` builds the document.
     """
+    external_id = dataloggers.parse_device_urn(tenant, device_urn)
     found = dataloggers.declared_sensors_on_device(tenant, device_urn)
-    released = None
-    for dl_id, sensor_uid in found:
-        with _placement_lock(tenant, dl_id, sensor_uid):
-            if _release_locked(tenant, dl_id, sensor_uid, device_urn):
-                logger.info("sensor released: datalogger=%s sensor=%s device=%s by=%s",
-                            dl_id, sensor_uid, device_urn, user)
-                released = released or dl_id
-    return released
+    with ExitStack() as locks:
+        for dl_id, sensor_uid in found:
+            locks.enter_context(_placement_lock(tenant, dl_id, sensor_uid))
+        closed, released = _forget_device(tenant, device_urn, external_id, found, user)
+    if closed is not None:
+        logger.info("deployment closed tenant=%s device=%s id=%s", tenant, device_urn, closed["id"])
+    for dl_id, sensor_uid in released:
+        logger.info("sensor released: datalogger=%s sensor=%s device=%s by=%s", dl_id, sensor_uid, device_urn, user)
+    loggers = list(dict.fromkeys(dl_id for dl_id, _ in released))
+    for dl_id in loggers:
+        link_routing.rebuild_if_platform(tenant, dl_id, user)
+    return loggers[0] if loggers else None
 
 
 @dataloggers.in_step("db", "Database error")
-def _release_locked(tenant: str, dl_id: str, sensor_uid: str, device_urn: str) -> bool:
-    """One transaction: the sensor row (read again under its lock), then its instance profile."""
+def _forget_device(tenant: str, device_urn: str, external_id: str, found: list, user: str) -> tuple:
+    """One transaction: (the deployment closed or None, [(datalogger id, sensor uid) released])."""
     with get_db_connection_with_tenant(tenant) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        cur.execute("SELECT sensor_uid, device_urn, profile_code FROM iot_datalogger_declared_sensors "
-                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s AND device_urn = %s "
-                    "FOR UPDATE", (dl_id, tenant, sensor_uid, device_urn))
-        row = next((r for r in cur.fetchall()
-                    if r["sensor_uid"] == sensor_uid and r["device_urn"] == device_urn), None)
-        if row is None:
-            conn.rollback()
-            return False
-        cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'pending', device_urn = NULL, "
-                    "external_id = NULL, profile_code = NULL, device_update_pending = false "
-                    "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s",
-                    (dl_id, tenant, sensor_uid))
-        if row["profile_code"]:
-            cur.execute("DELETE FROM sensor_profiles WHERE code = %s AND tenant_id = %s "
-                        "AND instance_device_urn = %s", (row["profile_code"], tenant, device_urn))
+        closed = deployments.close_open_on(cur, tenant, device_urn, user, "device deleted")
+        released = []
+        for dl_id, sensor_uid in found:
+            cur.execute("UPDATE iot_datalogger_declared_sensors SET state = 'pending', device_urn = NULL, "
+                        "external_id = NULL, profile_code = NULL, device_update_pending = false "
+                        "WHERE datalogger_id = %s AND tenant_id = %s AND sensor_uid = %s AND device_urn = %s",
+                        (dl_id, tenant, sensor_uid, device_urn))
+            if cur.rowcount:
+                released.append((dl_id, sensor_uid))
+        # The catalogue row is a projection of the Device (only Devices and legacy AgriSensors write it, never
+        # a ManufacturingMachine) and references its profile: it goes first.
+        if dataloggers.is_device_type(device_urn):
+            cur.execute("DELETE FROM sensors WHERE tenant_id = %s AND external_id = %s", (tenant, external_id))
+        # By the Device, not by a sensor's profile code: an instance profile left without its sensor goes too.
+        cur.execute("DELETE FROM sensor_profiles WHERE tenant_id = %s AND instance_device_urn = %s",
+                    (tenant, device_urn))
         conn.commit()
-    return True
-
-
-def device_removed(tenant: str, device_urn: str, user: str) -> Optional[str]:
-    """After a Device was deleted or unlinked: release its sensor, then tell its logger.
-
-    Returns the datalogger id the sensor was released from, None when there was none. The routing
-    document is rebuilt only for a logger in `platform` state; a failing rebuild raises its ApiError
-    (5xx, step `routing`) and leaves the release in place: `activate` builds the document.
-    """
-    dl_id = release_device(tenant, device_urn, user)
-    if dl_id is not None:
-        link_routing.rebuild_if_platform(tenant, dl_id, user)
-    return dl_id
+    return closed, released
 
 
 # -- the two operations -----------------------------------------------------

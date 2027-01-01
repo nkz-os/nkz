@@ -322,34 +322,44 @@ def delete_deployment(tenant_id: str, deployment_id: str, actor: str = 'system')
             cur.close()
 
 
+def close_open_on(cur, tenant_id: str, device_urn: str, actor: str, reason: str) -> Optional[dict]:
+    """End the device's open deployment now, in the CALLER's transaction (no commit); None if none is open.
+
+    Takes the device's transaction lock first, as every deployment write does.
+    """
+    reason = _require_reason(reason)
+    now = datetime.now(timezone.utc)
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",
+                (f"{tenant_id}|{device_urn}",))
+    cur.execute(f"{_SELECT} WHERE tenant_id = %s AND device_urn = %s "
+                "AND upper_inf(valid) FOR UPDATE", (tenant_id, device_urn))
+    row = cur.fetchone()
+    if row is None:
+        return None
+    before = _to_dict(row)
+    # The range needs upper > lower; the clock can equal the start in tests.
+    end = max(now, before['valid_from'] + timedelta(microseconds=1))
+    cur.execute("UPDATE device_deployments SET valid = tstzrange(lower(valid), %s, '[)') "
+                "WHERE id = %s AND tenant_id = %s", (end, before['id'], tenant_id))
+    after = _fetch(cur, tenant_id, before['id'])
+    _log_change(cur, tenant_id, before['id'], actor, reason, before, after)
+    _enqueue_recompute(cur, tenant_id, device_urn, before['id'], end, None, actor, reason)
+    return after
+
+
 @dataloggers.in_step('db', 'Database error')
 def close_open_deployment(tenant_id: str, device_urn: str, actor: str, reason: str) -> Optional[dict]:
     """End the device's open deployment now, keeping it as history; None if none is open."""
-    reason = _require_reason(reason)
-    now = datetime.now(timezone.utc)
+    _require_reason(reason)
     with get_db_connection_with_tenant(tenant_id) as conn:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         try:
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",
-                        (f"{tenant_id}|{device_urn}",))
-            cur.execute(f"{_SELECT} WHERE tenant_id = %s AND device_urn = %s "
-                        "AND upper_inf(valid) FOR UPDATE", (tenant_id, device_urn))
-            row = cur.fetchone()
-            if row is None:
-                conn.commit()
-                return None
-            before = _to_dict(row)
-            # The range needs upper > lower; the clock can equal the start in tests.
-            end = max(now, before['valid_from'] + timedelta(microseconds=1))
-            cur.execute("UPDATE device_deployments SET valid = tstzrange(lower(valid), %s, '[)') "
-                        "WHERE id = %s AND tenant_id = %s", (end, before['id'], tenant_id))
-            after = _fetch(cur, tenant_id, before['id'])
-            _log_change(cur, tenant_id, before['id'], actor, reason, before, after)
-            _enqueue_recompute(cur, tenant_id, device_urn, before['id'], end, None, actor, reason)
+            after = close_open_on(cur, tenant_id, device_urn, actor, reason)
             conn.commit()
         finally:
             cur.close()
-    logger.info("deployment closed tenant=%s device=%s id=%s", tenant_id, device_urn, before['id'])
+    if after is not None:
+        logger.info("deployment closed tenant=%s device=%s id=%s", tenant_id, device_urn, after['id'])
     return after
 
 
