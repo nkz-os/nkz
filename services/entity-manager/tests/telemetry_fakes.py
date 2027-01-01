@@ -747,7 +747,10 @@ def fake_dynsec(state):
     client.run.side_effect = run
 
     def _maybe_fail(step, *a):
-        if state.fail.get(step):
+        mode = state.fail.get(step)
+        if mode == "once":  # the broker fails this call and is back for the next
+            state.fail.pop(step)
+        if mode:
             raise _DynsecError(step, "boom")
 
     def create_account(c, name, password):

@@ -69,7 +69,7 @@ def test_register_rolls_back_entity_when_iota_fails(agent, status):
 
 def test_register_rolls_back_iota_and_entity_when_acl_fails():
     st = _state()
-    st.fail["set_role_topics"] = True
+    st.fail["set_role_topics"] = "once"  # back for the undo's rebuild, which closes the topic
     with wired(st) as w:
         r = _register(client())
     assert r.status_code == 502
@@ -79,6 +79,18 @@ def test_register_rolls_back_iota_and_entity_when_acl_fails():
     assert _subsequence(st.log, [("db", "link"), ("db", "unlink"), ("iota", "delete", "S1"),
                                  ("orion", "delete")])
     assert not any(e[0] == "bridge" for e in st.log)
+
+
+def test_an_acl_that_cannot_be_rebuilt_by_the_undo_either_leaves_the_device_and_the_entity():
+    """The topic may be open (the broker answer may be what was lost): the device and the entity stay,
+    a sensor the DELETE route removes; the link row goes."""
+    st = _state()
+    st.fail["set_role_topics"] = True
+    with wired(st) as w:
+        r = _register(client())
+    assert r.status_code == 502 and r.get_json()["step"] == "acl"
+    assert st.devices == [] and f"urn:ngsi-ld:Device:{TENANT}:S1" in w.orion.entities
+    assert not any(e[:2] == ("iota", "delete") for e in st.log)
 
 
 @pytest.mark.parametrize("ext", ["a/b", "a+b", "a#b", "a:b", "a b", "x" * 65, "ñ"])

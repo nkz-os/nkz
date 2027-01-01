@@ -81,21 +81,31 @@ def in_step(step: str, message: str = 'Operation failed'):
 
 
 class UndoStack:
-    """Compensations for completed steps; `unwind` runs them in reverse, never raising."""
+    """Compensations for completed steps; `unwind` runs them in reverse, never raising.
 
-    def __init__(self):
+    A step pushed with `barrier=True` is one the earlier steps' compensations depend on: when it
+    fails, they are not run (left in place, named in the log with `context`)."""
+
+    def __init__(self, context: str = ''):
         self._steps: List[tuple] = []
+        self._context = context
 
-    def push(self, name: str, fn: Callable[[], object]) -> None:
-        self._steps.append((name, fn))
+    def push(self, name: str, fn: Callable[[], object], barrier: bool = False) -> None:
+        self._steps.append((name, fn, barrier))
 
     def unwind(self) -> None:
         while self._steps:
-            name, fn = self._steps.pop()
+            name, fn, barrier = self._steps.pop()
             try:
                 fn()
             except Exception as exc:  # compensation must continue past a failure
-                logger.critical("compensation failed: step=%s error=%s", name, type(exc).__name__)
+                logger.critical("compensation failed: step=%s error=%s %s", name, type(exc).__name__,
+                                self._context)
+                if barrier:
+                    left = [step[0] for step in reversed(self._steps)]
+                    self._steps.clear()
+                    logger.critical("compensation stopped after step=%s; left in place: %s %s", name,
+                                    ', '.join(left) or 'nothing', self._context)
 
 
 def _run_undo(fn: Callable[[], object], name: str) -> None:
@@ -908,6 +918,7 @@ def undo_link(tenant: str, urn: str) -> None:
 
     Unlike a user delete, the row must go even if the broker is down (the request is
     being abandoned); the next reconcile of that datalogger rebuilds the role from the rows.
+    Raises when the ACL was not rebuilt: the sensor's topic may still be open.
     """
     link = device_link(tenant, urn)
     unlink_device(tenant, urn)
@@ -917,6 +928,7 @@ def undo_link(tenant: str, urn: str) -> None:
         except ApiError:
             logger.critical("INCONSISTENCY: ACL of datalogger %s not rebuilt after undoing %s; "
                             "reconcile it", link['datalogger_id'], urn)
+            raise
 
 
 # Moving devices to the IoT Agent, and new devices born on it: one gate for both

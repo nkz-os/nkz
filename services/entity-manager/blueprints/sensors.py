@@ -712,7 +712,7 @@ def _register_core(tenant: str, data: dict) -> tuple:
         # Before the first write: the Device's creation must find its subscription in place.
         _ensure_registration_subscription(tenant_id)
 
-    undo = dataloggers.UndoStack()
+    undo = dataloggers.UndoStack(context=f'tenant={tenant_id} device={external_id}')
     try:
         # Opened before the entity so the Orion body already carries deploymentId; its
         # undo goes on the stack at once, so any later failure removes it (last).
@@ -742,15 +742,18 @@ def _register_core(tenant: str, data: dict) -> tuple:
         dataloggers.provision_iota_device(tenant_id, apikey, external_id, orion_entity_id,
                                           sdm_entity_type, measurements, profile_code, state=birth)
         # Created or adopted, the device is ours: it names the entity this request created (201),
-        # under our apikey, with no link. Picked by our apikey (a twin under another key is never
-        # it) and removed before the entity (undo runs in reverse): left behind, its next
-        # measurement would write the entity back and the retry would find it taken.
+        # under our apikey; adopted only with no link. Picked by our apikey (a twin under another
+        # key is never it) and removed before the entity (undo runs in reverse): left behind, its
+        # next measurement would write the entity back and the retry would find it taken.
         undo.push('iota_device', lambda: dataloggers.delete_iota_device(tenant_id, external_id,
                                                                         apikey=apikey))
 
         dataloggers.link_device(tenant_id, datalogger['id'], orion_entity_id, external_id,
                                 state=birth)
-        undo.push('link', lambda: dataloggers.undo_link(tenant_id, orion_entity_id))
+        # A barrier: until the link row is gone and the ACL rebuilt, the sensor's topic may be open,
+        # so the device and the entity stay (removing the device lets its next measurement
+        # auto-provision another one; removing the entity lets the device write it back).
+        undo.push('link', lambda: dataloggers.undo_link(tenant_id, orion_entity_id), barrier=True)
 
         acl = dataloggers.reconcile_datalogger_acl(tenant_id, datalogger['id'])
 

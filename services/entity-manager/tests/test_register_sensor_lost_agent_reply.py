@@ -570,8 +570,8 @@ def test_the_undo_removes_the_agent_device_before_the_entity(path):
 
 @pytest.mark.parametrize("path", ["created", "adopted"])
 def test_a_failure_after_the_acl_closes_the_topic_before_removing_the_device_and_then_the_entity(path):
-    """The broker stops the sensor's messages first (the ACL rebuilt without its topic), so nothing can
-    reach an agent device about to go, nor auto-provision a new one once it is gone."""
+    """The broker stops the sensor's messages first (the ACL rebuilt without its topic), so no new
+    message reaches an agent device about to go, nor auto-provisions one once it is gone."""
     st = _state()
     if path == "adopted":
         _adoptable(st)
@@ -582,3 +582,38 @@ def test_a_failure_after_the_acl_closes_the_topic_before_removing_the_device_and
     steps = [e[:2] for e in st.log if e[:2] in (("dynsec", "set_role_topics"), ("iota", "delete"), ("orion", "delete"))]
     assert steps[-3:] == [("dynsec", "set_role_topics"), ("iota", "delete"), ("orion", "delete")]
     assert st.role_topics.get("dl_aaaaaaaaaaaaaaaa", set()) == set()
+
+
+# --- a link undo that does not finish leaves the device and the entity, and says so -----------------
+
+def _second_call_fails(real):
+    calls = []
+
+    def fn(*a, **kw):
+        calls.append(1)
+        if len(calls) > 1:
+            raise dataloggers.ApiError(502, "Broker error", "acl")
+        return real(*a, **kw)
+    return fn
+
+
+@pytest.mark.parametrize("path", ["created", "adopted"])
+@pytest.mark.parametrize("broken", ["acl rebuild", "unlink"])
+def test_a_link_undo_that_fails_stops_the_undo_and_says_so_with_ids(path, broken, caplog):
+    """The topic may still be open: removing the agent device would let the next measurement
+    auto-provision one (entity without the tenant, the id taken for good); removing the entity would
+    let it be written back. Both stay, a working sensor the DELETE route removes, and the log names it."""
+    st = _state()
+    if path == "adopted":
+        _adoptable(st)
+    st.fail["bridge"] = True
+    target = ("reconcile_datalogger_acl", _second_call_fails(dataloggers.reconcile_datalogger_acl)) \
+        if broken == "acl rebuild" else \
+        ("unlink_device", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("database down")))
+    with wired(st) as w, patch.object(dataloggers, target[0], target[1]):
+        r = _register(client())
+    assert r.status_code >= 500
+    assert not _calls(st, "delete") and "S1" in st.iota_devices and URN in w.orion.entities
+    stopped = [rec for rec in caplog.records if "compensation stopped" in rec.getMessage()]
+    assert stopped and f"tenant={TENANT}" in stopped[0].getMessage() and "device=S1" in stopped[0].getMessage()
+    assert "iota_device" in stopped[0].getMessage() and "orion_entity" in stopped[0].getMessage()
