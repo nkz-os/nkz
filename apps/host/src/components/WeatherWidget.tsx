@@ -63,8 +63,9 @@ const windSpeedKmh = (metresPerSecond?: number | null): number | null =>
 
 interface ForecastData {
   fecha: string;
-  t_maxima: number;
-  t_minima: number;
+  /** null: no temperature for that day, which is not 0 degrees. */
+  t_maxima: number | null;
+  t_minima: number | null;
   estado_cielo?: string;
   precipitacion_proba?: number;
 }
@@ -272,8 +273,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     setReading(NO_READING);
     try {
       const [history, forecastRead] = await Promise.all([
-        // The same request as the agronomic panel, so it is made once; the first row is the current reading.
-        reads.once(`weather:parcel:${pid}:HISTORY:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'HISTORY', limit: 72 })),
+        // The same request as the agronomic panel, so it is made once.
+        reads.once(`weather:parcel:${pid}:HISTORY:1`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'HISTORY', limit: 1 })),
         reads.once(`weather:parcel:${pid}:FORECAST:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'FORECAST', limit: 72 })),
       ]);
       if (isStale(request)) return;
@@ -344,8 +345,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           .map(([dateKey, dayData]) => {
             const dateOnly = new Date(dateKey + 'T00:00:00');
             const temps = dayData.temps.filter(t => t != null);
-            const tMax = temps.length > 0 ? Math.max(...temps) : 0;
-            const tMin = temps.length > 0 ? Math.min(...temps) : 0;
+            const tMax = temps.length > 0 ? Math.max(...temps) : null;
+            const tMin = temps.length > 0 ? Math.min(...temps) : null;
             const totalPrecip = dayData.precip.reduce((s, p) => s + p, 0);
             return {
               fecha: dateKey,
@@ -528,8 +529,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             return {
               fecha: dateKey,
               fechaDate: new Date(dateOnly.getFullYear(), dateOnly.getMonth(), dateOnly.getDate()),
-              t_maxima: t_maxima || 0,
-              t_minima: t_minima || 0,
+              t_maxima,
+              t_minima,
               estado_cielo: hasPrecip ? 'Lluvia' : 'Despejado',
               precipitacion_proba: hasPrecip ? Math.min(100, totalPrecip * 10) : 0,
             };
@@ -822,8 +823,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                         {formatDate(day.fecha, language, WEEKDAY_DAY)}
                       </p>
                       <div className="flex items-center justify-center gap-2 mb-2">
-                        <span className="text-lg font-bold text-nkz-text-primary">{day.t_maxima?.toFixed(0) || 'N/A'}°</span>
-                        <span className="text-sm text-nkz-muted">{day.t_minima?.toFixed(0) || 'N/A'}°</span>
+                        <span className="text-lg font-bold text-nkz-text-primary">{day.t_maxima != null ? `${day.t_maxima.toFixed(0)}°` : '—'}</span>
+                        <span className="text-sm text-nkz-muted">{day.t_minima != null ? `${day.t_minima.toFixed(0)}°` : '—'}</span>
                       </div>
                       <p className="text-xs text-nkz-text-secondary">{day.estado_cielo || 'Despejado'}</p>
                       {day.precipitacion_proba && day.precipitacion_proba > 0 && (

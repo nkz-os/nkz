@@ -889,8 +889,18 @@
         "irrigation_satisfied": "Sol avec suffisamment d'eau",
         "irrigation_alert": "Alerte - Déficit hydrique modéré",
         "irrigation_deficit": "Nécessite une irrigation urgente",
-        "unknown": "Aucune donnée",
-        "evaluating": "Évaluation des conditions"
+        "calculating": "Calcul en cours…",
+        "needs_parcel": "Il faut une parcelle pour le calculer",
+        "weather_not_read": "Non calculé : la météo n'a pas pu être lue",
+        "no_data_yet": "Pas encore de données",
+        "not_calculated": "Non calculé : données manquantes",
+        "no_wind": "Non calculé : vent manquant",
+        "no_rain": "Non calculé : pluie manquante",
+        "no_gusts": "Pas de données de rafales",
+        "no_temperature_humidity": "Non calculé : température ou humidité manquante",
+        "incomplete_days": "Non calculé : pluie ou ET₀ manquante pour un des jours",
+        "no_soil_moisture": "Non calculé : humidité du sol manquante",
+        "no_soil_limits": "Non calculé : données du sol de la parcelle manquantes"
       }
     },
     "change_parcel": "Changer de parcelle",
@@ -906,7 +916,6 @@
     "unavailable": "La météo n'a pas pu être consultée pour le moment.",
     "retry_in": "Réessayer dans {{seconds}} s",
     "reading_from": "Dernière donnée : {{date}}",
-    "history_unavailable": "L'historique n'a pas pu être consulté : le bilan d'irrigation peut manquer.",
     "search_municipality_button": "Rechercher une commune",
     "search_placeholder": "Rechercher une commune...",
     "api_key_not_configured": "Clé API AEMET non configurée. Configurez-la dans Paramètres > API externes",

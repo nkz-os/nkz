@@ -889,8 +889,18 @@
         "irrigation_satisfied": "Sòl amb aigua suficient",
         "irrigation_alert": "Alerta - Dèficit hídric moderat",
         "irrigation_deficit": "Necessita reg urgent",
-        "unknown": "Sense dades",
-        "evaluating": "Avaluar condicions"
+        "calculating": "Calculant…",
+        "needs_parcel": "Cal una parcel·la per calcular-ho",
+        "weather_not_read": "Sense calcular: no s'ha pogut llegir el temps",
+        "no_data_yet": "Encara no hi ha dades",
+        "not_calculated": "Sense calcular: falten dades",
+        "no_wind": "Sense calcular: falta el vent",
+        "no_rain": "Sense calcular: falta la pluja",
+        "no_gusts": "Sense dada de ratxes",
+        "no_temperature_humidity": "Sense calcular: falta la temperatura o la humitat",
+        "incomplete_days": "Sense calcular: falta la pluja o l'ET₀ d'algun dia",
+        "no_soil_moisture": "Sense calcular: falta la humitat del sòl",
+        "no_soil_limits": "Sense calcular: falten les dades de sòl de la parcel·la"
       }
     },
     "change_parcel": "Canviar parcel·la",
@@ -906,7 +916,6 @@
     "unavailable": "Ara no s'ha pogut consultar el temps.",
     "retry_in": "Torna-ho a provar d'aquí a {{seconds}} s",
     "reading_from": "Última dada: {{date}}",
-    "history_unavailable": "No s'ha pogut consultar l'històric: pot faltar el balanç de reg.",
     "search_municipality_button": "Cerca municipi",
     "search_placeholder": "Cerca un municipi...",
     "api_key_not_configured": "AEMET API key no configurada. Configura-la a Configuració > APIs Externes",

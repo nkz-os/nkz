@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout } from 'lucide-react';
-import api, { type AgroStatusResponse } from '@/services/api';
-import { logger } from '@/utils/logger';
+import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
+import { judgedWithoutGusts, unknownTextKey } from '@/components/weather/agroLights';
 import { safeFixed } from '@/utils/format';
 import { DATE_TIME, formatDate } from '@/utils/dateLocale';
 
@@ -63,9 +63,6 @@ const STATUS_KEY: Record<'spraying' | 'workability' | 'irrigation', Record<Semap
     no_data: 'no_data',
   },
 };
-const statusKey = (type: keyof typeof STATUS_KEY, value: Semaphore) =>
-  `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`;
-
 const badgeColor = (value: Semaphore) => {
   switch (value) {
     case 'optimal':
@@ -86,30 +83,20 @@ const badgeColor = (value: Semaphore) => {
 
 export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ parcelId }) => {
   const { t, i18n } = useTranslation();
-  const [status, setStatus] = useState<AgroStatusResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [read, setRead] = useState<AgroRead | null>(null);
 
   useEffect(() => {
-    if (!parcelId) return;
-    const load = async () => {
-      setLoading(true);
-      setError(false);
-      try {
-        const resp = await api.getParcelAgroStatus(parcelId);
-        setStatus(resp);
-      } catch (err: any) {
-        // The response body can carry internal detail: log it, never show it.
-        logger.error('Error loading parcel agro status:', err);
-        setError(true);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+    setRead(null);
+    if (!parcelId) return undefined;
+    // An answer for the parcel shown before is dropped.
+    let current = true;
+    readAgroStatus(parcelId).then((answer) => { if (current) setRead(answer); });
+    return () => { current = false; };
   }, [parcelId]);
 
-  if (loading) {
+  const status = read && read.state !== 'none' ? read.status : null;
+
+  if (!read && parcelId) {
     return (
       <div className="flex items-center gap-2 text-nkz-muted text-sm">
         <Loader2 className="w-4 h-4 animate-spin" />
@@ -118,7 +105,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
     );
   }
 
-  if (error) {
+  if (read?.state === 'failed' && !status) {
     return (
       <div className="flex items-center gap-2 text-sm text-nkz-danger-strong bg-nkz-danger-soft border border-nkz-danger/30 rounded px-3 py-2">
         <AlertCircle className="w-4 h-4" />
@@ -136,6 +123,10 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
   }
 
   const { semaphores, source_confidence, metrics } = status;
+
+  const statusKey = (type: keyof typeof STATUS_KEY, value: Semaphore) => (
+    value === 'unknown' ? unknownTextKey(type, status) : `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`
+  );
 
   const detailRow = (
     title: string,
@@ -188,7 +179,10 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           t(statusKey('spraying', semaphores.spraying)),
           <Wind className="w-5 h-5" />,
           badgeColor(semaphores.spraying),
-          metrics?.delta_t != null ? `ΔT: ${safeFixed(metrics.delta_t, 1)}°C` : undefined
+          [
+            metrics?.delta_t != null ? `ΔT: ${safeFixed(metrics.delta_t, 1)}°C` : null,
+            judgedWithoutGusts(status) ? t('weather.agro_panel.conditions.no_gusts') : null,
+          ].filter(Boolean).join(' · ') || undefined
         )}
 
         {detailRow(

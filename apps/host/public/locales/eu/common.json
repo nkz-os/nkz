@@ -807,7 +807,6 @@
     "unavailable": "Ezin izan da eguraldia orain kontsultatu.",
     "retry_in": "Saiatu berriro {{seconds}} s barru",
     "reading_from": "Azken datua: {{date}}",
-    "history_unavailable": "Ezin izan da historikoa kontsultatu: baliteke ureztatze-balantzea falta izatea.",
     "loading": "Kargatzen...",
     "forecast_5_days": "5 eguneko iragarpena",
     "precipitation_probability": "Prezipitazio-probabilitatea",
@@ -855,8 +854,18 @@
         "irrigation_satisfied": "Ura duen lurzorua",
         "irrigation_alert": "Alerta - Ur defizit moderatua",
         "irrigation_deficit": "Premiazko ureztatzea behar du",
-        "unknown": "Daturik ez",
-        "evaluating": "Baldintzak ebaluatzen"
+        "calculating": "Kalkulatzen…",
+        "needs_parcel": "Lursail bat behar da hau kalkulatzeko",
+        "weather_not_read": "Kalkulatu gabe: ezin izan da eguraldia irakurri",
+        "no_data_yet": "Oraindik ez dago daturik",
+        "not_calculated": "Kalkulatu gabe: datuak falta dira",
+        "no_wind": "Kalkulatu gabe: haizea falta da",
+        "no_rain": "Kalkulatu gabe: euria falta da",
+        "no_gusts": "Haize-boladen daturik ez",
+        "no_temperature_humidity": "Kalkulatu gabe: tenperatura edo hezetasuna falta da",
+        "incomplete_days": "Kalkulatu gabe: egunen bateko euria edo ET₀ falta da",
+        "no_soil_moisture": "Kalkulatu gabe: lurzoruaren hezetasuna falta da",
+        "no_soil_limits": "Kalkulatu gabe: lursaileko lurzoru-datuak falta dira"
       }
     },
     "change_parcel": "Aldatu lursaila",

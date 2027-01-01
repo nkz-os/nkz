@@ -798,7 +798,6 @@
     "unavailable": "No se pudo consultar el tiempo ahora.",
     "retry_in": "Reintentar en {{seconds}} s",
     "reading_from": "Último dato: {{date}}",
-    "history_unavailable": "No se pudo consultar el histórico: el balance de riego puede faltar.",
     "search_municipality_button": "Buscar Municipio",
     "search_placeholder": "Buscar municipio...",
     "api_key_not_configured": "AEMET API key no configurada. Configúrala en Configuración > APIs externas",
@@ -854,8 +853,18 @@
         "irrigation_satisfied": "Suelo con agua suficiente",
         "irrigation_alert": "Alerta - Déficit hídrico moderado",
         "irrigation_deficit": "Necesita riego urgente",
-        "unknown": "Sin datos",
-        "evaluating": "Evaluar condiciones"
+        "calculating": "Calculando…",
+        "needs_parcel": "Hace falta una parcela para calcularlo",
+        "weather_not_read": "Sin calcular: no se pudo leer el tiempo",
+        "no_data_yet": "Aún no hay datos",
+        "not_calculated": "Sin calcular: faltan datos",
+        "no_wind": "Sin calcular: falta el viento",
+        "no_rain": "Sin calcular: falta la lluvia",
+        "no_gusts": "Sin dato de ráfagas",
+        "no_temperature_humidity": "Sin calcular: falta la temperatura o la humedad",
+        "incomplete_days": "Sin calcular: falta la lluvia o la ET₀ de algún día",
+        "no_soil_moisture": "Sin calcular: falta la humedad del suelo",
+        "no_soil_limits": "Sin calcular: faltan los datos de suelo de la parcela"
       }
     },
     "change_parcel": "Cambiar parcela",

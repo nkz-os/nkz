@@ -59,7 +59,8 @@ export interface AgroStatusResponse {
     wind_speed: number | null;
     wind_direction: number | null;
     pressure: number | null;
-    precipitation: number;
+    /** 0 is 0 mm measured; null, not known. */
+    precipitation: number | null;
     precipitation_3d: number | null;
     eto_today: number | null;
     eto_3d: number | null;
@@ -84,6 +85,9 @@ export interface AgroStatusResponse {
     wind_gusts: number | null;
     precip_probability: number | null;
     spraying_reason: string | null;
+    /** What was missing to judge the spraying, also when it was judged (gusts). */
+    spraying_missing?: string[] | null;
+    irrigation_reason?: string | null;
     moisture: number | null;
     soil_moisture_provenance?: 'iot_sensor' | 'parcel_weather' | null;
     // Tempero: limits published by the soil module; `regional_estimate` when the
@@ -106,6 +110,10 @@ export interface AgroStatusResponse {
     stage?: string;
     spraying_sensitivity?: string;
   };
+  /** Whether the weather could be read; absent in older services, which means `ok`. */
+  weather_status?: 'ok' | 'no_data' | 'unavailable';
+  /** The same for the closed days the water balance is made of. */
+  closed_days_status?: 'ok' | 'no_data' | 'unavailable';
   inversion_risk: boolean;
   source_confidence: string;
   downscaling: string;

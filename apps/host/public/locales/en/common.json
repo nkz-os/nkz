@@ -835,8 +835,18 @@
         "irrigation_satisfied": "Soil with sufficient water",
         "irrigation_alert": "Alert - Moderate water deficit",
         "irrigation_deficit": "Needs urgent irrigation",
-        "unknown": "No data",
-        "evaluating": "Evaluate conditions"
+        "calculating": "Calculating…",
+        "needs_parcel": "A parcel is needed to calculate this",
+        "weather_not_read": "Not calculated: the weather could not be read",
+        "no_data_yet": "No data yet",
+        "not_calculated": "Not calculated: data missing",
+        "no_wind": "Not calculated: wind missing",
+        "no_rain": "Not calculated: rain missing",
+        "no_gusts": "No gust data",
+        "no_temperature_humidity": "Not calculated: temperature or humidity missing",
+        "incomplete_days": "Not calculated: rain or ET₀ missing for some day",
+        "no_soil_moisture": "Not calculated: soil moisture missing",
+        "no_soil_limits": "Not calculated: soil data of the parcel missing"
       }
     },
     "change_parcel": "Change parcel",
@@ -852,7 +862,6 @@
     "unavailable": "The weather could not be checked right now.",
     "retry_in": "Retry in {{seconds}} s",
     "reading_from": "Latest reading: {{date}}",
-    "history_unavailable": "The history could not be checked: the irrigation balance may be missing.",
     "search_municipality_button": "Search Municipality",
     "search_placeholder": "Search municipality...",
     "api_key_not_configured": "AEMET API key not configured. Set it up in Settings > External APIs",

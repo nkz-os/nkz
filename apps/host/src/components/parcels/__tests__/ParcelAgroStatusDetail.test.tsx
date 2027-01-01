@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { ParcelAgroStatusDetail } from '../ParcelAgroStatusDetail';
 
 const getParcelAgroStatus = vi.fn();
@@ -32,5 +32,27 @@ describe('ParcelAgroStatusDetail', () => {
     }
     expect(screen.getByText(/parcelAgroStatus\.water_balance_3d \{"value":"-3\.5/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/Pulverización|Tempero|Riego|Métricas|Temperatura|Humedad|Actualizado|Sin datos|Suelo/);
+  });
+
+  it('says why an indicator was not calculated and keeps the others', async () => {
+    getParcelAgroStatus.mockResolvedValue({
+      source_confidence: 'WEATHER-OBS', weather_status: 'ok', closed_days_status: 'unavailable',
+      semaphores: { spraying: 'unknown', workability: 'optimal', irrigation: 'unknown' }, metrics: { spraying_reason: 'no_wind' },
+    });
+    render(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p1" />);
+    expect(await screen.findByText('weather.agro_panel.conditions.no_wind')).toBeInTheDocument();
+    expect(screen.getByText('weather.agro_panel.conditions.weather_not_read')).toBeInTheDocument();
+    expect(screen.getByText('parcelAgroStatus.workability_optimal')).toBeInTheDocument();
+  });
+
+  it('drops the answer of the parcel shown before', async () => {
+    const status = (spraying: string) => ({ semaphores: { spraying, workability: 'optimal', irrigation: 'satisfied' }, metrics: {} });
+    let late: (v: unknown) => void = () => {};
+    getParcelAgroStatus.mockImplementation((id: string) => (id.endsWith('p1') ? new Promise((resolve) => { late = resolve; }) : Promise.resolve(status('not_suitable'))));
+    const { rerender } = render(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p1" />);
+    rerender(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p2" />);
+    await screen.findByText('parcelAgroStatus.spraying_not_suitable');
+    await act(async () => { late(status('optimal')); });
+    expect(screen.getByText('parcelAgroStatus.spraying_not_suitable')).toBeInTheDocument();
   });
 });
