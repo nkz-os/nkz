@@ -64,7 +64,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
       <textarea
         value={data.description ?? ''}
         onChange={(e: any) => updateFormData({ description: e.target.value })}
-        className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500"
+        className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base"
         placeholder={t('wizard.fields.description_placeholder')}
         rows={2}
       />
@@ -82,7 +82,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
           type="text"
           value={data.name}
           onChange={(e: any) => updateFormData({ name: e.target.value })}
-          className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500"
+          className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base"
           placeholder={t('wizard.asset.name_placeholder')}
           aria-invalid={nameMissing || undefined}
         />
@@ -102,7 +102,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
               type="text"
               value={data.cropType ?? ''}
               onChange={(e: any) => updateFormData({ cropType: e.target.value })}
-              className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-nkz-accent-base"
               placeholder={t('wizard.asset.crop_type_placeholder')}
             />
           </div>
@@ -116,7 +116,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
               <textarea
                 value={data.description ?? ''}
                 onChange={(e: any) => updateFormData({ description: e.target.value })}
-                className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500"
+                className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-nkz-accent-base"
                 placeholder={t('wizard.fields.description_placeholder')}
                 rows={2}
               />
@@ -128,7 +128,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
                     type="text"
                     value={data.municipality ?? ''}
                     onChange={(e: any) => updateFormData({ municipality: e.target.value })}
-                    className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-nkz-accent-base"
                     placeholder={t('wizard.asset.municipality_placeholder')}
                   />
                 </div>
@@ -138,7 +138,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
                     type="text"
                     value={data.province ?? ''}
                     onChange={(e: any) => updateFormData({ province: e.target.value })}
-                    className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+                    className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-nkz-accent-base"
                     placeholder={t('wizard.asset.province_placeholder')}
                   />
                 </div>
@@ -150,7 +150,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
                   type="text"
                   value={data.cadastralReference ?? ''}
                   onChange={(e: any) => updateFormData({ cadastralReference: e.target.value })}
-                  className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500 font-mono"
+                  className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-nkz-accent-base font-mono"
                   placeholder={t('wizard.asset.cadastral_reference_placeholder')}
                 />
               </div>
@@ -191,7 +191,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
                   parentEntity: parcel ? { id: parcel.id, type: 'AgriParcel', name: parcel.name, geometry: null } : null,
                 });
               }}
-              className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+              className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-nkz-accent-base"
             >
               <option value="">{t('wizard.asset.no_parcel_option')}</option>
               {parcels.map(p => (
@@ -245,7 +245,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
                 onChange={(e: any) => updateFormData({
                   additionalAttributes: { ...data.additionalAttributes, coverType: e.target.value }
                 })}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-nkz-accent-base"
               >
                 <option value="">{t('wizard.asset.select_option')}</option>
                 <option value="polyethylene">{t('wizard.asset.cover_polyethylene')}</option>
@@ -260,7 +260,7 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
                 onChange={(e: any) => updateFormData({
                   additionalAttributes: { ...data.additionalAttributes, orientation: e.target.value }
                 })}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-nkz-accent-base"
               >
                 <option value="">{t('wizard.asset.select_option')}</option>
                 <option value="N-S">{t('wizard.asset.orientation_ns')}</option>
