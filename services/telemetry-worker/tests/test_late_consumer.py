@@ -50,6 +50,9 @@ class Inbox:
         self.calls = []
         self.ack_raises = ack_raises
 
+    async def cutoffs_for(self, tenants):
+        return {}
+
     async def first_ready_observed_at(self):
         return min((r.observed_at for r in self.rows), default=None)
 

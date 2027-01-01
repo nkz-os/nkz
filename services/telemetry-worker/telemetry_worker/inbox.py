@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import asyncpg
 from prometheus_client import Counter
 
+from telemetry_worker.event_sink import PostgreSQLSink
 from telemetry_worker.notification_handler import _date_observed, _extract_observed_at
 from telemetry_worker.scenes import is_scene_type
 
@@ -112,6 +113,9 @@ def observed_at_for(
     if _has_attribute_observed_at(entity):
         return _extract_observed_at(entity)
     return notified_at if notified_at is not None else received_at
+
+
+CUTOFFS_SQL = PostgreSQLSink.CUTOFFS_SQL  # one statement for the sink and the queues
 
 
 def _row(rec: asyncpg.Record) -> InboxRow:
@@ -393,6 +397,13 @@ class NotificationInbox:
         return len(rows)
 
     # --- the late queue's consumer (one week at a time, see late_consumer) -------------
+
+    async def cutoffs_for(self, tenants: List[str]) -> Dict[str, datetime]:
+        """The in-force telemetry cutoff of each tenant that has one, keyed by the tenant as given."""
+        if not tenants:
+            return {}
+        rows = await self._pool.fetch(CUTOFFS_SQL, sorted(set(tenants)))
+        return {r["tenant_id"]: r["cutoff"] for r in rows}
 
     async def first_ready_observed_at(self) -> Optional[datetime]:
         """Instant of the ready row waiting longest (then the oldest reading); None if none.

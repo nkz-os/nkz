@@ -252,3 +252,157 @@ def test_a_late_reading_whose_attributes_carry_different_instants_is_written_in_
         assert second == 1 and rows == (1, 2) and [c for c, _ in week] == [True, True] and depth == 0  # 2 attributes
     finally:
         _teardown()
+
+
+class CountingOps(WeekOnlyOps):
+    def __init__(self, pool):
+        super().__init__(pool)
+        self.decompressed = 0
+
+    async def decompress(self, chunk, seconds):
+        self.decompressed += 1
+        return await super().decompress(chunk, seconds)
+
+
+@db
+def test_a_week_whose_rows_are_all_before_their_tenants_cutoff_is_emptied_without_decompressing():
+    """A reading deferred to the late queue before its tenant's cutoff was set: in its window the row
+    goes to the dead table as refused by the cutoff (no payload) and the week is never decompressed."""
+    tenant = f"acme-{uuid.uuid4().hex[:8]}"
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:{tenant}:pyr-01:{uuid.uuid4().hex[:8]}"
+    seed = f"{entity_id}-seed"
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        try:
+            await _old_week_compressed(sink, seed)
+            entity = _dm(entity_id)
+            entity["dateObserved"]["value"] = LATE
+            await inbox.enqueue(tenant, [entity], NOTIFIED)
+            await consumer.run_once()  # compressed week: moved to the late queue
+            await sink._pool.execute(
+                "INSERT INTO telemetry_tenant_cutoffs (tenant_id, cutoff, set_by, reason) "
+                "VALUES ($1, '2026-12-30T00:00:00Z', 'test', 'test')", tenant)
+            late_inbox = NotificationInbox(sink._pool, queue=f"{inbox.queue}-late")
+            ops = CountingOps(sink._pool)
+            late = lc.LateQueueConsumer(
+                late_inbox, lock_pool=None, ops=ops, gate=OpenGate(),
+                process=functools.partial(nh.process_entities, late=True), clock=lambda: WINDOW)
+            written = await late.run_once()
+            dead = await sink._pool.fetch(
+                "SELECT last_error, payload::text AS payload FROM notification_inbox_dead WHERE entity_id = $1",
+                entity_id)
+            return (written, ops.decompressed, (await late_inbox.stats())[0],
+                    [(r["last_error"], r["payload"]) for r in dead], await _old_week_state(sink))
+        finally:
+            await _late_cleanup(sink, entity_id, seed)
+
+    try:
+        written, decompressed, depth, dead, week = asyncio.run(scenario())
+        # Handled counts the refused row, as in the live queue; nothing reached the hypertables.
+        assert (written, decompressed, depth) == (1, 0, 0)
+        assert dead == [("before_tenant_cutoff", "{}")]
+        assert [compressed for compressed, _ in week] == [True, True]
+    finally:
+        _teardown()
+
+
+async def _counts(sink, tenant, entity_id, at):
+    return tuple([await sink._pool.fetchval(
+        f"SELECT count(*) FROM {table} WHERE tenant_id = $1 AND entity_id = $2 AND observed_at = $3",
+        tenant, entity_id, at) for table in ("telemetry_events", "telemetry_measurements")])
+
+
+async def _dead_errors(sink, entity_id):
+    return [r[0] for r in await sink._pool.fetch(
+        "SELECT last_error FROM notification_inbox_dead WHERE entity_id = $1", entity_id)]
+
+
+@db
+def test_a_week_with_rows_of_a_tenant_without_cutoff_is_decompressed_and_only_the_refused_row_dies():
+    """Mixed week: the reading of a tenant without cutoff is written into the decompressed week; the
+    one older than its tenant's cutoff goes to the dead table; the week is compressed again."""
+    cut = f"acme-{uuid.uuid4().hex[:8]}"
+    refused = f"urn:ngsi-ld:DeviceMeasurement:{cut}:pyr-01:{uuid.uuid4().hex[:8]}"
+    kept = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
+    seed = f"{kept}-seed"
+
+    async def scenario():
+        sink, inbox, consumer = await _setup()
+        try:
+            await _old_week_compressed(sink, seed)
+            for tenant, entity_id in ((cut, refused), (TENANT, kept)):
+                entity = _dm(entity_id)
+                entity["dateObserved"]["value"] = LATE
+                await inbox.enqueue(tenant, [entity], NOTIFIED)
+            await consumer.run_once()  # both deferred
+            await sink._pool.execute(
+                "INSERT INTO telemetry_tenant_cutoffs (tenant_id, cutoff, set_by, reason) "
+                "VALUES ($1, '2026-12-30T00:00:00Z', 'test', 'test')", cut)
+            late_inbox = NotificationInbox(sink._pool, queue=f"{inbox.queue}-late")
+            ops = CountingOps(sink._pool)
+            late = lc.LateQueueConsumer(
+                late_inbox, lock_pool=None, ops=ops, gate=OpenGate(),
+                process=functools.partial(nh.process_entities, late=True), clock=lambda: WINDOW)
+            await late.run_once()
+            return (ops.decompressed, await _counts(sink, TENANT, kept, LATE_AT),
+                    await _counts(sink, cut, refused, LATE_AT), await _dead_errors(sink, refused),
+                    await _dead_errors(sink, kept), (await late_inbox.stats())[0], await _old_week_state(sink))
+        finally:
+            await sink._pool.execute("DELETE FROM notification_inbox_dead WHERE entity_id = $1", refused)
+            await _late_cleanup(sink, kept, seed)  # closes the pool
+
+    try:
+        decompressed, kept_rows, refused_rows, refused_dead, kept_dead, depth, week = asyncio.run(scenario())
+        assert decompressed == 2 and kept_rows == (1, 1) and refused_rows == (0, 0)
+        assert refused_dead == ["before_tenant_cutoff"] and kept_dead == [] and depth == 0
+        assert [compressed for compressed, _ in week] == [True, True]
+    finally:
+        _teardown()
+
+
+@db
+def test_a_row_keyed_before_the_cutoff_whose_reading_is_newer_is_written_not_lost():
+    """The queue's key is the entity as notified; the write's instant comes from the payload read back
+    from jsonb (other key order). A row keyed before its tenant's cutoff whose reading is in fact newer
+    takes the no-decompression path and its reading is still written, in its own (open) week."""
+    tenant = f"acme-{uuid.uuid4().hex[:8]}"
+    entity_id = f"urn:ngsi-ld:AgriSensor:{tenant}:{uuid.uuid4().hex[:8]}"
+    seed = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}-seed"
+    recent = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=1)
+    entity = {  # as notified, `temperature` (LATE) first; read back from jsonb, `t` (recent) first
+        "id": entity_id, "type": "AgriSensor",
+        "temperature": {"type": "Property", "value": 21.5, "observedAt": LATE},
+        "t": {"type": "Property", "value": 1.0, "observedAt": recent.isoformat().replace("+00:00", "Z")},
+    }
+
+    async def scenario():
+        sink, inbox, _consumer = await _setup()
+        try:
+            await _old_week_compressed(sink, seed)
+            late_inbox = NotificationInbox(sink._pool, queue=f"{inbox.queue}-late")
+            await late_inbox.enqueue(tenant, [entity], NOTIFIED)  # as a deferral before the cutoff left it
+            key = await sink._pool.fetchval("SELECT observed_at FROM notification_inbox WHERE entity_id = $1", entity_id)
+            await sink._pool.execute(
+                "INSERT INTO telemetry_tenant_cutoffs (tenant_id, cutoff, set_by, reason) "
+                "VALUES ($1, '2026-12-30T00:00:00Z', 'test', 'test')", tenant)
+            ops = CountingOps(sink._pool)
+            late = lc.LateQueueConsumer(
+                late_inbox, lock_pool=None, ops=ops, gate=OpenGate(),
+                process=functools.partial(nh.process_entities, late=True), clock=lambda: WINDOW)
+            await late.run_once()
+            return (key, ops.decompressed, await _counts(sink, tenant, entity_id, recent),
+                    await _dead_errors(sink, entity_id), (await late_inbox.stats())[0])
+        finally:
+            for table in ("telemetry_measurements", "telemetry_events"):
+                await sink._pool.execute(
+                    f"DELETE FROM {table} WHERE tenant_id = $1 AND entity_id = $2 AND observed_at = $3",
+                    tenant, entity_id, recent)
+            await _late_cleanup(sink, entity_id, seed)
+
+    try:
+        key, decompressed, rows, dead, depth = asyncio.run(scenario())
+        assert key == LATE_AT  # keyed before the cutoff
+        assert decompressed == 0 and rows[0] == 1 and rows[1] >= 1 and dead == [] and depth == 0
+    finally:
+        _teardown()

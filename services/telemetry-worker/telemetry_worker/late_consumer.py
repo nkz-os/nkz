@@ -441,6 +441,13 @@ class LateQueueConsumer(InboxConsumer):
             return 0
         logger.info(f"late_window_started queue={self._queue} week={start.isoformat()} rows={len(rows)} "
                     f"gate={reason}")
+        cutoffs = await self._inbox.cutoffs_for([r.tenant_id for r in rows])
+        if all(r.tenant_id in cutoffs and r.observed_at < cutoffs[r.tenant_id] for r in rows):
+            # Every row is older than its tenant's cutoff: the sink refuses them before any chunk is
+            # touched, so the week is not decompressed. A reading of such a row that is in fact newer
+            # meets its compressed chunk and is moved to its own week, as any other (_write_week).
+            logger.info(f"late_window_before_cutoff queue={self._queue} week={start.isoformat()} rows={len(rows)}")
+            return await self._write_week(rows, deadline, 0, until)
         decompressed: List[str] = []
         try:
             for chunk in [c.name for c in await self._ops.chunks_between(start, end) if c.compressed]:
