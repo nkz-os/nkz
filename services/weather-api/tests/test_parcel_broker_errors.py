@@ -15,9 +15,17 @@ import requests
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import app.routers.parcel_history as history
+import app.routers.parcel_zones_daily as zones
 import app.routers.parcels as parcels
 
-ROUTES = ["/api/weather/parcel/p1", "/api/weather/parcel/p1/forecast", "/api/weather/parcel/p1/agro-status"]
+ROUTES = [
+    "/api/weather/parcel/p1",
+    "/api/weather/parcel/p1/forecast",
+    "/api/weather/parcel/p1/agro-status",
+    "/api/weather/parcel/p1/history?start=2020-03-01&end=2020-03-05",
+    "/api/weather/parcel/p1/zones/daily?start=2020-03-01&end=2020-03-05",
+]
 PARCEL = {
     "id": "urn:ngsi-ld:AgriParcel:p1",
     "type": "AgriParcel",
@@ -28,7 +36,8 @@ PARCEL = {
 @pytest.fixture
 def client():
     app = FastAPI()
-    app.include_router(parcels.router)
+    for module in (parcels, history, zones):
+        app.include_router(module.router)
     app.dependency_overrides[parcels.require_auth] = lambda: "tenant-a"
     app.dependency_overrides[parcels.require_auth_optional] = lambda: "tenant-a"
     return TestClient(app)
@@ -58,7 +67,7 @@ def test_404_only_when_the_broker_says_so(monkeypatch, client, route):
     _broker(monkeypatch, _answer(404))
     answer = client.get(route)
     assert answer.status_code == 404
-    assert answer.json() == {"error": "Parcel not found"}
+    assert answer.json()["error"].lower() == "parcel not found"
 
 
 @pytest.mark.parametrize("status", [400, 429, 500, 502, 503])
@@ -96,9 +105,20 @@ def test_a_slow_forecast_provider_is_not_blamed_on_the_broker(monkeypatch, clien
     assert answer.json() == {"error": "Open-Meteo request timed out"}
 
 
-def test_broker_reads_and_provider_fit_in_the_gateway_wait(monkeypatch, client):
-    get = _broker(monkeypatch, _answer(200, PARCEL), _answer(200, []), _answer(500))
-    client.get(ROUTES[0])
-    waits = [c.kwargs["timeout"] for c in get.call_args_list]
-    assert waits[:2] == [parcels.BROKER_TIMEOUT_S] * 2
-    assert sum(sum(w) if isinstance(w, tuple) else w for w in waits) < 30
+@pytest.mark.parametrize("route, reads", [(ROUTES[0], 2), (ROUTES[1], 1)])
+@pytest.mark.parametrize("slow", [False, True])
+def test_the_slowest_answer_comes_before_the_portal_gives_up(monkeypatch, client, route, reads, slow):
+    """Every wait used up, connect and read, still ends under 15 s; a quick broker leaves the provider its 10 s."""
+    clock, waits = [0.0], []
+
+    def get(_url, timeout, **_k):
+        waits.append(timeout)
+        clock[0] += sum(timeout) if slow else 0
+        return [_answer(200, PARCEL), *[_answer(200, [])] * (reads - 1), _answer(500)][len(waits) - 1]
+
+    monkeypatch.setattr(parcels, "_monotonic", lambda: clock[0])
+    monkeypatch.setattr(parcels.requests, "get", get)
+    assert client.get(route).status_code == 502
+    assert waits[:reads] == [parcels.BROKER_TIMEOUT_S] * reads
+    assert sum(map(sum, waits)) < 15 or not slow
+    assert slow or waits[-1] == (2, 10)

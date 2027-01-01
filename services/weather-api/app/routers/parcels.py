@@ -7,6 +7,7 @@ from common.tenant_constants import SHARED_TENANT
 import json
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -41,8 +42,18 @@ router = APIRouter(prefix="/api/weather", tags=["parcels"])
 # (precipitation, wind, soil moisture).
 ALTITUDE_WEIGHT_KM_PER_100M = 10.0
 
-# (connect, read) seconds. Two reads and the forecast provider must fit in the 30 s the gateway waits.
-BROKER_TIMEOUT_S = (3, 5)
+# The portal stops waiting at 15 s; an answer later than that only keeps a thread busy.
+ANSWER_BUDGET_S = 14
+CONNECT_TIMEOUT_S = 2
+BROKER_TIMEOUT_S = (CONNECT_TIMEOUT_S, 3)
+PROVIDER_TIMEOUT_S = 10
+_monotonic = time.monotonic
+
+
+def _provider_timeout(started: float) -> tuple:
+    """(connect, read) for the forecast provider: what the broker reads left of the budget."""
+    left = ANSWER_BUDGET_S - (_monotonic() - started) - CONNECT_TIMEOUT_S
+    return CONNECT_TIMEOUT_S, max(1, min(PROVIDER_TIMEOUT_S, left))
 
 
 # Live WeatherObserved measurement keys per agro-status field. The platform
@@ -481,6 +492,7 @@ def get_parcel_weather(
     # (which has no soil moisture) — the dashboard then showed soil moisture
     # as N/A even though the value sat in the broker.
     parcel_id = _normalize_parcel_id(parcel_id)
+    started = _monotonic()
 
     try:
         # Step 1: Resolve parcel from Orion-LD
@@ -642,7 +654,7 @@ def get_parcel_weather(
                 ],
                 "timezone": "Europe/Madrid",
             }),
-            timeout=10,
+            timeout=_provider_timeout(started),
         )
 
         if om_resp.status_code != 200:
@@ -1282,6 +1294,7 @@ def get_parcel_forecast(
     Use this for the dashboard forecast card with parcel dropdown.
     """
     parcel_id = _normalize_parcel_id(parcel_id)
+    started = _monotonic()
     try:
         # 1. Resolve parcel from Orion-LD
         parcel, failure = _read_parcel(parcel_id, tenant_id)
@@ -1333,7 +1346,7 @@ def get_parcel_forecast(
         resp = requests.get(
             f"{settings.openmeteo_api_url}/forecast",
             params=with_models(params),
-            timeout=10,
+            timeout=_provider_timeout(started),
         )
         if resp.status_code != 200:
             return JSONResponse(

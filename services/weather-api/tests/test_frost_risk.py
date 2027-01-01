@@ -224,7 +224,7 @@ def env(monkeypatch):
         return doc
 
     monkeypatch.setattr(ph, "history_year", year)
-    monkeypatch.setattr(ph, "_fetch_parcel_entity", lambda urn, tid: holder["entity"])
+    monkeypatch.setattr(ph, "_read_parcel", lambda urn, tid: (holder["entity"], None))
     monkeypatch.setattr(ph, "_today", lambda: th.TODAY)
     monkeypatch.setattr(ph, "_monotonic", lambda: clock[0])
     monkeypatch.setattr(ph, "_retry_promise", lambda: True)

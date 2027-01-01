@@ -31,8 +31,8 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 
 from app.auth import require_auth
-from app.routers.parcel_daily import _fetch_parcel_entity, _num, _parcel_elevation, _parse_day
-from app.routers.parcels import _normalize_parcel_id, _resolve_parcel_location
+from app.routers.parcel_daily import _num, _parcel_elevation, _parse_day
+from app.routers.parcels import _normalize_parcel_id, _read_parcel, _resolve_parcel_location
 from app.services import frost_risk
 from app.services.history import archive, cache as cache_mod
 from app.services.history.aggregate import daily_from_hourly, hourly_rows, local_date
@@ -181,9 +181,9 @@ def _serve(parcel_id: str, start: str, end: str, resolution: str, vars: Optional
         return _error("end is after the latest available day", 400)
 
     parcel_urn = _normalize_parcel_id(parcel_id)
-    entity = _fetch_parcel_entity(parcel_urn, tenant_id)
-    if not entity:
-        return _error("parcel not found", 404)
+    entity, failure = _read_parcel(parcel_urn, tenant_id)
+    if failure is not None:
+        return failure
     try:
         loc = _resolve_parcel_location(entity)
     except Exception:  # noqa: BLE001 — unusable geometry is a data problem of the parcel

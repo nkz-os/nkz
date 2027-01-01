@@ -23,11 +23,10 @@ from app.routers.parcel_daily import (
     MAX_RANGE_DAYS,
     _error,
     _escape_like,
-    _fetch_parcel_entity,
     _num,
     _parse_day,
 )
-from app.routers.parcels import _normalize_parcel_id
+from app.routers.parcels import _normalize_parcel_id, _read_parcel
 
 logger = logging.getLogger(__name__)
 
@@ -53,8 +52,9 @@ def get_parcel_zones_daily(
         d0 = d1 - timedelta(days=MAX_RANGE_DAYS - 1)
 
     parcel_urn = _normalize_parcel_id(parcel_id)
-    if _fetch_parcel_entity(parcel_urn, tenant_id) is None:
-        return _error("parcel not found", 404)
+    _, failure = _read_parcel(parcel_urn, tenant_id)
+    if failure is not None:
+        return failure
     bare = parcel_urn.split(":")[-1]
     pattern = f"urn:ngsi-ld:AgriParcelZone:{_escape_like(tenant_id)}:{_escape_like(bare)}:%"
 
