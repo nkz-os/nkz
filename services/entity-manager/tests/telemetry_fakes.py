@@ -8,6 +8,7 @@ import copy
 import logging
 import re
 import uuid
+import requests
 from datetime import datetime, timedelta, timezone
 from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
@@ -53,6 +54,9 @@ class FakeState:
         self.iota_devices = {}  # device_id -> the agent's document (gateway projection tests)
         self.no_gateway_columns = False  # a schema before migration 123
         self.iota_strict = False  # True: provisioning an existing device answers 409
+        self.iota_lost_replies = []  # per provision call: "before" / "after" / "cut" / None
+        self.iota_timeouts = []  # (call, timeout) of every provision / get / delete
+        self.before_iota_get = None  # hook: called with the device id before a get answers
         self.credentials = {}  # credential_hash -> row of iot_datalogger_credentials
         self.pairing_codes = {}  # code_hash -> row of iot_datalogger_pairing_codes
         self.links = {}  # datalogger_id -> row of iot_datalogger_links
@@ -783,27 +787,43 @@ def fake_dynsec(state):
 def fake_iota(state, apikey="KEY123"):
     """Module-shaped stand-in for common.iot_agent."""
 
-    def provision_device(url, headers, **kw):
+    def provision_device(url, headers, timeout=None, **kw):
         state.log.append(("iota", "provision", kw["device_id"]))
         state.iota_attrs.append((kw["device_id"], kw["attributes"]))
+        state.iota_timeouts.append(("provision", timeout))
         if state.fail.get("provision"):
             raise _IotAgentError(500, "boom")
+        lost = state.iota_lost_replies.pop(0) if state.iota_lost_replies else None
+        if lost == "before":  # the agent never got it (or has not yet): nothing created
+            raise requests.exceptions.ReadTimeout("lost")
         if state.iota_strict and kw["device_id"] in state.iota_devices:
             raise _IotAgentError(409, "duplicate")
         state.iota_devices[kw["device_id"]] = {
             "device_id": kw["device_id"], "entity_name": kw["entity_name"],
             "entity_type": kw["entity_type"], "apikey": kw["apikey"],
             "attributes": copy.deepcopy(kw["attributes"])}
+        if lost == "after":  # created, but the answer never came back
+            raise requests.exceptions.ReadTimeout("lost")
+        if lost == "cut":
+            raise requests.exceptions.ConnectionError("cut")
 
-    def delete_device(url, headers, device_id):
+    def delete_device(url, headers, device_id, timeout=None):
         state.log.append(("iota", "delete", device_id))
+        state.iota_timeouts.append(("delete", timeout))
+        if state.fail.get("iota_delete") == "timeout":
+            raise requests.exceptions.ReadTimeout("lost")
         if state.fail.get("iota_delete"):
             return False
         state.iota_devices.pop(device_id, None)
         return True
 
-    def get_device(url, headers, device_id):
+    def get_device(url, headers, device_id, timeout=None):
         state.log.append(("iota", "get", device_id))
+        state.iota_timeouts.append(("get", timeout))
+        if state.before_iota_get:
+            state.before_iota_get(device_id)
+        if state.fail.get("iota_get") == "timeout":
+            raise requests.exceptions.ReadTimeout("lost")
         if state.fail.get("iota_get"):
             code = state.fail["iota_get"]
             raise _IotAgentError(code if isinstance(code, int) and not isinstance(code, bool) else 500, "boom")

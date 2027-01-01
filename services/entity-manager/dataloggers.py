@@ -1090,13 +1090,119 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
                                                measurements)
     except ValueError as exc:
         raise ApiError(400, str(exc))
-    try:
+
+    def create(**timeout) -> None:
         iot_agent.provision_device(
             iota_url(), iota_headers(tenant), apikey=apikey, device_id=external_id,
-            entity_name=urn, entity_type=entity_type, attributes=attributes)
+            entity_name=urn, entity_type=entity_type, attributes=attributes, **timeout)
+
+    try:
+        create()
+        return
+    except _LOST_ANSWER as exc:
+        # The answer is lost (timed out, connection refused or cut): the agent may still have
+        # created it. Any other transport error (a bad URL) never reached it: the 502 below.
+        logger.error("IoT Agent provisioning answer lost: device=%s error=%s", external_id, type(exc).__name__)
+        _remove_lost_iota_device(tenant, apikey, external_id, urn)
+        raise ApiError(503, 'IoT Agent did not answer; try again', 'iota_device')
     except Exception as exc:
-        logger.error("IoT Agent provisioning failed: device=%s error=%s", external_id, type(exc).__name__)
-        raise ApiError(502, 'IoT Agent device provisioning failed', 'iota_device')
+        if not (isinstance(exc, iot_agent.IotAgentError) and exc.status_code == 409):
+            logger.error("IoT Agent provisioning failed: device=%s error=%s", external_id, type(exc).__name__)
+            raise ApiError(502, 'IoT Agent device provisioning failed', 'iota_device')
+    # 409: the agent already holds the id. A leftover of an earlier attempt of this same sensor
+    # is removed and the device created once more; anything else is left alone.
+    _remove_leftover_iota_device(tenant, apikey, external_id, urn)
+    try:
+        create(timeout=IOTA_RECOVERY_TIMEOUT_SECONDS)
+    except Exception as exc:
+        # Never a second removal: a device that is back (the earlier attempt landing only now)
+        # is the next retry's leftover.
+        logger.error("IoT Agent provisioning after removing a leftover failed: device=%s error=%s",
+                     external_id, type(exc).__name__)
+        raise ApiError(503, 'IoT Agent device provisioning failed; try again', 'iota_device')
+    logger.info("IoT Agent leftover replaced: device=%s entity=%s", external_id, urn)
+
+
+_LOST_ANSWER = (requests.exceptions.Timeout, requests.exceptions.ConnectionError,
+                requests.exceptions.ChunkedEncodingError)
+
+# After a lost answer, each call to the agent gets this, so a registration that already waited
+# the full provisioning timeout stays short (see provision_iota_device).
+IOTA_RECOVERY_TIMEOUT_SECONDS = 5
+
+
+def _agent_device(tenant: str, external_id: str) -> Optional[dict]:
+    """The agent's document of `external_id`; None when it cannot be read (absent included)."""
+    try:
+        return iot_agent.get_device(iota_url(), iota_headers(tenant), external_id,
+                                    timeout=IOTA_RECOVERY_TIMEOUT_SECONDS)
+    except Exception as exc:
+        logger.error("IoT Agent device read failed: device=%s error=%s", external_id, type(exc).__name__)
+        return None
+
+
+def _is_ours(document: dict, apikey: str, urn: str) -> bool:
+    """The agent device is the one this registration asks for. The tenant service is fixed by the
+    request's headers, so a namesake of another tenant is never read here."""
+    return document.get('entity_name') == urn and document.get('apikey') == apikey
+
+
+def _remove_lost_iota_device(tenant: str, apikey: str, external_id: str, urn: str) -> None:
+    """After a lost answer: remove the device if the agent created it for this entity.
+
+    Called while this request's entity still exists, so no other registration of the same
+    sensor can be at the agent step. Absent, unreadable, someone else's or not removable: left
+    alone (a retry's 409 path deals with a leftover of ours).
+    """
+    document = _agent_device(tenant, external_id)
+    if document is None:
+        return
+    if not _is_ours(document, apikey, urn):
+        logger.warning("IoT Agent device after a lost answer belongs to another entity, left in place: "
+                       "device=%s entity=%s", external_id, urn)
+        return
+    try:
+        iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id,
+                                timeout=IOTA_RECOVERY_TIMEOUT_SECONDS)
+    except Exception as exc:
+        logger.error("IoT Agent removal after a lost answer failed: device=%s error=%s",
+                     external_id, type(exc).__name__)
+
+
+def _remove_leftover_iota_device(tenant: str, apikey: str, external_id: str, urn: str) -> None:
+    """On a 409 to a registration: remove the agent device only when it is a leftover of ours.
+
+    Ours and orphaned means: same apikey and entity name (same tenant service by the headers),
+    no datalogger link for the entity, and the entity created by this very request (the caller
+    only provisions after Orion answered 201, so none existed before: the agent device named an
+    entity that did not exist). A device that cannot be read, a link that cannot be read, or a
+    removal that fails: 503, nothing removed. Someone else's device: 409.
+    """
+    document = _agent_device(tenant, external_id)
+    if document is None:
+        raise ApiError(503, 'IoT Agent device could not be read; try again', 'iota_device')
+    if not _is_ours(document, apikey, urn):
+        logger.warning("IoT Agent id in use by another entity: device=%s entity=%s", external_id, urn)
+        raise ApiError(409, f'External id "{external_id}" is already used by another device in the IoT Agent',
+                       'iota_device')
+    try:
+        linked = device_link(tenant, urn)
+    except Exception as exc:
+        logger.error("Datalogger link read failed, IoT Agent leftover left in place: device=%s error=%s",
+                     external_id, type(exc).__name__)
+        raise ApiError(503, 'Datalogger link could not be read; try again', 'iota_device')
+    if linked is not None:
+        logger.warning("IoT Agent device has a datalogger link, left in place: device=%s entity=%s",
+                       external_id, urn)
+        raise ApiError(409, f'Sensor "{external_id}" is still linked to a datalogger', 'iota_device')
+    try:
+        gone = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id,
+                                       timeout=IOTA_RECOVERY_TIMEOUT_SECONDS)
+    except Exception as exc:
+        logger.error("IoT Agent leftover removal failed: device=%s error=%s", external_id, type(exc).__name__)
+        gone = False
+    if not gone:
+        raise ApiError(503, 'IoT Agent leftover could not be removed; try again', 'iota_device')
 
 
 def delete_iota_device(tenant: str, external_id: str) -> None:

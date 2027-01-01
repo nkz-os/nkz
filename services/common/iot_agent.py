@@ -137,7 +137,7 @@ def _check_entity_types(entity_type: Optional[str], attributes: list) -> None:
 
 def provision_device(iota_url: str, headers: dict, *, apikey: str, device_id: str,
                      entity_name: str, entity_type: str, attributes: list,
-                     static_attributes: Optional[list] = None) -> None:
+                     static_attributes: Optional[list] = None, timeout: float = 10) -> None:
     """Register a device in the IoT Agent. Raises IotAgentError on non-2xx (409 included).
 
     Raises ValueError for an entity type outside the whitelists.
@@ -157,14 +157,14 @@ def provision_device(iota_url: str, headers: dict, *, apikey: str, device_id: st
             "static_attributes": list(static_attributes or []),
         }]
     }
-    resp = requests.post(f"{iota_url}/iot/devices", json=body, headers=headers, timeout=10)
+    resp = requests.post(f"{iota_url}/iot/devices", json=body, headers=headers, timeout=timeout)
     if not 200 <= resp.status_code < 300:
         raise IotAgentError(resp.status_code, resp.text)
 
 
-def delete_device(iota_url: str, headers: dict, device_id: str) -> bool:
+def delete_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10) -> bool:
     """Delete a device. True when it is gone (204 or 404)."""
-    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=10)
+    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout)
     return resp.status_code in (204, 404)
 
 
@@ -183,12 +183,12 @@ def update_device_attributes(iota_url: str, headers: dict, device_id: str,
         raise IotAgentError(resp.status_code, resp.text)
 
 
-def get_device(iota_url: str, headers: dict, device_id: str) -> dict:
+def get_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10) -> dict:
     """The agent's own document of a device (`GET /iot/devices/{id}`).
 
     Raises IotAgentError on any status other than 200 or a body that is not a JSON object.
     """
-    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=10)
+    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout)
     if resp.status_code != 200:
         raise IotAgentError(resp.status_code, resp.text)
     try:
