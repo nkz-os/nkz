@@ -834,8 +834,9 @@
     "under_canopy": "Sota la capçada (panell solar)"
   },
   "weather": {
-    "temperature_day_mean": "Temperatura mitjana d'avui",
-    "humidity_day_mean": "Humitat mitjana d'avui",
+    "temperature_day_mean": "Temperatura mitjana del dia",
+    "day_figures": "Dades del dia",
+    "humidity_day_mean": "Humitat mitjana del dia",
     "wind_forecast_23h": "Vent previst (23 h)",
     "forecast_unavailable": "Previsió no disponible.",
     "forecast_needs_parcel": "La previsió es calcula per a una parcel·la.",

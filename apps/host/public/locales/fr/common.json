@@ -835,6 +835,7 @@
   },
   "weather": {
     "temperature_day_mean": "Température moyenne du jour",
+    "day_figures": "Données du jour",
     "humidity_day_mean": "Humidité moyenne du jour",
     "wind_forecast_23h": "Vent prévu (23 h)",
     "forecast_unavailable": "Prévision indisponible.",

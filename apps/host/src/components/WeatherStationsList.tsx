@@ -10,6 +10,7 @@ import { logger } from '@/utils/logger';
 import { useI18n } from '@/context/I18nContext';
 import { failureReason, type FailureReason } from '@/utils/requestFailure';
 import { decimalText } from '@/utils/format';
+import { figureName } from '@/utils/weatherNames';
 import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
 
 interface WeatherStationReading {
@@ -97,21 +98,21 @@ export const WeatherStationsList: React.FC = () => {
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
                     <Thermometer className="w-3.5 h-3.5 text-nkz-text-secondary" />
-                    {t(s.computed ? 'weather.temperature_day_mean' : 'weather.temperature')}
+                    {figureName(t, 'temperature', s.computed)}
                   </span>
                   <span className="font-medium text-nkz-text-primary">{s.temperature === undefined ? '—' : `${decimalText(s.temperature, language)}°C`}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
                     <Droplets className="w-3.5 h-3.5 text-nkz-text-secondary" />
-                    {t(s.computed ? 'weather.humidity_day_mean' : 'weather.humidity')}
+                    {figureName(t, 'humidity', s.computed)}
                   </span>
                   <span className="font-medium text-nkz-text-primary">{s.humidity === undefined ? '—' : `${s.humidity.toFixed(0)}%`}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
                     <Wind className="w-3.5 h-3.5 text-nkz-muted" />
-                    {t(s.computed ? 'weather.wind_forecast_23h' : 'weather.wind')}
+                    {figureName(t, 'wind', s.computed)}
                   </span>
                   <span className="font-medium text-nkz-text-primary">{s.windSpeed === undefined ? '—' : `${decimalText(s.windSpeed * 3.6, language)} km/h`}</span>
                 </div>

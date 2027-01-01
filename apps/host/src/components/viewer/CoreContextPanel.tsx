@@ -42,6 +42,7 @@ import { isGatewayDevice } from '@/utils/deviceIds';
 import { SensorReadings } from './SensorReadings';
 import { openEntityEditor } from '@/components/EntityEditor/events';
 import { DATE_TIME, formatDate, TIME_MINUTES, TIME_SECONDS } from '@/utils/dateLocale';
+import { figureName, isComputedStation, latestTitle } from '@/utils/weatherNames';
 
 interface CoreContextPanelProps {
     entityData?: any;
@@ -578,6 +579,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
     const { t, language } = useI18n();
     // A weather station reports every few minutes at best: asking the broker once a minute is enough.
     const isStation = entityType === 'WeatherStation' || entityType === 'WeatherObserved';
+    const computed = isComputedStation(entityId);
     const {
         latestTelemetry,
         isLoadingLatest,
@@ -655,7 +657,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm font-medium text-nkz-text-secondary">
                     <Activity className="w-4 h-4" />
-                    {t('viewer.telemetry.realtime')}
+                    {latestTitle(t, computed, 'viewer.telemetry.realtime')}
                 </div>
                 <div className="flex items-center gap-2">
                     <div className={`w-2 h-2 rounded-full ${isConnected || hasEntityData ? 'bg-nkz-success animate-pulse' : 'bg-gray-400'}`} />
@@ -703,7 +705,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                                     <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('temperature') || '°C'}</span>
                                 </div>
                                 <div className="text-lg font-bold text-nkz-danger-strong">{temperature.toFixed(1)}</div>
-                                <div className="text-xs text-nkz-text-secondary mt-0.5">{t('weather.temperature')}</div>
+                                <div className="text-xs text-nkz-text-secondary mt-0.5">{figureName(t, 'temperature', computed)}</div>
                             </div>
                         )}
 
@@ -714,7 +716,7 @@ const EntityTelemetrySection: React.FC<EntityTelemetrySectionProps> = ({
                                     <span className="text-xs text-nkz-text-secondary">{getMeasurementUnit('humidity') || '%'}</span>
                                 </div>
                                 <div className="text-lg font-bold text-nkz-info-strong">{humidity.toFixed(1)}</div>
-                                <div className="text-xs text-nkz-text-secondary mt-0.5">{t('weather.humidity')}</div>
+                                <div className="text-xs text-nkz-text-secondary mt-0.5">{figureName(t, 'humidity', computed)}</div>
                             </div>
                         )}
 
@@ -820,7 +822,7 @@ const TelemetryTabsSection: React.FC<TelemetryTabsSectionProps> = ({
                         : 'text-nkz-text-secondary hover:text-nkz-text-primary'
                         }`}
                 >
-                    {t('viewer.telemetry.tab_realtime')}
+                    {latestTitle(t, isComputedStation(entityId), 'viewer.telemetry.tab_realtime')}
                 </Button>
                 <Button variant="ghost"
                     onClick={() => setActiveTab('historical')}

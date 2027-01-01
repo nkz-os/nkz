@@ -22,6 +22,7 @@ import { pageOrEmpty } from '@/utils/requestFailure';
 import { pickParentRelationships } from '@/utils/entityRelations';
 import { pickVisual } from '@/utils/entityVisual';
 import { isGatewayDevice, isRegisteredDeviceUrn, isRobotMachine } from '@/utils/deviceIds';
+import { isComputedStation } from '@/utils/weatherNames';
 
 const config = getConfig();
 const API_BASE_URL = config.api.baseUrl;
@@ -1012,8 +1013,7 @@ class ApiService {
       type: 'WeatherStation',
       name: text(w.name, 'Weather Station'),
       location: w.location,
-      // The weather service names the station it computes for a parcel «…:parcel-<id>».
-      computed: /:parcel-[^:]+$/.test(String(w.id ?? '')),
+      computed: isComputedStation(w.id),
       readings: {
         // Standard name first, older name after. Relative humidity is expected in percent (unitCode P1), as the platform writes it.
         temperature: reading(w.airTemperature, w.temperature),
