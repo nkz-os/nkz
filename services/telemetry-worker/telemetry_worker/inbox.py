@@ -363,7 +363,11 @@ class NotificationInbox:
             INBOX_DEAD.labels(queue=self._queue).inc()
 
     async def redrive(self, since: Optional[datetime], entity_id: Optional[str]) -> int:
-        """Move dead rows (optionally died since / of one entity) back, attempts 0."""
+        """Move dead rows (optionally died since / of one entity) back, attempts 0.
+
+        Never a row refused by its tenant's telemetry cutoff (event_sink.BEFORE_CUTOFF): its
+        reading was erased on purpose and the row keeps nothing of it.
+        """
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 rows = await conn.fetch(
@@ -373,6 +377,7 @@ class NotificationInbox:
                         WHERE queue = $1
                           AND ($2::timestamptz IS NULL OR died_at >= $2)
                           AND ($3::text IS NULL OR entity_id = $3)
+                          AND last_error IS DISTINCT FROM 'before_tenant_cutoff'
                         RETURNING {_COLUMNS}
                     )
                     INSERT INTO notification_inbox ({_COLUMNS})

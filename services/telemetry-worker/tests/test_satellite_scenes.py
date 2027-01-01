@@ -95,6 +95,10 @@ class CompressedPastConn:
         self.inserted = []
         self.chunk_lookups = 0
 
+    async def fetchval(self, sql, *args):
+        assert "telemetry_tenant_cutoffs" in sql, sql
+        return None  # no tenant of these tests has a telemetry cutoff
+
     async def execute(self, sql, *args):
         if "telemetry_events_dlq" in sql:
             return
@@ -104,6 +108,8 @@ class CompressedPastConn:
         self.inserted.append(args)
 
     async def fetch(self, sql, *args):
+        if "telemetry_tenant_cutoffs" in sql:
+            return []
         self.chunk_lookups += 1
         return []
 

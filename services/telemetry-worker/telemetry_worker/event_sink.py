@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import asyncpg
 from prometheus_client import Counter
 
+from .log_throttle import ThrottledWarnings
+
 logger = logging.getLogger(__name__)
 
 # Startup: limit of one connection attempt (a frozen server accepts and never answers),
@@ -36,6 +38,24 @@ TELEMETRY_DLQ_TOTAL = Counter(
     "Total telemetry records dead-lettered after failing individual insert",
     ["tenant_id", "entity_type"],
 )
+
+# Readings not written because their tenant's telemetry was erased up to a later instant
+# (telemetry_tenant_cutoffs, migration 135). `path`: inbox (the row went to the dead table as
+# BEFORE_CUTOFF) or direct (a write without an inbox row: nothing else records it).
+TELEMETRY_BEFORE_CUTOFF = Counter(
+    "telemetry_before_cutoff_total",
+    "Readings refused because they are older than their tenant's telemetry cutoff",
+    ["path"],
+)
+for _path in ("inbox", "direct"):
+    TELEMETRY_BEFORE_CUTOFF.labels(path=_path)
+
+# last_error of an inbox row refused by its tenant's cutoff; redrive never sends these back.
+BEFORE_CUTOFF = "before_tenant_cutoff"
+# A burst of late readings is one WARNING per entity and window, not one per reading: the project's
+# throttle (summary of what it held back, bounded keys, eviction reported); the counter stays exact.
+REFUSAL_WINDOW_S = 60.0
+_refusal_warnings = ThrottledWarnings(logger, window_s=REFUSAL_WINDOW_S)
 
 # InterfaceError subclasses that report bad input or a client/server capability, not a
 # lost connection: they keep the per-record dead-letter path. ValueError covers the
@@ -272,6 +292,34 @@ class PostgreSQLSink(EventSink):
     # The inbox row of the event being written (write with `ack`), in the same transaction.
     TAKE_INBOX_ROW_SQL = "DELETE FROM notification_inbox WHERE queue = $1 AND id = $2"
 
+    # A tenant's telemetry erased up to an instant (migration 135): no reading observed before it
+    # is written again, on any path. Read on the write's connection right before it (inside the
+    # transaction that takes an inbox row), never cached. A cutoff set while a write is in flight
+    # does not stop that write: after setting one, recount what is older before calling it erased.
+    CUTOFF_TABLE = "public.telemetry_tenant_cutoffs"
+    CUTOFF_KEY_FUNCTION = "public.telemetry_tenant_key(text)"
+    # The reading's tenant in any form (case, '_' or '-') meets its cutoff: one key function, in SQL.
+    CUTOFF_SQL = ("SELECT cutoff FROM telemetry_tenant_cutoffs "
+                  "WHERE tenant_id = telemetry_tenant_key($1) AND retired_at IS NULL")
+    CUTOFFS_SQL = ("SELECT t AS tenant_id, c.cutoff FROM unnest($1::text[]) AS t "
+                   "JOIN telemetry_tenant_cutoffs c ON c.tenant_id = telemetry_tenant_key(t) "
+                   "AND c.retired_at IS NULL")
+    # The inbox row of a refused reading goes to the dead table with its payload emptied: nothing
+    # of the erased reading is kept, only which entity sent one and for when.
+    BURY_BEFORE_CUTOFF_SQL = f"""
+        WITH moved AS (
+            DELETE FROM notification_inbox WHERE queue = $1 AND id = $2
+            RETURNING id, queue, tenant_id, entity_id, entity_type, notified_at, received_at,
+                      observed_at, attempts, available_at
+        )
+        INSERT INTO notification_inbox_dead (id, queue, tenant_id, entity_id, entity_type, notified_at,
+                                             received_at, observed_at, payload, attempts, available_at,
+                                             last_error)
+        SELECT id, queue, tenant_id, entity_id, entity_type, notified_at, received_at, $3,
+               '{{}}'::jsonb, attempts, available_at, '{BEFORE_CUTOFF}'
+        FROM moved
+    """
+
     COLUMNS = [
         "tenant_id",
         "observed_at",
@@ -329,6 +377,21 @@ class PostgreSQLSink(EventSink):
             f"pool_max={self._max_pool}"
         )
 
+    async def require_cutoffs(self) -> None:
+        """Raise unless the telemetry cutoffs table exists (migration 135); called at startup.
+
+        Without it every write would fail on the cutoff lookup, and a worker that wrote without the
+        check could write an erased reading again: the worker does not start.
+        """
+        if await self._pool.fetchval("SELECT to_regclass($1)", self.CUTOFF_TABLE) is None:
+            raise RuntimeError(f"{self.CUTOFF_TABLE} does not exist: apply migration 135 first")
+        # Every lookup goes through the tenant key: without it every write would fail.
+        if await self._pool.fetchval("SELECT to_regprocedure($1)", self.CUTOFF_KEY_FUNCTION) is None:
+            raise RuntimeError(f"{self.CUTOFF_KEY_FUNCTION} does not exist: apply migration 135 first")
+        # Row security hiding the cutoffs from this role would read as "no cutoff" and write.
+        if await self._pool.fetchval("SELECT row_security_active($1)", self.CUTOFF_TABLE):
+            raise RuntimeError(f"row security hides {self.CUTOFF_TABLE} from this role: it must own the table")
+
     async def _open_pool(self) -> asyncpg.Pool:
         pool = asyncpg.create_pool(
             dsn=self._dsn,
@@ -380,6 +443,9 @@ class PostgreSQLSink(EventSink):
         record = event.as_tuple()
         async with self._pool.acquire() as conn:
             if ack is None:
+                if await self._before_cutoff(conn, event):
+                    self._refused(event, "direct")
+                    return False
                 return await self._store(conn, record, event, in_transaction=False)
             try:
                 try:
@@ -399,8 +465,17 @@ class PostgreSQLSink(EventSink):
     async def _write_with_ack(
         self, conn: asyncpg.Connection, record: tuple, event: TelemetryEvent, ack: InboxAck
     ) -> bool:
-        """write() with `ack`: take the inbox row and store the event in one transaction."""
+        """write() with `ack`: take the inbox row and store the event in one transaction.
+
+        A reading older than its tenant's cutoff is not stored: its row goes to the dead table
+        (BURY_BEFORE_CUTOFF_SQL) in the same transaction.
+        """
         async with conn.transaction():
+            if await self._before_cutoff(conn, event):
+                moved = await conn.execute(self.BURY_BEFORE_CUTOFF_SQL, ack.queue, ack.row_id, event.observed_at)
+                if moved == "INSERT 0 1":
+                    self._refused(event, "inbox", ack)
+                return False
             taken = await conn.execute(self.TAKE_INBOX_ROW_SQL, ack.queue, ack.row_id)
             if taken != "DELETE 1":
                 logger.warning(
@@ -409,6 +484,23 @@ class PostgreSQLSink(EventSink):
                 )
                 return False
             return await self._store(conn, record, event, in_transaction=True)
+
+    async def _before_cutoff(self, conn: asyncpg.Connection, event: TelemetryEvent) -> bool:
+        """True when the event is older than its tenant's telemetry cutoff."""
+        if not event.tenant_id:
+            return False
+        cutoff = await conn.fetchval(self.CUTOFF_SQL, event.tenant_id)
+        return cutoff is not None and event.observed_at < cutoff
+
+    @staticmethod
+    def _refused(event: TelemetryEvent, path: str, ack: Optional[InboxAck] = None) -> None:
+        TELEMETRY_BEFORE_CUTOFF.labels(path=path).inc()
+        row = f" queue={ack.queue} inbox_row_id={ack.row_id}" if ack else ""
+        _refusal_warnings.warning(
+            (event.tenant_id, event.entity_id),
+            "telemetry_before_cutoff path=%s%s tenant_id=%s entity_id=%s observed_at=%s",
+            path, row, event.tenant_id, event.entity_id, event.observed_at.isoformat(),
+        )
 
     async def _store(
         self, conn: asyncpg.Connection, record: tuple, event: TelemetryEvent, in_transaction: bool
@@ -499,10 +591,22 @@ class PostgreSQLSink(EventSink):
         if not events:
             return []
 
-        records = [e.as_tuple() for e in events]
-        stored: List[TelemetryEvent] = list(events)
-
         async with self._pool.acquire() as conn:
+            tenants = sorted({e.tenant_id for e in events if e.tenant_id})
+            cutoffs = {r["tenant_id"]: r["cutoff"] for r in await conn.fetch(self.CUTOFFS_SQL, tenants)} \
+                if tenants else {}
+            kept: List[TelemetryEvent] = []
+            for e in events:
+                cutoff = cutoffs.get(e.tenant_id)
+                if cutoff is not None and e.observed_at < cutoff:
+                    self._refused(e, "direct")
+                else:
+                    kept.append(e)
+            events = kept
+            if not events:
+                return []
+            records = [e.as_tuple() for e in events]
+            stored: List[TelemetryEvent] = list(events)
             try:
                 await conn.copy_records_to_table(
                     "telemetry_events",
