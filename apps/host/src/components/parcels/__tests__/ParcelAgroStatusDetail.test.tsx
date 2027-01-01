@@ -35,6 +35,17 @@ describe('ParcelAgroStatusDetail', () => {
     expect(container.textContent).not.toMatch(/Pulverización|Tempero|Riego|Métricas|Temperatura|Humedad|Actualizado|Sin datos|Suelo/);
   });
 
+  it('names each figure after its own origin', async () => {
+    getParcelAgroStatus.mockResolvedValue({
+      source_confidence: 'SENSOR_REAL', weather: { sources: { temperature: 'SENSOR_REAL', humidity: 'WEATHER-OBS' } },
+      semaphores: { spraying: 'optimal', workability: 'optimal', irrigation: 'satisfied' }, metrics: { temperature: 12.3, humidity: 60 },
+    });
+    render(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p1" />);
+    expect(await screen.findByText('parcelAgroStatus.temperature')).toBeInTheDocument();
+    expect(screen.getByText('weather.humidity_day_mean')).toBeInTheDocument();
+    expect(screen.queryByText('parcelAgroStatus.humidity')).not.toBeInTheDocument();
+  });
+
   it('says why an indicator was not calculated and keeps the others', async () => {
     getParcelAgroStatus.mockResolvedValue({
       source_confidence: 'WEATHER-OBS', weather_status: 'ok', closed_days_status: 'unavailable',

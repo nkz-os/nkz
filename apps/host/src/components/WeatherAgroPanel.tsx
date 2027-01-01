@@ -28,6 +28,7 @@ import { isStale as isOldReading, readLatestObservations, readParcelWeather } fr
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 import { decimalText } from '@/utils/format';
+import { figureName, isComputedSource } from '@/utils/weatherNames';
 import { agroLight, failureTextKey, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
@@ -40,6 +41,8 @@ import { Button, Input, ListRow } from '@nekazari/ui-kit';
 
 interface WeatherObservation {
   observed_at: string;
+  /** Where the figures come from, when the service says so. */
+  source?: unknown;
   temp_avg?: number;
   humidity_avg?: number;
   wind_speed_ms?: number | null;
@@ -343,6 +346,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const waterBalance = agroStatus?.metrics?.water_balance ?? null;
   // Beside a judgement, the values it was made with; without one, those of the reading.
   const windSpeed = agroStatus?.metrics ? agroStatus.metrics.wind_speed : currentWeather?.wind_speed_ms;
+  const windSource = agroStatus?.metrics ? agroStatus.weather?.sources?.wind_speed : currentWeather?.source;
   const deltaT = agroStatus?.metrics ? agroStatus.metrics.delta_t : currentWeather?.delta_t;
   const rainProbability = agroStatus?.metrics ? agroStatus.metrics.precip_probability : currentWeather?.metadata?.precipitation_probability;
   const agroWait = agro?.state === 'failed' ? agro : null;
@@ -554,7 +558,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
               <p className="text-sm text-nkz-text-secondary mb-3">{spraying.message}</p>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-nkz-text-secondary">{t('weather.agro_panel.wind')}</span>
+                  <span className="text-nkz-text-secondary">{figureName(t, 'wind', isComputedSource(windSource), 'weather.agro_panel.wind')}</span>
                   <span className="font-medium text-nkz-text-primary">
                     {windSpeed != null ? `${Math.round(windSpeed * 3.6)} km/h` : '—'}
                   </span>

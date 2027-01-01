@@ -5,6 +5,7 @@ import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { failureTextKey, judgement, oldReadingAt, sprayingNotes, unknownTextKey } from '@/components/weather/agroLights';
 import { decimalText } from '@/utils/format';
+import { figureName, isComputedSource } from '@/utils/weatherNames';
 import { DATE_TIME, SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
 
@@ -126,6 +127,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
   }
 
   const { source_confidence, metrics } = status;
+  const sources = status.weather?.sources;
   const oldAt = oldReadingAt(status);
   const semaphores = {
     spraying: judgement('spraying', status) as Semaphore,
@@ -241,13 +243,13 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             {metrics?.temperature != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">{t('parcelAgroStatus.temperature')}</span>
+                <span className="text-nkz-text-secondary">{figureName(t, 'temperature', isComputedSource(sources?.temperature), 'parcelAgroStatus.temperature')}</span>
                 <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.temperature, i18n?.language)}°C</span>
               </div>
             )}
             {metrics?.humidity != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">{t('parcelAgroStatus.humidity')}</span>
+                <span className="text-nkz-text-secondary">{figureName(t, 'humidity', isComputedSource(sources?.humidity), 'parcelAgroStatus.humidity')}</span>
                 <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.humidity, i18n?.language, 0)}%</span>
               </div>
             )}

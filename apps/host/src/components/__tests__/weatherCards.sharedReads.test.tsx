@@ -409,6 +409,25 @@ describe('the lights of the agronomic panel', () => {
     expect(coloured()).toBe(3);
   });
 
+  const DAY_NAMES = ['weather.temperature_day_mean', 'weather.humidity_day_mean'];
+  it('the card and the panel name computed figures as what they are', async () => {
+    await withParcel({ semaphores: judged, metrics, weather: { sources: { wind_speed: 'WEATHER-OBS' } } }, { source: 'OPEN-METEO' });
+    DAY_NAMES.forEach((name) => expect(screen.getByText(name)).toBeTruthy());
+    expect(screen.getAllByText('weather.wind_forecast_23h')).toHaveLength(2);
+    expect(screen.queryByText('weather.agro_panel.wind')).toBeNull();
+  });
+
+  it('wind measured by a sensor keeps its plain name in the panel, beside a computed card', async () => {
+    await withParcel({ semaphores: judged, metrics, weather: { sources: { wind_speed: 'SENSOR_REAL' } } }, { source: 'OPEN-METEO' });
+    expect(screen.getByText('weather.agro_panel.wind')).toBeTruthy();
+    expect(screen.getAllByText('weather.wind_forecast_23h')).toHaveLength(1);
+  });
+
+  it('says nothing special of figures whose origin is not stated', async () => {
+    await withParcel({ semaphores: judged, metrics });
+    ['weather.temperature', 'weather.humidity', 'weather.wind', 'weather.agro_panel.wind'].forEach((name) => expect(screen.getByText(name)).toBeTruthy());
+  });
+
   const balance = () => screen.getByText('weather.agro_panel.balance_3_days').parentElement as HTMLElement;
 
   it('never judge here what the service did not, however good the reading looks', async () => {

@@ -14,6 +14,7 @@ import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
 import { decimalText } from '@/utils/format';
+import { figureName, isComputedSource } from '@/utils/weatherNames';
 import { dailyForecast, type ForecastDay } from '@/utils/dailyForecast';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
@@ -24,6 +25,8 @@ import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface WeatherData {
   observed_at: string;
+  /** Where the figures come from, when the service says so. */
+  source?: unknown;
   temp_avg?: number;
   temp_min?: number;
   temp_max?: number;
@@ -296,6 +299,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         const latest = observations[0];
         setWeatherData({
           observed_at: latest.observed_at,
+          source: latest.source,
           temp_avg: latest.temp_avg,
           temp_min: latest.temp_min,
           temp_max: latest.temp_max,
@@ -384,6 +388,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         // Transform to widget format
         setWeatherData({
           observed_at: latest.observed_at,
+          source: latest.source,
           temp_avg: latest.temp_avg,
           temp_min: latest.temp_min,
           temp_max: latest.temp_max,
@@ -589,7 +594,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Thermometer className="w-5 h-5 text-nkz-text-secondary" />
-                  <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.temperature')}</span>
+                  <span className="text-xs font-medium text-nkz-text-secondary">{figureName(t, 'temperature', isComputedSource(weatherData.source))}</span>
                 </div>
                 <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.temp_avg != null ? `${decimalText(weatherData.temp_avg, language)}°C` : '—'}</p>
               </div>
@@ -597,7 +602,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Droplets className="w-5 h-5 text-nkz-info" />
-                  <span className="text-xs font-medium text-nkz-info">{t('weather.humidity')}</span>
+                  <span className="text-xs font-medium text-nkz-info">{figureName(t, 'humidity', isComputedSource(weatherData.source))}</span>
                 </div>
                 <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.humidity_avg != null ? `${weatherData.humidity_avg.toFixed(0)}%` : '—'}</p>
               </div>
@@ -605,7 +610,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Wind className="w-5 h-5 text-nkz-text-secondary" />
-                  <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.wind')}</span>
+                  <span className="text-xs font-medium text-nkz-text-secondary">{figureName(t, 'wind', isComputedSource(weatherData.source))}</span>
                 </div>
                 <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.viento?.velocidad != null ? `${weatherData.viento.velocidad} km/h` : '—'}</p>
                 {weatherData.viento?.direccion && (
