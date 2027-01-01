@@ -69,6 +69,7 @@
  },
  "register:fail": {
   "body": {
+   "code": "agent_error",
    "error": "IoT Agent device provisioning failed",
    "step": "iota_device"
   },

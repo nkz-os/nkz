@@ -632,13 +632,14 @@ def _register_core(tenant: str, data: dict) -> tuple:
     orion_entity_id = f"urn:ngsi-ld:{sdm_entity_type}:{tenant_id}:{external_id}"
     dataloggers.refuse_foreign_instance_profile(profile_row, orion_entity_id)
     if dataloggers.device_link(tenant_id, orion_entity_id):
-        raise dataloggers.ApiError(409, 'Device is already on a datalogger')
+        raise dataloggers.ApiError(409, 'Device is already on a datalogger', code=dataloggers.SENSOR_LINKED)
 
     # By id: it carries type, tenant and external id. A failed read is never "not there".
     existing = _orion_get_entity(tenant_id, orion_entity_id)
     if existing is not None:
         return {
             'error': f'Sensor with external_id "{external_id}" already exists',
+            'code': dataloggers.SENSOR_EXISTS,
             'sensor': {'id': existing.get('id'),
                        'external_id': external_id,
                        'name': _extract_prop_value(existing, 'name')},
@@ -727,7 +728,8 @@ def _register_core(tenant: str, data: dict) -> tuple:
         orion_response = _orion_create(tenant_id, orion_entity)
         if orion_response.status_code == 409:
             # Not ours: never compensate (delete) an entity this request did not create.
-            raise dataloggers.ApiError(409, f'Sensor "{external_id}" already exists')
+            raise dataloggers.ApiError(409, f'Sensor "{external_id}" already exists',
+                                       code=dataloggers.SENSOR_EXISTS)
         if orion_response.status_code not in (200, 201):
             logger.error("Orion rejected sensor %s: %s", external_id, orion_response.status_code)
             raise dataloggers.ApiError(502, 'Failed to create sensor entity in context broker',

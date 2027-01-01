@@ -1,11 +1,10 @@
 """register_sensor when the IoT Agent's answer is lost (PND-851).
 
-The agent may create the device and the answer never arrive (time out, cut connection). The
-registration must not leave that device behind, and a retry over such a leftover must succeed.
-Only a leftover that is provably ours and orphaned is removed: same tenant service (the request's
-headers), same apikey, same entity name, the entity created by this very request (Orion answered
-201, so none existed before) and no datalogger link. Anything else is a conflict or a retryable
-error, never a removal.
+The agent may create the device and the answer never arrive (time out, cut connection). A device
+the agent holds under our apikey, naming our entity, with our mappings and no datalogger link is
+adopted (the registration succeeds); with other mappings it is removed and created again. Anything
+else is a conflict (409) or a retryable error (503), never a removal. The whole agent step stays
+within IOTA_STEP_BUDGET_SECONDS: the entity-manager answers one request at a time.
 """
 import json
 from types import SimpleNamespace
@@ -57,18 +56,59 @@ def _calls(st, kind):
     return [e for e in st.log if e[:2] == ("iota", kind)]
 
 
-# --- the answer is lost -------------------------------------------------------------------
+def _our_attributes():
+    """The mappings a clean registration gives the agent device."""
+    st = _state()
+    with wired(st):
+        assert _register(client()).status_code == 201
+    return st.iota_devices["S1"]["attributes"]
 
 
-def test_a_lost_answer_after_the_agent_created_the_device_removes_it_and_answers_retryable():
+def _adoptable(st):
+    _leftover(st, attributes=_our_attributes())
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c = Clock()
+    monkeypatch.setattr(dataloggers, "_monotonic", c)
+    return c
+
+
+def _hang(w, clock, *kinds):
+    """The agent holds each of these calls for its whole timeout, then the client gives up."""
+    for kind in kinds:
+        name = {"provision": "provision_device", "get": "get_device", "delete": "delete_device"}[kind]
+        real = getattr(w.iota, name)
+
+        def hung(*a, _real=real, _kind=kind, **kw):
+            try:
+                _real(*a, **kw)  # logged and recorded as the fake does, then the wait
+            except Exception:
+                pass
+            clock.now += kw["timeout"]
+            raise requests.exceptions.ReadTimeout(_kind)
+        setattr(w.iota, name, hung)
+
+
+# --- the answer is lost ---
+
+def test_a_lost_answer_after_the_agent_created_our_device_adopts_it():
     st = _state()
     st.iota_lost_replies = ["after"]
     with wired(st) as w:
         r = _register(client())
-    assert r.status_code == 503, r.get_json()
-    assert r.get_json()["step"] == "iota_device"
-    assert st.iota_devices == {}  # nothing left in the agent
-    assert w.orion.entities == {} and st.devices == []
+    assert r.status_code == 201, r.get_json()
+    assert [e[1] for e in st.log if e[0] == "iota"] == ["provision", "get"]
+    assert st.iota_devices["S1"]["entity_name"] == URN and URN in w.orion.entities and len(st.devices) == 1
 
 
 @pytest.mark.parametrize("error", [requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError])
@@ -85,44 +125,64 @@ def test_a_cut_connection_is_a_lost_answer_too(error):
                 raise error("cut")
         w.iota.provision_device = created_then_cut
         r = _register(client())
-    assert r.status_code == 503
-    assert st.iota_devices == {} and w.orion.entities == {}
+    assert r.status_code == 201, r.get_json()
 
 
-def test_a_lost_answer_then_a_retry_registers_the_sensor():
+def test_a_lost_answer_before_the_agent_created_anything_is_retryable_and_the_retry_registers():
     st = _state()
-    st.iota_lost_replies = ["after"]
-    with wired(st):
-        assert _register(client()).status_code == 503
+    st.iota_lost_replies = ["before"]
+    with wired(st) as w:
+        r = _register(client())
+        assert r.status_code == 503, r.get_json()
+        assert r.get_json()["step"] == "iota_device"
+        assert st.iota_devices == {} and w.orion.entities == {} and st.devices == []
         r = _register(client())
     assert r.status_code == 201, r.get_json()
-    assert st.iota_devices["S1"]["entity_name"] == URN and len(st.devices) == 1
 
 
-def test_a_lost_answer_whose_cleanup_read_fails_still_answers_retryable_and_the_retry_recovers():
+def test_the_device_the_agent_makes_after_the_request_gave_up_is_adopted_by_the_retry():
+    st = _state()
+    st.iota_lost_replies = ["before"]
+    late = {}
+    with wired(st) as w:
+        real = w.iota.provision_device
+
+        def lands_late(*a, **kw):
+            late.update(kw)
+            return real(*a, **kw)
+        w.iota.provision_device = lands_late
+        assert _register(client()).status_code == 503
+        w.iota.provision_device = real
+        real("u", {}, **late)  # the agent processes the first attempt only now
+        r = _register(client())
+    assert r.status_code == 201, r.get_json()
+    assert not _calls(st, "delete") and len(st.devices) == 1
+
+
+def test_a_lost_answer_whose_read_fails_is_retryable_removes_nothing_and_the_retry_recovers():
     st = _state()
     st.iota_lost_replies = ["after"]
     st.fail["iota_get"] = "timeout"
     with wired(st) as w:
         r = _register(client())
         assert r.status_code == 503
-        assert "S1" in st.iota_devices  # could not be read: left in place, never removed blind
+        assert "S1" in st.iota_devices and not _calls(st, "delete")
         assert w.orion.entities == {}
         st.fail.pop("iota_get")
         r = _register(client())
     assert r.status_code == 201, r.get_json()
 
 
-def test_the_cleanup_of_a_lost_answer_leaves_a_device_of_another_entity_in_place():
+def test_a_lost_answer_over_a_device_of_another_entity_is_a_conflict_and_leaves_it():
     st = _state()
 
-    def other_took_it(device_id):  # what the agent holds under S1 names another entity
+    def other_took_it(device_id):
         st.iota_devices[device_id]["entity_name"] = "urn:ngsi-ld:Device:other:S1"
     st.iota_lost_replies = ["after"]
     st.before_iota_get = other_took_it
     with wired(st):
         r = _register(client())
-    assert r.status_code == 503
+    assert r.status_code == 409
     assert st.iota_devices["S1"]["entity_name"] == "urn:ngsi-ld:Device:other:S1"
     assert not _calls(st, "delete")
 
@@ -130,14 +190,33 @@ def test_the_cleanup_of_a_lost_answer_leaves_a_device_of_another_entity_in_place
 # --- a retry over a leftover: 409 from the agent ------------------------------------------
 
 
-def test_a_leftover_of_ours_is_removed_and_the_device_created_again():
+def test_a_leftover_of_ours_with_our_mappings_is_adopted():
+    st = _state()
+    _adoptable(st)
+    with wired(st) as w:
+        r = _register(client())
+    assert r.status_code == 201, r.get_json()
+    assert [e[1] for e in st.log if e[0] == "iota"] == ["provision", "get"]
+    assert URN in w.orion.entities and len(st.devices) == 1
+
+
+def test_a_leftover_of_ours_with_other_mappings_is_removed_and_created_again():
     st = _state()
     _leftover(st)
     with wired(st) as w:
         r = _register(client())
     assert r.status_code == 201, r.get_json()
     assert [e[1] for e in st.log if e[0] == "iota"] == ["provision", "get", "delete", "provision"]
-    assert st.iota_devices["S1"]["entity_name"] == URN and URN in w.orion.entities
+    assert st.iota_devices["S1"]["attributes"] == _our_attributes() and URN in w.orion.entities
+
+
+def test_a_device_of_another_entity_type_under_our_urn_is_never_taken_for_ours():
+    st = _state()
+    _leftover(st, attributes=_our_attributes(), entity_type="ManufacturingMachine")
+    with wired(st):
+        r = _register(client())
+    assert r.status_code == 409 and not _calls(st, "delete")
+
 
 
 def test_a_device_of_another_entity_under_the_id_is_a_conflict_and_is_left_in_place():
@@ -279,22 +358,93 @@ def test_a_device_created_again_between_removal_and_creation_is_retryable_not_a_
 # --- the calls stay short ------------------------------------------------------------------
 
 
-def test_the_calls_after_a_lost_answer_use_the_short_timeout():
-    st = _state()
-    st.iota_lost_replies = ["after"]
-    with wired(st):
-        assert _register(client()).status_code == 503
-    t = dataloggers.IOTA_RECOVERY_TIMEOUT_SECONDS
-    assert st.iota_timeouts == [("provision", None), ("get", t), ("delete", t)]
-    assert st.iota_calls[1:] == [("get", TENANT, "KEY123"), ("delete", TENANT, "KEY123")]
+# --- the whole agent step within its budget --------------------------------------------------
 
 
-def test_the_calls_over_a_leftover_use_the_short_timeout():
+def test_the_calls_name_our_tenant_and_key_and_each_timeout_is_its_cap():
     st = _state()
     _leftover(st)
     with wired(st):
         assert _register(client()).status_code == 201
-    dl = dataloggers
-    assert st.iota_timeouts == [("provision", None), ("get", dl.IOTA_RECOVERY_TIMEOUT_SECONDS),
-                                ("delete", dl.IOTA_RECOVERY_TIMEOUT_SECONDS),
-                                ("provision", dl.IOTA_RECOVERY_TIMEOUT_SECONDS)]
+    d = dataloggers
+    assert st.iota_timeouts == [("provision", d.IOTA_CREATE_TIMEOUT_SECONDS), ("get", d.IOTA_RECOVERY_TIMEOUT_SECONDS),
+                                ("delete", d.IOTA_RECOVERY_TIMEOUT_SECONDS), ("provision", d.IOTA_CREATE_TIMEOUT_SECONDS)]
+
+
+@pytest.mark.parametrize("hung", [("provision",), ("provision", "get"), ("get",), ("provision", "get", "delete"),
+                                  ("delete", "provision"), ("provision", "delete")])
+def test_a_hung_agent_never_holds_the_step_past_its_budget(clock, hung):
+    st = _state()
+    _leftover(st)  # a 409 first: every recovery call is reached
+    with wired(st) as w:
+        _hang(w, clock, *hung)
+        start = clock.now
+        r = _register(client())
+    assert r.status_code == 503, r.get_json()
+    assert clock.now - start <= dataloggers.IOTA_STEP_BUDGET_SECONDS
+    assert w.orion.entities == {} and st.devices == []
+
+
+def test_no_call_starts_with_too_little_budget_left(clock):
+    st = _state()
+    _leftover(st)
+    with wired(st) as w:
+        real_get = w.iota.get_device
+
+        def slow_get(*a, **kw):
+            clock.now += dataloggers.IOTA_STEP_BUDGET_SECONDS - dataloggers.IOTA_CREATE_TIMEOUT_SECONDS - 0.2
+            return real_get(*a, **kw)
+        w.iota.get_device = slow_get
+        _hang(w, clock, "provision")
+        r = _register(client())
+    assert r.status_code == 503
+    assert not _calls(st, "delete")  # 0.2 s + create cap would pass the budget: not started
+
+
+
+# --- stable codes for the screen ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("setup, status, code", [
+    (lambda st: st.iota_lost_replies.append("before"), 503, "agent_unavailable"),
+    (lambda st: _leftover(st, entity_name="urn:ngsi-ld:Device:other:S1"), 409, "external_id_in_use"),
+    (lambda st: st.fail.__setitem__("provision", True), 502, "agent_error"),
+])
+def test_each_outcome_of_the_agent_step_has_its_code(setup, status, code):
+    st = _state()
+    setup(st)
+    with wired(st):
+        r = _register(client())
+    assert r.status_code == status and r.get_json()["code"] == code and r.get_json()["step"] == "iota_device"
+
+
+def test_a_sensor_that_already_exists_says_so_by_code():
+    st = _state()
+    with wired(st) as w:
+        w.orion.entities[URN] = {"id": URN, "type": "Device", "name": {"type": "Property", "value": "Old"}}
+        r = _register(client())
+    assert r.status_code == 409 and r.get_json()["code"] == "sensor_exists"
+
+
+def test_a_sensor_already_on_a_datalogger_says_so_by_code():
+    st = _state()
+    with wired(st):
+        assert _register(client()).status_code == 201
+        r = _register(client())
+    assert r.status_code == 409 and r.get_json()["code"] == "sensor_linked"
+
+
+def test_a_call_gets_only_what_is_left_of_the_budget_when_that_is_less_than_its_cap(clock):
+    st = _state()
+    _leftover(st)
+    d = dataloggers
+    with wired(st) as w:
+        real_get = w.iota.get_device
+
+        def slow_get(*a, **kw):  # 4 s create + 4.5 s read: 1.5 s left for the removal
+            clock.now += d.IOTA_STEP_BUDGET_SECONDS - d.IOTA_CREATE_TIMEOUT_SECONDS - 1.5
+            return real_get(*a, **kw)
+        w.iota.get_device = slow_get
+        _hang(w, clock, "provision", "delete")
+        assert _register(client()).status_code == 503
+    assert st.iota_timeouts[-1] == ("delete", pytest.approx(1.5))
