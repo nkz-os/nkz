@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     orion_url: str = "http://orion-ld-service:1026"
     context_url: str = "http://api-gateway-service:5000/ngsi-ld-context.json"
     telemetry_dedup_enabled: bool = True
+    # Consumer of the late queue (readings of already compressed weeks): off unless switched on.
+    late_queue_enabled: bool = False
+    # UTC intervals in which it never starts a week (the backups); "HH:MM-HH:MM,..."
+    late_queue_blackouts_utc: str = "04:45-05:15,10:45-11:15,16:45-17:15"
+    # Load gate: minimum CPU idle (%) in each of three 5 s samples before a week starts.
+    late_queue_min_cpu_idle: float = 40.0
 
     model_config = {"env_prefix": "", "case_sensitive": False}
 

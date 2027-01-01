@@ -40,6 +40,7 @@ import logging
 import math
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 import asyncpg
@@ -112,6 +113,8 @@ class _Outcome:
     transient: bool = False
     deferred: bool = False  # moved to the late queue: neither acked, retried nor buried here
     error: str = ""
+    # A compressed chunk met with no late queue to move to: the instant the write used.
+    compressed_at: Optional[datetime] = None
 
 
 _OK = _Outcome(ok=True)
@@ -257,7 +260,8 @@ class InboxConsumer:
                         f"inbox_row_transient_failure {_fmt(context)} error=compressed chunk: {chunks}",
                         extra={**context, "error": f"compressed chunk: {chunks}"},
                     )
-                    return _Outcome(ok=False, transient=True, error=f"compressed chunk: {chunks}")
+                    return _Outcome(ok=False, transient=True, error=f"compressed chunk: {chunks}",
+                                    compressed_at=exc.observed_at)
                 logger.warning(
                     f"inbox_row_deferred {_fmt(context)} to={self._defer_to} "
                     f"observed_at={row.observed_at.isoformat()} chunks={chunks}",

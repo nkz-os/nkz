@@ -108,11 +108,12 @@ class CompressedChunkError(Exception):
     the late queue (InboxConsumer `defer_to`), or retries it when it has none.
 
     `chunks` names the compressed chunks covering the event's instant (empty when the catalogue
-    lists none any more)."""
+    lists none any more); `observed_at` is that instant, the one the write used."""
 
-    def __init__(self, message: str, chunks: Tuple[str, ...]):
+    def __init__(self, message: str, chunks: Tuple[str, ...], observed_at: Optional[datetime] = None):
         super().__init__(message)
         self.chunks = chunks
+        self.observed_at = observed_at
 
 
 # What TimescaleDB 2.10.2 answers to an insert into a compressed chunk (measured): SQLSTATE 0A000 with
@@ -453,7 +454,7 @@ class PostgreSQLSink(EventSink):
                 except _CompressedChunkInTransaction as err:
                     # Rolled back: the row is still in the inbox and nothing is written.
                     chunks = tuple(r["chunk"] for r in await conn.fetch(self.CHUNKS_AT_SQL, event.observed_at))
-                    raise CompressedChunkError(str(err), chunks) from err
+                    raise CompressedChunkError(str(err), chunks, observed_at=event.observed_at) from err
             except CompressedChunkError:
                 raise
             except Exception as exc:

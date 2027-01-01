@@ -1,5 +1,6 @@
 """Durable notification inbox store: pure helpers and Postgres-backed queue."""
 
+import dataclasses
 import asyncio
 import os
 import uuid
@@ -587,3 +588,100 @@ def test_deferring_a_row_no_longer_in_the_queue_moves_and_counts_nothing(dbname)
             await pool.fetchval("SELECT count(*) FROM notification_inbox")
 
     assert run(dbname, s) == (False, 0, 0)
+
+
+# --- late queue (phase B) -----------------------------------------------------------
+
+
+def test_a_new_store_exports_its_dead_series_at_zero():
+    """TelemetryInboxDeadLetters is increase(inbox_dead_total[1h]): a series that first
+    appears at 1 shows no increase, so the first dead row after a start would not alert."""
+    from prometheus_client import REGISTRY
+
+    assert REGISTRY.get_sample_value("inbox_dead_total", {"queue": "q-dead-zero"}) is None
+    NotificationInbox(pool=None, queue="q-dead-zero")
+    assert REGISTRY.get_sample_value("inbox_dead_total", {"queue": "q-dead-zero"}) == 0.0
+
+
+@db
+def test_the_first_ready_row_is_the_one_waiting_longest_then_the_oldest_reading(dbname):
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("A", T2), dm("B", T1), dm("C", T1 - timedelta(days=30))], None)
+        await pool.execute("UPDATE notification_inbox SET available_at = now() - interval '1 hour' WHERE entity_id IN ('A', 'B')")
+        await pool.execute("UPDATE notification_inbox SET available_at = now() + interval '1 hour' WHERE entity_id = 'C'")
+        first = await inbox.first_ready_observed_at()
+        await pool.execute("UPDATE notification_inbox SET available_at = now() + interval '1 hour'")
+        return first, await inbox.first_ready_observed_at()
+
+    assert run(dbname, s) == (T1, None)  # C is older but not ready; A and B tie: the older reading
+
+
+@db
+def test_ready_rows_between_two_instants_come_by_entity_then_instant(dbname):
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T2), dm("D", T2), dm("E", T1), dm("OUT", T2 + timedelta(days=7))], None)
+        other = NotificationInbox(pool, queue="other")
+        await other.enqueue("acme", [dm("OTHER", T1)], None)
+        rows = await inbox.ready_between(T1, T2 + timedelta(minutes=1), limit=10)
+        cut = await inbox.ready_between(T1, T2 + timedelta(minutes=1), limit=2)
+        return [(r.entity_id, r.observed_at) for r in rows], [r.entity_id for r in cut]
+
+    rows, cut = run(dbname, s)
+    assert rows == [("D", T2), ("E", T1), ("E", T2)]
+    assert cut == ["D", "E"]
+
+
+@db
+def test_postponing_a_week_counts_one_failed_window_for_each_row_and_buries_at_the_limit(dbname):
+    """A failed window (no lock, a cut, no budget left) counts for every row of the week at
+    once; at the limit the rows go to the dead table (the dead-letter alert sees them)."""
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T1), dm("F", T1)], None)
+        await pool.execute("UPDATE notification_inbox SET attempts = 23 WHERE entity_id = 'F'")
+        rows = await inbox.ready_between(T1, T2, limit=10)
+        until = await pool.fetchval("SELECT date_trunc('hour', now()) + interval '76 minutes'")
+        before = _sample("inbox_dead_total", queue=inbox.queue)
+        postponed, buried = await inbox.postpone_week(rows, until, "lock timeout", max_attempts=24)
+        left = await pool.fetch(
+            "SELECT entity_id, attempts, available_at = $1 AS at_until, last_error FROM notification_inbox", until)
+        dead = await pool.fetch("SELECT entity_id, attempts, last_error FROM notification_inbox_dead")
+        return (postponed, buried, _sample("inbox_dead_total", queue=inbox.queue) - before,
+                [tuple(r) for r in left], [tuple(r) for r in dead])
+
+    postponed, buried, counted, left, dead = run(dbname, s)
+    assert (postponed, buried, counted) == (1, 1, 1)
+    assert left == [("E", 1, True, "lock timeout")]
+    assert dead == [("F", 24, "late: lock timeout")]
+
+
+@db
+def test_postponing_rows_no_longer_in_the_queue_counts_nothing(dbname):
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T1)], None)
+        rows = await inbox.ready_between(T1, T2, limit=10)
+        await pool.execute("DELETE FROM notification_inbox")
+        return await inbox.postpone_week(rows, datetime.now(UTC), "cut", max_attempts=24)
+
+    assert run(dbname, s) == (0, 0)
+
+
+T3 = T1 + timedelta(days=9)
+
+
+@db
+def test_a_row_moved_to_the_week_of_its_reading_keeps_its_attempts(dbname):
+    """The handler wrote at another instant than the column (attributes with different observedAt):
+    the row takes that instant, waits for the next window and counts no attempt; ready again, it is
+    found in that week and no longer in the old one."""
+    until = datetime.now(UTC) - timedelta(seconds=1)
+
+    async def s(inbox, pool):
+        await inbox.enqueue("acme", [dm("E", T1)], None)
+        [r] = await inbox.ready_between(T1, T2, limit=10)
+        moved = await inbox.rekey(r, T3, until, "late: reading in the week of x")
+        rec = await pool.fetchrow("SELECT observed_at, attempts, available_at, last_error FROM notification_inbox")
+        return (moved, rec["observed_at"], rec["attempts"], rec["available_at"], rec["last_error"],
+                len(await inbox.ready_between(T1, T2, 10)), len(await inbox.ready_between(T3, T3 + timedelta(seconds=1), 10)),
+                await inbox.rekey(dataclasses.replace(r, id=r.id + 999), T3, until, "gone"))
+
+    assert run(dbname, s) == (True, T3, 0, until, "late: reading in the week of x", 0, 1, False)

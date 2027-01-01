@@ -1,6 +1,7 @@
 import logging
 import asyncio
 from contextlib import asynccontextmanager
+from typing import Any, Optional
 
 import asyncpg
 from fastapi import FastAPI
@@ -12,6 +13,15 @@ from telemetry_worker.dedup import NotificationDedup
 from telemetry_worker.event_sink import PostgreSQLSink
 from telemetry_worker.inbox import LATE_QUEUE, NotificationInbox
 from telemetry_worker.inbox_consumer import InboxConsumer
+from telemetry_worker.late_consumer import (
+    AllGates,
+    ChunkOps,
+    CpuIdleGate,
+    MAINTENANCE_COMMAND_TIMEOUT_SECONDS,
+    LateQueueConsumer,
+    LiveQueueGate,
+    parse_blackouts,
+)
 from telemetry_worker.geometry_backfill import run_geometry_backfill
 from telemetry_worker.health_checker import HealthChecker
 from telemetry_worker.observation_lookup import ObservationLookup
@@ -43,6 +53,43 @@ def _on_background_task_done(task: asyncio.Task, name: str, shutting_down: bool)
         return
     logger.error(
         f"background_task_ended name={name} error={task.exception()!r}", exc_info=task.exception(),
+    )
+
+
+def late_consumer_from_settings(
+    settings: Settings, sink_pool: Any, live_inbox: NotificationInbox, lock_pool: Any, maintenance_pool: Any,
+) -> Optional[LateQueueConsumer]:
+    """The late queue's consumer when switched on (LATE_QUEUE_ENABLED), else None.
+
+    Its own lock pool (its advisory lock is per queue) and its own maintenance pool: a chunk
+    operation holds a connection for minutes and must not take one from the sink pool.
+    """
+    if not settings.late_queue_enabled:
+        return None
+    gate = AllGates([LiveQueueGate(live_inbox), CpuIdleGate(min_idle=settings.late_queue_min_cpu_idle)])
+    return LateQueueConsumer(
+        NotificationInbox(sink_pool, queue=LATE_QUEUE), lock_pool, ChunkOps(maintenance_pool), gate,
+        blackouts=parse_blackouts(settings.late_queue_blackouts_utc),
+    )
+
+
+def _on_late_consumer_task_done(task: asyncio.Task, shutting_down: bool) -> None:
+    """Done-callback of the late queue's consumer: like the live one, it only ends at shutdown.
+
+    Ending any other way leaves the late queue unread, and nothing else would show it: its rows
+    count no failed window (none dies) and the late_* series have no alert. Logged CRITICAL.
+    """
+    if shutting_down:
+        return
+    if task.cancelled():
+        reason, exc = "cancelled", None
+    else:
+        exc = task.exception()
+        reason = "exception" if exc is not None else "returned"
+    logger.critical(
+        f"late_consumer_task_ended reason={reason} error={exc!r} - readings of compressed weeks "
+        f"wait in the late queue, no longer written by this replica",
+        exc_info=exc,
     )
 
 
@@ -128,11 +175,24 @@ async def lifespan(app: FastAPI):
     )
     consumer_stopping = asyncio.Event()
     # Late data in a compressed chunk is moved to LATE_QUEUE, never decompressed here;
-    # until that queue has its own consumer its rows wait there, written nowhere.
+    # the late queue's consumer (off unless LATE_QUEUE_ENABLED) writes it, one week per window.
     consumer_task = asyncio.create_task(InboxConsumer(inbox, lock_pool, defer_to=LATE_QUEUE).run())
     consumer_task.add_done_callback(
         lambda task: _on_consumer_task_done(task, shutting_down=consumer_stopping.is_set())
     )
+    late_pools = []
+    late_task = None
+    if settings.late_queue_enabled:
+        late_pools = [  # lock pool as the live one's; maintenance pool above every chunk-operation cap
+            await asyncpg.create_pool(dsn=settings.postgres_url, min_size=0, max_size=1, command_timeout=timeout)
+            for timeout in (30, MAINTENANCE_COMMAND_TIMEOUT_SECONDS)
+        ]
+        late_consumer = late_consumer_from_settings(
+            settings, sink._pool, inbox, lock_pool=late_pools[0], maintenance_pool=late_pools[1])
+        late_task = asyncio.create_task(late_consumer.run())
+        late_task.add_done_callback(
+            lambda task: _on_late_consumer_task_done(task, shutting_down=consumer_stopping.is_set())
+        )
 
     # Audited recompute of stored observation context (contract 8.6); only with
     # the observation lookup wired. A bad interval value fails startup loudly.
@@ -186,6 +246,20 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Inbox lock pool did not close cleanly: {e!r}")
         lock_pool.terminate()
+    if late_task is not None:
+        late_task.cancel()
+        try:
+            await late_task
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            logger.error(f"late_consumer_task ended with an error: {e!r}")
+    for pool in late_pools:
+        try:
+            await asyncio.wait_for(pool.close(), 10)
+        except Exception as e:
+            logger.warning(f"Late-queue pool did not close cleanly: {e!r}")
+            pool.terminate()
 
     # Cancel the subscription task and close pool
     # A task that already ended with an error must not stop the rest of the shutdown
