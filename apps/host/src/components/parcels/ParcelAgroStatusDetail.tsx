@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout } from 'lucide-react';
 import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
-import { judgement, oldReadingAt, sprayingNotes, unknownTextKey } from '@/components/weather/agroLights';
+import { failureTextKey, judgement, oldReadingAt, sprayingNotes, unknownTextKey } from '@/components/weather/agroLights';
 import { decimalText } from '@/utils/format';
 import { DATE_TIME, SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
@@ -187,7 +187,10 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
         </p>
       )}
       {read?.state === 'failed' && (
-        <RetryAfterButton size="sm" wait={read} onRetry={() => setAttempt((n) => n + 1)} />
+        <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-nkz-text-secondary">
+          <span>{t(failureTextKey(status))}</span>
+          <RetryAfterButton size="sm" wait={read} onRetry={() => setAttempt((n) => n + 1)} />
+        </div>
       )}
 
       {/* Expanded metrics grid */}
@@ -235,7 +238,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
       {(metrics?.temperature != null || metrics?.humidity != null || metrics?.delta_t != null || metrics?.water_balance != null) && (
         <div className="bg-nkz-surface rounded-lg p-3 border border-nkz-border">
           <p className="text-xs font-semibold text-nkz-text-secondary mb-2">{t('parcelAgroStatus.detailed')}</p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             {metrics?.temperature != null && (
               <div className="flex justify-between">
                 <span className="text-nkz-text-secondary">{t('parcelAgroStatus.temperature')}</span>

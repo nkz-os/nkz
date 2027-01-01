@@ -89,6 +89,8 @@ export interface AgroStatusResponse {
     spraying_missing?: string[] | null;
     /** Rain expected for the whole local day, mm. */
     rain_forecast_mm?: number | null;
+    /** Wind above which spraying is never good, m/s. */
+    spraying_wind_limit_ms?: number | null;
     irrigation_reason?: string | null;
     /** Last day of the water balance, `YYYY-MM-DD`. */
     balance_until?: string | null;

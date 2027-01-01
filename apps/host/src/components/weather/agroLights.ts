@@ -59,11 +59,22 @@ export function oldReadingAt(status: AgroStatusResponse | null): string | null {
   return at && (status?.metrics?.spraying_reason === 'old_reading' || isStale(status?.weather, Date.now())) ? at : null;
 }
 
-/** What is said beside a spraying judgement: that rain is expected today, and that gusts were not looked at. */
-export function sprayingNotes(status: AgroStatusResponse | null, t: (key: string) => string, language: string | undefined): string[] {
+/** What could not be read: the weather, or only another source of a status whose weather holds. */
+export function failureTextKey(status: AgroStatusResponse | null): string {
+  return !status || [status.weather_status, status.closed_days_status].includes('unavailable')
+    ? 'weather.unavailable' : 'weather.agro_panel.partly_read';
+}
+
+/** What is said beside a spraying judgement: the wind or the rain expected today behind it, and that gusts were not looked at. */
+export function sprayingNotes(status: AgroStatusResponse | null, t: (key: string, values?: Record<string, string>) => string, language: string | undefined): string[] {
   if (judgement('spraying', status) === 'unknown') return [];
-  const { spraying_reason: reason, spraying_missing: missing, rain_forecast_mm: mm } = status?.metrics ?? {};
+  const { spraying_reason: reason, spraying_missing: missing, rain_forecast_mm: mm, spraying_wind_limit_ms: limit } = status?.metrics ?? {};
   const notes: string[] = [];
+  if (reason === 'wind_speed') {
+    notes.push(typeof limit === 'number'
+      ? t(`${TEXTS}wind_above`, { kmh: decimalText(limit * 3.6, language), ms: decimalText(limit, language) })
+      : t(`${TEXTS}too_windy`));
+  }
   if (reason === 'rain_forecast') notes.push(t(`${TEXTS}rain_forecast`) + (typeof mm === 'number' ? ` (${decimalText(mm, language)} mm)` : ''));
   if (Array.isArray(missing) && missing.includes('wind_gusts')) notes.push(t(`${TEXTS}no_gusts`));
   return notes;

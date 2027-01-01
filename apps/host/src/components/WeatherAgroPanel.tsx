@@ -28,7 +28,7 @@ import { isStale as isOldReading, readLatestObservations, readParcelWeather } fr
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 import { decimalText } from '@/utils/format';
-import { agroLight, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
+import { agroLight, failureTextKey, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -537,7 +537,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           )}
           {(agroWait ?? readingWait) && (
             <div role="status" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-nkz-text-secondary">
-              <span>{t('weather.unavailable')}</span>
+              <span>{t(readingWait ? 'weather.unavailable' : failureTextKey(agroStatus))}</span>
               <RetryAfterButton size="sm" wait={agroWait ?? readingWait} onRetry={() => reads.retry()} />
             </div>
           )}

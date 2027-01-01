@@ -409,12 +409,14 @@ describe('the lights of the agronomic panel', () => {
     expect(coloured()).toBe(3);
   });
 
+  const balance = () => screen.getByText('weather.agro_panel.balance_3_days').parentElement as HTMLElement;
+
   it('never judge here what the service did not, however good the reading looks', async () => {
     await withParcel(httpError(500), { wind_speed_ms: 1, delta_t: 5, precip_mm: 9, eto_mm: 1 });
     expect(screen.getAllByText(`${C}weather_not_read`)).toHaveLength(3);
     expect(coloured()).toBe(0);
-    // A balance carries its sign; the millimetres without one are the forecast's.
-    expect(screen.queryByText(/^[+-][\d.]+ mm$/)).toBeNull();
+    expect(balance()).toHaveTextContent('—');
+    expect(balance()).not.toHaveTextContent('mm');
   });
 
   it('say they are being calculated until the service answers', async () => {
@@ -451,8 +453,8 @@ describe('the lights of the agronomic panel', () => {
     await withParcel({ weather_status: 'ok', closed_days_status: 'unavailable', semaphores: { ...judged, irrigation: 'unknown' }, metrics: { ...metrics, water_balance: null } });
     expect(screen.getAllByText(`${C}weather_not_read`)).toHaveLength(1);
     expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
-    // A balance carries its sign; the millimetres without one are the forecast's.
-    expect(screen.queryByText(/^[+-][\d.]+ mm$/)).toBeNull();
+    expect(balance()).toHaveTextContent('—');
+    expect(balance()).not.toHaveTextContent('mm');
   });
 
   it('say there is no data yet when there is none', async () => {
@@ -531,11 +533,23 @@ describe('the lights of the agronomic panel', () => {
     expect(screen.getByText(`${C}not_calculated`)).toBeTruthy();
   });
 
+  it('say that it is too windy beside the state the service sends, with its limit only when it comes', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'caution' }, metrics: { ...metrics, spraying_reason: 'wind_speed', spraying_wind_limit_ms: 3 } });
+    expect(screen.getByText(`${C}spraying_caution`)).toBeTruthy();
+    expect(screen.getByText(`${C}wind_above`)).toBeTruthy();
+    cleanup();
+    await withParcel({ semaphores: { ...judged, spraying: 'not_suitable' }, metrics: { ...metrics, spraying_reason: 'wind_speed' } });
+    expect(screen.getByText(`${C}too_windy`)).toBeTruthy();
+    expect(screen.queryByText(`${C}wind_above`)).toBeNull();
+  });
+
   it('say that the soil could not be read, only for the workability, and can be asked again', async () => {
     await withParcel({ soil_status: 'unavailable', semaphores: { ...judged, workability: 'unknown' }, metrics: { ...metrics, workability_reason: null } });
     expect(screen.getByText(`${C}soil_not_read`)).toBeTruthy();
     expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
     expect(screen.getByText(/retry_in/)).toBeTruthy();
+    expect(screen.getByText('weather.agro_panel.partly_read')).toBeTruthy();
+    expect(screen.queryByText('weather.unavailable')).toBeNull();
   });
 
   it('say that a thermal inversion could not be ruled out', async () => {
