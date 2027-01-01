@@ -54,6 +54,11 @@ describe('classifyPlaceFailure: edit mode (R51)', () => {
       kind: 'close', toast: { level: 'info', key: `${EDIT}.toast.not_connected` },
     });
   });
+  it('409 adopt_pending closes and says a conversion is half done', () => {
+    expect(classify(axiosError(409, { error: 'adopt_pending', step: 'adopt' }), 'edit')).toEqual({
+      kind: 'close', toast: { level: 'warning', key: 'dataloggers.link.adopt.error.adopt_pending' },
+    });
+  });
   it('409 instance_profile_missing closes', () => {
     expect(classify(axiosError(409, { error: 'instance_profile_missing' }), 'edit')).toEqual({
       kind: 'close', toast: { level: 'info', key: `${EDIT}.toast.profile_missing` },
