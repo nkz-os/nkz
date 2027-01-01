@@ -1123,6 +1123,18 @@
       "longitude": "Longitude",
       "coordinates_invalid": "Saisissez une latitude (-90 à 90) et une longitude (-180 à 180) valides"
     },
+    "place": {
+      "label": "Amenez la carte sur votre exploitation",
+      "placeholder": "Village, commune ou adresse",
+      "my_position": "Aller à ma position",
+      "went": "La carte est maintenant à {{place}}. Zoomez jusqu’à voir votre parcelle et marquez ses coins.",
+      "went_position": "La carte est maintenant à votre position. Zoomez jusqu’à voir votre parcelle et marquez ses coins.",
+      "position_unavailable": "Nous n’avons pas pu lire votre position. Cherchez le village ou déplacez la carte.",
+      "search_unavailable": "La recherche ne répond pas pour le moment. Déplacez la carte.",
+      "searching": "Recherche…",
+      "no_results": "Nous n’avons pas trouvé ce lieu. Essayez le village le plus proche.",
+      "hint": "Cherchez le village ou l’adresse de votre exploitation : la carte s’y rend pour que vous dessiniez la parcelle."
+    },
     "asset": {
       "title": "Détails de l'élément",
       "name_placeholder": "Nom de l'élément",
@@ -1153,6 +1165,8 @@
       "orientation": "Orientation",
       "orientation_ns": "Nord-Sud",
       "orientation_ew": "Est-Ouest",
+      "more_details": "Plus de données",
+      "part_of_another": "Elle fait partie d’une autre parcelle",
       "create_as_subdivision": "Créer comme subdivision d'un élément existant"
     },
     "iot": {
@@ -2364,7 +2378,11 @@
       "edit_instructions": "Faites glisser les sommets pour modifier la géométrie.",
       "zoning_instructions": "Dessinez des zones à l'intérieur de la parcelle sélectionnée.",
       "point_instruction": "Cliquez pour sélectionner un emplacement",
-      "polygon_instruction": "Cliquez pour ajouter des points. Double-cliquez ou clic droit pour terminer.",
+      "drawing_outline": "Dessin du contour",
+      "close_outline": "Fermer le contour",
+      "finish": "Terminer",
+      "cancel": "Annuler",
+      "polygon_instruction": "Marquez les coins sur la carte, un par un. Pour terminer, appuyez sur « Fermer le contour » (ou double-cliquez).",
       "linestring_instruction": "Clic gauche pour ajouter des points. Clic droit pour terminer.",
       "multilinestring_instruction": "Clic gauche pour ajouter des points. Clic droit pour terminer la ligne actuelle.",
       "default_instruction": "Cliquez sur la carte pour dessiner",

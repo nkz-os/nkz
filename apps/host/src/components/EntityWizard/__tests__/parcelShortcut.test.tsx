@@ -26,7 +26,7 @@ describe('shortcut to a new parcel', () => {
     render(<WizardProvider><StepTypeSelection /><Probe /></WizardProvider>);
     expect(screen.getByTestId('step').textContent).toBe('type|null');
     fireEvent.click(screen.getByText('wizard.type_selection.new_parcel'));
-    expect(screen.getByTestId('step').textContent).toBe('geo-config|AgriParcel');
+    expect(screen.getByTestId('step').textContent).toBe('geometry|AgriParcel');
   });
 
   it('also leaves the type step when the same kind of entity was already picked', () => {
@@ -34,7 +34,7 @@ describe('shortcut to a new parcel', () => {
     act(() => result.current.setEntityType('AgriBuilding'));
     expect(result.current.currentStep.id).toBe('type');
     act(() => result.current.setEntityType('AgriParcel', { advance: true }));
-    expect(result.current.currentStep.id).toBe('geo-config');
+    expect(result.current.currentStep.id).toBe('geometry');
     expect(result.current.entityType).toBe('AgriParcel');
   });
 

@@ -1069,6 +1069,18 @@
       "longitude": "Longitude",
       "coordinates_invalid": "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)"
     },
+    "place": {
+      "label": "Bring the map to your farm",
+      "placeholder": "Village, town or address",
+      "my_position": "Go to my position",
+      "went": "The map is now at {{place}}. Zoom in until you see your parcel and mark its corners.",
+      "went_position": "The map is now at your position. Zoom in until you see your parcel and mark its corners.",
+      "position_unavailable": "We could not read your position. Search for the village or move the map.",
+      "search_unavailable": "The search is not answering now. Move the map instead.",
+      "searching": "Searching…",
+      "no_results": "We did not find that place. Try the nearest village.",
+      "hint": "Search for the village or address of your farm: the map goes there so you can draw the parcel."
+    },
     "asset": {
       "title": "Item details",
       "name_placeholder": "Item name",
@@ -1099,6 +1111,8 @@
       "orientation": "Orientation",
       "orientation_ns": "North-South",
       "orientation_ew": "East-West",
+      "more_details": "More details",
+      "part_of_another": "It is part of another parcel",
       "create_as_subdivision": "Create as a subdivision of an existing item"
     },
     "iot": {
@@ -2318,7 +2332,11 @@
       "edit_instructions": "Drag the vertices to modify the geometry.",
       "zoning_instructions": "Draw zones inside the selected parcel.",
       "point_instruction": "Click to pick a location",
-      "polygon_instruction": "Click to add points. Double-click or right-click to finish.",
+      "drawing_outline": "Drawing the outline",
+      "close_outline": "Close outline",
+      "finish": "Finish",
+      "cancel": "Cancel",
+      "polygon_instruction": "Mark the corners on the map, one by one. To finish, press \"Close outline\" (or double-click).",
       "linestring_instruction": "Left click to add points. Right click to finish.",
       "multilinestring_instruction": "Left click to add points. Right click to finish current line.",
       "default_instruction": "Click on the map to draw",

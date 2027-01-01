@@ -249,6 +249,26 @@ describe('useGeocoder', () => {
     // If cleanup was missing, vitest would warn about state updates on unmounted components
   });
 
+  it('keeps loading while a newer search is still pending after the older one was aborted', async () => {
+    const { mock: firstFetch } = deferredFetch();
+    const { mock: secondFetch, resolve: resolveSecond } = deferredFetch();
+    vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(firstFetch).mockImplementationOnce(secondFetch));
+    const { result } = renderHook(() => useGeocoder());
+
+    act(() => { result.current.search('Pam'); });
+    act(() => { vi.advanceTimersByTime(DEBOUNCE_MS); });
+    await act(async () => {});
+    act(() => { result.current.search('Pamp'); });
+    act(() => { vi.advanceTimersByTime(DEBOUNCE_MS); });
+    await act(async () => {});
+    expect(secondFetch).toHaveBeenCalledTimes(1);
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => { resolveSecond({ ok: true, json: () => Promise.resolve({ results: [mockResult] }) }); });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.results).toHaveLength(1);
+  });
+
   it('aborts previous pending fetch and keeps latest results', async () => {
     const { mock: firstFetch, resolve: resolveFirst } = deferredFetch();
     const secondFetch = makeFetchOk({

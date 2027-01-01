@@ -1123,6 +1123,18 @@
       "longitude": "Longitude",
       "coordinates_invalid": "Introduza uma latitude (-90 a 90) e uma longitude (-180 a 180) válidas"
     },
+    "place": {
+      "label": "Aproxime o mapa da sua exploração",
+      "placeholder": "Aldeia, município ou morada",
+      "my_position": "Ir para a minha posição",
+      "went": "O mapa está agora aqui: {{place}}. Aproxime-se até ver a sua parcela e marque os cantos.",
+      "went_position": "O mapa está agora na sua posição. Aproxime-se até ver a sua parcela e marque os cantos.",
+      "position_unavailable": "Não conseguimos ler a sua posição. Procure a aldeia ou aproxime-se com o mapa.",
+      "search_unavailable": "A pesquisa não responde agora. Aproxime-se com o mapa.",
+      "searching": "A procurar…",
+      "no_results": "Não encontrámos esse lugar. Tente a aldeia mais próxima.",
+      "hint": "Procure a aldeia ou a morada da sua exploração: o mapa vai até lá para desenhar a parcela."
+    },
     "asset": {
       "title": "Dados do elemento",
       "name_placeholder": "Nome do elemento",
@@ -1153,6 +1165,8 @@
       "orientation": "Orientação",
       "orientation_ns": "Norte-Sul",
       "orientation_ew": "Este-Oeste",
+      "more_details": "Mais dados",
+      "part_of_another": "Faz parte de outra parcela",
       "create_as_subdivision": "Criar como subdivisão de outro elemento existente"
     },
     "iot": {
@@ -2364,7 +2378,11 @@
       "edit_instructions": "Arraste os vértices para modificar a geometria.",
       "zoning_instructions": "Desenhe zonas dentro da parcela selecionada.",
       "point_instruction": "Clique para selecionar uma localização",
-      "polygon_instruction": "Clique para adicionar pontos. Clique duas vezes ou com o botão direito para terminar.",
+      "drawing_outline": "A desenhar o contorno",
+      "close_outline": "Fechar contorno",
+      "finish": "Terminar",
+      "cancel": "Cancelar",
+      "polygon_instruction": "Marque os cantos no mapa, um a um. Para terminar, prima «Fechar contorno» (ou duplo clique).",
       "linestring_instruction": "Clique à esquerda para adicionar pontos. Clique à direita para terminar.",
       "multilinestring_instruction": "Clique à esquerda para adicionar pontos. Clique à direita para terminar a linha atual.",
       "default_instruction": "Clique no mapa para desenhar",

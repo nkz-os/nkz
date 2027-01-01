@@ -126,9 +126,11 @@ export function useWizard(): WizardContextValue {
 interface WizardProviderProps {
   children: React.ReactNode;
   initialEntityType?: string;
+  /** With a preset type, start on the step after the type picker. */
+  skipTypeStep?: boolean;
 }
 
-export function WizardProvider({ children, initialEntityType }: WizardProviderProps) {
+export function WizardProvider({ children, initialEntityType, skipTypeStep }: WizardProviderProps) {
   // A preset type the wizard no longer creates falls back to the type picker.
   const initialType = initialEntityType && isCreatableType(initialEntityType) ? initialEntityType : null;
   const [entityType, setEntityTypeState] = useState<string | null>(initialType);
@@ -138,7 +140,7 @@ export function WizardProvider({ children, initialEntityType }: WizardProviderPr
     if (!meta) return null;
     return makeFormData(initialType, meta.macroCategory);
   });
-  const [stepIndex, setStepIndex] = useState(0);
+  const [stepIndex, setStepIndex] = useState(initialType && skipTypeStep ? 1 : 0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);

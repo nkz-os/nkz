@@ -1070,6 +1070,18 @@
       "longitude": "Longitudea",
       "coordinates_invalid": "Sartu baliozko latitudea (-90 eta 90 artean) eta longitudea (-180 eta 180 artean)"
     },
+    "place": {
+      "label": "Hurbildu mapa zure ustiategira",
+      "placeholder": "Herria, udalerria edo helbidea",
+      "my_position": "Joan nire kokapenera",
+      "went": "Mapa orain hemen dago: {{place}}. Hurbildu zure lursaila ikusi arte eta markatu izkinak.",
+      "went_position": "Mapa orain zure kokapenean dago. Hurbildu zure lursaila ikusi arte eta markatu izkinak.",
+      "position_unavailable": "Ezin izan dugu zure kokapena irakurri. Bilatu herria edo hurbildu maparekin.",
+      "search_unavailable": "Bilaketak ez du erantzuten orain. Hurbildu maparekin.",
+      "searching": "Bilatzen…",
+      "no_results": "Ez dugu leku hori aurkitu. Saiatu herri hurbilenarekin.",
+      "hint": "Bilatu zure ustiategiaren herria edo helbidea: mapa hara joango da lursaila marraz dezazun."
+    },
     "asset": {
       "title": "Elementuaren datuak",
       "name_placeholder": "Elementuaren izena",
@@ -1100,6 +1112,8 @@
       "orientation": "Orientazioa",
       "orientation_ns": "Ipar-Hego",
       "orientation_ew": "Ekialde-Mendebalde",
+      "more_details": "Datu gehiago",
+      "part_of_another": "Beste lursail baten zatia da",
       "create_as_subdivision": "Sortu lehendik dagoen beste elementu baten azpibanaketa gisa"
     },
     "iot": {
@@ -2311,7 +2325,11 @@
       "edit_instructions": "Arrastatu erpinab geometria aldatzeko.",
       "zoning_instructions": "Marraztu zonaldeak hautatutako lursailuaren barruan.",
       "point_instruction": "Sakatu kokapena hautatzeko",
-      "polygon_instruction": "Sakatu puntuak gehitzeko. Bikoitzez sakatu edo eskuineko klika amaitzeko.",
+      "drawing_outline": "Ingerada marrazten",
+      "close_outline": "Itxi ingerada",
+      "finish": "Amaitu",
+      "cancel": "Utzi",
+      "polygon_instruction": "Markatu mapan izkinak, banan-banan. Amaitzeko, sakatu «Itxi ingerada» (edo klik bikoitza).",
       "linestring_instruction": "Ezkerreko klika puntuak gehitzeko. Eskuineko klika amaitzeko.",
       "multilinestring_instruction": "Ezkerreko klika puntuak gehitzeko. Eskuineko klika lerroa amaitzeko.",
       "default_instruction": "Sakatu mapatan marrazteko",

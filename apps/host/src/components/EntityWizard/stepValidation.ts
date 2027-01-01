@@ -3,6 +3,7 @@ import { toPlantItems } from './submission/plants';
 import { validateIoTConfig, validateDataloggerStep, validateGeometryStep } from './iotValidation';
 import { missingSdmFields, LOCATION_REQUIRED } from './sdmFields';
 import type { GeoAssetFormData, IoTSensorFormData, FleetFormData, StepId } from './types';
+import { validateGeometryWithinParent } from '@/utils/geometryValidation';
 
 /** i18n key of what keeps the wizard on a step, or null when it may go on. */
 export function validateStep(
@@ -39,7 +40,17 @@ export function validateStep(
 
     case 'geometry':
       // A parcel is its outline, whatever placement mode is selected.
-      if (entityType === 'AgriParcel') return validateGeometryStep(entityType, formData?.geometry);
+      if (entityType === 'AgriParcel') {
+        const missing = validateGeometryStep(entityType, formData?.geometry);
+        if (missing) return missing;
+        // The parent can be chosen after the outline is drawn: checked here, whatever the order.
+        const asset = formData as GeoAssetFormData;
+        if (asset.isSubdivision && asset.parentEntity?.geometry && asset.geometry
+          && !validateGeometryWithinParent(asset.geometry, asset.parentEntity.geometry).valid) {
+          return 'wizard.geometry.outside_parent';
+        }
+        return null;
+      }
       if (placementState.mode === 'stamp') {
         return placementState.stampedInstances.length > 0 ? null : 'wizard.validation.stamp_required';
       }

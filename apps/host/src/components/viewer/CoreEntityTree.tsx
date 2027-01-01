@@ -4,6 +4,7 @@
 // Displays the professional asset management grid in the unified viewer.
 // This is a "core" widget that's always available, not loaded from a module.
 
+import { ENTITY_CREATOR_ROLES } from '@/components/EntityWizard/parcelEntry';
 import React, { useCallback } from 'react';
 import { AssetManagerGrid } from '@/components/AssetManager';
 import { useViewer } from '@/context/ViewerContext';
@@ -17,7 +18,7 @@ const CoreEntityTree: React.FC<CoreEntityTreeProps> = ({ onAddEntity }) => {
     const { hasAnyRole } = useAuth();
     const { setMapMode } = useViewer();
 
-    const canManageDevices = hasAnyRole(['PlatformAdmin', 'TenantAdmin', 'TechnicalConsultant', 'Farmer']);
+    const canManageDevices = hasAnyRole(ENTITY_CREATOR_ROLES);
 
     // Handle add entity - either use provided callback or open the entity wizard
     const handleAddEntity = useCallback(() => {

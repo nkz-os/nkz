@@ -60,3 +60,18 @@ describe('summary of a parcel', () => {
     expect(screen.getByText('Polygon')).toBeTruthy();
   });
 });
+
+describe('a parcel that is part of another', () => {
+  const parent = { type: 'Polygon', coordinates: [[[-1.7, 42.7], [-1.4, 42.7], [-1.4, 43.0], [-1.7, 43.0], [-1.7, 42.7]]] };
+  const far: Geometry = { type: 'Polygon', coordinates: [[[2.0, 41.0], [2.1, 41.0], [2.1, 41.1], [2.0, 41.0]]] };
+  const part = (geometry: Geometry, isSubdivision = true) =>
+    ({ macroCategory: 'assets', name: 'Plot', geometry, isSubdivision, parentEntity: { id: 'urn:ngsi-ld:AgriParcel:acme:p1', geometry: parent } }) as never;
+
+  it('cannot go on with an outline outside its parent, even if the parent was chosen after drawing', () => {
+    expect(validateStep('geometry', 'AgriParcel', part(far), placement('single') as never, true)).toBe('wizard.geometry.outside_parent');
+  });
+  it('goes on when the outline is inside, or when it is no longer a part', () => {
+    expect(validateStep('geometry', 'AgriParcel', part(polygon), placement('single') as never, true)).toBeNull();
+    expect(validateStep('geometry', 'AgriParcel', part(far, false), placement('single') as never, true)).toBeNull();
+  });
+});

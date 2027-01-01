@@ -40,6 +40,12 @@ import type { EntityWizardProps, GeoAssetFormData, IoTSensorFormData, FleetFormD
 import type { StepId } from './types';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { useScreenMatches } from '@/context/viewerPanels';
+import { useInRouterContext } from 'react-router-dom';
+import { ParcelGoesToMap } from './ParcelGoesToMap';
+
+// Below this width the side panel and the drawing bar do not fit next to each other.
+const PANEL_BESIDE_BAR_QUERY = '(max-width: 1023px)';
 
 // ─── Step icon map ───────────────────────────────────────────────────────────
 
@@ -175,6 +181,11 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
     || (mapMode as string) === 'DRAW_GEOMETRY'
     || (mapMode as string) === 'PICK_LOCATION';
 
+  // On a phone or tablet the panel would cover the map and the drawing bar: it steps aside until
+  // the shape is closed or cancelled (the drawing bar has its own buttons).
+  const narrowScreen = useScreenMatches(PANEL_BESIDE_BAR_QUERY);
+  const hiddenWhileDrawing = narrowScreen && (mapMode as string) === 'DRAW_GEOMETRY';
+
   // Reset placement state when wizard resets, and when the type changes (a mode such as
   // 'line' only exists for some types and must not carry over to another one)
   useEffect(() => {
@@ -274,7 +285,7 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
       }`}>
         <div className={`bg-nkz-surface text-nkz-text-primary shadow-xl flex flex-col transition-all duration-300 ${
           isMapInteractMode
-            ? 'absolute top-20 right-4 w-96 max-h-[80vh] pointer-events-auto rounded-xl border border-nkz-border'
+            ? `absolute top-20 right-4 w-[min(24rem,calc(100vw-2rem))] max-h-[80vh] pointer-events-auto rounded-xl border border-nkz-border ${hiddenWhileDrawing ? 'hidden' : ''}`
             : 'rounded-2xl max-w-5xl w-full max-h-[85vh] mx-4'
         }`}>
           {/* Header */}
@@ -415,10 +426,13 @@ export const EntityWizard: React.FC<EntityWizardProps> = ({
   onClose,
   onSuccess,
   initialEntityType,
+  skipTypeStep,
 }) => {
+  const inRouter = useInRouterContext();
   if (!isOpen) return null;
   return (
-    <WizardProvider initialEntityType={initialEntityType}>
+    <WizardProvider initialEntityType={initialEntityType} skipTypeStep={skipTypeStep}>
+      {inRouter && <ParcelGoesToMap onLeave={onClose} />}
       <InnerWizard onClose={onClose} onSuccess={onSuccess} />
     </WizardProvider>
   );

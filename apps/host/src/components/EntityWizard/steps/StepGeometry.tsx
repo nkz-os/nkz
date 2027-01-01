@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PlacementState, PlacementAction } from '@/machines/placementMachine';
 import { useWizard } from '../WizardContext';
 import { GeometryEditor } from '../GeometryEditor';
@@ -13,6 +13,8 @@ import type { Geometry } from 'geojson';
 import type { GeoAssetFormData, IoTSensorFormData } from '../types';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { SubdivisionFields } from '../SubdivisionFields';
+import { PlaceFinder } from '../PlaceFinder';
 
 // Types whose official schema takes one Point or Polygon: no stamp, array or line
 // placement (those produce a MultiPoint or several entities).
@@ -26,7 +28,7 @@ export interface StepGeometryProps {
 }
 
 export function StepGeometry({ placementState, dispatchPlacement }: StepGeometryProps) {
-  const { entityType, formData, updateFormData, setValidationError } = useWizard();
+  const { entityType, formData, updateFormData, setValidationError, setError } = useWizard();
   const singleOnly = !!entityType && SINGLE_PLACEMENT_TYPES.includes(entityType);
 
   useEffect(() => {
@@ -63,6 +65,14 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
     [devicePrimaryParcel],
   );
 
+  // No longer part of another parcel: what was said about the parent no longer holds.
+  const isSubdivision = !!(formData as GeoAssetFormData | null)?.isSubdivision;
+  const wasSubdivision = useRef(isSubdivision);
+  useEffect(() => {
+    if (wasSubdivision.current && !isSubdivision) setValidationError(null);
+    wasSubdivision.current = isSubdivision;
+  }, [isSubdivision, setValidationError]);
+
   if (!formData) return null;
 
   const isAsset = formData.macroCategory === 'assets';
@@ -84,6 +94,8 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
     }
 
     setValidationError(null);
+    // What the wizard said about the missing outline no longer holds.
+    setError(null);
     updateFormData({ geometry });
   };
 
@@ -100,6 +112,14 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
       <h3 className="text-lg font-semibold">
         {formData.macroCategory === 'assets' ? t('wizard.geometry.title_asset') : t('wizard.steps.location')}
       </h3>
+
+      {/* A parcel inside another one: chosen here, because the outline is checked against the parent */}
+      {entityType === 'AgriParcel' && (
+        <details open={assetData?.isSubdivision || undefined}>
+          <summary className="cursor-pointer text-sm font-medium text-nkz-text-primary">{t('wizard.asset.part_of_another')}</summary>
+          <div className="mt-3"><SubdivisionFields /></div>
+        </details>
+      )}
 
       {/* Placement mode (assets only — sensors/fleet are always single point) */}
       {isAsset && !singleOnly && (
@@ -201,6 +221,8 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
             onGeometryChange={handleGeometryChange}
             onValidationChange={(valid, err) => setValidationError(valid ? null : (err ?? null))}
             height="h-96"
+            // A parcel is found on the map first: going to a place starts the drawing there.
+            mapIntro={entityType === 'AgriParcel' ? (begin) => <PlaceFinder onArrived={begin} /> : undefined}
           />
 
           {isDevice && (

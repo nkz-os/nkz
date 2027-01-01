@@ -80,7 +80,8 @@ export function useGeocoder({ lang, getCameraBias }: GeocoderOptions = {}) {
         setResults([]);
       }
     } finally {
-      setLoading(false);
+      // A search replaced by a newer one is not the end of the searching.
+      if (abort.current === ctrl) setLoading(false);
     }
   }, [lang, getToken, apiBase, getCameraBias]);
 
