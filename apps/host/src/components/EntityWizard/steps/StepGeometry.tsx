@@ -27,7 +27,7 @@ export interface StepGeometryProps {
 }
 
 export function StepGeometry({ placementState, dispatchPlacement }: StepGeometryProps) {
-  const { entityType, formData, updateFormData, setValidationError } = useWizard();
+  const { entityType, formData, updateFormData, setValidationError, setError } = useWizard();
   const singleOnly = !!entityType && SINGLE_PLACEMENT_TYPES.includes(entityType);
 
   useEffect(() => {
@@ -85,6 +85,8 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
     }
 
     setValidationError(null);
+    // What the wizard said about the missing outline no longer holds.
+    setError(null);
     updateFormData({ geometry });
   };
 

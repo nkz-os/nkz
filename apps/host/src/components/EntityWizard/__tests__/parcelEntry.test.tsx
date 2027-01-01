@@ -15,6 +15,11 @@ vi.mock('@/services/parcelApi', () => ({ parcelApi: { createParcel: (...a: unkno
 vi.mock('@/services/api', () => ({ default: { createSDMEntity: vi.fn(), listParcels: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k }) }));
 vi.mock('../ParentEntitySelector', () => ({ ParentEntitySelector: () => <div>parent-selector</div> }));
+vi.mock('../GeometryEditor', () => ({
+  GeometryEditor: ({ onGeometryChange }: { onGeometryChange: (g: unknown) => void }) => (
+    <button onClick={() => onGeometryChange({ type: 'Polygon', coordinates: [[[0, 0], [0, 1], [1, 1], [0, 0]]] })}>draw</button>
+  ),
+}));
 
 describe('the address that asks for a new parcel', () => {
   it('is the 3D map with the request, and says where the person came from', () => {
@@ -138,5 +143,26 @@ describe('what a parcel sends', () => {
       isSubdivision: true, parentEntity: { id: 'urn:ngsi-ld:AgriParcel:acme:p1', type: 'AgriParcel', name: 'P1', geometry: null },
     } as Partial<GeoAssetFormData>), INITIAL_STATE);
     expect(createParcel.mock.calls[0][0].refParent).toBe('urn:ngsi-ld:AgriParcel:acme:p1');
+  });
+});
+
+describe('the outline step', () => {
+  it('drops the "draw the outline" message once an outline is drawn', async () => {
+    const { StepGeometry } = await import('../steps/StepGeometry');
+    const Outline = () => {
+      const w = useWizard();
+      return <>
+        <button onClick={() => w.setError('wizard.validation.outline_required')}>refuse</button>
+        <StepGeometry placementState={INITIAL_STATE} dispatchPlacement={() => undefined} />
+        <output>{w.error ?? 'no-error'}</output>
+      </>;
+    };
+    const { container } = render(
+      <WizardProvider initialEntityType="AgriParcel" skipTypeStep><Outline /></WizardProvider>,
+    );
+    fireEvent.click(screen.getByText('refuse'));
+    expect(container.querySelector('output')?.textContent).toBe('wizard.validation.outline_required');
+    fireEvent.click(screen.getByText('draw'));
+    expect(container.querySelector('output')?.textContent).toBe('no-error');
   });
 });
