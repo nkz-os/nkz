@@ -241,7 +241,9 @@ def _rain_left_today(hourly: Dict[str, list], local_dt: datetime) -> Optional[fl
         by_time.get((hour + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M"))
         for i in range(1, 25 - hour.hour)
     ]
-    return None if None in left else round(sum(left), 2)
+    if any(v is None or not v >= 0 for v in left):  # a negative or NaN amount is not a reading
+        return None
+    return round(sum(left), 2)
 
 
 def fetch_open_meteo_forecast(

@@ -481,5 +481,7 @@ def test_a_missing_hour_is_not_a_dry_one():
     now = datetime(2026, 11, 5, 13, 30, tzinfo=timezone.utc)
     assert _rain({}, now, drop=("2026-11-05T18:00",)) is None
     assert _rain({"2026-11-05T18:00": None}, now) is None
+    for bad in (-1.0, float("nan")):  # does not cancel the rain of another hour
+        assert _rain({"2026-11-05T18:00": bad, "2026-11-05T20:00": 1.4}, now) is None
     assert _rain({}, now, drop=("2026-11-05T05:00",)) == 0.0  # already gone
     assert _rain({}, now, days=1) is None  # without the next midnight
