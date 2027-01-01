@@ -1070,6 +1070,16 @@
       "longitude": "Longitudea",
       "coordinates_invalid": "Sartu baliozko latitudea (-90 eta 90 artean) eta longitudea (-180 eta 180 artean)"
     },
+    "place": {
+      "label": "Hurbildu mapa zure ustiategira",
+      "placeholder": "Herria, udalerria edo helbidea",
+      "my_position": "Joan nire kokapenera",
+      "went": "Mapa orain hemen dago: {{place}}. Sakatu «Hasi marrazten».",
+      "position_unavailable": "Ezin izan dugu zure kokapena irakurri. Bilatu herria edo hurbildu maparekin.",
+      "search_unavailable": "Bilaketak ez du erantzuten orain. Hurbildu maparekin.",
+      "no_results": "Ez dugu leku hori aurkitu. Saiatu herri hurbilenarekin.",
+      "hint": "Bilatu herria edo helbidea, edo hurbildu maparekin, zure lursaila ikusi arte."
+    },
     "asset": {
       "title": "Elementuaren datuak",
       "name_placeholder": "Elementuaren izena",
@@ -2313,6 +2323,7 @@
       "edit_instructions": "Arrastatu erpinab geometria aldatzeko.",
       "zoning_instructions": "Marraztu zonaldeak hautatutako lursailuaren barruan.",
       "point_instruction": "Sakatu kokapena hautatzeko",
+      "drawing_outline": "Ingerada marrazten",
       "close_outline": "Itxi ingerada",
       "finish": "Amaitu",
       "cancel": "Utzi",

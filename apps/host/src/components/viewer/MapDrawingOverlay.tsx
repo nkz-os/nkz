@@ -376,7 +376,7 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
                 {getInstructions()}
             </p>
             <p className="text-xs text-nkz-muted mt-1 text-center">
-                {t('viewer.drawing.type_label', { type: drawingType })}
+                {drawingType === 'Polygon' ? t('viewer.drawing.drawing_outline') : t('viewer.drawing.type_label', { type: drawingType })}
             </p>
             <div className="mt-2 flex justify-center gap-2 pointer-events-auto">
                 {drawingType !== 'Point' && (

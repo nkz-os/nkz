@@ -1123,6 +1123,16 @@
       "longitude": "Longitude",
       "coordinates_invalid": "Saisissez une latitude (-90 à 90) et une longitude (-180 à 180) valides"
     },
+    "place": {
+      "label": "Amenez la carte sur votre exploitation",
+      "placeholder": "Village, commune ou adresse",
+      "my_position": "Aller à ma position",
+      "went": "La carte est maintenant à {{place}}. Appuyez sur « Commencer à dessiner ».",
+      "position_unavailable": "Nous n’avons pas pu lire votre position. Cherchez le village ou déplacez la carte.",
+      "search_unavailable": "La recherche ne répond pas pour le moment. Déplacez la carte.",
+      "no_results": "Nous n’avons pas trouvé ce lieu. Essayez le village le plus proche.",
+      "hint": "Cherchez le village ou l’adresse, ou déplacez la carte, jusqu’à voir votre parcelle."
+    },
     "asset": {
       "title": "Détails de l'élément",
       "name_placeholder": "Nom de l'élément",
@@ -2366,6 +2376,7 @@
       "edit_instructions": "Faites glisser les sommets pour modifier la géométrie.",
       "zoning_instructions": "Dessinez des zones à l'intérieur de la parcelle sélectionnée.",
       "point_instruction": "Cliquez pour sélectionner un emplacement",
+      "drawing_outline": "Dessin du contour",
       "close_outline": "Fermer le contour",
       "finish": "Terminer",
       "cancel": "Annuler",

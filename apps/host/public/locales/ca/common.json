@@ -1123,6 +1123,16 @@
       "longitude": "Longitud",
       "coordinates_invalid": "Introdueix una latitud (-90 a 90) i una longitud (-180 a 180) vàlides"
     },
+    "place": {
+      "label": "Acosta el mapa a la teva finca",
+      "placeholder": "Poble, municipi o adreça",
+      "my_position": "Ves a la meva ubicació",
+      "went": "El mapa ara és a {{place}}. Prem «Comença a dibuixar».",
+      "position_unavailable": "No hem pogut llegir la teva ubicació. Cerca el poble o acosta't amb el mapa.",
+      "search_unavailable": "La cerca no respon ara. Acosta't amb el mapa.",
+      "no_results": "No hem trobat aquest lloc. Prova amb el poble més proper.",
+      "hint": "Cerca el poble o l'adreça, o acosta't amb el mapa, fins a veure la teva parcel·la."
+    },
     "asset": {
       "title": "Dades de l'element",
       "name_placeholder": "Nom de l'element",
@@ -2366,6 +2376,7 @@
       "edit_instructions": "Arrossegueu els vèrtexs per modificar la geometria.",
       "zoning_instructions": "Dibuixeu zones dins de la parcel·la seleccionada.",
       "point_instruction": "Feu clic per seleccionar una ubicació",
+      "drawing_outline": "Dibuixant el contorn",
       "close_outline": "Tanca el contorn",
       "finish": "Acaba",
       "cancel": "Cancel·la",

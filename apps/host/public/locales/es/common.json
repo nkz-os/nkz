@@ -1069,6 +1069,16 @@
       "longitude": "Longitud",
       "coordinates_invalid": "Introduce una latitud (-90 a 90) y una longitud (-180 a 180) válidas"
     },
+    "place": {
+      "label": "Acerca el mapa a tu finca",
+      "placeholder": "Pueblo, municipio o dirección",
+      "my_position": "Ir a mi ubicación",
+      "went": "El mapa está ahora en {{place}}. Pulsa «Empezar a dibujar».",
+      "position_unavailable": "No hemos podido leer tu ubicación. Busca el pueblo o acércate con el mapa.",
+      "search_unavailable": "La búsqueda no responde ahora. Acércate con el mapa.",
+      "no_results": "No encontramos ese lugar. Prueba con el pueblo más cercano.",
+      "hint": "Busca el pueblo o la dirección, o acércate con el mapa, hasta ver tu parcela."
+    },
     "asset": {
       "title": "Datos del elemento",
       "name_placeholder": "Nombre del elemento",
@@ -2320,6 +2330,7 @@
       "edit_instructions": "Arrastra los vértices para modificar la geometría.",
       "zoning_instructions": "Dibuja zonas dentro de la parcela seleccionada.",
       "point_instruction": "Click para seleccionar una ubicación",
+      "drawing_outline": "Dibujando el contorno",
       "close_outline": "Cerrar contorno",
       "finish": "Terminar",
       "cancel": "Cancelar",

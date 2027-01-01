@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { LocateFixed, MapPin, Loader2 } from 'lucide-react';
+import { Button, Input } from '@nekazari/ui-kit';
+import { useI18n } from '@/context/I18nContext';
+import { useViewerOptional } from '@/context/ViewerContext';
+import { useGeocoder } from '@/hooks/useGeocoder';
+import { flyToForResult } from '@/utils/cameraFraming';
+import type { GeocodeResult } from '@/types/geocode';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * Brings the map to the place where the parcel is, before drawing it: an account with no
+ * parcels opens the map on the whole continent. Uses the map's own place search; the
+ * device position is read only when the person asks for it.
+ */
+export function PlaceFinder() {
+  const cesiumViewer = useViewerOptional()?.cesiumViewer;
+  // No main map (the wizard opened outside it): nothing to bring anywhere.
+  return cesiumViewer ? <PlaceSearch cesiumViewer={cesiumViewer} /> : null;
+}
+
+function PlaceSearch({ cesiumViewer }: { cesiumViewer: any }) {
+  const { t, language } = useI18n();
+  const { results, loading, error, search, clear } = useGeocoder({ lang: language });
+  const [query, setQuery] = useState('');
+  const [went, setWent] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationProblem, setLocationProblem] = useState(false);
+
+  const go = (result: GeocodeResult, label: string) => {
+    flyToForResult(cesiumViewer, result);
+    setWent(label);
+    setQuery('');
+    clear();
+  };
+
+  const goToMyPosition = () => {
+    setLocating(true);
+    setLocationProblem(false);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocating(false);
+        // Street height: close enough to tell one field from the next.
+        go({
+          label: '', lat: position.coords.latitude, lon: position.coords.longitude,
+          bbox: null, type: 'street', countryCode: '',
+        }, t('wizard.place.my_position'));
+      },
+      () => { setLocating(false); setLocationProblem(true); },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  };
+
+  const canLocate = typeof navigator !== 'undefined' && 'geolocation' in navigator;
+  const searched = query.trim().length >= 2;
+
+  return (
+    <div className="space-y-2">
+      <label htmlFor="place-finder" className="block text-sm font-medium text-nkz-text-primary">
+        {t('wizard.place.label')}
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id="place-finder"
+          type="search"
+          value={query}
+          onChange={(e: any) => { setQuery(e.target.value); setWent(null); search(e.target.value); }}
+          placeholder={t('wizard.place.placeholder')}
+          className="flex-1 min-w-0 px-3 py-2 border border-nkz-border rounded-lg text-sm"
+          autoComplete="off"
+        />
+        {canLocate && (
+          <Button type="button" variant="secondary" size="md" disabled={locating} onClick={goToMyPosition}
+            leadingIcon={locating ? <Loader2 className="w-4 h-4 animate-spin" /> : <LocateFixed className="w-4 h-4" />}>
+            {t('wizard.place.my_position')}
+          </Button>
+        )}
+      </div>
+
+      {searched && results.length > 0 && (
+        <ul className="border border-nkz-border rounded-lg divide-y divide-nkz-border overflow-hidden">
+          {results.map((result) => (
+            <li key={`${result.lat},${result.lon},${result.label}`}>
+              <Button type="button" variant="ghost" onClick={() => go(result, result.name ?? result.label)}
+                className="w-full justify-start gap-2 px-3 py-2 text-left text-sm rounded-none">
+                <MapPin className="w-4 h-4 shrink-0 text-nkz-text-muted" />
+                <span className="min-w-0">
+                  <span className="block truncate text-nkz-text-primary">{result.name ?? result.label}</span>
+                  {result.secondary && <span className="block truncate text-xs text-nkz-text-muted">{result.secondary}</span>}
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p role="status" className="text-xs text-nkz-text-muted">
+        {went ? t('wizard.place.went', { place: went })
+          : locationProblem ? t('wizard.place.position_unavailable')
+          : error ? t('wizard.place.search_unavailable')
+          : searched && !loading && results.length === 0 ? t('wizard.place.no_results')
+          : t('wizard.place.hint')}
+      </p>
+    </div>
+  );
+}
