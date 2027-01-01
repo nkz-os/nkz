@@ -4,7 +4,7 @@
 // Widget para mostrar información agronómica crítica: Pulverización, Tempero, Riego
 // =============================================================================
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
 /* eslint-disable @typescript-eslint/no-explicit-any */
   Cloud, 
@@ -22,7 +22,13 @@ import {
   Search
 } from 'lucide-react';
 import api, { type AgroStatusResponse } from '@/services/api';
-import { parcelApi } from '@/services/parcelApi';
+import { useWeatherPageReads } from '@/hooks/weatherPageReads';
+import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather } from '@/services/weatherReads';
+import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
+import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
+import { pageParcel } from '@/components/weather/pageParcel';
+import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
+import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
@@ -63,14 +69,26 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   parcelId,
   onMunicipalitySelect,
 }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
 
-  const { location: homeLocation, loading: _loadingHomeLocation } = useTenantHomeLocation();
+  const { location: homeLocation, retryWait: homeRetryWait } = useTenantHomeLocation();
+  // One request per page and place, shared with the weather card; `version` changes on a retry or a refresh.
+  const { reads, version, chosenParcel } = useWeatherPageReads();
+  // What there is instead of a reading: nothing in the service, or a service that could not be asked.
+  const [reading, setReading] = useState<WeatherReading>(NO_READING);
+  // Each load takes a number; only the latest one may write.
+  const weatherRequest = useRef(0);
+  const shownPlace = useRef<string | undefined>(undefined);
+  const statusParcel = useRef<string | undefined>(undefined);
+  // The current reading is there and its history could not be asked.
+  const [historyWait, setHistoryWait] = useState<RetryWait | null>(null);
+  // Remembered per organisation and person: another one on this browser does not get this place.
+  const savedMunicipalityKey = `weatherAgroPanel_municipality:${reads.owner}`;
   
   // Load saved municipality from localStorage on mount
   const getSavedMunicipality = (): { code?: string; name?: string } => {
     try {
-      const saved = localStorage.getItem('weatherAgroPanel_municipality');
+      const saved = localStorage.getItem(savedMunicipalityKey);
       if (saved) {
         return JSON.parse(saved);
       }
@@ -92,8 +110,8 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
 
   // Parcel state — preferred over municipality for per-parcel virtual weather stations
   const [parcels, setParcels] = useState<Array<{ id: string; name: string }>>([]);
-  const [selectedParcelId, setSelectedParcelId] = useState<string | undefined>(parcelId);
-  const [selectedParcelName, setSelectedParcelName] = useState<string>('');
+  // The parcel a person chose on this page is the page's: both cards show the same one.
+  const { id: effectiveParcelId, name: parcelName } = pageParcel(parcels, chosenParcel, parcelId);
   const [showParcelSearch, setShowParcelSearch] = useState(false);
 
   // Parcel list request: 'failed' (error or timeout) is not 'loaded' with no parcels.
@@ -103,17 +121,13 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const loadParcels = async () => {
     setParcelLoad('loading');
     try {
-      const result = await parcelApi.listParcels();
+      const result = await reads.once('parcels', () => api.listParcels());
       if (result && result.length > 0) {
         const list = result.map((p: any) => ({
           id: p.id || p.parcelId || '',
           name: p.name?.value || p.name || p.parcelName || 'Sin nombre',
         }));
         setParcels(list);
-        if (!parcelId && !selectedParcelId && list.length > 0) {
-          setSelectedParcelId(list[0].id);
-          setSelectedParcelName(list[0].name);
-        }
       }
       setParcelLoad('loaded');
     } catch (err) {
@@ -121,9 +135,10 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
       setParcelLoad(isAccessAnswer(err) ? 'loaded' : 'failed');
     }
   };
+  // Again on a retry: what was answered is kept, only what failed is asked again.
   useEffect(() => {
     loadParcels();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [currentWeather, setCurrentWeather] = useState<WeatherObservation | null>(null);
   const [historicalWeather, setHistoricalWeather] = useState<WeatherObservation[]>([]);
@@ -139,7 +154,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   useEffect(() => {
     if (selectedMunicipalityCode && selectedMunicipalityName) {
       try {
-        localStorage.setItem('weatherAgroPanel_municipality', JSON.stringify({
+        localStorage.setItem(savedMunicipalityKey, JSON.stringify({
           code: selectedMunicipalityCode,
           name: selectedMunicipalityName,
         }));
@@ -147,7 +162,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
         logger.warn('Error saving municipality to localStorage:', e);
       }
     }
-  }, [selectedMunicipalityCode, selectedMunicipalityName]);
+  }, [savedMunicipalityKey, selectedMunicipalityCode, selectedMunicipalityName]);
   
   // Update internal state when props or tenant municipality change
   useEffect(() => {
@@ -168,33 +183,29 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
 
   // Load weather data
   useEffect(() => {
-    const effectiveParcelId = selectedParcelId || parcelId;
+    // The parcel list decides first: a request for the municipality started now would be
+    // thrown away when the first parcel is picked, and could answer after it.
+    if (!effectiveParcelId && (parcelLoad === 'loading' || parcels.length > 0)) return;
     if (selectedMunicipalityCode || effectiveParcelId) {
       loadWeatherData();
     }
-  }, [selectedMunicipalityCode, selectedParcelId, parcelId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedMunicipalityCode, effectiveParcelId, parcelLoad, parcels.length, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load agro-status when a parcel is selected
   useEffect(() => {
-    const effectiveParcelId = selectedParcelId || parcelId;
-    if (effectiveParcelId) {
-      loadAgroStatus();
-    } else {
+    // Another parcel's lights are never shown under this one's name; on a refresh its own stay until the answer.
+    if (statusParcel.current !== effectiveParcelId) {
+      statusParcel.current = effectiveParcelId;
       setAgroStatus(null);
     }
-  }, [selectedParcelId, parcelId]);
-
-  const loadAgroStatus = async () => {
-    const effectiveParcelId = selectedParcelId || parcelId;
-    if (!effectiveParcelId) return;
-    try {
-      const resp = await api.getParcelAgroStatus(effectiveParcelId);
-      setAgroStatus(resp);
-    } catch (err) {
-      logger.warn('Agro-status API failed, falling back to local calculation:', err);
-      setAgroStatus(null);
-    }
-  };
+    if (!effectiveParcelId) return undefined;
+    let current = true;
+    reads.once(`weather:agro-status:${effectiveParcelId}`, () => api.getParcelAgroStatus(effectiveParcelId)).then(
+      (status) => { if (current) setAgroStatus(status); },
+      (err: unknown) => { logger.warn('Agro-status API failed, falling back to local calculation:', err); if (current) setAgroStatus(null); },
+    );
+    return () => { current = false; };
+  }, [reads, effectiveParcelId, version]);
 
   // Map backend semaphore value to UI color
   const semaphoreColor = (value: string): string => {
@@ -232,81 +243,108 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   };
 
   const loadWeatherData = async () => {
-    const effectiveParcelId = selectedParcelId || parcelId;
     const codeToUse = selectedMunicipalityCode || municipalityCode;
     if (!codeToUse && !effectiveParcelId) return;
 
+    const request = ++weatherRequest.current;
+    const stale = () => request !== weatherRequest.current;
     setLoading(true);
     setError(null);
+    setReading(NO_READING);
+    setHistoryWait(null);
+    // Another place: its name is already on the card, so the previous reading goes at once.
+    const place = effectiveParcelId || codeToUse;
+    if (place !== shownPlace.current) {
+      shownPlace.current = place;
+      setCurrentWeather(null);
+      setHistoricalWeather([]);
+    }
+
+    const showFailed = (wait: RetryWait) => {
+      setReading({ kind: 'failed', retryAfter: wait.retryAfter, at: wait.at });
+      setCurrentWeather(null);
+      setHistoricalWeather([]);
+    };
 
     try {
       const useParcelApi = !!(effectiveParcelId && effectiveParcelId.length > 0);
       let latest: any[] = [];
       let historicalObs: any[] = [];
+      let since: string | null = null;
+      let answered = false;
 
       // When a parcel is selected, use the corrected parcel weather API
       if (useParcelApi) {
-        try {
-          const parcelWeather = await api.getParcelWeather(effectiveParcelId!, {
-            source: 'OPEN-METEO',
-            data_type: 'HISTORY',
-            limit: 72,
-          });
-          if (parcelWeather?.observations?.length > 0) {
-            latest = [parcelWeather.observations[0]];
-            historicalObs = parcelWeather.observations;
-          }
-        } catch (err) {
-          logger.warn('Parcel weather API failed for agro panel, falling back:', err);
+        const parcelWeather = await reads.once(`weather:parcel:${effectiveParcelId}:HISTORY:72`, () => readParcelWeather(effectiveParcelId!, {
+          source: 'OPEN-METEO', dataType: 'HISTORY', limit: 72,
+        }));
+        if (stale()) return;
+        // A service that fails is not asked for another place: that would be more load on what is already down.
+        if (parcelWeather.state === 'failed') { showFailed(parcelWeather); return; }
+        // Not for this role: no other place is asked for instead.
+        if (parcelWeather.state === 'no_access') { setCurrentWeather(null); setHistoricalWeather([]); return; }
+        if (parcelWeather.state === 'data') {
+          latest = [parcelWeather.rows[0]];
+          historicalObs = parcelWeather.rows;
+        } else if (parcelWeather.state === 'empty') {
+          answered = true;
+          since = parcelWeather.since;
         }
       }
 
-      // Fallback: municipality-based query
-      if (latest.length === 0) {
-        latest = await api.getLatestWeatherObservations({
-          municipality_code: codeToUse,
-          source: 'OPEN-METEO',
-          data_type: 'HISTORY',
-        });
+      // Fallback: the municipality, only when the parcel answered with nothing and there is one.
+      // Never without a municipality: that would be the weather of somewhere else.
+      if (latest.length === 0 && codeToUse) {
+        const latestRead = await reads.once(`weather:latest:${codeToUse}`, () => readLatestObservations({
+          municipalityCode: codeToUse, source: 'OPEN-METEO', dataType: 'HISTORY',
+        }));
+        if (stale()) return;
+        if (latestRead.state === 'failed') { showFailed(latestRead); return; }
+        if (latestRead.state === 'data') latest = latestRead.rows;
+        if (latestRead.state === 'empty') { answered = true; since = latestRead.since ?? since; }
       }
 
-      if (historicalObs.length === 0) {
+      if (historicalObs.length === 0 && codeToUse) {
         const threeDaysAgo = new Date();
         threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-        const historical = await api.getWeatherObservations({
-          municipality_code: codeToUse,
-          source: 'OPEN-METEO',
-          data_type: 'HISTORY',
-          start_date: threeDaysAgo.toISOString().split('T')[0],
-          limit: 100,
-        });
-        historicalObs = historical?.observations || [];
+        const startDate = threeDaysAgo.toISOString().split('T')[0];
+        const historical = await reads.once(`weather:obs:${codeToUse}:HISTORY:${startDate}:100`, () => readObservations({
+          municipalityCode: codeToUse, source: 'OPEN-METEO', dataType: 'HISTORY', startDate, limit: 100,
+        }));
+        if (stale()) return;
+        if (historical.state === 'failed') {
+          // The current reading is good: it stays, and only the history is said to be missing.
+          if (latest.length === 0) { showFailed(historical); return; }
+          setHistoryWait({ retryAfter: historical.retryAfter, at: historical.at });
+        }
+        if (historical.state === 'data') historicalObs = historical.rows;
       }
 
       // No data available — show clean empty state
-      if (latest.length === 0 && historicalObs.length === 0) {
+      if (latest.length === 0) {
         logger.debug('[WeatherAgroPanel] No weather data available', {
           latestCount: latest.length,
           historicalCount: historicalObs.length,
         });
         setCurrentWeather(null);
         setHistoricalWeather([]);
+        // "Nothing" is said only of a service that answered so; an answer that is not for this role says nothing.
+        if (answered) setReading({ kind: 'empty', since });
       } else {
         // Use DB data
-        if (latest.length > 0) {
-          setCurrentWeather(latest[0]);
-        }
+        setCurrentWeather(latest[0]);
         setHistoricalWeather(historicalObs);
       }
     } catch (err: any) {
       logger.error('Error loading weather data:', err);
+      if (stale()) return;
       const errorMessage = failureMessage(t, err, t('weather.error_loading'));
       setError(errorMessage);
       // Clear data on error
       setCurrentWeather(null);
       setHistoricalWeather([]);
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   };
 
@@ -489,6 +527,11 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     }
   };
 
+  // With nowhere to look, a list of places that could not be asked is a failure, not "choose one".
+  const nowhere = !selectedMunicipalityCode && !effectiveParcelId;
+  const shownReading: WeatherReading = reading.kind === 'none' && nowhere && homeRetryWait
+    ? { kind: 'failed', ...homeRetryWait } : reading;
+
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
@@ -499,7 +542,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <div>
               <h2 className="text-xl font-bold text-nkz-text-primary">{t('weather.agro_panel.title')}</h2>
               <p className="text-sm text-nkz-text-secondary">
-                {selectedParcelName || selectedMunicipalityName || municipalityName || t('weather.agro_panel.select_municipality')}
+                {parcelName || selectedMunicipalityName || municipalityName || t('weather.agro_panel.select_municipality')}
               </p>
             </div>
           </div>
@@ -511,12 +554,12 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary text-sm flex items-center gap-2"
               >
                 <MapPin className="w-4 h-4" />
-                {selectedParcelName ? selectedParcelName.substring(0, 20) : t('weather.agro_panel.select_parcel')}
+                {parcelName ? parcelName.substring(0, 20) : t('weather.agro_panel.select_parcel')}
               </Button>
               {showParcelSearch && parcelLoad === 'failed' && (
                 <div role="alert" className="absolute right-0 mt-1 w-64 p-3 text-sm text-center bg-nkz-surface rounded-lg shadow-lg z-50 border border-nkz-border">
                   <p className="text-nkz-danger-strong mb-2">{t('weather.parcels_load_failed')}</p>
-                  <Button variant="secondary" size="sm" onClick={loadParcels}>{t('retry')}</Button>
+                  <Button variant="secondary" size="sm" onClick={() => reads.retry()}>{t('retry')}</Button>
                 </div>
               )}
               {showParcelSearch && parcels.length > 0 && (
@@ -525,12 +568,11 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                     <Button
                       key={p.id}
                       onClick={() => {
-                        setSelectedParcelId(p.id);
-                        setSelectedParcelName(p.name);
+                        reads.chooseParcel(p.id);
                         setShowParcelSearch(false);
                       }}
                       className={`w-full px-4 py-2 text-left text-sm hover:bg-nkz-success-soft transition flex items-center gap-2 border-b border-nkz-border last:border-b-0 ${
-                        p.id === selectedParcelId ? 'bg-nkz-success-soft' : ''
+                        p.id === effectiveParcelId ? 'bg-nkz-success-soft' : ''
                       }`}
                     >
                       <MapPin className="w-3 h-3 text-nkz-success flex-shrink-0" />
@@ -549,8 +591,8 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
               <Search className="w-4 h-4" />
             </Button>
             <Button
-              onClick={loadWeatherData}
-              disabled={loading || (!selectedMunicipalityCode && !selectedParcelId)}
+              onClick={() => reads.refresh()}
+              disabled={loading || shownReading.kind === 'failed' || historyWait !== null || (!selectedMunicipalityCode && !effectiveParcelId)}
               className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -635,6 +677,18 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <p className="text-nkz-text-secondary">{t('weather.agro_panel.loading_agro_data')}</p>
           </div>
         ) : currentWeather ? (
+          <>
+          {isOldReading(currentWeather, Date.now()) && (
+            <p role="status" className="mb-4 text-sm font-medium text-nkz-warning-strong">
+              {t('weather.reading_from', { date: formatDate(currentWeather.observed_at, language, SHORT_DAY_TIME) })}
+            </p>
+          )}
+          {historyWait && (
+            <div role="status" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-nkz-text-secondary">
+              <span>{t('weather.history_unavailable')}</span>
+              <RetryAfterButton size="sm" wait={historyWait} onRetry={() => reads.retry()} />
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Panel A: Pulverización */}
             <div className={`rounded-xl p-5 border-2 ${getStatusBgColor(spraying.color)}`}>
@@ -743,12 +797,15 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
               </div>
             </div>
           </div>
+          </>
         ) : parcelLoad === 'failed' ? (
           <div role="alert" className="text-center py-12">
             <AlertCircle className="w-16 h-16 text-nkz-danger mx-auto mb-4" />
             <p className="text-nkz-text-secondary mb-4">{t('weather.parcels_load_failed')}</p>
-            <Button variant="secondary" onClick={loadParcels}>{t('retry')}</Button>
+            <Button variant="secondary" onClick={() => reads.retry()}>{t('retry')}</Button>
           </div>
+        ) : shownReading.kind !== 'none' ? (
+          <WeatherReadingNotice reading={shownReading} onRetry={() => reads.retry()} />
         ) : (
           <div className="text-center py-12">
             <Sprout className="w-16 h-16 text-nkz-muted mx-auto mb-4" />

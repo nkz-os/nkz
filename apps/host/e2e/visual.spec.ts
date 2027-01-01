@@ -41,6 +41,7 @@ import { AUTH_STATE_PATH } from './global.setup';
  *
  * Known local-stack gaps (not app bugs): the dashboard's weather/sensor/
  * robot widgets and the module-federation remote slot 404/502/504 locally.
+ * (the weather one is answered by the test, see noWeatherPlaceConfigured).
  * Those error states are captured as-is — they are deterministic (same
  * request, same failure, every run) so they're valid baseline content; see
  * the report for exactly which regions they occupy. The exceptions are
@@ -352,11 +353,20 @@ function dashboardTimestampsMask(page: Page) {
   return registeredEntitiesStamp.or(planSummaryFooterRow);
 }
 
+// The local stack has no weather service. The weather cards say so and count down
+// the seconds to the next retry, and that number depends on when the picture is
+// taken. The baseline is the screen of an organisation with no place configured,
+// so that answer is given here; the failure and its countdown have unit tests.
+async function noWeatherPlaceConfigured(page: Page) {
+  await page.route('**/api/weather/locations', (route) => route.fulfill({ json: { locations: [] } }));
+}
+
 test.describe('Page visual baseline', () => {
   for (const theme of THEMES) {
     test.describe(`theme=${theme}`, () => {
       test(`dashboard (${theme})`, async ({ page }) => {
         await prepare(page, theme);
+        await noWeatherPlaceConfigured(page);
         await gotoAndSettle(page, '/dashboard');
         await expect(page).toHaveScreenshot(`dashboard-${theme}.png`, {
           fullPage: true,

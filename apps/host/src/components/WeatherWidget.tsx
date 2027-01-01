@@ -11,6 +11,11 @@ import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
+import { useWeatherPageReads } from '@/hooks/weatherPageReads';
+import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
+import { pageParcel } from '@/components/weather/pageParcel';
+import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
+import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
 import { Button, Input } from '@nekazari/ui-kit';
 import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
@@ -47,6 +52,8 @@ export interface CurrentConditions {
   windKmh: number | null;
   /** mm; null when the observation carries no precipitation. */
   precipMm: number | null;
+  /** With `failed`: the wait the service asked for before a retry, when it is the service that failed. */
+  retryWait?: RetryWait;
 }
 
 /** Observations carry wind speed in m/s; the tile shows km/h. Calm (0) is a value, not a gap. */
@@ -95,6 +102,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   
   // Auto-detect home location from tenant if not provided
   const { location: homeLocation } = useTenantHomeLocation();
+  // One request per page and place, shared with the other weather card; `version` changes on a retry or a refresh.
+  const { reads, version, chosenParcel } = useWeatherPageReads();
+  // What there is instead of a reading: nothing in the service, or a service that could not be asked.
+  const [reading, setReading] = useState<WeatherReading>(NO_READING);
   
   const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
   const [forecast, setForecast] = useState<ForecastData[]>([]);
@@ -120,19 +131,18 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const parcelRequest = useRef(0);
   const [showParcelSearch, setShowParcelSearch] = useState(false);
   const [parcelSearchTerm, setParcelSearchTerm] = useState('');
-  const [localParcelId, setLocalParcelId] = useState<string | undefined>(undefined);
-  const [localParcelName, setLocalParcelName] = useState<string | null>(null);
   
   // Determine which location to use (priority: prop > tenant home location)
   const effectiveMunicipalityCode = municipalityCode || homeLocation?.municipalityCode;
-  const effectiveParcelId = parcelId || localParcelId;
+  // The parcel a person chose on this page is the page's: both cards show the same one.
+  const { id: effectiveParcelId, name: parcelName } = pageParcel(parcels, chosenParcel, parcelId);
 
   // Fetch parcels on mount + auto-select first if none selected
   const loadParcels = useCallback(async () => {
     const request = ++parcelRequest.current;
     setParcelLoad('loading');
     try {
-      const result = await api.listParcels();
+      const result = await reads.once('parcels', () => api.listParcels());
       if (request !== parcelRequest.current) return;
       const items: ParcelOption[] = (result || [])
         .filter((e: any) => e?.id)
@@ -146,46 +156,50 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       logger.warn('[WeatherWidget] Error loading parcels:', err);
       if (request === parcelRequest.current) setParcelLoad(isAccessAnswer(err) ? 'loaded' : 'failed');
     }
-  }, []);
+  }, [reads]);
 
+  // Again on a retry: what was answered is kept, only what failed is asked again.
   useEffect(() => {
     loadParcels();
     return () => { parcelRequest.current += 1; };
-  }, [loadParcels]);
+  }, [loadParcels, version]);
 
   // Auto-select first parcel if none selected and parcels are loaded
+  const firstParcel = parcels[0];
   useEffect(() => {
-    if (parcels.length > 0 && !parcelId && !localParcelId) {
-      const first = parcels[0];
-      setLocalParcelId(first.id);
-      setLocalParcelName(first.name);
-      if (onParcelSelect) {
-        onParcelSelect(first.id, first.name);
-      }
-    }
-  }, [parcels, parcelId, localParcelId, onParcelSelect]);
+    if (firstParcel && !parcelId && !chosenParcel) onParcelSelect?.(firstParcel.id, firstParcel.name);
+  }, [firstParcel, parcelId, chosenParcel, onParcelSelect]);
 
   useEffect(() => {
     if (!onCurrentChange) return;
     // A parcel list that failed is not "nothing configured": with nothing to show it is a failure.
-    const failed = Boolean(error) || (parcelLoad === 'failed' && !weatherData);
+    const failed = Boolean(error) || reading.kind === 'failed' || (parcelLoad === 'failed' && !weatherData);
     const state = loading || loadingParcels ? 'loading' : failed ? 'failed' : weatherData ? 'ready' : 'empty';
     onCurrentChange({
       state,
       tempC: weatherData?.temp_avg ?? null,
       windKmh: weatherData?.viento?.velocidad ?? null,
       precipMm: weatherData?.precip_mm ?? null,
+      ...(reading.kind === 'failed' ? { retryWait: { retryAfter: reading.retryAfter, at: reading.at } } : {}),
     });
-  }, [onCurrentChange, loading, loadingParcels, parcelLoad, error, weatherData]);
+  }, [onCurrentChange, loading, loadingParcels, parcelLoad, error, weatherData, reading]);
 
   // A retry from outside starts again from whatever failed: the parcel list first.
   useEffect(() => {
-    if (reloadSignal > 0 && parcelLoad === 'failed') loadParcels();
+    if (reloadSignal > 0) reads.retry();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadSignal]);
 
   // Load weather data (parcel priority > municipality)
   useEffect(() => {
+    // Another place: its name is already on the card, so the previous reading and its alerts go at once.
+    const place = effectiveParcelId || effectiveMunicipalityCode;
+    if (place !== shownPlace.current) {
+      shownPlace.current = place;
+      setWeatherData(null);
+      setForecast([]);
+      setAlerts([]);
+    }
     if (effectiveParcelId) {
       loadWeatherByParcel(effectiveParcelId);
     } else if (loadingParcels || parcels.length > 0) {
@@ -202,42 +216,50 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       loadWeatherFromPrimaryLocation();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveParcelId, effectiveMunicipalityCode, municipalityCode, homeLocation, reloadSignal, loadingParcels, parcels.length]);
+  }, [effectiveParcelId, effectiveMunicipalityCode, municipalityCode, homeLocation, version, loadingParcels, parcels.length]);
 
   // Each load takes a number; only the latest one may write. An answer that
   // arrives after a newer load started (another parcel, a retry) is dropped.
   const weatherRequest = useRef(0);
+  const shownPlace = useRef<string | undefined>(undefined);
   const isStale = (request: number) => request !== weatherRequest.current;
+
+  // The service could not be asked: said as such, with nothing asked behind the person's back.
+  const showFailed = (wait: RetryWait) => {
+    setReading({ kind: 'failed', retryAfter: wait.retryAfter, at: wait.at });
+    setWeatherData(null);
+    setForecast([]);
+  };
+  // The service answered and has nothing (or the answer is not for this role).
+  const showEmpty = (since: string | null, known = true) => {
+    setReading(known ? { kind: 'empty', since } : NO_READING);
+    setWeatherData(null);
+    setForecast([]);
+  };
 
   const loadWeatherFromPrimaryLocation = async (request = ++weatherRequest.current) => {
     setLoading(true);
     setError(null);
+    setReading(NO_READING);
 
     try {
       // Get tenant weather locations and use primary one
-      const locations = await api.getWeatherLocations();
+      const configured = await reads.once('locations', readWeatherLocations);
       if (isStale(request)) return;
-      const primaryLocation = locations.find((loc: any) => loc.is_primary) || locations[0];
-      
+      if (configured.state === 'failed') { showFailed(configured); return; }
+      const places: any[] = configured.state === 'data' ? configured.rows : [];
+      const primaryLocation = places.find((loc) => loc.is_primary) || places[0];
+
       if (primaryLocation) {
         await loadWeatherByMunicipality(primaryLocation.municipality_code, primaryLocation.municipality_name, undefined, request);
       } else {
-        // No error if no location - just show empty state
-        setError(null);
-        setWeatherData(null);
-        setForecast([]);
+        // No place configured is not an error: the card invites to choose one.
+        showEmpty(null, false);
       }
     } catch (err: any) {
       logger.error('Error loading weather from primary location:', err);
       if (isStale(request)) return;
-      // Don't show error if it's just that there's no location configured
-      if (err.response?.status !== 404) {
       setError(failureMessage(t, err, t('weather.error_loading')));
-      } else {
-        setError(null);
-        setWeatherData(null);
-        setForecast([]);
-      }
     } finally {
       if (!isStale(request)) setLoading(false);
     }
@@ -246,12 +268,30 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const loadWeatherByParcel = async (pid: string, request = ++weatherRequest.current) => {
     setLoading(true);
     setError(null);
+    setReading(NO_READING);
     try {
-      const [historyRes, forecastRes] = await Promise.all([
-        api.getParcelWeather(pid, { source: 'OPEN-METEO', data_type: 'HISTORY', limit: 1 }),
-        api.getParcelWeather(pid, { source: 'OPEN-METEO', data_type: 'FORECAST', limit: 72 }),
+      const [history, forecastRead] = await Promise.all([
+        // The same request as the agronomic panel, so it is made once; the first row is the current reading.
+        reads.once(`weather:parcel:${pid}:HISTORY:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'HISTORY', limit: 72 })),
+        reads.once(`weather:parcel:${pid}:FORECAST:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'FORECAST', limit: 72 })),
       ]);
       if (isStale(request)) return;
+      // A service that fails is not asked for another place: that would be more load on what is already down.
+      if (history.state === 'failed') { showFailed(history); return; }
+      if (history.state === 'no_access') { showEmpty(null, false); return; }
+      if (history.state === 'empty') {
+        // The parcel answered and has nothing: its municipality, when there is one, may have.
+        if (effectiveMunicipalityCode) {
+          await loadWeatherByMunicipality(
+            effectiveMunicipalityCode, municipalityName || homeLocation?.name, homeLocation?.municipalityCode, request,
+          );
+        } else {
+          showEmpty(history.since);
+        }
+        return;
+      }
+      const historyRes: any = history.body;
+      const forecastRes: any = forecastRead.state === 'data' ? forecastRead.body : null;
 
       const observations = historyRes?.observations || [];
       const forecastObs = forecastRes?.observations || [];
@@ -330,24 +370,17 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       // Load alerts for parcel's municipality
       if (historyRes?.municipality_code) {
         try {
-          const alertData = await api.getWeatherAlerts({ municipality_code: historyRes.municipality_code });
+          const alertData = await reads.once(`weather:alerts:${historyRes.municipality_code}`, () => api.getWeatherAlerts({ municipality_code: historyRes.municipality_code }));
           if (!isStale(request)) setAlerts(alertData.alerts || []);
         } catch {
           if (!isStale(request)) setAlerts([]);
         }
       }
     } catch (err: any) {
-      logger.warn('[WeatherWidget] Parcel weather failed, falling back to municipality:', err);
+      logger.warn('[WeatherWidget] Parcel weather could not be shown:', err);
       if (isStale(request)) return;
-      if (effectiveMunicipalityCode) {
-        await loadWeatherByMunicipality(
-          effectiveMunicipalityCode,
-          municipalityName || homeLocation?.name,
-          homeLocation?.municipalityCode,
-          request
-        );
-      } else if (!isAccessAnswer(err)) {
-        // Nowhere to fall back to: a failed request is shown as a failure, not as "no data".
+      if (!isAccessAnswer(err)) {
+        // A failed request is shown as a failure, not as "no data", and no other place is asked for.
         setError(t('weather.error_loading'));
         setWeatherData(null);
         setForecast([]);
@@ -358,8 +391,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   };
 
   const handleParcelSelect = (id: string, name: string) => {
-    setLocalParcelId(id);
-    setLocalParcelName(name);
+    reads.chooseParcel(id);
     setShowParcelSearch(false);
     setParcelSearchTerm('');
     if (onParcelSelect) {
@@ -373,30 +405,26 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
     setLoading(true);
     setError(null);
+    setReading(NO_READING);
 
     try {
       // Municipality-based query
       setDownscaling(null);
-      const observations = await api.getLatestWeatherObservations({
-        municipality_code: targetCode,
-        source: 'OPEN-METEO',
-        data_type: 'HISTORY',
-      });
+      const latest = await reads.once(`weather:latest:${targetCode}`, () => readLatestObservations({
+        municipalityCode: targetCode, source: 'OPEN-METEO', dataType: 'HISTORY',
+      }));
       if (isStale(request)) return;
+      if (latest.state === 'failed') { showFailed(latest); return; }
+      if (latest.state === 'no_access') { showEmpty(null, false); return; }
+      const observations: any[] = latest.state === 'data' ? latest.rows : [];
 
-      // Get forecast data
-      let forecastData: { observations?: any[]; count?: number } | null = null;
-      try {
-        forecastData = await api.getWeatherObservations({
-          municipality_code: targetCode,
-          source: 'OPEN-METEO',
-          data_type: 'FORECAST',
-          limit: 200,
-        });
-      } catch (forecastErr) {
-        logger.warn('Error fetching forecast data:', forecastErr);
-      }
+      // Get forecast data: without it the reading is still shown
+      const forecastRead = await reads.once(`weather:obs:${targetCode}:FORECAST:200`, () => readObservations({
+        municipalityCode: targetCode, source: 'OPEN-METEO', dataType: 'FORECAST', limit: 200,
+      }));
       if (isStale(request)) return;
+      const forecastData: { observations?: any[]; count?: number } | null =
+        forecastRead.state === 'data' ? { observations: forecastRead.rows, count: forecastRead.rows.length } : null;
 
       // No data in DB for this municipality — show clean empty state
       if (observations.length === 0 && (!forecastData || forecastData.observations?.length === 0)) {
@@ -404,8 +432,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           observationsCount: observations.length,
           forecastDataCount: forecastData?.observations?.length || 0
         });
-        setWeatherData(null);
-        setForecast([]);
+        showEmpty(latest.state === 'empty' ? latest.since : null);
         setLoading(false);
         return;
       }
@@ -547,7 +574,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
       // Load active weather alerts for this municipality
       try {
-        const alertData = await api.getWeatherAlerts({ municipality_code: targetCode });
+        const alertData = await reads.once(`weather:alerts:${targetCode}`, () => api.getWeatherAlerts({ municipality_code: targetCode }));
         if (!isStale(request)) setAlerts(alertData.alerts || []);
       } catch (alertErr) {
         logger.warn('Error fetching weather alerts:', alertErr);
@@ -576,10 +603,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             <div>
               <h2 className="text-xl font-bold text-nkz-text-primary">{t('weather.widget_title')}</h2>
               <p className="text-sm text-nkz-text-secondary">
-                {localParcelName
-                  ? `${localParcelName}`
+                {parcelName
+                  ? parcelName
                   : selectedMunicipalityName || municipalityName || homeLocation?.name || t('weather.widget_subtitle_select')}
-                {!localParcelName && homeLocation?.municipalityCode ? ` (${homeLocation.municipalityCode})` : ''}
+                {!parcelName && homeLocation?.municipalityCode ? ` (${homeLocation.municipalityCode})` : ''}
               </p>
             </div>
           </div>
@@ -594,18 +621,9 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 : t('weather.select_parcel')}
             </Button>
             <Button
-              onClick={() => {
-                if (effectiveParcelId) {
-                  loadWeatherByParcel(effectiveParcelId);
-                } else if (effectiveMunicipalityCode) {
-                  loadWeatherByMunicipality(
-                    effectiveMunicipalityCode,
-                    municipalityName || homeLocation?.name,
-                    homeLocation?.municipalityCode
-                  );
-                }
-              }}
-              disabled={loading || (!effectiveParcelId && !effectiveMunicipalityCode)}
+              // Ask the service again: for both weather cards of the page, once.
+              onClick={() => reads.refresh()}
+              disabled={loading || reading.kind === 'failed' || (!effectiveParcelId && !effectiveMunicipalityCode)}
               className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -638,7 +656,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           ) : parcelLoad === 'failed' ? (
             <div role="alert" className="mt-2 p-3 text-sm text-center bg-nkz-danger-soft border border-nkz-danger/30 rounded-lg">
               <p className="text-nkz-danger-strong mb-2">{t('weather.parcels_load_failed')}</p>
-              <Button variant="secondary" size="sm" onClick={loadParcels}>{t('retry')}</Button>
+              <Button variant="secondary" size="sm" onClick={() => reads.retry()}>{t('retry')}</Button>
             </div>
           ) : parcels.length > 0 ? (
             <div className="mt-2 max-h-64 overflow-y-auto border border-nkz-border rounded-lg bg-nkz-surface shadow-lg">
@@ -731,6 +749,11 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           </div>
         ) : weatherData ? (
           <>
+            {isOldReading(weatherData, Date.now()) && (
+              <p role="status" className="mb-4 text-sm font-medium text-nkz-warning-strong">
+                {t('weather.reading_from', { date: formatDate(weatherData.observed_at, language, SHORT_DAY_TIME) })}
+              </p>
+            )}
             {/* Current Weather */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
@@ -833,8 +856,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           <div role="alert" className="text-center py-12">
             <AlertCircle className="w-16 h-16 text-nkz-danger mx-auto mb-4" />
             <p className="text-nkz-text-secondary mb-4">{t('weather.parcels_load_failed')}</p>
-            <Button variant="secondary" onClick={loadParcels}>{t('retry')}</Button>
+            <Button variant="secondary" onClick={() => reads.retry()}>{t('retry')}</Button>
           </div>
+        ) : reading.kind !== 'none' ? (
+          <WeatherReadingNotice reading={reading} onRetry={() => reads.retry()} />
         ) : (
           <div className="text-center py-12">
             <Cloud className="w-16 h-16 text-nkz-muted mx-auto mb-4" />

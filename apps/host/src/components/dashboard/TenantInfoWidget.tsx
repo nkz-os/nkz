@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/KeycloakAuthContext';
-import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { Clock, Cloud, CloudRain, Wind } from 'lucide-react';
 import type { CurrentConditions } from '@/components/WeatherWidget';
+import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { LONG_DAY, TIME_MINUTES, formatDate } from '@/utils/dateLocale';
 
 /** Shown in place of a value the observation does not carry. */
@@ -106,7 +106,7 @@ export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onR
                         ) : weather.state === 'failed' ? (
                             <div role="alert" className="text-sm text-nkz-text-secondary">
                                 <p className="mb-1">{t('dashboard.weather_load_failed')}</p>
-                                <Button variant="secondary" size="sm" onClick={onRetryWeather}>{t('retry')}</Button>
+                                <RetryAfterButton size="sm" wait={weather.retryWait ?? null} onRetry={onRetryWeather} />
                             </div>
                         ) : (
                             <div className="text-sm text-nkz-muted italic">

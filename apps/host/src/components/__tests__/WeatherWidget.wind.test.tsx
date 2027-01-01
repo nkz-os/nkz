@@ -15,12 +15,16 @@ const mockGetLocations = vi.fn();
 vi.mock('@/services/api', () => ({
   default: {
     listParcels: (...args: unknown[]) => mockGetParcels(...args),
-    getParcelWeather: (...args: unknown[]) => mockGetParcelWeather(...args),
-    getLatestWeatherObservations: (...args: unknown[]) => mockGetLatest(...args),
-    getWeatherObservations: (...args: unknown[]) => mockGetObservations(...args),
     getWeatherAlerts: () => Promise.resolve({ alerts: [], count: 0 }),
-    getWeatherLocations: (...args: unknown[]) => mockGetLocations(...args),
   },
+}));
+
+// The card reads through `weatherReads`; the fakes above state the bodies and the errors.
+vi.mock('@/services/weatherReads', async () => (await import('@/__tests__/weatherReadsAdapter')).adaptWeatherReads({
+  parcel: (...args: unknown[]) => mockGetParcelWeather(...args),
+  latest: (...args: unknown[]) => mockGetLatest(...args),
+  observations: (...args: unknown[]) => mockGetObservations(...args),
+  locations: (...args: unknown[]) => mockGetLocations(...args),
 }));
 
 vi.mock('@/context/I18nContext', () => ({
@@ -138,7 +142,7 @@ describe('WeatherWidget wind tile', () => {
       mockGetLatest.mockRejectedValue(Object.assign(new Error('Request failed with status code 500'),
         { response: { status: 500, data: { detail: 'weather-api: relation telemetry_events does not exist' } } }));
       render(<WeatherWidget municipalityCode="31201" municipalityName="Demo" />);
-      expect(await screen.findByText('weather.error_loading. failure.unavailable')).toBeTruthy();
+      expect(await screen.findByText('weather.unavailable')).toBeTruthy();
       expect(screen.queryByText(/weather-api|telemetry_events|status code/)).toBeNull();
     });
 

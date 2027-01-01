@@ -4,14 +4,13 @@
  * empty state stays for a correct, empty answer (negative control).
  */
 import { useCallback, useState } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { WeatherWidget, type CurrentConditions } from '../WeatherWidget';
 import { WeatherAgroPanel } from '../WeatherAgroPanel';
 import { TenantInfoWidget } from '../dashboard/TenantInfoWidget';
 
 const mockGetParcels = vi.fn();
-const mockParcelApiGetParcels = vi.fn();
 const mockGet = vi.fn();
 const mockGetParcelWeather = vi.fn();
 
@@ -19,18 +18,18 @@ vi.mock('@/services/api', () => ({
   default: {
     get: (...args: unknown[]) => mockGet(...args),
     listParcels: (...args: unknown[]) => mockGetParcels(...args),
-    getParcelWeather: (...args: unknown[]) => mockGetParcelWeather(...args),
     getParcelAgroStatus: () => Promise.resolve(null),
-    getLatestWeatherObservations: () => Promise.resolve([]),
-    getWeatherObservations: () => Promise.resolve({ observations: [], count: 0 }),
     getWeatherAlerts: () => Promise.resolve({ alerts: [], count: 0 }),
-    getWeatherLocations: () => Promise.resolve([]),
     searchMunicipalities: () => Promise.resolve([]),
   },
 }));
 
+vi.mock('@/services/weatherReads', async () => (await import('@/__tests__/weatherReadsAdapter')).adaptWeatherReads({
+  parcel: (...args: unknown[]) => mockGetParcelWeather(...args),
+}));
+
 vi.mock('@/services/parcelApi', () => ({
-  parcelApi: { listParcels: (...args: unknown[]) => mockParcelApiGetParcels(...args) },
+  parcelApi: {},
 }));
 
 vi.mock('@/context/I18nContext', () => ({
@@ -48,8 +47,10 @@ vi.mock('@/hooks/useTenantHomeLocation', () => ({
 const timeout = () => Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' });
 const forbidden = () => Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } });
 
+afterEach(() => { vi.useRealTimers(); });
+
 beforeEach(() => {
-  [mockGetParcels, mockParcelApiGetParcels, mockGet, mockGetParcelWeather].forEach((m) => m.mockReset());
+  [mockGetParcels, mockGet, mockGetParcelWeather].forEach((m) => m.mockReset());
   mockGetParcelWeather.mockResolvedValue({ observations: [] });
   localStorage.clear();
 });
@@ -80,7 +81,7 @@ describe('WeatherWidget parcel list', () => {
 
 describe('WeatherAgroPanel parcel list', () => {
   it('shows an error with retry when the request fails, and recovers on retry', async () => {
-    mockParcelApiGetParcels.mockRejectedValueOnce(timeout()).mockResolvedValueOnce([]);
+    mockGetParcels.mockRejectedValueOnce(timeout()).mockResolvedValueOnce([]);
     render(<WeatherAgroPanel />);
 
     const alert = await screen.findByRole('alert');
@@ -90,11 +91,11 @@ describe('WeatherAgroPanel parcel list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'retry' }));
     expect(await screen.findByText('weather.agro_panel.no_data_available')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(mockParcelApiGetParcels).toHaveBeenCalledTimes(2);
+    expect(mockGetParcels).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the empty state for a correct empty answer', async () => {
-    mockParcelApiGetParcels.mockResolvedValue([]);
+    mockGetParcels.mockResolvedValue([]);
     render(<WeatherAgroPanel />);
 
     expect(await screen.findByText('weather.agro_panel.no_data_available')).toBeTruthy();
@@ -140,6 +141,7 @@ describe('TenantInfoWidget weather', () => {
 
   it('shows the error with retry when the weather request itself fails, and recovers on retry', async () => {
     mockGetParcels.mockResolvedValue([{ id: 'urn:ngsi-ld:AgriParcel:tenant-a:p1', name: 'North' }]);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let failing = true;
     mockGetParcelWeather.mockImplementation((_id: string, params: { data_type: string }) => failing
       ? Promise.reject(timeout())
@@ -150,8 +152,12 @@ describe('TenantInfoWidget weather', () => {
     expect(alert.textContent).toContain('dashboard.weather_load_failed');
     expect(header().queryByText('dashboard.configure_parcel_weather')).toBeNull();
 
+    // The retry waits what the service asked for (30 s when it does not say) before it can be pressed.
     failing = false;
-    fireEvent.click(header().getByRole('button', { name: 'retry' }));
+    expect((header().getByRole('button', { name: 'weather.retry_in' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(31_000); });
+    // On a loaded machine the button may start its clock after that jump: it then turns on at its next tick.
+    fireEvent.click(await header().findByRole('button', { name: 'retry' }, { timeout: 4000 }));
     expect(await header().findByText('18.2°C')).toBeTruthy();
     expect(header().queryByRole('alert')).toBeNull();
   });
@@ -175,7 +181,7 @@ describe('a 403 is an answer, not a failure', () => {
   });
 
   it('WeatherAgroPanel keeps its empty state', async () => {
-    mockParcelApiGetParcels.mockRejectedValue(forbidden());
+    mockGetParcels.mockRejectedValue(forbidden());
     render(<WeatherAgroPanel />);
 
     expect(await screen.findByText('weather.agro_panel.no_data_available')).toBeTruthy();

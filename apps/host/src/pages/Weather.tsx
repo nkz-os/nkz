@@ -8,11 +8,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { WeatherWidget } from '@/components/WeatherWidget';
 import { WeatherAgroPanel } from '@/components/WeatherAgroPanel';
+import { WeatherPageScope } from '@/components/weather/WeatherPageScope';
 import { WeatherStationsList } from '@/components/WeatherStationsList';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 
-export const Weather: React.FC = () => {
+const WeatherContent: React.FC = () => {
   const { t } = useI18n();
   const { location: tenantHome } = useTenantHomeLocation();
 
@@ -78,3 +79,10 @@ export const Weather: React.FC = () => {
     </>
   );
 };
+
+/** The cards of the page ask the weather service once between them. */
+export const Weather: React.FC = () => (
+  <WeatherPageScope>
+    <WeatherContent />
+  </WeatherPageScope>
+);

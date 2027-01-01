@@ -37,6 +37,20 @@ describe('TenantInfoWidget weather', () => {
     expect(screen.queryByText(/^0 dashboard\.tenant_info\.wind_unit/)).toBeNull();
   });
 
+  it('keeps its retry off while the wait the weather service asked for lasts', () => {
+    const onRetryWeather = vi.fn();
+    const failed = (at: number) => conditions({ state: 'failed', retryWait: { retryAfter: 45, at } });
+    const { unmount } = render(<TenantInfoWidget weather={failed(Date.now())} onRetryWeather={onRetryWeather} />);
+    const waiting = screen.getByRole('button', { name: /retry_in/ });
+    expect(waiting).toBeDisabled();
+    fireEvent.click(waiting);
+    expect(onRetryWeather).not.toHaveBeenCalled();
+    unmount();
+    render(<TenantInfoWidget weather={failed(Date.now() - 46_000)} onRetryWeather={onRetryWeather} />);
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+    expect(onRetryWeather).toHaveBeenCalledTimes(1);
+  });
+
   it('says so when the card could not load, and when there is nothing configured', () => {
     const onRetryWeather = vi.fn();
     const { rerender } = render(<TenantInfoWidget weather={conditions({ state: 'failed' })} onRetryWeather={onRetryWeather} />);
