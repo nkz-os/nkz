@@ -65,7 +65,9 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
   const config = getConfig();
 
   const [step, setStep] = useState<WizardStep>(1);
-  const [verificationMethod, setVerificationMethod] = useState<'otp' | 'code'>(defaultMethod);
+  // One way in per route: the emailed code on sign-up, the activation code on activation.
+  const verificationMethod = defaultMethod;
+  const [otpSentTo, setOtpSentTo] = useState('');
   const [formData, setFormData] = useState<WizardFormData>({
     email: '',
     firstName: '',
@@ -282,7 +284,8 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
               formData={formData}
               updateField={updateField}
               verificationMethod={verificationMethod}
-              setVerificationMethod={setVerificationMethod}
+              otpSentTo={otpSentTo}
+              setOtpSentTo={setOtpSentTo}
               onNext={handleStep2Next}
               onBack={handleBack}
               error={error}
@@ -297,7 +300,6 @@ export const RegistrationWizard: React.FC<RegistrationWizardProps> = ({
               updateField={updateField}
               onSubmit={handleStep3Submit}
               onBack={handleBack}
-              error={error}
               loading={loading}
             />
           )}

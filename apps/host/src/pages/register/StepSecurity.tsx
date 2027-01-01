@@ -11,7 +11,6 @@ interface StepSecurityProps {
   updateField: (field: keyof WizardFormData, value: string) => void;
   onSubmit: () => void;
   onBack: () => void;
-  error: string;
   loading: boolean;
 }
 
@@ -28,7 +27,6 @@ export const StepSecurity: React.FC<StepSecurityProps> = ({
   updateField,
   onSubmit,
   onBack,
-  error,
   loading,
 }) => {
   const { t } = useI18n();
@@ -75,7 +73,8 @@ export const StepSecurity: React.FC<StepSecurityProps> = ({
     onSubmit();
   };
 
-  const displayError = localError || error;
+  // What the server answered is shown once, by the wizard, above the card.
+  const displayError = localError;
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
