@@ -27,6 +27,7 @@ import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readParcelWeather } from '@/services/weatherReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
+import { decimalText } from '@/utils/format';
 import { agroLight, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
@@ -561,10 +562,10 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 <div className="flex justify-between">
                   <span className="text-nkz-text-secondary">{t('weather.agro_panel.delta_t')}</span>
                   <span className="font-medium text-nkz-text-primary">
-                    {deltaT != null ? `${deltaT.toFixed(1)}°C` : '—'}
+                    {deltaT != null ? `${decimalText(deltaT, language)}°C` : '—'}
                   </span>
                 </div>
-                {sprayingNotes(agroStatus, t).map((note) => (
+                {sprayingNotes(agroStatus, t, language).map((note) => (
                   <p key={note} className="text-nkz-text-secondary">{note}</p>
                 ))}
                 {rainProbability != null && (
@@ -592,7 +593,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 <div className="flex justify-between">
                   <span className="text-nkz-text-secondary">{t('weather.agro_panel.soil_moisture')}</span>
                   <span className="font-medium text-nkz-text-primary">
-                    {soilMoisture !== null ? `${soilMoisture.toFixed(1)}%` : '—'}
+                    {soilMoisture !== null ? `${decimalText(soilMoisture, language)}%` : '—'}
                   </span>
                 </div>
                 {workabilitySource && (
@@ -639,7 +640,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                     <span className="font-medium text-nkz-text-primary">—</span>
                   ) : (
                     <span className={`font-medium ${waterBalance < 0 ? 'text-nkz-danger-strong' : 'text-nkz-success-strong'}`}>
-                      {waterBalance > 0 ? '+' : ''}{waterBalance.toFixed(1)} mm
+                      {waterBalance > 0 ? '+' : ''}{decimalText(waterBalance, language)} mm
                     </span>
                   )}
                 </div>

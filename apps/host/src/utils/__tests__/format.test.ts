@@ -1,40 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { safeFixed } from '../format';
+import { describe, expect, it } from 'vitest';
+import { decimalText } from '../format';
 
-describe('safeFixed', () => {
-  it('formats a valid number with default 1 decimal', () => {
-    expect(safeFixed(3.5)).toBe('3.5');
+describe('a measured value', () => {
+  it('takes the decimal mark of the language', () => {
+    for (const language of ['es', 'eu', 'fr', 'ca', 'pt', 'es-ES']) expect(decimalText(3.24, language)).toBe('3,2');
+    expect(decimalText(3.24, 'en')).toBe('3.2');
+    expect(decimalText(3, 'es')).toBe('3,0');
+    expect(decimalText(1015.6, 'es', 0)).toBe('1016');
   });
 
-  it('formats with custom decimal places', () => {
-    expect(safeFixed(3.14159, 4)).toBe('3.1416');
-  });
-
-  it('returns dash for null', () => {
-    expect(safeFixed(null)).toBe('-');
-  });
-
-  it('returns dash for undefined', () => {
-    expect(safeFixed(undefined)).toBe('-');
-  });
-
-  it('handles zero', () => {
-    expect(safeFixed(0)).toBe('0.0');
-  });
-
-  it('handles negative numbers', () => {
-    expect(safeFixed(-5.2)).toBe('-5.2');
-  });
-
-  it('handles integer values', () => {
-    expect(safeFixed(10)).toBe('10.0');
-  });
-
-  it('handles very small numbers', () => {
-    expect(safeFixed(0.001, 3)).toBe('0.001');
-  });
-
-  it('handles large numbers with default precision', () => {
-    expect(safeFixed(1234567.89)).toBe('1234567.9');
+  it('is a gap, not a 0, when it is not a number', () => {
+    for (const value of [null, undefined, Number.NaN, '3']) expect(decimalText(value, 'es')).toBe('—');
   });
 });

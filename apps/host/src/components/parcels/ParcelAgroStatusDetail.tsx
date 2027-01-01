@@ -4,7 +4,7 @@ import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout
 import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { judgement, oldReadingAt, sprayingNotes, unknownTextKey } from '@/components/weather/agroLights';
-import { safeFixed } from '@/utils/format';
+import { decimalText } from '@/utils/format';
 import { DATE_TIME, SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
 
@@ -198,8 +198,8 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           <Wind className="w-5 h-5" />,
           badgeColor(semaphores.spraying),
           [
-            metrics?.delta_t != null ? `ΔT: ${safeFixed(metrics.delta_t, 1)}°C` : null,
-            ...sprayingNotes(status, t),
+            metrics?.delta_t != null ? `ΔT: ${decimalText(metrics.delta_t, i18n?.language)}°C` : null,
+            ...sprayingNotes(status, t, i18n?.language),
           ].filter(Boolean).join(' · ') || undefined
         )}
 
@@ -209,7 +209,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           <Droplets className="w-5 h-5" />,
           badgeColor(semaphores.workability),
           metrics?.moisture != null
-            ? `${t('weather.agro_panel.soil_moisture')} ${safeFixed(metrics.moisture, 1)}%${
+            ? `${t('weather.agro_panel.soil_moisture')} ${decimalText(metrics.moisture, i18n?.language)}%${
                 metrics.workability_source === 'regional_estimate'
                   ? ` · ${t('weather.agro_panel.regional_estimate')}`
                   : ''
@@ -224,7 +224,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           badgeColor(semaphores.irrigation),
           metrics?.water_balance != null
             ? [
-                t('parcelAgroStatus.water_balance_3d', { value: `${metrics.water_balance > 0 ? '+' : ''}${safeFixed(metrics.water_balance)}` }),
+                t('parcelAgroStatus.water_balance_3d', { value: `${metrics.water_balance > 0 ? '+' : ''}${decimalText(metrics.water_balance, i18n?.language)}` }),
                 metrics.balance_until ? t('weather.agro_panel.balance_until', { date: formatDate(`${metrics.balance_until}T00:00:00`, i18n?.language, WEEKDAY_DAY) }) : null,
               ].filter(Boolean).join(' · ')
             : undefined
@@ -239,26 +239,26 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
             {metrics?.temperature != null && (
               <div className="flex justify-between">
                 <span className="text-nkz-text-secondary">{t('parcelAgroStatus.temperature')}</span>
-                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.temperature, 1)}°C</span>
+                <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.temperature, i18n?.language)}°C</span>
               </div>
             )}
             {metrics?.humidity != null && (
               <div className="flex justify-between">
                 <span className="text-nkz-text-secondary">{t('parcelAgroStatus.humidity')}</span>
-                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.humidity, 0)}%</span>
+                <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.humidity, i18n?.language, 0)}%</span>
               </div>
             )}
             {metrics?.delta_t != null && (
               <div className="flex justify-between">
                 <span className="text-nkz-text-secondary">{t('weather.agro_panel.delta_t')}</span>
-                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.delta_t, 1)}°C</span>
+                <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.delta_t, i18n?.language)}°C</span>
               </div>
             )}
             {metrics?.water_balance != null && (
               <div className="flex justify-between">
                 <span className="text-nkz-text-secondary">{t('parcelAgroStatus.water_balance')}</span>
                 <span className={`font-semibold ${metrics.water_balance >= 0 ? 'text-nkz-success-strong' : 'text-nkz-danger-strong'}`}>
-                  {metrics.water_balance > 0 ? '+' : ''}{safeFixed(metrics.water_balance)} mm
+                  {metrics.water_balance > 0 ? '+' : ''}{decimalText(metrics.water_balance, i18n?.language)} mm
                 </span>
               </div>
             )}

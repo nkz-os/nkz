@@ -1,4 +1,5 @@
 import type { AgroStatusResponse } from '@/services/api';
+import { decimalText } from '@/utils/format';
 import { isStale } from '@/services/weatherReads';
 import type { AgroRead } from '@/services/agroStatusReads';
 
@@ -55,11 +56,11 @@ export function oldReadingAt(status: AgroStatusResponse | null): string | null {
 }
 
 /** What is said beside a spraying judgement: that rain is expected today, and that gusts were not looked at. */
-export function sprayingNotes(status: AgroStatusResponse | null, t: (key: string) => string): string[] {
+export function sprayingNotes(status: AgroStatusResponse | null, t: (key: string) => string, language: string | undefined): string[] {
   if (judgement('spraying', status) === 'unknown') return [];
   const { spraying_reason: reason, spraying_missing: missing, rain_forecast_mm: mm } = status?.metrics ?? {};
   const notes: string[] = [];
-  if (reason === 'rain_forecast') notes.push(t(`${TEXTS}rain_forecast`) + (typeof mm === 'number' ? ` (${mm.toFixed(1)} mm)` : ''));
+  if (reason === 'rain_forecast') notes.push(t(`${TEXTS}rain_forecast`) + (typeof mm === 'number' ? ` (${decimalText(mm, language)} mm)` : ''));
   if (Array.isArray(missing) && missing.includes('wind_gusts')) notes.push(t(`${TEXTS}no_gusts`));
   return notes;
 }

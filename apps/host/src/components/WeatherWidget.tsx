@@ -13,6 +13,7 @@ import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
+import { decimalText } from '@/utils/format';
 import { dailyForecast, type ForecastDay } from '@/utils/dailyForecast';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
@@ -590,7 +591,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   <Thermometer className="w-5 h-5 text-nkz-text-secondary" />
                   <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.temperature')}</span>
                 </div>
-                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.temp_avg != null ? `${weatherData.temp_avg.toFixed(1)}°C` : '—'}</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.temp_avg != null ? `${decimalText(weatherData.temp_avg, language)}°C` : '—'}</p>
               </div>
 
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
@@ -637,7 +638,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     <Droplets className="w-5 h-5 text-nkz-text-secondary" />
                     <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.et0')}</span>
                   </div>
-                  <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.eto_mm.toFixed(1)} mm</p>
+                  <p className="text-2xl font-bold text-nkz-text-primary">{decimalText(weatherData.eto_mm, language)} mm</p>
                   <p className="text-xs text-nkz-text-secondary mt-1">{t('weather.et0_desc')}</p>
                 </div>
               )}
@@ -673,7 +674,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                           <p className="text-xs text-nkz-info" title={t('weather.agro_panel.rain_prob')}>💧 {day.rainProbability.toFixed(0)}%</p>
                         )}
                         {day.rainMm !== null && day.rainMm > 0 && (
-                          <p className="text-xs text-nkz-text-secondary">{day.rainMm.toFixed(1)} mm</p>
+                          <p className="text-xs text-nkz-text-secondary">{decimalText(day.rainMm, language)} mm</p>
                         )}
                       </div>
                     </div>
