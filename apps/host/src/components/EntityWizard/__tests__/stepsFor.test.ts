@@ -4,8 +4,12 @@ import { stepsFor } from '../stepsFor';
 const ids = (category: Parameters<typeof stepsFor>[0], type: string | null) => stepsFor(category, type).map((s) => s.id);
 
 describe('stepsFor', () => {
-  it('a parcel has no visual step', () => {
-    expect(ids('assets', 'AgriParcel')).toEqual(['type', 'geo-config', 'geometry', 'summary']);
+  it('a parcel has no visual step, and its outline comes before its data', () => {
+    expect(ids('assets', 'AgriParcel')).toEqual(['type', 'geometry', 'geo-config', 'summary']);
+  });
+
+  it('every other asset is described before it is placed', () => {
+    expect(ids('assets', 'AgriBuilding')).toEqual(['type', 'geo-config', 'geometry', 'visualization', 'summary']);
   });
 
   it('other fixed assets and the fleet keep it', () => {

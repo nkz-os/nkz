@@ -1153,6 +1153,8 @@
       "orientation": "Orientation",
       "orientation_ns": "Nord-Sud",
       "orientation_ew": "Est-Ouest",
+      "more_details": "Plus de données",
+      "part_of_another": "Elle fait partie d’une autre parcelle",
       "create_as_subdivision": "Créer comme subdivision d'un élément existant"
     },
     "iot": {
@@ -2364,7 +2366,10 @@
       "edit_instructions": "Faites glisser les sommets pour modifier la géométrie.",
       "zoning_instructions": "Dessinez des zones à l'intérieur de la parcelle sélectionnée.",
       "point_instruction": "Cliquez pour sélectionner un emplacement",
-      "polygon_instruction": "Cliquez pour ajouter des points. Double-cliquez ou clic droit pour terminer.",
+      "close_outline": "Fermer le contour",
+      "finish": "Terminer",
+      "cancel": "Annuler",
+      "polygon_instruction": "Marquez les coins sur la carte, un par un. Pour terminer, appuyez sur « Fermer le contour » (ou double-cliquez).",
       "linestring_instruction": "Clic gauche pour ajouter des points. Clic droit pour terminer.",
       "multilinestring_instruction": "Clic gauche pour ajouter des points. Clic droit pour terminer la ligne actuelle.",
       "default_instruction": "Cliquez sur la carte pour dessiner",

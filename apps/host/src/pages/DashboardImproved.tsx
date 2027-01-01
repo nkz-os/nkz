@@ -35,6 +35,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { EntityWizard } from '@/components/EntityWizard';
+import { newParcelPath } from '@/components/EntityWizard/parcelEntry';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { SlotRenderer } from '@/components/SlotRenderer';
 import { Button } from '@nekazari/ui-kit';
@@ -65,7 +66,8 @@ export const DashboardImproved: React.FC = () => {
     setShowEntityWizard(true);
   }, []);
 
-  const createParcel = useCallback(() => openWizard('AgriParcel'), [openWizard]);
+  // A parcel is drawn on the 3D map, over its aerial imagery: go there.
+  const createParcel = useCallback(() => navigate(newParcelPath('dashboard')), [navigate]);
 
   const canManageUsers = hasAnyRole(['PlatformAdmin', 'TenantAdmin']);
   const [stepsHidden, setStepsHidden] = useState(() => firstStepsHidden(user?.tenant, user?.id));

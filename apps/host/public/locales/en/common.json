@@ -1099,6 +1099,8 @@
       "orientation": "Orientation",
       "orientation_ns": "North-South",
       "orientation_ew": "East-West",
+      "more_details": "More details",
+      "part_of_another": "It is part of another parcel",
       "create_as_subdivision": "Create as a subdivision of an existing item"
     },
     "iot": {
@@ -2318,7 +2320,10 @@
       "edit_instructions": "Drag the vertices to modify the geometry.",
       "zoning_instructions": "Draw zones inside the selected parcel.",
       "point_instruction": "Click to pick a location",
-      "polygon_instruction": "Click to add points. Double-click or right-click to finish.",
+      "close_outline": "Close outline",
+      "finish": "Finish",
+      "cancel": "Cancel",
+      "polygon_instruction": "Mark the corners on the map, one by one. To finish, press \"Close outline\" (or double-click).",
       "linestring_instruction": "Left click to add points. Right click to finish.",
       "multilinestring_instruction": "Left click to add points. Right click to finish current line.",
       "default_instruction": "Click on the map to draw",

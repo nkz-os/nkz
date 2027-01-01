@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Sprout } from 'lucide-react';
 import { useWizard } from '../WizardContext';
-import { ParentEntitySelector } from '../ParentEntitySelector';
+import { SubdivisionFields } from '../SubdivisionFields';
 import { StepPlantConfig } from './StepPlantConfig';
 import { SdmFieldsSection } from '../SdmFieldsSection';
 import api from '@/services/api';
@@ -58,6 +58,19 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
   // The wizard refused to go on for lack of a name: say it next to the field too.
   const nameMissing = !data.name.trim() && error === t('wizard.validation.name_required');
 
+  const descriptionField = (
+    <div>
+      <label className="block text-sm font-medium text-nkz-text-primary mb-1">{t('wizard.fields.description')}</label>
+      <textarea
+        value={data.description ?? ''}
+        onChange={(e: any) => updateFormData({ description: e.target.value })}
+        className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500"
+        placeholder={t('wizard.fields.description_placeholder')}
+        rows={2}
+      />
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       <h3 className="text-lg font-semibold">{t('wizard.asset.title')}</h3>
@@ -78,57 +91,11 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
         )}
       </div>
 
-      {/* Description */}
-      <div>
-        <label className="block text-sm font-medium text-nkz-text-primary mb-1">{t('wizard.fields.description')}</label>
-        <textarea
-          value={data.description ?? ''}
-          onChange={(e: any) => updateFormData({ description: e.target.value })}
-          className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500"
-          placeholder={t('wizard.fields.description_placeholder')}
-          rows={2}
-        />
-      </div>
+      {!isAgriParcel && descriptionField}
 
       {/* AgriParcel: first-class cadastral fields */}
       {isAgriParcel && (
-        <div className="pt-4 border-t border-nkz-border space-y-3">
-          <h4 className="text-sm font-medium text-nkz-text-primary">{t('wizard.asset.cadastral_data')}</h4>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-nkz-text-secondary mb-1">{t('wizard.asset.municipality')}</label>
-              <Input
-                type="text"
-                value={data.municipality ?? ''}
-                onChange={(e: any) => updateFormData({ municipality: e.target.value })}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
-                placeholder={t('wizard.asset.municipality_placeholder')}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-nkz-text-secondary mb-1">{t('wizard.asset.province')}</label>
-              <Input
-                type="text"
-                value={data.province ?? ''}
-                onChange={(e: any) => updateFormData({ province: e.target.value })}
-                className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
-                placeholder={t('wizard.asset.province_placeholder')}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-nkz-text-secondary mb-1">{t('wizard.asset.cadastral_reference')}</label>
-            <Input
-              type="text"
-              value={data.cadastralReference ?? ''}
-              onChange={(e: any) => updateFormData({ cadastralReference: e.target.value })}
-              className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500 font-mono"
-              placeholder={t('wizard.asset.cadastral_reference_placeholder')}
-            />
-          </div>
-
+        <div className="space-y-3">
           <div>
             <label className="block text-xs font-medium text-nkz-text-secondary mb-1">{t('wizard.asset.crop_type')}</label>
             <Input
@@ -139,6 +106,56 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
               placeholder={t('wizard.asset.crop_type_placeholder')}
             />
           </div>
+
+          {/* Optional, and rarely known by heart: kept out of the way */}
+          <details className="pt-3 border-t border-nkz-border">
+            <summary className="cursor-pointer text-sm font-medium text-nkz-text-primary">{t('wizard.asset.more_details')}</summary>
+            <div className="mt-3 space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-nkz-text-primary mb-1">{t('wizard.fields.description')}</label>
+              <textarea
+                value={data.description ?? ''}
+                onChange={(e: any) => updateFormData({ description: e.target.value })}
+                className="w-full px-4 py-2 border border-nkz-border rounded-lg focus:ring-2 focus:ring-green-500"
+                placeholder={t('wizard.fields.description_placeholder')}
+                rows={2}
+              />
+            </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-nkz-text-secondary mb-1">{t('wizard.asset.municipality')}</label>
+                  <Input
+                    type="text"
+                    value={data.municipality ?? ''}
+                    onChange={(e: any) => updateFormData({ municipality: e.target.value })}
+                    className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+                    placeholder={t('wizard.asset.municipality_placeholder')}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-nkz-text-secondary mb-1">{t('wizard.asset.province')}</label>
+                  <Input
+                    type="text"
+                    value={data.province ?? ''}
+                    onChange={(e: any) => updateFormData({ province: e.target.value })}
+                    className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500"
+                    placeholder={t('wizard.asset.province_placeholder')}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-nkz-text-secondary mb-1">{t('wizard.asset.cadastral_reference')}</label>
+                <Input
+                  type="text"
+                  value={data.cadastralReference ?? ''}
+                  onChange={(e: any) => updateFormData({ cadastralReference: e.target.value })}
+                  className="w-full px-3 py-2 border border-nkz-border rounded-lg text-sm focus:ring-2 focus:ring-green-500 font-mono"
+                  placeholder={t('wizard.asset.cadastral_reference_placeholder')}
+                />
+              </div>
+            </div>
+          </details>
         </div>
       )}
 
@@ -254,32 +271,10 @@ export function StepGeoAssetConfig({ onPlantsImported }: { onPlantsImported?: ()
         </div>
       )}
 
-      {/* Subdivision / parent entity */}
-      {canSubdivide && (
+      {/* Subdivision / parent entity; a parcel chooses it with its outline, which is checked against the parent */}
+      {canSubdivide && !isAgriParcel && (
         <div className="pt-4 border-t border-nkz-border">
-          <div className="flex items-center gap-2 mb-3">
-            <Input
-              type="checkbox"
-              id="isSubdivision"
-              checked={data.isSubdivision}
-              onChange={(e: any) => updateFormData({
-                isSubdivision: e.target.checked,
-                parentEntity: e.target.checked ? data.parentEntity : null,
-              })}
-              className="w-4 h-4 accent-green-600"
-            />
-            <label htmlFor="isSubdivision" className="text-sm font-medium text-nkz-text-primary">
-              {t('wizard.asset.create_as_subdivision')}
-            </label>
-          </div>
-
-          {data.isSubdivision && (
-            <ParentEntitySelector
-              selectedParentId={data.parentEntity?.id}
-              onSelect={parent => updateFormData({ parentEntity: parent })}
-              entityType={entityType ?? undefined}
-            />
-          )}
+          <SubdivisionFields />
         </div>
       )}
     </div>

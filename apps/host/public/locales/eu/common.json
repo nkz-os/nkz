@@ -1100,6 +1100,8 @@
       "orientation": "Orientazioa",
       "orientation_ns": "Ipar-Hego",
       "orientation_ew": "Ekialde-Mendebalde",
+      "more_details": "Datu gehiago",
+      "part_of_another": "Beste lursail baten zatia da",
       "create_as_subdivision": "Sortu lehendik dagoen beste elementu baten azpibanaketa gisa"
     },
     "iot": {
@@ -2311,7 +2313,10 @@
       "edit_instructions": "Arrastatu erpinab geometria aldatzeko.",
       "zoning_instructions": "Marraztu zonaldeak hautatutako lursailuaren barruan.",
       "point_instruction": "Sakatu kokapena hautatzeko",
-      "polygon_instruction": "Sakatu puntuak gehitzeko. Bikoitzez sakatu edo eskuineko klika amaitzeko.",
+      "close_outline": "Itxi ingerada",
+      "finish": "Amaitu",
+      "cancel": "Utzi",
+      "polygon_instruction": "Markatu mapan izkinak, banan-banan. Amaitzeko, sakatu «Itxi ingerada» (edo klik bikoitza).",
       "linestring_instruction": "Ezkerreko klika puntuak gehitzeko. Eskuineko klika amaitzeko.",
       "multilinestring_instruction": "Ezkerreko klika puntuak gehitzeko. Eskuineko klika lerroa amaitzeko.",
       "default_instruction": "Sakatu mapatan marrazteko",

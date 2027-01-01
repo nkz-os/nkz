@@ -13,6 +13,8 @@ export interface EntityWizardProps {
   onClose: () => void;
   onSuccess?: () => void;
   initialEntityType?: string;
+  /** With a preset type, start on the step after the type picker. */
+  skipTypeStep?: boolean;
 }
 
 // ─── Geometry helpers ─────────────────────────────────────────────────────────

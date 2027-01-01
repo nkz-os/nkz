@@ -17,6 +17,9 @@ import { MapToolbar } from '@/components/viewer/MapToolbar';
 import { MapDrawingOverlay } from '@/components/viewer/MapDrawingOverlay';
 import { ParcelForm } from '@/components/parcels/ParcelForm';
 import { useViewer } from '@/context/ViewerContext';
+import { ENTITY_CREATOR_ROLES } from '@/components/EntityWizard/parcelEntry';
+import { useNewParcelRequest } from '@/components/EntityWizard/useNewParcelRequest';
+import { useNavigate } from 'react-router-dom';
 import { NARROW_SCREEN_QUERY, ONE_PANEL_QUERY, bottomBarInsets, useScreenMatches } from '@/context/viewerPanels';
 import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { useAuth } from '@/context/KeycloakAuthContext';
@@ -68,7 +71,8 @@ const PanelLoadingFallback: React.FC = () => (
 
 /** Inner viewer component that uses SlotRegistry */
 const UnifiedViewerInner: React.FC = () => {
-    const { hasAnyRole: _hasAnyRole } = useAuth();
+    const { hasAnyRole } = useAuth();
+    const navigate = useNavigate();
     const { modules } = useModules();
     const { t } = useI18n();
     const { showNotification } = useNotification();
@@ -88,6 +92,7 @@ const UnifiedViewerInner: React.FC = () => {
         selectedEntityType: _selectedEntityType,
         mapMode,
         setMapMode,
+        cancelDrawing,
         resetMapMode,
         pickingCallback,
         cancelPicking,
@@ -177,6 +182,9 @@ const UnifiedViewerInner: React.FC = () => {
     // UI state
     const [_isLoading, setIsLoading] = useState(true);
     const [isWizardOpen, setIsWizardOpen] = useState(false);
+    // A new parcel asked for from another screen: the wizard opens on its outline step.
+    const { request: newParcel, clear: clearNewParcel } = useNewParcelRequest(hasAnyRole(ENTITY_CREATOR_ROLES));
+    useEffect(() => { if (newParcel) setIsWizardOpen(true); }, [newParcel]);
 
     // Drawing state (for DRAW_PARCEL mode)
     const [drawnGeometry, setDrawnGeometry] = useState<GeoPolygon | null>(null);
@@ -786,9 +794,19 @@ const UnifiedViewerInner: React.FC = () => {
             {/* Entity Wizard Modal */}
             <EntityWizard
                 isOpen={isWizardOpen}
-                onClose={() => setIsWizardOpen(false)}
+                initialEntityType={newParcel ? 'AgriParcel' : undefined}
+                skipTypeStep={newParcel !== null}
+                onClose={() => {
+                    // Nothing half drawn stays on the map, and a person sent here goes back where they came from.
+                    cancelDrawing();
+                    setIsWizardOpen(false);
+                    const from = newParcel?.from;
+                    clearNewParcel();
+                    if (from === 'dashboard') navigate('/dashboard');
+                }}
                 onSuccess={() => {
                     loadAllEntities();
+                    clearNewParcel();
                     setIsWizardOpen(false);
                 }}
             />

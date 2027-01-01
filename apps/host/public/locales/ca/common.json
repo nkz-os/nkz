@@ -1153,6 +1153,8 @@
       "orientation": "Orientació",
       "orientation_ns": "Nord-Sud",
       "orientation_ew": "Est-Oest",
+      "more_details": "Més dades",
+      "part_of_another": "Forma part d'una altra parcel·la",
       "create_as_subdivision": "Crea com a subdivisió d'un altre element existent"
     },
     "iot": {
@@ -2364,7 +2366,10 @@
       "edit_instructions": "Arrossegueu els vèrtexs per modificar la geometria.",
       "zoning_instructions": "Dibuixeu zones dins de la parcel·la seleccionada.",
       "point_instruction": "Feu clic per seleccionar una ubicació",
-      "polygon_instruction": "Feu clic per afegir punts. Doble clic o clic dret per acabar.",
+      "close_outline": "Tanca el contorn",
+      "finish": "Acaba",
+      "cancel": "Cancel·la",
+      "polygon_instruction": "Marca al mapa les cantonades, una a una. Per acabar, prem «Tanca el contorn» (o doble clic).",
       "linestring_instruction": "Clic esquerre per afegir punts. Clic dret per acabar.",
       "multilinestring_instruction": "Clic esquerre per afegir punts. Clic dret per acabar la línia actual.",
       "default_instruction": "Feu clic al mapa per dibuixar",

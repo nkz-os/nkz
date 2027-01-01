@@ -13,6 +13,7 @@ import type { Geometry } from 'geojson';
 import type { GeoAssetFormData, IoTSensorFormData } from '../types';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { SubdivisionFields } from '../SubdivisionFields';
 
 // Types whose official schema takes one Point or Polygon: no stamp, array or line
 // placement (those produce a MultiPoint or several entities).
@@ -100,6 +101,14 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
       <h3 className="text-lg font-semibold">
         {formData.macroCategory === 'assets' ? t('wizard.geometry.title_asset') : t('wizard.steps.location')}
       </h3>
+
+      {/* A parcel inside another one: chosen here, because the outline is checked against the parent */}
+      {entityType === 'AgriParcel' && (
+        <details open={assetData?.isSubdivision || undefined}>
+          <summary className="cursor-pointer text-sm font-medium text-nkz-text-primary">{t('wizard.asset.part_of_another')}</summary>
+          <div className="mt-3"><SubdivisionFields /></div>
+        </details>
+      )}
 
       {/* Placement mode (assets only — sensors/fleet are always single point) */}
       {isAsset && !singleOnly && (

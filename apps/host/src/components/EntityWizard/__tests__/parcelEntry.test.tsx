@@ -1,0 +1,142 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { newParcelPath, readNewParcel, withoutNewParcel } from '../parcelEntry';
+import { useNewParcelRequest } from '../useNewParcelRequest';
+import { WizardProvider, useWizard } from '../WizardContext';
+import { StepGeoAssetConfig } from '../steps/StepGeoAssetConfig';
+import { submitGeoAsset } from '../submission/submitGeoAsset';
+import { INITIAL_STATE } from '@/machines/placementMachine';
+import type { GeoAssetFormData } from '../types';
+
+const createParcel = vi.fn();
+vi.mock('@/services/parcelApi', () => ({ parcelApi: { createParcel: (...a: unknown[]) => createParcel(...a) } }));
+vi.mock('@/services/api', () => ({ default: { createSDMEntity: vi.fn(), listParcels: vi.fn().mockResolvedValue([]) } }));
+vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k }) }));
+vi.mock('../ParentEntitySelector', () => ({ ParentEntitySelector: () => <div>parent-selector</div> }));
+
+describe('the address that asks for a new parcel', () => {
+  it('is the 3D map with the request, and says where the person came from', () => {
+    expect(newParcelPath()).toBe('/entities?new=parcel');
+    expect(newParcelPath('dashboard')).toBe('/entities?new=parcel&from=dashboard');
+  });
+  it('is read back, and anything else is not a request', () => {
+    expect(readNewParcel('?new=parcel&from=dashboard')).toEqual({ requested: true, from: 'dashboard' });
+    expect(readNewParcel('?new=parcel&from=elsewhere')).toEqual({ requested: true, from: null });
+    expect(readNewParcel('?new=sensor')).toEqual({ requested: false, from: null });
+    expect(readNewParcel('')).toEqual({ requested: false, from: null });
+  });
+  it('is removed without touching the rest of the address', () => {
+    expect(withoutNewParcel('?new=parcel&from=dashboard')).toBe('');
+    expect(withoutNewParcel('?focus=p1&new=parcel')).toBe('?focus=p1');
+  });
+});
+
+describe('arriving with the request', () => {
+  const at = (path: string, mayCreate: boolean) => {
+    const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>;
+    return renderHook(() => ({ ...useNewParcelRequest(mayCreate), search: useLocation().search }), { wrapper });
+  };
+  it('opens once and leaves the address clean, so a reload does not repeat it', () => {
+    const { result } = at('/entities?new=parcel&from=dashboard', true);
+    expect(result.current.request).toEqual({ from: 'dashboard' });
+    expect(result.current.search).toBe('');
+    act(() => result.current.clear());
+    expect(result.current.request).toBeNull();
+  });
+  it('does nothing for a person who may not create elements, and still cleans the address', () => {
+    const { result } = at('/entities?new=parcel', false);
+    expect(result.current.request).toBeNull();
+    expect(result.current.search).toBe('');
+  });
+  it('does nothing without the request', () => {
+    expect(at('/entities', true).result.current.request).toBeNull();
+  });
+});
+
+describe('a preset type', () => {
+  const start = (skipTypeStep: boolean) => renderHook(() => useWizard(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <WizardProvider initialEntityType="AgriParcel" skipTypeStep={skipTypeStep}>{children}</WizardProvider>
+    ),
+  });
+  it('starts on the outline when asked to skip the type', () => {
+    expect(start(true).result.current.currentStep.id).toBe('geometry');
+  });
+  it('starts on the type step otherwise, as before', () => {
+    expect(start(false).result.current.currentStep.id).toBe('type');
+  });
+});
+
+describe('the data of a parcel', () => {
+  const Data = ({ type }: { type: string }) => {
+    const w = useWizard();
+    return <><button onClick={() => w.setEntityType(type)}>pick</button>{w.formData && <StepGeoAssetConfig />}<output>{JSON.stringify(w.formData)}</output></>;
+  };
+  const open = (type: string) => {
+    const view = render(<WizardProvider><Data type={type} /></WizardProvider>);
+    fireEvent.click(screen.getByText('pick'));
+    return view;
+  };
+  it('shows name and crop, and folds the rest under "more details"', () => {
+    const { container } = open('AgriParcel');
+    const folded = container.querySelector('details') as HTMLDetailsElement;
+    expect(folded.open).toBe(false);
+    expect(folded.querySelector('summary')?.textContent).toBe('wizard.asset.more_details');
+    for (const key of ['description_placeholder', 'municipality_placeholder', 'province_placeholder', 'cadastral_reference_placeholder']) {
+      const field = container.querySelector(`[placeholder$="${key}"]`);
+      expect(folded.contains(field)).toBe(true);
+    }
+    expect(folded.contains(screen.getByPlaceholderText('wizard.asset.crop_type_placeholder'))).toBe(false);
+    expect(folded.contains(screen.getByPlaceholderText('wizard.asset.name_placeholder'))).toBe(false);
+  });
+  it('keeps what is typed in the folded fields', () => {
+    const { container } = open('AgriParcel');
+    fireEvent.change(screen.getByPlaceholderText('wizard.asset.municipality_placeholder'), { target: { value: 'Town' } });
+    fireEvent.change(screen.getByPlaceholderText('wizard.asset.cadastral_reference_placeholder'), { target: { value: 'REF-1' } });
+    expect(container.querySelector('output')?.textContent).toContain('"municipality":"Town"');
+    expect(container.querySelector('output')?.textContent).toContain('"cadastralReference":"REF-1"');
+  });
+  it('does not ask here whether it is part of another parcel: that goes with the outline', () => {
+    open('AgriParcel');
+    expect(screen.queryByText('wizard.asset.create_as_subdivision')).toBeNull();
+  });
+  it('another asset that can be a subdivision still asks it with its data', () => {
+    open('AgriBuilding');
+    expect(screen.getByText('wizard.asset.create_as_subdivision')).toBeTruthy();
+  });
+});
+
+describe('what a parcel sends', () => {
+  beforeEach(() => createParcel.mockReset());
+  const outline = { type: 'Polygon', coordinates: [[[0, 0], [0, 1], [1, 1], [0, 0]]] };
+  const form = (extra: Partial<GeoAssetFormData>): GeoAssetFormData => ({
+    macroCategory: 'assets', name: 'North field', description: '', geometryType: 'Polygon', geometry: outline,
+    isSubdivision: false, parentEntity: null, additionalAttributes: {}, ...extra,
+  } as unknown as GeoAssetFormData);
+
+  it('is the same call with the same fields as before the steps changed order', async () => {
+    await submitGeoAsset('AgriParcel', form({
+      description: 'Near the river', municipality: 'Town', province: 'Region', cadastralReference: 'REF-1', cropType: 'wheat',
+    }), INITIAL_STATE);
+    expect(createParcel).toHaveBeenCalledTimes(1);
+    expect(createParcel).toHaveBeenCalledWith({
+      name: 'North field', geometry: outline, municipality: 'Town', province: 'Region', cadastralReference: 'REF-1',
+      cropType: 'wheat', notes: 'Near the river', ndviEnabled: true, refParent: undefined,
+    });
+  });
+  it('sends empty optional fields as before when "more details" was never opened', async () => {
+    await submitGeoAsset('AgriParcel', form({}), INITIAL_STATE);
+    expect(createParcel).toHaveBeenCalledWith({
+      name: 'North field', geometry: outline, municipality: '', province: '', cadastralReference: undefined,
+      cropType: '', notes: '', ndviEnabled: true, refParent: undefined,
+    });
+  });
+  it('sends the parent of a subdivision', async () => {
+    await submitGeoAsset('AgriParcel', form({
+      isSubdivision: true, parentEntity: { id: 'urn:ngsi-ld:AgriParcel:acme:p1', type: 'AgriParcel', name: 'P1', geometry: null },
+    } as Partial<GeoAssetFormData>), INITIAL_STATE);
+    expect(createParcel.mock.calls[0][0].refParent).toBe('urn:ngsi-ld:AgriParcel:acme:p1');
+  });
+});

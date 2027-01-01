@@ -4,7 +4,8 @@
 // Overlay component that adds generic drawing capabilities to an existing CesiumMap.
 // Uses the viewer from ViewerContext instead of creating its own.
 
-import React, { useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { Button } from '@nekazari/ui-kit';
 import { useViewer } from '@/context/ViewerContext';
 import { useI18n } from '@/context/I18nContext';
 import type { Point } from 'geojson';
@@ -23,7 +24,7 @@ interface MapDrawingOverlayProps {
 
 export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
     onComplete,
-    onCancel: _onCancel,
+    onCancel,
     enabled,
     drawingType = 'Polygon', // Default to Polygon for backward compatibility
 }) => {
@@ -39,6 +40,10 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
     const cartesianPositionsRef = useRef<any[]>([]);
     const clickTimestampsRef = useRef<number[]>([]);  // Timestamps for each LEFT_CLICK, for double-click cleanup
     const isDrawingRef = useRef(false);
+    // Points placed so far, and the way to finish: for the buttons, which a touch screen needs
+    // (it has no right click, and a double tap does not reach the map as a double click).
+    const [pointCount, setPointCount] = useState(0);
+    const finishRef = useRef<(() => void) | null>(null);
 
     // Cleanup function
     const cleanup = useCallback(() => {
@@ -74,6 +79,8 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
         cartesianPositionsRef.current = [];
         clickTimestampsRef.current = [];
         isDrawingRef.current = false;
+        finishRef.current = null;
+        setPointCount(0);
     }, [cesiumViewer]);
 
     // Setup drawing handler
@@ -146,6 +153,7 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
                 },
             });
             pointEntitiesRef.current.push(pointEntity);
+            setPointCount(cartesianPositionsRef.current.length);
 
             // Handle Point type: Single click finishes
             if (drawingType === 'Point') {
@@ -208,7 +216,7 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
 
         // Right click: Complete drawing (Polygon/Line)
         if (drawingType !== 'Point') {
-            handlerRef.current.setInputAction(() => {
+            const finish = () => {
                 if (!isDrawingRef.current) return;
 
                 const minPoints = drawingType === 'Polygon' ? 3 : 2;
@@ -254,7 +262,9 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
 
                 cleanup();
                 onComplete(geometry, areaHectares);
-            }, Cesium.ScreenSpaceEventType.RIGHT_CLICK);
+            };
+            finishRef.current = finish;
+            handlerRef.current.setInputAction(finish, Cesium.ScreenSpaceEventType.RIGHT_CLICK);
 
             // Double-click: finish polygon (alternative to right-click)
             // Cesium event order for a double-click varies by version:
@@ -282,6 +292,7 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
                         }
                         cartesianPositionsRef.current.pop();
                     }
+                    setPointCount(cartesianPositionsRef.current.length);
 
                     if (cartesianPositionsRef.current.length < 3) return;
 
@@ -356,15 +367,38 @@ export const MapDrawingOverlay: React.FC<MapDrawingOverlayProps> = ({
         }
     };
 
+    const minPoints = drawingType === 'Polygon' ? 3 : 2;
+
     return (
-        <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-nkz-surface border border-nkz-border px-4 py-2 rounded-lg shadow-lg z-50 pointer-events-none">
+        <div className="absolute top-20 left-1/2 transform -translate-x-1/2 w-max max-w-[calc(100vw-2rem)] bg-nkz-surface border border-nkz-border px-4 py-2 rounded-lg shadow-lg z-50 pointer-events-none">
             <p className="text-sm font-medium text-nkz-text-primary flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-nkz-info animate-pulse"></span>
+                <span className="w-2 h-2 shrink-0 rounded-full bg-nkz-info animate-pulse"></span>
                 {getInstructions()}
             </p>
             <p className="text-xs text-nkz-muted mt-1 text-center">
                 {t('viewer.drawing.type_label', { type: drawingType })}
             </p>
+            <div className="mt-2 flex justify-center gap-2 pointer-events-auto">
+                {drawingType !== 'Point' && (
+                    <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={pointCount < minPoints}
+                        onClick={() => finishRef.current?.()}
+                    >
+                        {t(drawingType === 'Polygon' ? 'viewer.drawing.close_outline' : 'viewer.drawing.finish')}
+                    </Button>
+                )}
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => { cleanup(); onCancel?.(); }}
+                >
+                    {t('viewer.drawing.cancel')}
+                </Button>
+            </div>
         </div>
     );
 };

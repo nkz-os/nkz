@@ -1099,6 +1099,8 @@
       "orientation": "Orientación",
       "orientation_ns": "Norte-Sur",
       "orientation_ew": "Este-Oeste",
+      "more_details": "Más datos",
+      "part_of_another": "Es parte de otra parcela",
       "create_as_subdivision": "Crear como subdivisión de otro elemento existente"
     },
     "iot": {
@@ -2318,7 +2320,10 @@
       "edit_instructions": "Arrastra los vértices para modificar la geometría.",
       "zoning_instructions": "Dibuja zonas dentro de la parcela seleccionada.",
       "point_instruction": "Click para seleccionar una ubicación",
-      "polygon_instruction": "Click para añadir puntos. Doble click o click derecho para terminar.",
+      "close_outline": "Cerrar contorno",
+      "finish": "Terminar",
+      "cancel": "Cancelar",
+      "polygon_instruction": "Marca en el mapa las esquinas, una a una. Para terminar, pulsa «Cerrar contorno» (o doble clic).",
       "linestring_instruction": "Click izquierdo para añadir puntos. Click derecho para terminar.",
       "multilinestring_instruction": "Click izquierdo para añadir puntos. Click derecho para terminar la línea actual.",
       "default_instruction": "Click en el mapa para dibujar",
