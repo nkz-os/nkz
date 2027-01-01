@@ -48,14 +48,15 @@
             background-color: #f1f5f9;
             border: 2px dashed #cbd5e1;
             border-radius: 8px;
-            padding: 24px;
+            padding: 24px 8px;
             margin: 24px 0;
         }}
         .otp-code {{
             font-family: monospace;
-            font-size: 48px;
+            font-size: 32px;
             font-weight: 700;
-            letter-spacing: 8px;
+            letter-spacing: 4px;
+            white-space: nowrap;
             color: #0ea5e9;
         }}
         .warning {{
@@ -84,7 +85,7 @@
                 Use the following code to complete your registration on Nekazari.
             </div>
             <div class="otp-box">
-                <div class="otp-code">{OTP}</div>
+                <div class="otp-code" style="white-space: nowrap;">{OTP}</div>
             </div>
             <div class="warning">
                 This code will expire in <strong>15 minutes</strong>.<br>
