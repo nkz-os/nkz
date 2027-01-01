@@ -271,3 +271,32 @@ def test_the_worker_does_not_start_without_the_cutoff_table(monkeypatch):
 
     with pytest.raises(RuntimeError, match="telemetry_tenant_cutoffs_missing"):
         asyncio.run(scenario())
+
+
+@db
+def test_a_tenant_without_a_cutoff_writes_old_readings_directly_as_before():
+    """Every tenant but the erased one: write and write_batch store old readings and count nothing."""
+    tenant, erased = _tenant(), _tenant()
+    entity_id = f"urn:ngsi-ld:DeviceMeasurement:{tenant}:pyr-01:{uuid.uuid4().hex[:8]}"
+
+    def event(at, value):
+        return TelemetryEvent(tenant_id=tenant, observed_at=datetime.fromisoformat(at.replace("Z", "+00:00")),
+                              device_id="pyr-01", entity_id=entity_id, entity_type="DeviceMeasurement",
+                              payload={"numValue": value})
+
+    async def scenario():
+        sink, _, _ = await _setup()
+        try:
+            await _set_cutoff(sink, erased)
+            before = _counted("direct")
+            single = await sink.write(event(BEFORE, 1.0))
+            await sink._pool.execute(
+                "DELETE FROM telemetry_events WHERE tenant_id = $1 AND entity_id = $2", tenant, entity_id)
+            stored = await sink.write_batch([event(BEFORE, 2.0), event(AFTER, 3.0)])
+            events = await sink._pool.fetchval(
+                "SELECT count(*) FROM telemetry_events WHERE tenant_id = $1 AND entity_id = $2", tenant, entity_id)
+            return single, len(stored), events, _counted("direct") - before
+        finally:
+            await _cleanup(sink, tenant, entity_id)
+
+    assert _run(scenario) == (True, 2, 2, 0)
