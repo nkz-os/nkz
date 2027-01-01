@@ -20,6 +20,7 @@ from psycopg2.extras import RealDictCursor
 
 from app.auth import require_auth_optional
 from app.deps import get_db_connection
+from app.responses import unavailable
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +62,6 @@ _WEATHER_ENTITY_TYPES = (
 # for a week has no current weather to show. The window start is returned as ``since``.
 RECENT_DAYS = 7
 STATEMENT_TIMEOUT_MS = 8000     # well under the 30 s the gateway waits
-RETRY_AFTER_S = 30
 
 
 def _recent_start(end_date: Optional[str] = None) -> str:
@@ -81,12 +81,7 @@ def _recent_start(end_date: Optional[str] = None) -> str:
 def _unavailable(exc: Exception) -> JSONResponse:
     """Database out of reach or statement cancelled: never an empty list."""
     logger.error("Weather observations unavailable: %s", type(exc).__name__)
-    return JSONResponse(
-        # In the body too: a browser on another origin is not shown the header.
-        {"error": "Weather observations temporarily unavailable", "retry_after": RETRY_AFTER_S},
-        status_code=503,
-        headers={"Retry-After": str(RETRY_AFTER_S)},
-    )
+    return unavailable("Weather observations temporarily unavailable")
 
 
 def _fetch_from_telemetry_events(

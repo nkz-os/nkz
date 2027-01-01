@@ -7,6 +7,7 @@ from common.tenant_constants import SHARED_TENANT
 import json
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -19,6 +20,7 @@ from psycopg2.extras import RealDictCursor
 from app.auth import require_auth, require_auth_optional
 from app.config import settings, with_models
 from app.deps import get_db_connection
+from app.responses import unavailable
 from app.routers.observations import _WEATHER_ENTITY_TYPES
 from app.services.agro_status import (
     calculate_agro_status,
@@ -39,6 +41,21 @@ router = APIRouter(prefix="/api/weather", tags=["parcels"])
 # same-altitude stations for the variables the downscaler does not correct
 # (precipitation, wind, soil moisture).
 ALTITUDE_WEIGHT_KM_PER_100M = 10.0
+
+# The portal stops waiting at 15 s; an answer later than that only keeps a thread busy. These are
+# connect and read timeouts, not a hard bound: name lookup or a trickled body can take longer.
+ANSWER_BUDGET_S = 14
+CONNECT_TIMEOUT_S = 2
+BROKER_TIMEOUT_S = (CONNECT_TIMEOUT_S, 3)
+MODULE_BROKER_TIMEOUT_S = 10    # routes called by modules in the background, outside that budget
+PROVIDER_TIMEOUT_S = 10
+_monotonic = time.monotonic
+
+
+def _provider_timeout(started: float) -> tuple:
+    """(connect, read) for the forecast provider: what the broker reads left of the budget."""
+    left = ANSWER_BUDGET_S - (_monotonic() - started) - CONNECT_TIMEOUT_S
+    return CONNECT_TIMEOUT_S, max(1, min(PROVIDER_TIMEOUT_S, left))
 
 
 # Live WeatherObserved measurement keys per agro-status field. The platform
@@ -259,6 +276,33 @@ def _normalize_parcel_id(parcel_id: str) -> str:
     return parcel_id
 
 
+def _read_parcel(parcel_id: str, tenant_id: str, timeout=BROKER_TIMEOUT_S) -> tuple:
+    """(parcel, None), or (None, answer to return).
+
+    404 only when the broker says the parcel does not exist. Any other failure is
+    503: a caller reads a 404 as "nothing here" and does not try again.
+    """
+    try:
+        resp = requests.get(
+            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
+            headers=_orion_headers(tenant_id),
+            timeout=timeout,
+        )
+        if resp.status_code == 404:
+            return None, JSONResponse({"error": "Parcel not found"}, status_code=404)
+        if resp.status_code == 200:
+            entity = resp.json()
+            if isinstance(entity, dict):
+                return entity, None
+            reason = "body is not an entity"
+        else:
+            reason = f"status {resp.status_code}"
+    except (requests.exceptions.RequestException, ValueError) as e:
+        reason = type(e).__name__
+    logger.error("Parcel read from the broker failed: %s", reason)
+    return None, unavailable("Parcel temporarily unavailable")
+
+
 def _orion_query_headers(tenant_id: str) -> dict:
     """Headers for Orion READ queries — the platform @context Link is REQUIRED.
 
@@ -454,22 +498,13 @@ def get_parcel_weather(
     # (which has no soil moisture) — the dashboard then showed soil moisture
     # as N/A even though the value sat in the broker.
     parcel_id = _normalize_parcel_id(parcel_id)
+    started = _monotonic()
 
     try:
         # Step 1: Resolve parcel from Orion-LD
-        headers = _orion_headers(tenant_id)
-        parcel_resp = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
-            headers=headers,
-            timeout=10,
-        )
-        if parcel_resp.status_code != 200:
-            return JSONResponse(
-                {"error": f"Parcel not found: {parcel_resp.status_code}"},
-                status_code=404,
-            )
-
-        parcel = parcel_resp.json()
+        parcel, failure = _read_parcel(parcel_id, tenant_id)
+        if failure is not None:
+            return failure
 
         # Step 2: Extract location
         loc = _resolve_parcel_location(parcel)
@@ -496,23 +531,28 @@ def get_parcel_weather(
             parcel_slope = float(ts.get("value", 0) or 0)
 
         # Step 4: Try to find linked WeatherObserved entity in Orion-LD.
+        # Not for FORECAST: the entity only stores current conditions.
         # Query by locatedAt relationship only — DO NOT filter by type.
         # (FALSE-ZERO guard: stored type URI may differ from context expansion.)
-        wo_resp = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities",
-            params={
-                "q": f'locatedAt=="{parcel_id}"',
-                "limit": 10,
-            },
-            headers=_orion_query_headers(tenant_id),
-            timeout=10,
-        )
-
         wo_entity = None
-        if wo_resp.status_code == 200:
-            wo_data = wo_resp.json()
-            if isinstance(wo_data, dict):
-                wo_data = [wo_data]
+        if data_type != "FORECAST":
+            try:
+                wo_resp = requests.get(
+                    f"{settings.orion_url}/ngsi-ld/v1/entities",
+                    params={
+                        "q": f'locatedAt=="{parcel_id}"',
+                        "limit": 10,
+                    },
+                    headers=_orion_query_headers(tenant_id),
+                    timeout=BROKER_TIMEOUT_S,
+                )
+                wo_resp.raise_for_status()
+                wo_data = wo_resp.json()
+                if not isinstance(wo_data, list):
+                    raise ValueError("not a list of entities")
+            except (requests.exceptions.RequestException, ValueError) as e:
+                logger.error("Weather read from the broker failed: %s", type(e).__name__)
+                return unavailable("Parcel weather temporarily unavailable")
             # Skip the closed-day series entity (dailySummary true, #1043): it
             # is not the current-conditions station. The "-daily" id suffix
             # stays as a legacy guard only.
@@ -541,10 +581,8 @@ def get_parcel_weather(
             if not has_weather_attrs:
                 wo_entity = None  # not a WeatherObserved entity — skip
 
-        if wo_entity and data_type != "FORECAST":
-            # Use cached WeatherObserved for HISTORY only.
-            # FORECAST must reach Open-Meteo for future predictions —
-            # the WeatherObserved entity only stores current conditions.
+        if wo_entity:
+            # Use cached WeatherObserved (HISTORY only, see step 4).
             # Normalize to same schema as on-the-fly response
             wo_attrs = wo_entity if isinstance(wo_entity, dict) else {}
 
@@ -621,7 +659,7 @@ def get_parcel_weather(
                 ],
                 "timezone": "Europe/Madrid",
             }),
-            timeout=10,
+            timeout=_provider_timeout(started),
         )
 
         if om_resp.status_code != 200:
@@ -756,7 +794,7 @@ def get_parcel_weather(
         }
 
     except requests.exceptions.Timeout:
-        return JSONResponse({"error": "Orion-LD request timed out"}, status_code=504)
+        return JSONResponse({"error": "Open-Meteo request timed out"}, status_code=504)
     except Exception as e:
         logger.error(f"Error in get_parcel_weather: {e}", exc_info=True)
         return JSONResponse(
@@ -928,19 +966,9 @@ def get_parcel_agro_status(
         return cached
     try:
         # 1. Get parcel from Orion-LD
-        headers = _orion_headers(tenant_id)
-        response = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
-            headers=headers,
-            timeout=10,
-        )
-        if response.status_code == 404:
-            return JSONResponse({"error": "Parcel not found"}, status_code=404)
-        if response.status_code != 200:
-            logger.error(f"Error fetching parcel from Orion: {response.status_code}")
-            return JSONResponse({"error": "Failed to fetch parcel"}, status_code=500)
-
-        parcel_entity = response.json()
+        parcel_entity, failure = _read_parcel(parcel_id, tenant_id)
+        if failure is not None:
+            return failure
 
         # 2. Calculate centroid from parcel geometry
         loc = _resolve_parcel_location(parcel_entity)
@@ -1271,21 +1299,12 @@ def get_parcel_forecast(
     Use this for the dashboard forecast card with parcel dropdown.
     """
     parcel_id = _normalize_parcel_id(parcel_id)
+    started = _monotonic()
     try:
         # 1. Resolve parcel from Orion-LD
-        headers = _orion_headers(tenant_id)
-        parcel_resp = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
-            headers=headers,
-            timeout=10,
-        )
-        if parcel_resp.status_code != 200:
-            return JSONResponse(
-                {"error": f"Parcel not found: {parcel_resp.status_code}"},
-                status_code=404,
-            )
-
-        parcel = parcel_resp.json()
+        parcel, failure = _read_parcel(parcel_id, tenant_id)
+        if failure is not None:
+            return failure
 
         # 2. Extract centroid from location
         loc = _resolve_parcel_location(parcel)
@@ -1332,7 +1351,7 @@ def get_parcel_forecast(
         resp = requests.get(
             f"{settings.openmeteo_api_url}/forecast",
             params=with_models(params),
-            timeout=10,
+            timeout=_provider_timeout(started),
         )
         if resp.status_code != 200:
             return JSONResponse(

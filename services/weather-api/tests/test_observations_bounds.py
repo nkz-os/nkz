@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import app.deps as deps
+import app.responses as responses
 import app.routers.observations as obs
 
 NOW = datetime.now(timezone.utc)
@@ -122,8 +123,8 @@ def test_a_cancelled_read_is_503_and_not_an_empty_list(monkeypatch, client, rout
     db = _use(monkeypatch, Db(error=error))
     answer = client.get(route)
     assert answer.status_code == 503
-    assert answer.headers["Retry-After"] == str(obs.RETRY_AFTER_S)
-    assert answer.json()["retry_after"] == obs.RETRY_AFTER_S
+    assert answer.headers["Retry-After"] == str(responses.RETRY_AFTER_S)
+    assert answer.json()["retry_after"] == responses.RETRY_AFTER_S
     assert "observations" not in answer.json()
     assert db.closed
 
