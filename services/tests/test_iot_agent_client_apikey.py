@@ -26,3 +26,16 @@ def test_with_apikey_both_calls_name_the_key():
         assert iot_agent.delete_device("http://a", {}, "S1", timeout=5, apikey="K") is True
     assert g.call_args.kwargs == {"headers": {}, "timeout": 5, "params": {"apikey": "K"}}
     assert d.call_args.kwargs == {"headers": {}, "timeout": 5, "params": {"apikey": "K"}}
+
+
+def test_a_device_is_created_with_exactly_the_settings_a_reader_compares_against():
+    with patch.object(iot_agent.requests, "post", return_value=_resp(201)) as post:
+        iot_agent.provision_device("http://a", {}, apikey="K", device_id="S1", entity_name="urn:ngsi-ld:Device:acme:S1",
+                                   entity_type="Device", attributes=[],
+                                   static_attributes=[{"name": "site", "type": "Text", "value": "x"}])
+    dev = post.call_args.kwargs["json"]["devices"][0]
+    settings = iot_agent.device_settings([{"name": "site", "type": "Text", "value": "x"}])
+    assert {k: dev[k] for k in settings} == settings
+    assert set(dev) == set(settings) | {"device_id", "entity_name", "entity_type", "apikey", "attributes"}
+    assert iot_agent.device_settings() == {"protocol": "IoTA-JSON", "transport": "MQTT", "lazy": [],
+                                           "commands": [], "static_attributes": []}

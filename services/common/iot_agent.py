@@ -135,6 +135,13 @@ def _check_entity_types(entity_type: Optional[str], attributes: list) -> None:
             raise ValueError(f"Entity type {multi!r} is not allowed in IoT Agent mappings")
 
 
+def device_settings(static_attributes: Optional[list] = None) -> dict:
+    """What a device is created with besides its identity and mappings, in one place: a caller
+    that reads a device back compares against this, never against its own copy."""
+    return {"protocol": "IoTA-JSON", "transport": "MQTT", "lazy": [], "commands": [],
+            "static_attributes": list(static_attributes or [])}
+
+
 def provision_device(iota_url: str, headers: dict, *, apikey: str, device_id: str,
                      entity_name: str, entity_type: str, attributes: list,
                      static_attributes: Optional[list] = None, timeout: float = 10) -> None:
@@ -148,13 +155,9 @@ def provision_device(iota_url: str, headers: dict, *, apikey: str, device_id: st
             "device_id": device_id,
             "entity_name": entity_name,
             "entity_type": entity_type,
-            "protocol": "IoTA-JSON",
-            "transport": "MQTT",
             "apikey": apikey,
             "attributes": attributes,
-            "lazy": [],
-            "commands": [],
-            "static_attributes": list(static_attributes or []),
+            **device_settings(static_attributes),
         }]
     }
     resp = requests.post(f"{iota_url}/iot/devices", json=body, headers=headers, timeout=timeout)

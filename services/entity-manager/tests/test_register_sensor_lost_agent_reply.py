@@ -6,6 +6,7 @@ adopted (the registration succeeds); with other mappings it is removed and creat
 else is a conflict (409) or a retryable error (503), never a removal. The whole agent step stays
 within IOTA_STEP_BUDGET_SECONDS: the entity-manager answers one request at a time.
 """
+import copy
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,10 +14,12 @@ from unittest.mock import patch
 import pytest
 import requests
 
-from tests.telemetry_fakes import AUTH, PARCEL, PROFILE, TENANT, FakeState, client, seed_datalogger, wired
+from tests.telemetry_fakes import (AUTH, PARCEL, PROFILE, TENANT, FakeState, _real_iot_agent, client,
+                                   seed_datalogger, wired)
 
 import dataloggers  # after telemetry_fakes: it stubs the modules dataloggers imports
 
+SETTINGS = _real_iot_agent().device_settings()  # protocol, transport, lazy, commands, static attributes
 DL = "11111111-1111-1111-1111-111111111111"
 URN = f"urn:ngsi-ld:Device:{TENANT}:S1"
 BASE = {"external_id": "S1", "name": "Sensor 1", "profile": "p",
@@ -47,7 +50,7 @@ def _register(c):
 
 def _leftover(st, **over):
     doc = {"device_id": "S1", "entity_name": URN, "entity_type": "Device", "apikey": "KEY123",
-           "attributes": []}
+           "attributes": [], **SETTINGS}  # as the agent reads back a device the entity-manager made
     doc.update(over)
     st.iota_devices["S1"] = doc
 
@@ -408,7 +411,9 @@ def test_no_call_starts_with_too_little_budget_left(clock):
 @pytest.mark.parametrize("setup, status, code", [
     (lambda st: st.iota_lost_replies.append("before"), 503, "agent_unavailable"),
     (lambda st: _leftover(st, entity_name="urn:ngsi-ld:Device:other:S1"), 409, "external_id_in_use"),
-    (lambda st: st.fail.__setitem__("provision", True), 502, "agent_error"),
+    (lambda st: st.fail.__setitem__("provision", 400), 502, "agent_error"),
+    (lambda st: st.fail.__setitem__("provision", 500), 503, "agent_unavailable"),
+    (lambda st: st.fail.__setitem__("provision", 503), 503, "agent_unavailable"),
 ])
 def test_each_outcome_of_the_agent_step_has_its_code(setup, status, code):
     st = _state()
@@ -448,3 +453,101 @@ def test_a_call_gets_only_what_is_left_of_the_budget_when_that_is_less_than_its_
         _hang(w, clock, "provision", "delete")
         assert _register(client()).status_code == 503
     assert st.iota_timeouts[-1] == ("delete", pytest.approx(1.5))
+
+
+# --- adopt only a device made as this registration would make it now ------------------------
+
+@pytest.mark.parametrize("key, other", [
+    ("protocol", "IoTA-UL"), ("transport", "HTTP"),
+    ("static_attributes", [{"name": "site", "type": "Text", "value": "x"}]),
+    ("lazy", [{"name": "level", "type": "Number"}]), ("commands", [{"name": "reset", "type": "command"}]),
+    ("protocol", None),
+])
+def test_a_leftover_of_ours_made_with_other_settings_is_replaced_never_adopted(key, other):
+    st = _state()
+    _adoptable(st)
+    if other is None:
+        del st.iota_devices["S1"][key]  # an agent document without it
+    else:
+        st.iota_devices["S1"][key] = other
+    with wired(st):
+        r = _register(client())
+    assert r.status_code == 201, r.get_json()
+    assert [e[1] for e in st.log if e[0] == "iota"] == ["provision", "get", "delete", "provision"]
+    assert {k: st.iota_devices["S1"][k] for k in SETTINGS} == SETTINGS
+
+
+def _final_state(st, w, r):
+    """Everything a registration leaves, minus the agent's call log and the clock (the time of
+    installation, the same field in both, is masked)."""
+    orion = copy.deepcopy(w.orion.entities)
+    for entity in orion.values():
+        entity["dateInstalled"]["value"] = "<now>"
+    deployments = copy.deepcopy(st.deployments)
+    for row in deployments.values():
+        row["valid_from"] = "<now>"
+    return {"status": r.status_code, "body": r.get_json(), "agent": st.iota_devices,
+            "orion": orion, "device_models": w.orion.device_models, "rows": st.devices,
+            "acl": st.role_topics, "links": st.links, "deployments": deployments,
+            "dataloggers": st.dataloggers,
+            "rest": [e for e in st.log if e[0] not in ("iota",)]}
+
+
+@pytest.mark.parametrize("path", ["lost answer, adopted in the same request", "leftover of an earlier try, adopted"])
+def test_an_adopted_registration_ends_exactly_as_a_clean_one(path):
+    clean = _state()
+    with wired(clean) as w:
+        want = _final_state(clean, w, _register(client()))
+    st = _state()
+    if path.startswith("lost"):
+        st.iota_lost_replies = ["after"]
+    else:
+        _adoptable(st)
+    with wired(st) as w:
+        got = _final_state(st, w, _register(client()))
+    assert got == want
+
+
+# --- the undo removes only what this request created, picked by our apikey ------------------
+
+def _fail_link(w, before=None):
+    def failing(*a, **kw):
+        if before:
+            before()
+        raise dataloggers.ApiError(502, "Database error", "link")
+    return patch.object(dataloggers, "link_device", failing)
+
+
+def test_a_later_failure_removes_the_device_this_request_created_by_our_apikey():
+    st = _state()
+    with wired(st) as w, _fail_link(w):
+        r = _register(client())
+    assert r.status_code == 502 and r.get_json()["step"] == "link"
+    assert "S1" not in st.iota_devices and w.orion.entities == {}
+    assert _calls(st, "delete") and st.iota_calls[-1] == ("delete", TENANT, "KEY123")
+
+
+def test_a_later_failure_never_removes_a_twin_under_another_apikey():
+    st = _state()
+    twin = {"device_id": "S1", "entity_name": f"urn:ngsi-ld:Device:{TENANT}:S1", "entity_type": "Device",
+            "apikey": "anotherkey", "attributes": [], **SETTINGS}
+
+    def the_agent_would_pick_the_twin():  # a bare DELETE may remove either of the two
+        st.iota_devices["S1"] = dict(twin)
+    with wired(st) as w, _fail_link(w, the_agent_would_pick_the_twin):
+        r = _register(client())
+    assert r.status_code == 502
+    assert st.iota_devices["S1"] == twin
+
+
+def test_a_later_failure_leaves_an_adopted_device_in_place_and_the_retry_adopts_it_again():
+    st = _state()
+    _adoptable(st)
+    with wired(st) as w:
+        with _fail_link(w):
+            r = _register(client())
+        assert r.status_code == 502
+        assert "S1" in st.iota_devices and not _calls(st, "delete") and w.orion.entities == {}
+        r = _register(client())
+    assert r.status_code == 201, r.get_json()
+    assert not _calls(st, "delete")

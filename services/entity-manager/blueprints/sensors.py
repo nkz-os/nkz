@@ -739,9 +739,15 @@ def _register_core(tenant: str, data: dict) -> tuple:
         # One writer state for the agent device and the row: the agent holds its mappings before
         # the row says so, never a row the entity-manager skips over Device-only mappings.
         birth = dataloggers.birth_dm_state()
-        dataloggers.provision_iota_device(tenant_id, apikey, external_id, orion_entity_id,
-                                          sdm_entity_type, measurements, profile_code, state=birth)
-        undo.push('iota_device', lambda: dataloggers.delete_iota_device(tenant_id, external_id))
+        created = dataloggers.provision_iota_device(tenant_id, apikey, external_id, orion_entity_id,
+                                                    sdm_entity_type, measurements, profile_code,
+                                                    state=birth)
+        if created:  # only what this request created, picked by our apikey
+            undo.push('iota_device', lambda: dataloggers.delete_iota_device(
+                tenant_id, external_id, apikey=apikey))
+        else:
+            undo.push('iota_device', lambda: dataloggers.keep_adopted_iota_device(
+                tenant_id, external_id))
 
         dataloggers.link_device(tenant_id, datalogger['id'], orion_entity_id, external_id,
                                 state=birth)

@@ -1082,15 +1082,18 @@ def check_entity_type(entity_type: str) -> None:
 def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
                           entity_type: str, measurements: list,
                           profile_code: Optional[str] = None,
-                          state: Optional[tuple] = None) -> None:
+                          state: Optional[tuple] = None) -> bool:
     """Create the IoT Agent device. `state`: the writer state a new device is about to be linked
     with (`birth_dm_state`); without it, the stored row decides (`iota_attributes_for`).
 
+    True when this call created it (the agent answered 2xx to our create), False when it adopted
+    one already there: the caller undoes only the first (`delete_iota_device` with our apikey).
+
     Within IOTA_STEP_BUDGET_SECONDS, every call included. No answer (timed out, refused, cut: the
     agent may have created it) and a 409 (the agent holds the id) both go to _settle_existing:
-    adopt our device with our mappings, or remove ours with other mappings and create it once
-    more, or leave it (someone else's: 409; unreadable: 503). A retry converges: it finds the
-    device the agent made late and adopts it. Any other error: 502, as before.
+    adopt our device as this registration makes it, or remove ours made otherwise and create it
+    once more, or leave it (someone else's: 409; unreadable: 503). A retry converges: it finds the
+    device the agent made late and adopts it. A 5xx of the agent: 503; any other error: 502.
     """
     check_entity_type(entity_type)
     try:
@@ -1112,18 +1115,22 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
 
     try:
         create(IOTA_CREATE_TIMEOUT_SECONDS)
-        return
+        return True
     except _LOST_ANSWER as exc:
         # A bad URL or any other transport error never reached the agent: the 502 below.
         logger.error("IoT Agent provisioning answer lost: device=%s error=%s", external_id, type(exc).__name__)
     except ApiError:
         raise
     except Exception as exc:
-        if not (isinstance(exc, iot_agent.IotAgentError) and exc.status_code == 409):
-            logger.error("IoT Agent provisioning failed: device=%s error=%s", external_id, type(exc).__name__)
+        status = exc.status_code if isinstance(exc, iot_agent.IotAgentError) else None
+        if status != 409:
+            logger.error("IoT Agent provisioning failed: device=%s error=%s status=%s", external_id,
+                         type(exc).__name__, status)
+            if status is not None and status >= 500:  # the agent's own trouble (its store down)
+                raise ApiError(503, f'IoT Agent unavailable; {_RETRY}', 'iota_device', AGENT_UNAVAILABLE)
             raise ApiError(502, 'IoT Agent device provisioning failed', 'iota_device', AGENT_ERROR)
     if _settle_existing(tenant, apikey, external_id, urn, entity_type, attributes, budget):
-        return
+        return False
     try:
         create(IOTA_CREATE_TIMEOUT_SECONDS)
     except ApiError:
@@ -1136,6 +1143,7 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
         raise ApiError(503, f'IoT Agent device provisioning failed; {_RETRY}', 'iota_device',
                        AGENT_UNAVAILABLE)
     logger.info("IoT Agent leftover replaced: device=%s entity=%s", external_id, urn)
+    return True
 
 
 # The whole agent step of a registration, every call included. The entity-manager answers one
@@ -1152,8 +1160,8 @@ _LOST_ANSWER = (requests.exceptions.Timeout, requests.exceptions.ConnectionError
 _RETRY = 'try again'
 
 # Stable `code` values of a registration's errors (the screen decides on these, never on text).
-AGENT_UNAVAILABLE = 'agent_unavailable'    # 503: nothing was registered; the same request again works
-AGENT_ERROR = 'agent_error'                # 502: the agent refused the device; retrying will not help
+AGENT_UNAVAILABLE = 'agent_unavailable'    # 503: nothing was registered; the same request again may work
+AGENT_ERROR = 'agent_error'                # 502: the agent refused the device (4xx); retrying will not help
 EXTERNAL_ID_IN_USE = 'external_id_in_use'  # 409: another device holds this external id in the agent
 SENSOR_LINKED = 'sensor_linked'            # 409: the sensor is already on a datalogger
 SENSOR_EXISTS = 'sensor_exists'            # 409: a sensor with this external id already exists
@@ -1209,7 +1217,7 @@ def _settle_existing(tenant: str, apikey: str, external_id: str, urn: str, entit
                        external_id, urn)
         raise ApiError(409, f'Sensor "{external_id}" is still linked to a datalogger', 'iota_device',
                        SENSOR_LINKED)
-    if gateways.agent_attributes_ok(document, attributes):
+    if gateways.agent_attributes_ok(document, attributes) and _made_as_now(document):
         logger.info("IoT Agent device adopted: device=%s entity=%s", external_id, urn)
         return True
     try:
@@ -1234,9 +1242,24 @@ def _is_ours(document: dict, apikey: str, urn: str, entity_type: str) -> bool:
             and document.get('entity_type') == entity_type)
 
 
-def delete_iota_device(tenant: str, external_id: str) -> None:
+def _made_as_now(document: dict) -> bool:
+    """Protocol, transport, lazy attributes, commands and static attributes as a registration
+    creates a device now (the client's own settings, never a copy of them)."""
+    return all(document.get(key) == value for key, value in iot_agent.device_settings().items())
+
+
+def keep_adopted_iota_device(tenant: str, external_id: str) -> None:
+    """The undo of an adopted device: this request did not create it, so it is never removed.
+    It names this registration's entity; the retry adopts it again."""
+    logger.warning("IoT Agent device adopted by a failed registration, left in place: tenant=%s "
+                   "device=%s", tenant, external_id)
+
+
+def delete_iota_device(tenant: str, external_id: str, apikey: Optional[str] = None) -> None:
+    """With `apikey`, only the device under that key (a twin under another key is never it)."""
     try:
-        ok = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id)
+        by_key = {'apikey': apikey} if apikey else {}  # without it, the call as it always was
+        ok = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id, **by_key)
     except Exception as exc:
         logger.error("IoT Agent delete failed: device=%s error=%s", external_id, type(exc).__name__)
         ok = False

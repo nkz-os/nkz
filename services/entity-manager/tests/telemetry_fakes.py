@@ -786,8 +786,18 @@ def fake_dynsec(state):
         enable=enable, delete_account=delete_account, client=client)
 
 
+def _real_iot_agent():
+    """common.iot_agent from its file: `common.iot_agent` may be a MagicMock in sys.modules."""
+    spec = importlib.util.spec_from_file_location(
+        "_real_iot_agent", os.path.join(_services_dir, "common", "iot_agent.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def fake_iota(state, apikey="KEY123"):
     """Module-shaped stand-in for common.iot_agent."""
+    device_settings = _real_iot_agent().device_settings  # what the real client creates a device with
 
     def provision_device(url, headers, timeout=None, **kw):
         state.log.append(("iota", "provision", kw["device_id"]))
@@ -795,7 +805,8 @@ def fake_iota(state, apikey="KEY123"):
         state.iota_attrs.append((kw["device_id"], kw["attributes"]))
         state.iota_timeouts.append(("provision", timeout))
         if state.fail.get("provision"):
-            raise _IotAgentError(500, "boom")
+            code = state.fail["provision"]  # True: the agent refuses the device; a number: that status
+            raise _IotAgentError(code if isinstance(code, int) and not isinstance(code, bool) else 400, "boom")
         lost = state.iota_lost_replies.pop(0) if state.iota_lost_replies else None
         if lost == "before":  # the agent never got it (or has not yet): nothing created
             raise requests.exceptions.ReadTimeout("lost")
@@ -804,7 +815,8 @@ def fake_iota(state, apikey="KEY123"):
         state.iota_devices[kw["device_id"]] = {
             "device_id": kw["device_id"], "entity_name": kw["entity_name"],
             "entity_type": kw["entity_type"], "apikey": kw["apikey"],
-            "attributes": copy.deepcopy(kw["attributes"])}
+            "attributes": copy.deepcopy(kw["attributes"]),
+            **device_settings(kw.get("static_attributes"))}
         if lost == "after":  # created, but the answer never came back
             raise requests.exceptions.ReadTimeout("lost")
         if lost == "cut":
@@ -860,6 +872,7 @@ def fake_iota(state, apikey="KEY123"):
         build_iota_attributes=lambda ms: [
             {"object_id": m.get("incomingKey") or m["type"], "name": m["sdmAttribute"]}
             for m in ms],
+        device_settings=device_settings,
         provision_device=provision_device, delete_device=delete_device, get_device=get_device,
         update_device_attributes=update_device_attributes)
 
