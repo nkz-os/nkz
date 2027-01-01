@@ -75,10 +75,26 @@ def test_what_was_read_before_midnight_does_not_reach_the_next_day(point):
     ask, clock, _, answers = point
     answers += [0.0, 20.0]
     assert ask(at="2026-07-07T23:55") == 0.0
-    clock[0] += 299
+    clock[0] += 239  # the forecast gives no seconds: up to one minute less
     assert ask() == 0.0
     clock[0] += 2
     assert ask(at="2026-07-07T12:00") == 20.0
+
+
+def test_the_time_of_the_answer_counts(point):
+    ask, clock, _, answers = point
+
+    def slow():
+        clock[0] += 5
+        return 1.0
+
+    answers += [slow]
+    assert ask() == 1.0
+    left = lambda: rf.rain_forecast_seconds_left("tenant-a", 42.8, -1.6, 450.0)  # noqa: E731
+    assert left() == 595
+    clock[0] += 600
+    assert left() == 0
+    assert rf.rain_forecast_seconds_left("tenant-b", 42.8, -1.6, 450.0) == 0
 
 
 def test_a_failure_without_its_whole_time_is_not_kept(point):

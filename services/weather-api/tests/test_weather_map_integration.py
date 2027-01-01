@@ -77,8 +77,8 @@ def test_fetch_weather_map_stats_fails_safe():
         with patch("app.routers.parcels.requests.get", side_effect=RuntimeError("down")):
             assert _fetch_weather_map_stats("x", "acmefarm") is None
 
-        # Not read is None; a parcel without raster is {}.
-        for status, expected in ((500, None), (401, None), (404, {})):
+        # The route has just read this parcel: a 404 is a read that failed in the module.
+        for status, expected in ((500, None), (401, None), (404, None)):
             bad = MagicMock()
             bad.status_code = status
             with patch("app.routers.parcels.requests.get", return_value=bad):
@@ -89,3 +89,12 @@ def test_altitude_weight_constant_defined():
     from app.routers.parcels import ALTITUDE_WEIGHT_KM_PER_100M
     # 100 m altitude == 10 km horizontal (documented heuristic).
     assert ALTITUDE_WEIGHT_KM_PER_100M == 10.0
+
+
+
+def test_a_raster_of_today_without_its_minimum_was_not_read():
+    from app.routers.parcels import _fetch_weather_map_stats
+    for metrics in ({}, {"temperature_min": {"error": "x"}, "eto": {"mean": 3.0}}):
+        with patch("app.routers.parcels.settings.weather_map_url", "http://wm:8080"):
+            with patch("app.routers.parcels.requests.get", return_value=_stats_response(metrics)):
+                assert _fetch_weather_map_stats("x", "acmefarm") is None

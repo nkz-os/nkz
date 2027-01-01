@@ -181,6 +181,8 @@ def orion_router(parcel=None, soil=None, weather_observed=None):
             if parcel is None:
                 return orion_response(404, {"title": "Not Found"})
             return orion_response(200, parcel)
+        if "/api/weather-map/stats/" in url:  # no raster yet
+            return orion_response(200, {"date": None, "metrics": {}})
 
         q = params.get("q", "")
         if q:

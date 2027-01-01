@@ -28,7 +28,15 @@ def _today(forecast: dict) -> tuple[Optional[float], float]:
         return None, KEEP_FAILED_S
     now = datetime.fromisoformat(forecast["local_now"])
     midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
-    return value, min(KEEP_S, (midnight - now).total_seconds())  # the next day has its own rain
+    # The next day has its own rain. `local_now` has no seconds: it may be a minute later.
+    return value, min(KEEP_S, (midnight - now).total_seconds() - 60)
+
+
+def rain_forecast_seconds_left(tenant_id: str, lat: float, lon: float, altitude_m: float) -> float:
+    """How long the kept value still stands for today; 0 when there is none."""
+    with _lock:
+        until, _ = _kept.get((tenant_id, round(lat, 4), round(lon, 4), altitude_m), (0.0, None))
+    return max(0.0, until - _monotonic())
 
 
 def rain_forecast_today(
@@ -38,6 +46,7 @@ def rain_forecast_today(
 
     ``timeout`` is (connect, read), or None when there is no time left to ask: then only
     a kept value answers. A failure is kept only if the provider had its whole time.
+    Kept from when it was asked: the time the answer took counts.
     """
     key = (tenant_id, round(lat, 4), round(lon, 4), altitude_m)
     with _lock:
@@ -46,6 +55,7 @@ def rain_forecast_today(
         return value
     if timeout is None:
         return None
+    asked = _monotonic()
     value, keep_s = _today(
         fetch_open_meteo_forecast(lat, lon, altitude_m or None, 1, http_get=http_get, timeout=timeout)
     )
@@ -58,5 +68,5 @@ def rain_forecast_today(
                 return _kept[key][1]
             if timeout[1] < READ_LIMIT_S:
                 return None
-        _kept[key] = (now + keep_s, value)
+        _kept[key] = (asked + keep_s, value)
     return value

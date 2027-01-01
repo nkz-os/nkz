@@ -28,7 +28,8 @@ from app.services.agro_status import (
     _extract_float,
 )
 from app.services.agro_status_cache import get_agro_status_cache
-from app.services.rain_forecast import READ_LIMIT_S as RAIN_FORECAST_TIMEOUT_S, rain_forecast_today
+from app.services.rain_forecast import READ_LIMIT_S as RAIN_FORECAST_TIMEOUT_S
+from app.services.rain_forecast import rain_forecast_seconds_left, rain_forecast_today
 from common.ngsi_headers import inject_fiware_headers
 from common.ngsi_read_guard import valid_identifier
 
@@ -357,7 +358,7 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str, timeout=8) -> Optio
     X-Tenant-ID + X-User-ID headers (401 without X-User-ID) and the module
     signature (HMAC over an empty token and the tenant). Valid metrics:
     temperature_avg, temperature_min, solar_radiation, eto, water_balance,
-    frost_risk, soil_moisture (percent scale). Returns {} on failure/no COG.
+    frost_risk, soil_moisture (percent scale). Returns {} without a raster of today, None when it was not read.
     """
     if not settings.weather_map_url:
         return {}
@@ -381,8 +382,7 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str, timeout=8) -> Optio
             headers=headers,
             timeout=timeout,
         )
-        if resp.status_code == 404:
-            return {}
+        # 404 included: this parcel was just read with its geometry, so the module could not read it.
         if resp.status_code != 200:
             logger.warning("weather-map stats for %s: status %s", parcel_id, resp.status_code)
             return None
@@ -420,8 +420,11 @@ def _fetch_weather_map_stats(parcel_id: str, tenant_id: str, timeout=8) -> Optio
     tmin = _mean("temperature_min")
     et0 = _mean("eto")
     soil = _mean("soil_moisture")
-    if tmin is not None:
-        out["temp_min"] = tmin
+    if tmin is None:
+        # There is a raster of today without its minimum: with a calm, no inversion can be ruled out.
+        logger.warning("weather-map stats for %s: today's raster gave no minimum", parcel_id)
+        return None
+    out["temp_min"] = tmin
     if et0 is not None:
         out["eto_mm"] = et0
     if soil is not None:
@@ -1044,19 +1047,23 @@ def get_parcel_agro_status(
             conn = get_db_connection(tenant_id, AGRO_STATEMENT_TIMEOUT_MS)
             try:
                 cur = conn.cursor(cursor_factory=RealDictCursor)
-                # What weighs most goes first. One by one, and after each read a savepoint:
-                # it keeps the tenant of the transaction and what was read when the next fails.
-                _limit_statement(cur, deadline)
-                weather_observation = _read_latest_weather(cur, tenant_id, parcel_id)
-                weather_failed = False
-                cur.execute("SAVEPOINT weather")
+                # What weighs most goes first. Each read fails on its own: the savepoint
+                # keeps the tenant of the transaction for the next ones.
+                cur.execute("SAVEPOINT reads")
+                try:
+                    _limit_statement(cur, deadline)
+                    weather_observation = _read_latest_weather(cur, tenant_id, parcel_id)
+                    weather_failed = False
+                except Exception as e:
+                    logger.warning(f"Error fetching the latest weather: {e}")
+                    cur.execute("ROLLBACK TO SAVEPOINT reads")
                 try:
                     _limit_statement(cur, deadline)
                     weather_3d = _read_closed_days(cur, tenant_id, parcel_id)
                     closed_days_failed = False
                 except Exception as e:
                     logger.warning(f"Error fetching closed days: {e}")
-                    cur.execute("ROLLBACK TO SAVEPOINT weather")
+                    cur.execute("ROLLBACK TO SAVEPOINT reads")
                 _limit_statement(cur, deadline)
                 sensor_data = _read_nearby_sensors(cur, tenant_id, lon, lat)
                 sensors_failed = False
@@ -1327,6 +1334,9 @@ def get_parcel_agro_status(
                     "downscaling": "unavailable",
                     "weather_status": weather_status,
                     "closed_days_status": closed_days_status,
+                    "soil_status": _read_status(soil_failed, soil_texture),
+                    "raster_status": _read_status(raster_failed, wm),
+                    "sensors_status": _read_status(sensors_failed, sensor_data),
                     "no_data_reason": "Weather data could not be read. Try again later." if weather_failed else "Weather data has not been ingested yet for this area. The weather-worker processes parcels periodically — data should appear within the next hour.",
                     "timestamp": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),
                 },
@@ -1368,8 +1378,12 @@ def get_parcel_agro_status(
             persist_timeout = _step_timeout(deadline, 3)
             if persist_timeout and (forbidden or not (rain_forecast is None or raster_failed)):
                 _persist_agro_status_to_orion(tenant_id, parcel_id, result, persist_timeout)
-            if persist_timeout and rain_forecast is not None:
-                cache.set(tenant_id, parcel_id, result, AGRO_KEEP_WITHOUT_RASTER_S if raster_failed else None)
+            # Kept no longer than the forecast it used, which ends with the day.
+            keep_s = int(rain_forecast_seconds_left(tenant_id, lat, lon, parcel_altitude))
+            if raster_failed:
+                keep_s = min(keep_s, AGRO_KEEP_WITHOUT_RASTER_S)
+            if persist_timeout and rain_forecast is not None and keep_s > 0:
+                cache.set(tenant_id, parcel_id, result, keep_s)
         return result
 
     except requests.exceptions.Timeout:

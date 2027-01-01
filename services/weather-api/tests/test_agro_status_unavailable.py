@@ -34,7 +34,7 @@ def ask(monkeypatch):
         return value
 
     def run(latest=None, days=None, connect=None, broker=(200, []), raster=None, sensors=None, soil=(200, []),
-            rain=0.0):
+            rain=0.0, left=600.0):
         seen = {"saved": [], "cached": [], "asked": []}
 
         def get(url, params=None, **_):
@@ -69,6 +69,7 @@ def ask(monkeypatch):
             return rain
 
         monkeypatch.setattr(parcels, "rain_forecast_today", forecast)
+        monkeypatch.setattr(parcels, "rain_forecast_seconds_left", lambda *a: left)
         answer = parcels.get_parcel_agro_status("p1", tenant_id="tenant-a")
         return (answer if isinstance(answer, dict) else json.loads(answer.body)), seen
 
@@ -122,10 +123,25 @@ def test_closed_days_that_could_not_be_read_keep_the_reading_but_not_the_result(
 
 def test_the_reading_of_the_broker_replaces_the_one_of_the_database(ask):
     body, seen = ask(FAIL, broker=(200, [OBSERVED]))
-    assert _status(body) == ("ok", "unavailable")
+    assert _status(body) == ("ok", "no_data")
     assert body["weather"]["temperature"] == 15.0
     assert body["weather"]["precipitation"] is None
-    assert seen["saved"] == seen["cached"] == []
+
+
+def test_a_failed_reading_does_not_take_the_others_with_it(ask):
+    """A sensor that sees wind forbids, though the latest reading came from the broker."""
+    windy = {"external_id": "s", "name": "s", "distance_m": 9.0, "observed_at": NOW.isoformat(),
+             "payload": {"wind_speed": 9.0}}
+    at = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    calm = {**OBSERVED, "windSpeed": {"value": 2.0}, "dateObserved": {"value": {"@type": "DateTime", "@value": at}}}
+    body, _ = ask(FAIL, DAYS, broker=(200, [calm]), sensors=windy)
+    assert body["sensors_status"] == body["closed_days_status"] == "ok"
+    assert (body["semaphores"]["spraying"], body["metrics"]["spraying_reason"]) == ("not_suitable", "wind_speed")
+
+
+@pytest.mark.parametrize("left, kept", [(600.0, [600]), (42.9, [42]), (0.4, []), (0.0, [])])
+def test_the_answer_is_kept_no_longer_than_the_day(ask, left, kept):
+    assert ask(LATEST, DAYS, left=left)[1]["cached"] == kept
 
 
 def test_the_raster_does_not_hide_a_failed_read(ask):
@@ -174,7 +190,7 @@ def test_a_raster_not_read_does_not_allow_in_a_calm(ask, raster, expected):
     body, seen = ask(CALM, DAYS, raster=raster)
     assert (body["semaphores"]["spraying"], body["metrics"]["spraying_reason"]) == expected
     assert body["raster_status"] == ("unavailable" if raster == "down" else "ok" if raster else "no_data")
-    assert seen["cached"] == [parcels.AGRO_KEEP_WITHOUT_RASTER_S if raster == "down" else None]
+    assert seen["cached"] == [parcels.AGRO_KEEP_WITHOUT_RASTER_S if raster == "down" else 600]
     assert len(seen["saved"]) == (0 if raster == "down" else 1)
 
 
@@ -194,6 +210,9 @@ def test_each_read_has_its_status(ask):
     assert [body[f"{x}_status"] for x in ("soil", "raster", "sensors")] == ["no_data"] * 3
     body, _ = ask(LATEST, DAYS, soil=(503, {}), raster="down", sensors=FAIL)
     assert [body[f"{x}_status"] for x in ("soil", "raster", "sensors")] == ["unavailable"] * 3
+    body, _ = ask()  # nothing at all about the weather
+    assert {f"{x}_status" for x in ("soil", "raster", "sensors")} <= set(body)
+    body, _ = ask(LATEST, DAYS, soil=(503, {}))
     assert body["metrics"]["workability_reason"] is None  # the status says it, not the reason
 
 
