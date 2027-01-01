@@ -82,6 +82,10 @@ class Conn:
     def transaction(self):
         return _Tx(self)
 
+    async def fetchval(self, sql, *args):
+        assert "telemetry_tenant_cutoffs" in sql, sql
+        return None  # no tenant of these tests has a telemetry cutoff
+
     async def execute(self, sql, *args):
         if self.closed:
             raise asyncpg.exceptions.InterfaceError("connection is closed")
@@ -106,6 +110,8 @@ class Conn:
         raise AssertionError(sql)
 
     async def fetch(self, sql, *args):
+        if "telemetry_tenant_cutoffs" in sql:
+            return []
         assert "timescaledb_information.chunks" in sql
         return [{"chunk": "_timescaledb_internal._hyper_3_3_chunk"}]
 

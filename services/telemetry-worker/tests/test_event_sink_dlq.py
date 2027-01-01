@@ -99,6 +99,14 @@ class FakeConnection:
         self.inserted_records = []
         self.dlq_records = []
 
+    async def fetchval(self, sql, *args):
+        assert "telemetry_tenant_cutoffs" in sql, sql
+        return None  # no tenant of these tests has a telemetry cutoff
+
+    async def fetch(self, sql, *args):
+        assert "telemetry_tenant_cutoffs" in sql, sql
+        return []
+
     async def copy_records_to_table(self, table, records=None, columns=None):
         raise RuntimeError("simulated COPY failure (schema mismatch)")
 

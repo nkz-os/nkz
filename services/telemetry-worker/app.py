@@ -79,6 +79,7 @@ async def lifespan(app: FastAPI):
         max_pool=20,
     )
     await sink.start()
+    await sink.require_cutoffs()
 
     # ProfileService gets the same pool for async DB queries
     profile_service = ProfileService(settings, pool=sink._pool)
