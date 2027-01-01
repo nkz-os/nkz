@@ -287,7 +287,9 @@ class PostgreSQLSink(EventSink):
     TAKE_INBOX_ROW_SQL = "DELETE FROM notification_inbox WHERE queue = $1 AND id = $2"
 
     # A tenant's telemetry erased up to an instant (migration 135): no reading observed before it
-    # is written again, on any path. Read in the write's own transaction, never cached.
+    # is written again, on any path. Read on the write's connection right before it (inside the
+    # transaction that takes an inbox row), never cached. A cutoff set while a write is in flight
+    # does not stop that write: after setting one, recount what is older before calling it erased.
     CUTOFF_TABLE = "public.telemetry_tenant_cutoffs"
     CUTOFF_SQL = "SELECT cutoff FROM telemetry_tenant_cutoffs WHERE tenant_id = $1"
     CUTOFFS_SQL = "SELECT tenant_id, cutoff FROM telemetry_tenant_cutoffs WHERE tenant_id = ANY($1::text[])"
@@ -372,6 +374,9 @@ class PostgreSQLSink(EventSink):
         """
         if await self._pool.fetchval("SELECT to_regclass($1)", self.CUTOFF_TABLE) is None:
             raise RuntimeError(f"{self.CUTOFF_TABLE} does not exist: apply migration 135 first")
+        # Row security hiding the cutoffs from this role would read as "no cutoff" and write.
+        if await self._pool.fetchval("SELECT row_security_active($1)", self.CUTOFF_TABLE):
+            raise RuntimeError(f"row security hides {self.CUTOFF_TABLE} from this role: it must own the table")
 
     async def _open_pool(self) -> asyncpg.Pool:
         pool = asyncpg.create_pool(

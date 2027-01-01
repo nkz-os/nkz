@@ -44,7 +44,8 @@ async def count_dead(pool, queue: str, since: Optional[datetime], entity_id: Opt
     return int(await pool.fetchval(
         "SELECT count(*) FROM notification_inbox_dead WHERE queue = $1 "
         "AND ($2::timestamptz IS NULL OR died_at >= $2) "
-        "AND ($3::text IS NULL OR entity_id = $3)",
+        "AND ($3::text IS NULL OR entity_id = $3) "
+        "AND last_error IS DISTINCT FROM 'before_tenant_cutoff'",  # never redriven (NotificationInbox.redrive)
         queue, since, entity_id,
     ))
 

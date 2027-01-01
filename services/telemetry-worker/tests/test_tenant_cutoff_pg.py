@@ -31,6 +31,7 @@ from telemetry_worker.config import Settings
 from telemetry_worker.event_sink import PostgreSQLSink, TelemetryEvent
 from telemetry_worker.inbox import NotificationInbox
 from telemetry_worker.inbox_consumer import InboxConsumer
+from telemetry_worker.inbox_redrive import count_dead
 from test_device_measurement_notification import FakeProfileService
 
 DSN = os.getenv("TELEMETRY_TEST_DSN")
@@ -214,14 +215,15 @@ def test_redrive_never_sends_a_row_refused_by_the_cutoff_back():
             await _set_cutoff(sink, tenant)
             await inbox.enqueue(tenant, [_dm(tenant, entity_id, BEFORE)], NOTIFIED)
             await consumer.run_once()
+            dry_run = await count_dead(sink._pool, inbox.queue, None, entity_id)
             redriven = await inbox.redrive(None, entity_id)
             await consumer.run_once()
-            return redriven, await _state(sink, tenant, entity_id)
+            return dry_run, redriven, await _state(sink, tenant, entity_id)
         finally:
             await _cleanup(sink, tenant, entity_id)
 
-    redriven, (events, measurements, left, dead) = _run(scenario)
-    assert redriven == 0
+    dry_run, redriven, (events, measurements, left, dead) = _run(scenario)
+    assert dry_run == 0 and redriven == 0                  # the dry run promises what redrive moves
     assert (events, measurements, left, len(dead)) == (0, 0, 0, 1)
 
 
@@ -300,3 +302,26 @@ def test_a_tenant_without_a_cutoff_writes_old_readings_directly_as_before():
             await _cleanup(sink, tenant, entity_id)
 
     assert _run(scenario) == (True, 2, 2, 0)
+
+
+@db
+def test_the_worker_does_not_start_when_row_security_would_hide_the_cutoffs(monkeypatch):
+    """A cutoffs table the worker's role reads through forced row security reads as "no cutoff"."""
+    hidden = f"public.cutoffs_forced_rls_{uuid.uuid4().hex[:8]}"
+
+    async def scenario():
+        sink = PostgreSQLSink(dsn=DSN, max_pool=2)
+        await sink.start()
+        try:
+            await sink.require_cutoffs()                       # the real table: starts
+            await sink._pool.execute(f"CREATE TABLE {hidden} (tenant_id text)")
+            await sink._pool.execute(f"ALTER TABLE {hidden} ENABLE ROW LEVEL SECURITY")
+            await sink._pool.execute(f"ALTER TABLE {hidden} FORCE ROW LEVEL SECURITY")
+            monkeypatch.setattr(PostgreSQLSink, "CUTOFF_TABLE", hidden)
+            await sink.require_cutoffs()
+        finally:
+            await sink._pool.execute(f"DROP TABLE IF EXISTS {hidden}")
+            await asyncio.wait_for(sink.stop(), 10)
+
+    with pytest.raises(RuntimeError, match="row security"):
+        asyncio.run(scenario())

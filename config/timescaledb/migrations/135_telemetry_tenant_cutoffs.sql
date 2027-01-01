@@ -8,14 +8,20 @@
 -- A cutoff only moves forward: it is a midnight UTC in the past; an UPDATE that
 -- lowers it, or a DELETE, is refused; every change keeps the previous row in
 -- telemetry_tenant_cutoff_history with who set it and why. TRUNCATE is refused too.
+-- The history only grows: UPDATE, DELETE and TRUNCATE on it are refused. set_at is
+-- always the database's clock. set_by is a role or session id, never a person's
+-- name or address: the row is kept for good (also when the tenant is deleted).
 --
--- Additive and idempotent: new tables, function and trigger only.
+-- Additive and idempotent: new tables, functions and triggers only; one transaction.
 -- =============================================================================
+
+BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.telemetry_tenant_cutoffs (
     tenant_id  TEXT PRIMARY KEY CHECK (tenant_id <> ''),
     cutoff     TIMESTAMPTZ NOT NULL
-               CHECK (cutoff = date_trunc('day', cutoff AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
+               CHECK (isfinite(cutoff)
+                      AND cutoff = date_trunc('day', cutoff AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
     set_by     TEXT NOT NULL CHECK (set_by <> ''),
     reason     TEXT NOT NULL CHECK (reason <> ''),
     set_at     TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -53,8 +59,8 @@ BEGIN
         END IF;
         INSERT INTO public.telemetry_tenant_cutoff_history (tenant_id, cutoff, set_by, reason, set_at)
         VALUES (OLD.tenant_id, OLD.cutoff, OLD.set_by, OLD.reason, OLD.set_at);
-        NEW.set_at := now();
     END IF;
+    NEW.set_at := now();
     RETURN NEW;
 END $$;
 ALTER FUNCTION public.telemetry_tenant_cutoffs_forward_only() OWNER TO nkz_core;
@@ -65,6 +71,13 @@ BEGIN
     RAISE EXCEPTION 'telemetry cutoffs are never removed';
 END $$;
 ALTER FUNCTION public.telemetry_tenant_cutoffs_no_truncate() OWNER TO nkz_core;
+
+CREATE OR REPLACE FUNCTION public.telemetry_tenant_cutoff_history_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'the telemetry cutoff history only grows';
+END $$;
+ALTER FUNCTION public.telemetry_tenant_cutoff_history_append_only() OWNER TO nkz_core;
 
 DO $$
 BEGIN
@@ -79,6 +92,18 @@ BEGIN
     CREATE TRIGGER telemetry_tenant_cutoffs_no_truncate
       BEFORE TRUNCATE ON public.telemetry_tenant_cutoffs
       FOR EACH STATEMENT EXECUTE FUNCTION public.telemetry_tenant_cutoffs_no_truncate();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'telemetry_tenant_cutoff_history_append_only'
+                 AND tgrelid = 'public.telemetry_tenant_cutoff_history'::regclass) THEN
+    CREATE TRIGGER telemetry_tenant_cutoff_history_append_only
+      BEFORE UPDATE OR DELETE ON public.telemetry_tenant_cutoff_history
+      FOR EACH ROW EXECUTE FUNCTION public.telemetry_tenant_cutoff_history_append_only();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'telemetry_tenant_cutoff_history_no_truncate'
+                 AND tgrelid = 'public.telemetry_tenant_cutoff_history'::regclass) THEN
+    CREATE TRIGGER telemetry_tenant_cutoff_history_no_truncate
+      BEFORE TRUNCATE ON public.telemetry_tenant_cutoff_history
+      FOR EACH STATEMENT EXECUTE FUNCTION public.telemetry_tenant_cutoff_history_append_only();
   END IF;
 END $$;
 
@@ -103,3 +128,5 @@ BEGIN
       WITH CHECK (tenant_id = current_setting('app.current_tenant', true));
   END IF;
 END $$;
+
+COMMIT;
