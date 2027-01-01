@@ -49,6 +49,7 @@ CONNECT_TIMEOUT_S = 2
 BROKER_TIMEOUT_S = (CONNECT_TIMEOUT_S, 3)
 MODULE_BROKER_TIMEOUT_S = 10    # routes called by modules in the background, outside that budget
 PROVIDER_TIMEOUT_S = 10
+AGRO_STATEMENT_TIMEOUT_MS = 3000
 _monotonic = time.monotonic
 
 
@@ -865,6 +866,11 @@ def _read_nearby_sensors(cur, tenant_id: str, lon: float, lat: float) -> Optiona
     return None
 
 
+def _read_status(read_failed: bool, data) -> str:
+    """A read that failed is "unavailable", never "no_data"."""
+    return "unavailable" if read_failed else "ok" if data else "no_data"
+
+
 def _weather_series(parcel_id: str) -> tuple:
     """(device_id, entity_id pattern) of the parcel's own weather series.
 
@@ -993,8 +999,9 @@ def get_parcel_agro_status(
         sensor_data = None
         weather_observation = {}
         weather_3d = []
+        weather_failed = closed_days_failed = True  # until each one is read
         try:
-            conn = get_db_connection(tenant_id)
+            conn = get_db_connection(tenant_id, AGRO_STATEMENT_TIMEOUT_MS)
             try:
                 cur = conn.cursor(cursor_factory=RealDictCursor)
                 # The savepoint keeps the tenant of the transaction when the sensors fail.
@@ -1006,7 +1013,9 @@ def get_parcel_agro_status(
                     cur.execute("ROLLBACK TO SAVEPOINT sensors")
                 # One by one: the current reading stays when the closed days fail.
                 weather_observation = _read_latest_weather(cur, tenant_id, parcel_id)
+                weather_failed = False
                 weather_3d = _read_closed_days(cur, tenant_id, parcel_id)
+                closed_days_failed = False
             finally:
                 conn.close()
         except Exception as e:
@@ -1111,7 +1120,10 @@ def get_parcel_agro_status(
                     headers=_orion_query_headers(tenant_id),
                     timeout=10,
                 )
-                if wo_resp.status_code == 200:
+                if wo_resp.status_code != 200:
+                    weather_failed = True
+                    logger.warning("Orion WeatherObserved fallback: status %s", wo_resp.status_code)
+                else:
                     wo_data = wo_resp.json()
                     wo_entities = (
                         wo_data
@@ -1185,11 +1197,16 @@ def get_parcel_agro_status(
                             if _station_elev is not None
                             else parcel_altitude
                         )
+                        weather_failed = False
                         logger.info(
                             f"Orion WeatherObserved fallback for parcel {parcel_id}"
                         )
             except Exception as e:
+                weather_failed = True
                 logger.warning(f"Orion WeatherObserved fallback failed: {e}")
+
+        weather_status = _read_status(weather_failed, weather_observation)
+        closed_days_status = _read_status(closed_days_failed, weather_3d)
 
         # 5f. Weather-map per-parcel raster (parcel_weather tier) — override the
         # regional proxy for the fields the raster provides. The raster is
@@ -1229,8 +1246,8 @@ def get_parcel_agro_status(
                         "wind_speed": None,
                         "wind_direction": None,
                         "pressure": None,
-                        "precipitation": 0,
-                        "precipitation_3d": 0,
+                        "precipitation": None,
+                        "precipitation_3d": None,
                         "eto_today": None,
                         "eto_3d": None,
                         "wind_gusts": None,
@@ -1249,7 +1266,9 @@ def get_parcel_agro_status(
                     "crop": None,
                     "source_confidence": "UNAVAILABLE",
                     "downscaling": "unavailable",
-                    "no_data_reason": "Weather data has not been ingested yet for this area. The weather-worker processes parcels periodically — data should appear within the next hour.",
+                    "weather_status": weather_status,
+                    "closed_days_status": closed_days_status,
+                    "no_data_reason": "Weather data could not be read. Try again later." if weather_failed else "Weather data has not been ingested yet for this area. The weather-worker processes parcels periodically — data should appear within the next hour.",
                     "timestamp": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),
                 },
             )
@@ -1269,10 +1288,14 @@ def get_parcel_agro_status(
             parcel_slope_deg=parcel_slope,
         )
 
-        # 7. Persist agroStatus to Orion-LD (non-blocking, best-effort)
-        _persist_agro_status_to_orion(tenant_id, parcel_id, result)
+        result["weather_status"] = weather_status
+        result["closed_days_status"] = closed_days_status
 
-        cache.set(tenant_id, parcel_id, result)
+        # 7. Persist agroStatus to Orion-LD (non-blocking, best-effort). Not when something
+        # could not be read: it would replace a good status, and the cache would keep the gap.
+        if not (weather_failed or closed_days_failed):
+            _persist_agro_status_to_orion(tenant_id, parcel_id, result)
+            cache.set(tenant_id, parcel_id, result)
         return result
 
     except requests.exceptions.Timeout:

@@ -41,7 +41,7 @@ def _weather_queries(monkeypatch, parcel):
     monkeypatch.setattr(parcels, "_orion_headers", lambda t: {})
     monkeypatch.setattr(parcels, "_orion_query_headers", lambda t: {})
     monkeypatch.setattr(parcels, "_fetch_weather_map_stats", lambda p, t: {})
-    monkeypatch.setattr(parcels, "get_db_connection", lambda t: conn)
+    monkeypatch.setattr(parcels, "get_db_connection", lambda *_: conn)
     parcels.get_parcel_agro_status(f"urn:ngsi-ld:AgriParcel:{parcel}", tenant_id="tenant-a")
     weather = [(q, p) for q, p in executed if "entity_type IN" in q]
     assert len(weather) == 2

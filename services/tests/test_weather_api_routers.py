@@ -693,7 +693,7 @@ def recording_db(script, executed):
         def cursor(self, cursor_factory=None):
             return _Cur(self._script)
 
-    return lambda tenant_id="shared": _Conn(shared)
+    return lambda tenant_id="shared", statement_timeout_ms=None: _Conn(shared)
 
 
 class TestAgroStatusTelemetrySource:
