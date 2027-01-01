@@ -19,6 +19,7 @@ from psycopg2.extras import RealDictCursor
 from app.auth import require_auth, require_auth_optional
 from app.config import settings, with_models
 from app.deps import get_db_connection
+from app.responses import unavailable
 from app.routers.observations import _WEATHER_ENTITY_TYPES
 from app.services.agro_status import (
     calculate_agro_status,
@@ -39,6 +40,9 @@ router = APIRouter(prefix="/api/weather", tags=["parcels"])
 # same-altitude stations for the variables the downscaler does not correct
 # (precipitation, wind, soil moisture).
 ALTITUDE_WEIGHT_KM_PER_100M = 10.0
+
+# (connect, read) seconds. Two reads and the forecast provider must fit in the 30 s the gateway waits.
+BROKER_TIMEOUT_S = (3, 5)
 
 
 # Live WeatherObserved measurement keys per agro-status field. The platform
@@ -259,6 +263,29 @@ def _normalize_parcel_id(parcel_id: str) -> str:
     return parcel_id
 
 
+def _read_parcel(parcel_id: str, tenant_id: str) -> tuple:
+    """(parcel, None), or (None, answer to return).
+
+    404 only when the broker says the parcel does not exist. Any other failure is
+    503: a caller reads a 404 as "nothing here" and does not try again.
+    """
+    try:
+        resp = requests.get(
+            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
+            headers=_orion_headers(tenant_id),
+            timeout=BROKER_TIMEOUT_S,
+        )
+        if resp.status_code == 404:
+            return None, JSONResponse({"error": "Parcel not found"}, status_code=404)
+        if resp.status_code == 200:
+            return resp.json(), None
+        reason = f"status {resp.status_code}"
+    except (requests.exceptions.RequestException, ValueError) as e:
+        reason = type(e).__name__
+    logger.error("Parcel read from the broker failed: %s", reason)
+    return None, unavailable("Parcel temporarily unavailable")
+
+
 def _orion_query_headers(tenant_id: str) -> dict:
     """Headers for Orion READ queries — the platform @context Link is REQUIRED.
 
@@ -457,19 +484,9 @@ def get_parcel_weather(
 
     try:
         # Step 1: Resolve parcel from Orion-LD
-        headers = _orion_headers(tenant_id)
-        parcel_resp = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
-            headers=headers,
-            timeout=10,
-        )
-        if parcel_resp.status_code != 200:
-            return JSONResponse(
-                {"error": f"Parcel not found: {parcel_resp.status_code}"},
-                status_code=404,
-            )
-
-        parcel = parcel_resp.json()
+        parcel, failure = _read_parcel(parcel_id, tenant_id)
+        if failure is not None:
+            return failure
 
         # Step 2: Extract location
         loc = _resolve_parcel_location(parcel)
@@ -498,15 +515,19 @@ def get_parcel_weather(
         # Step 4: Try to find linked WeatherObserved entity in Orion-LD.
         # Query by locatedAt relationship only — DO NOT filter by type.
         # (FALSE-ZERO guard: stored type URI may differ from context expansion.)
-        wo_resp = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities",
-            params={
-                "q": f'locatedAt=="{parcel_id}"',
-                "limit": 10,
-            },
-            headers=_orion_query_headers(tenant_id),
-            timeout=10,
-        )
+        try:
+            wo_resp = requests.get(
+                f"{settings.orion_url}/ngsi-ld/v1/entities",
+                params={
+                    "q": f'locatedAt=="{parcel_id}"',
+                    "limit": 10,
+                },
+                headers=_orion_query_headers(tenant_id),
+                timeout=BROKER_TIMEOUT_S,
+            )
+        except requests.exceptions.RequestException as e:
+            logger.error("Weather read from the broker failed: %s", type(e).__name__)
+            return unavailable("Parcel weather temporarily unavailable")
 
         wo_entity = None
         if wo_resp.status_code == 200:
@@ -756,7 +777,7 @@ def get_parcel_weather(
         }
 
     except requests.exceptions.Timeout:
-        return JSONResponse({"error": "Orion-LD request timed out"}, status_code=504)
+        return JSONResponse({"error": "Open-Meteo request timed out"}, status_code=504)
     except Exception as e:
         logger.error(f"Error in get_parcel_weather: {e}", exc_info=True)
         return JSONResponse(
@@ -928,19 +949,9 @@ def get_parcel_agro_status(
         return cached
     try:
         # 1. Get parcel from Orion-LD
-        headers = _orion_headers(tenant_id)
-        response = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
-            headers=headers,
-            timeout=10,
-        )
-        if response.status_code == 404:
-            return JSONResponse({"error": "Parcel not found"}, status_code=404)
-        if response.status_code != 200:
-            logger.error(f"Error fetching parcel from Orion: {response.status_code}")
-            return JSONResponse({"error": "Failed to fetch parcel"}, status_code=500)
-
-        parcel_entity = response.json()
+        parcel_entity, failure = _read_parcel(parcel_id, tenant_id)
+        if failure is not None:
+            return failure
 
         # 2. Calculate centroid from parcel geometry
         loc = _resolve_parcel_location(parcel_entity)
@@ -1273,19 +1284,9 @@ def get_parcel_forecast(
     parcel_id = _normalize_parcel_id(parcel_id)
     try:
         # 1. Resolve parcel from Orion-LD
-        headers = _orion_headers(tenant_id)
-        parcel_resp = requests.get(
-            f"{settings.orion_url}/ngsi-ld/v1/entities/{parcel_id}",
-            headers=headers,
-            timeout=10,
-        )
-        if parcel_resp.status_code != 200:
-            return JSONResponse(
-                {"error": f"Parcel not found: {parcel_resp.status_code}"},
-                status_code=404,
-            )
-
-        parcel = parcel_resp.json()
+        parcel, failure = _read_parcel(parcel_id, tenant_id)
+        if failure is not None:
+            return failure
 
         # 2. Extract centroid from location
         loc = _resolve_parcel_location(parcel)
