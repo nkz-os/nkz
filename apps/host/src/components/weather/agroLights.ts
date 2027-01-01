@@ -21,6 +21,7 @@ const REASONS = new Map<string, string>([
   ['no_temperature_humidity', 'no_temperature_humidity'],
   ['no_rain', 'no_rain'],
   ['no_rain_forecast', 'no_rain_forecast'],
+  ['no_inversion_data', 'no_inversion_data'],
   ['incomplete_days', 'incomplete_days'],
   ['no_soil_moisture', 'no_soil_moisture'],
   ['soil_thresholds_missing', 'no_soil_limits'],
@@ -40,13 +41,16 @@ export function judgement(name: LightName, status: AgroStatusResponse | null): s
 
 /** Text key of a light the service left `unknown`. */
 export function unknownTextKey(name: LightName, status: AgroStatusResponse | null): string {
+  const reason = (status?.metrics as Record<string, unknown> | null | undefined)?.[`${name}_reason`];
+  const known = typeof reason === 'string' ? REASONS.get(reason) : undefined;
+  // The soil is judged on its own limits and sensors, before the weather.
+  if (name === 'workability' && !known && [status?.soil_status, status?.sensors_status].includes('unavailable')) return `${TEXTS}soil_not_read`;
   // The water balance is made of the closed days; the other two, of the current weather.
   const parts = name === 'irrigation' ? [status?.weather_status, status?.closed_days_status] : [status?.weather_status];
   if (parts.includes('unavailable')) return `${TEXTS}weather_not_read`;
   if (parts.includes('no_data')) return `${TEXTS}no_data_yet`;
-  const reason = (status?.metrics as Record<string, unknown> | null | undefined)?.[`${name}_reason`];
   if (name === 'spraying' && status && status.semaphores.spraying !== 'unknown') return `${TEXTS}no_wind`;
-  return `${TEXTS}${(typeof reason === 'string' && REASONS.get(reason)) || 'not_calculated'}`;
+  return `${TEXTS}${known ?? 'not_calculated'}`;
 }
 
 /** When the reading behind a status was taken, if it is old enough to say so: for the service, or after two days. */

@@ -118,6 +118,10 @@ export interface AgroStatusResponse {
   weather_status?: 'ok' | 'no_data' | 'unavailable';
   /** The same for the closed days the water balance is made of. */
   closed_days_status?: 'ok' | 'no_data' | 'unavailable';
+  /** The same for the soil limits, the map of minimum temperatures and the sensors of the parcel. */
+  soil_status?: 'ok' | 'no_data' | 'unavailable';
+  raster_status?: 'ok' | 'no_data' | 'unavailable';
+  sensors_status?: 'ok' | 'no_data' | 'unavailable';
   inversion_risk: boolean;
   source_confidence: string;
   downscaling: string;

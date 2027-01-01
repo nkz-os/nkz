@@ -531,6 +531,18 @@ describe('the lights of the agronomic panel', () => {
     expect(screen.getByText(`${C}not_calculated`)).toBeTruthy();
   });
 
+  it('say that the soil could not be read, only for the workability, and can be asked again', async () => {
+    await withParcel({ soil_status: 'unavailable', semaphores: { ...judged, workability: 'unknown' }, metrics: { ...metrics, workability_reason: null } });
+    expect(screen.getByText(`${C}soil_not_read`)).toBeTruthy();
+    expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
+    expect(screen.getByText(/retry_in/)).toBeTruthy();
+  });
+
+  it('say that a thermal inversion could not be ruled out', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'no_inversion_data' } });
+    expect(screen.getByText(`${C}no_inversion_data`)).toBeTruthy();
+  });
+
   it('do not add the gusts to a spraying that was not judged', async () => {
     await withParcel({ semaphores: unknown, metrics: { spraying_reason: 'no_rain', spraying_missing: ['precipitation', 'wind_gusts'] } });
     expect(screen.getByText(`${C}no_rain`)).toBeTruthy();

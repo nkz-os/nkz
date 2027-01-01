@@ -1,12 +1,14 @@
 /**
  * The agronomic status of a parcel, read so that "not known" stays apart from
- * a value. The service answers 200 also when it could not read the weather, and
- * says so in `weather_status` / `closed_days_status`: that is a failure worth
+ * a value. The service answers 200 also when it could not read one of its
+ * sources, and says so in the status of that source: that is a failure worth
  * asking again, with a status whose other parts still hold.
  */
 import api, { type AgroStatusResponse } from './api';
 import { isAccessAnswer } from '@/utils/requestFailure';
 import { DEFAULT_RETRY_AFTER_S, retryAfterOf } from './weatherReads';
+
+const SOURCES = ['weather_status', 'closed_days_status', 'soil_status', 'raster_status', 'sensors_status'] as const;
 
 export type AgroRead =
   | { state: 'data'; status: AgroStatusResponse }
@@ -25,7 +27,7 @@ export async function readAgroStatus(parcelId: string): Promise<AgroRead> {
     return { state: 'failed', status: null, retryAfter: retryAfterOf(error), at: Date.now() };
   }
   if (!status?.semaphores) return { state: 'none' };
-  if (status.weather_status === 'unavailable' || status.closed_days_status === 'unavailable') {
+  if (SOURCES.some((source) => status[source] === 'unavailable')) {
     return { state: 'failed', status, retryAfter: DEFAULT_RETRY_AFTER_S, at: Date.now() };
   }
   return { state: 'data', status };
