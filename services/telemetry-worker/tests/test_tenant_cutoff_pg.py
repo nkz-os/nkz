@@ -378,3 +378,19 @@ def test_a_reading_in_another_form_of_the_tenant_meets_the_same_cutoff(form):
     single, stored, (events, _measurements, left, dead) = _run(scenario)
     assert single is False and stored == 1          # only the reading after the cutoff
     assert (events, left, len(dead)) == (1, 0, 1) and dead[0]["last_error"] == "before_tenant_cutoff"
+
+
+@db
+def test_the_worker_does_not_start_without_the_tenant_key_function(monkeypatch):
+    monkeypatch.setattr(PostgreSQLSink, "CUTOFF_KEY_FUNCTION", "public.telemetry_tenant_key_missing(text)")
+
+    async def scenario():
+        sink = PostgreSQLSink(dsn=DSN, max_pool=2)
+        await sink.start()
+        try:
+            await sink.require_cutoffs()
+        finally:
+            await asyncio.wait_for(sink.stop(), 10)
+
+    with pytest.raises(RuntimeError, match="telemetry_tenant_key_missing"):
+        asyncio.run(scenario())

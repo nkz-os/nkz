@@ -34,7 +34,8 @@ BEGIN;
 
 CREATE OR REPLACE FUNCTION public.telemetry_tenant_key(raw text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
-    SELECT btrim(regexp_replace(lower(raw), '[^a-z0-9]+', '-', 'g'), '-')
+    -- COLLATE "C": the same key under any database locale (a Turkish one lowers 'I' to a dotless i).
+    SELECT btrim(regexp_replace(lower(raw COLLATE "C"), '[^a-z0-9]+', '-', 'g'), '-')
 $$;
 ALTER FUNCTION public.telemetry_tenant_key(text) OWNER TO nkz_core;
 

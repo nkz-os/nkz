@@ -297,3 +297,18 @@ def test_the_tenant_key_is_the_platform_canonical_form_and_one_key_for_every_for
     keys = _in_rollback(scenario)
     assert keys == [normalize_tenant_id(s) for s in samples]
     assert len(set(keys[:6])) == 1 and keys[0] == "demo-coop"
+
+
+@db
+def test_the_tenant_key_does_not_depend_on_the_database_locale():
+    """Under a Turkish collation lower('I') is a dotless i; the key must still keep the letter."""
+    async def scenario(conn, _tenant):
+        has_tr = await conn.fetchval("SELECT count(*) FROM pg_collation WHERE collname = 'tr-TR-x-icu'")
+        if not has_tr:
+            return None
+        return await conn.fetchval("SELECT telemetry_tenant_key('DEMO-INTA' COLLATE \"tr-TR-x-icu\")")
+
+    key = _in_rollback(scenario)
+    if key is None:
+        pytest.skip("no Turkish ICU collation in this database")
+    assert key == "demo-inta"

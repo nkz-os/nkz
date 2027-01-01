@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import asyncpg
 from prometheus_client import Counter
 
+from .log_throttle import ThrottledWarnings
+
 logger = logging.getLogger(__name__)
 
 # Startup: limit of one connection attempt (a frozen server accepts and never answers),
@@ -50,11 +52,10 @@ for _path in ("inbox", "direct"):
 
 # last_error of an inbox row refused by its tenant's cutoff; redrive never sends these back.
 BEFORE_CUTOFF = "before_tenant_cutoff"
-# A burst of late readings is one WARNING per entity and window, not one per reading; the counter
-# stays exact and each line says how many were refused since the entity's previous line.
-REFUSAL_LOG_SECONDS = 60.0
-REFUSAL_LOG_MAX_ENTITIES = 10_000
-_refusal_log: Dict[Tuple[str, Optional[str]], Tuple[float, int]] = {}
+# A burst of late readings is one WARNING per entity and window, not one per reading: the project's
+# throttle (summary of what it held back, bounded keys, eviction reported); the counter stays exact.
+REFUSAL_WINDOW_S = 60.0
+_refusal_warnings = ThrottledWarnings(logger, window_s=REFUSAL_WINDOW_S)
 
 # InterfaceError subclasses that report bad input or a client/server capability, not a
 # lost connection: they keep the per-record dead-letter path. ValueError covers the
@@ -296,6 +297,7 @@ class PostgreSQLSink(EventSink):
     # transaction that takes an inbox row), never cached. A cutoff set while a write is in flight
     # does not stop that write: after setting one, recount what is older before calling it erased.
     CUTOFF_TABLE = "public.telemetry_tenant_cutoffs"
+    CUTOFF_KEY_FUNCTION = "public.telemetry_tenant_key(text)"
     # The reading's tenant in any form (case, '_' or '-') meets its cutoff: one key function, in SQL.
     CUTOFF_SQL = ("SELECT cutoff FROM telemetry_tenant_cutoffs "
                   "WHERE tenant_id = telemetry_tenant_key($1) AND retired_at IS NULL")
@@ -383,6 +385,9 @@ class PostgreSQLSink(EventSink):
         """
         if await self._pool.fetchval("SELECT to_regclass($1)", self.CUTOFF_TABLE) is None:
             raise RuntimeError(f"{self.CUTOFF_TABLE} does not exist: apply migration 135 first")
+        # Every lookup goes through the tenant key: without it every write would fail.
+        if await self._pool.fetchval("SELECT to_regprocedure($1)", self.CUTOFF_KEY_FUNCTION) is None:
+            raise RuntimeError(f"{self.CUTOFF_KEY_FUNCTION} does not exist: apply migration 135 first")
         # Row security hiding the cutoffs from this role would read as "no cutoff" and write.
         if await self._pool.fetchval("SELECT row_security_active($1)", self.CUTOFF_TABLE):
             raise RuntimeError(f"row security hides {self.CUTOFF_TABLE} from this role: it must own the table")
@@ -490,19 +495,11 @@ class PostgreSQLSink(EventSink):
     @staticmethod
     def _refused(event: TelemetryEvent, path: str, ack: Optional[InboxAck] = None) -> None:
         TELEMETRY_BEFORE_CUTOFF.labels(path=path).inc()
-        key, now = (event.tenant_id, event.entity_id), time.monotonic()
-        last, suppressed = _refusal_log.get(key, (None, 0))
-        if last is not None and now - last < REFUSAL_LOG_SECONDS:
-            _refusal_log[key] = (last, suppressed + 1)
-            return
-        if len(_refusal_log) >= REFUSAL_LOG_MAX_ENTITIES:
-            _refusal_log.clear()
-        _refusal_log[key] = (now, 0)
         row = f" queue={ack.queue} inbox_row_id={ack.row_id}" if ack else ""
-        logger.warning(
-            f"telemetry_before_cutoff path={path}{row} tenant_id={event.tenant_id} "
-            f"entity_id={event.entity_id} observed_at={event.observed_at.isoformat()} "
-            f"refused_since_last_line={suppressed}"
+        _refusal_warnings.warning(
+            (event.tenant_id, event.entity_id),
+            "telemetry_before_cutoff path=%s%s tenant_id=%s entity_id=%s observed_at=%s",
+            path, row, event.tenant_id, event.entity_id, event.observed_at.isoformat(),
         )
 
     async def _store(
