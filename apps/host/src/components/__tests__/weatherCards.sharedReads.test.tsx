@@ -113,9 +113,14 @@ describe('a weather service that cannot be asked', () => {
     expect(left).toBeGreaterThan(30);
     expect(left).toBeLessThanOrEqual(45);
 
+    // The refresh icons would be a way round the wait: they are off while the notice carries the retry.
+    const icons = [...document.querySelectorAll('svg.lucide-refresh-cw')].map((svg) => svg.closest('button') as HTMLButtonElement);
+    expect(icons).toHaveLength(2);
+    expect(icons.every((icon) => icon.disabled)).toBe(true);
+
     await act(async () => { vi.advanceTimersByTime(120_000); });
     expect(asked(LATEST)).toBe(1);
-    expect(buttons().every((button) => !button.disabled && button.textContent === 'retry')).toBe(true);
+    await waitFor(() => expect(buttons().every((button) => !button.disabled && button.textContent === 'retry')).toBe(true), { timeout: 4000 });
 
     answers[LATEST] = () => ({ observations: [row] });
     fireEvent.click(buttons()[0]);

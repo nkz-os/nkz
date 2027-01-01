@@ -25,7 +25,7 @@ import api, { type AgroStatusResponse } from '@/services/api';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { readLatestObservations, readObservations, readParcelWeather } from '@/services/weatherReads';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
-import { NO_READING, type WeatherReading } from '@/components/weather/weatherReading';
+import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
 import { useI18n } from '@/context/I18nContext';
 import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
@@ -263,8 +263,8 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     setError(null);
     setReading(NO_READING);
 
-    const showFailed = (retryAfter: number) => {
-      setReading({ kind: 'failed', retryAfter, at: Date.now() });
+    const showFailed = (wait: RetryWait) => {
+      setReading({ kind: 'failed', retryAfter: wait.retryAfter, at: wait.at });
       setCurrentWeather(null);
       setHistoricalWeather([]);
     };
@@ -283,7 +283,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
         }));
         if (stale()) return;
         // A service that fails is not asked for another place: that would be more load on what is already down.
-        if (parcelWeather.state === 'failed') { showFailed(parcelWeather.retryAfter); return; }
+        if (parcelWeather.state === 'failed') { showFailed(parcelWeather); return; }
         if (parcelWeather.state === 'data') {
           latest = [parcelWeather.rows[0]];
           historicalObs = parcelWeather.rows;
@@ -300,7 +300,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           municipalityCode: codeToUse, source: 'OPEN-METEO', dataType: 'HISTORY',
         }));
         if (stale()) return;
-        if (latestRead.state === 'failed') { showFailed(latestRead.retryAfter); return; }
+        if (latestRead.state === 'failed') { showFailed(latestRead); return; }
         if (latestRead.state === 'data') latest = latestRead.rows;
         if (latestRead.state === 'empty') { answered = true; since = latestRead.since ?? since; }
       }
@@ -313,7 +313,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
           municipalityCode: codeToUse, source: 'OPEN-METEO', dataType: 'HISTORY', startDate, limit: 100,
         }));
         if (stale()) return;
-        if (historical.state === 'failed') { showFailed(historical.retryAfter); return; }
+        if (historical.state === 'failed') { showFailed(historical); return; }
         if (historical.state === 'data') historicalObs = historical.rows;
       }
 
@@ -588,7 +588,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             </Button>
             <Button
               onClick={() => reads.refresh()}
-              disabled={loading || (!selectedMunicipalityCode && !selectedParcelId)}
+              disabled={loading || reading.kind === 'failed' || (!selectedMunicipalityCode && !selectedParcelId)}
               className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />

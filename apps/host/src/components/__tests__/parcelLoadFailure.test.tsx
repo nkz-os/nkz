@@ -4,8 +4,8 @@
  * empty state stays for a correct, empty answer (negative control).
  */
 import { useCallback, useState } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { WeatherWidget, type CurrentConditions } from '../WeatherWidget';
 import { WeatherAgroPanel } from '../WeatherAgroPanel';
 import { TenantInfoWidget } from '../dashboard/TenantInfoWidget';
@@ -50,6 +50,8 @@ vi.mock('@/hooks/useTenantHomeLocation', () => ({
 
 const timeout = () => Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' });
 const forbidden = () => Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } });
+
+afterEach(() => { vi.useRealTimers(); });
 
 beforeEach(() => {
   [mockGetParcels, mockGet, mockGetParcelWeather].forEach((m) => m.mockReset());
@@ -143,6 +145,7 @@ describe('TenantInfoWidget weather', () => {
 
   it('shows the error with retry when the weather request itself fails, and recovers on retry', async () => {
     mockGetParcels.mockResolvedValue([{ id: 'urn:ngsi-ld:AgriParcel:tenant-a:p1', name: 'North' }]);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let failing = true;
     mockGetParcelWeather.mockImplementation((_id: string, params: { data_type: string }) => failing
       ? Promise.reject(timeout())
@@ -153,8 +156,12 @@ describe('TenantInfoWidget weather', () => {
     expect(alert.textContent).toContain('dashboard.weather_load_failed');
     expect(header().queryByText('dashboard.configure_parcel_weather')).toBeNull();
 
+    // The retry waits what the service asked for (30 s when it does not say) before it can be pressed.
     failing = false;
-    fireEvent.click(header().getByRole('button', { name: 'retry' }));
+    expect((header().getByRole('button', { name: 'weather.retry_in' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(31_000); });
+    // On a loaded machine the button may start its clock after that jump: it then turns on at its next tick.
+    fireEvent.click(await header().findByRole('button', { name: 'retry' }, { timeout: 4000 }));
     expect(await header().findByText('18.2°C')).toBeTruthy();
     expect(header().queryByRole('alert')).toBeNull();
   });

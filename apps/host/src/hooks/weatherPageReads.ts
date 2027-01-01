@@ -6,7 +6,8 @@
  * ask separately: the same request twice, and again whenever one of them
  * re-rendered into a new load. Here a request is made once per page and
  * shared; two equal requests in flight are one. A failure is kept too, so
- * nothing asks again by itself: only `retry` (the button) or `refresh` do.
+ * nothing asks again by itself: only `retry` (the button) or `refresh` do, and
+ * not before the wait the service asked for has passed, whichever button it is.
  * Leaving the page forgets everything.
  */
 import { createContext, useContext, useRef, useSyncExternalStore } from 'react';
@@ -26,25 +27,36 @@ export interface WeatherPageReads {
   chooseParcel(parcelId: string | null): void;
 }
 
-interface Entry { promise: Promise<unknown>; failed: boolean }
+interface Entry { promise: Promise<unknown>; failed: boolean; waitUntil: number }
 
 const hasFailed = (value: unknown): boolean =>
   value !== null && typeof value === 'object' && (value as { state?: unknown }).state === 'failed';
+
+/** When a failed answer may be asked again; one that states no wait, at once. */
+function waitUntilOf(value: unknown): number {
+  const { at, retryAfter } = value as { at?: unknown; retryAfter?: unknown };
+  return typeof at === 'number' && typeof retryAfter === 'number' ? at + retryAfter * 1000 : 0;
+}
 
 export function createWeatherPageReads(): WeatherPageReads {
   const entries = new Map<string, Entry>();
   const listeners = new Set<() => void>();
   let count = 0;
   let parcel: string | null = null;
+  const waiting = (entry: Entry) => entry.failed && Date.now() < entry.waitUntil;
   const changed = () => { count += 1; listeners.forEach((listener) => listener()); };
   return {
     once<T>(key: string, load: () => Promise<T>): Promise<T> {
       const kept = entries.get(key);
       if (kept) return kept.promise as Promise<T>;
-      const entry: Entry = { promise: Promise.resolve(), failed: false };
+      const entry: Entry = { promise: Promise.resolve(), failed: false, waitUntil: 0 };
       // A rejection and an answer that says "failed" are both kept: asking again is the person's decision.
       entry.promise = load().then(
-        (value) => { entry.failed = hasFailed(value); return value; },
+        (value) => {
+          entry.failed = hasFailed(value);
+          if (entry.failed) entry.waitUntil = waitUntilOf(value);
+          return value;
+        },
         (error) => { entry.failed = true; throw error; },
       );
       entry.promise.catch(() => undefined);
@@ -52,11 +64,11 @@ export function createWeatherPageReads(): WeatherPageReads {
       return entry.promise as Promise<T>;
     },
     retry() {
-      for (const [key, entry] of entries) if (entry.failed) entries.delete(key);
+      for (const [key, entry] of entries) if (entry.failed && !waiting(entry)) entries.delete(key);
       changed();
     },
     refresh() {
-      for (const [key, entry] of entries) if (key.startsWith('weather:') || entry.failed) entries.delete(key);
+      for (const [key, entry] of entries) if ((key.startsWith('weather:') || entry.failed) && !waiting(entry)) entries.delete(key);
       changed();
     },
     version: () => count,

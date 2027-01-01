@@ -7,7 +7,7 @@
  *
  *   data       the service answered with rows
  *   empty      the service answered and has nothing (`since`: start of what it read, when it says so)
- *   failed     5xx, a timeout or the network; `retryAfter` seconds before asking again makes sense
+ *   failed     5xx, a timeout or the network, `at` that moment; `retryAfter` seconds before asking again makes sense
  *   no_access  401/403: the session or the role, not the weather; asking again does not fix it
  *
  * Works against a service that sends neither `since` nor `retry_after`.
@@ -30,7 +30,7 @@ export interface WeatherRow {
 export type WeatherRead<B = unknown> =
   | { state: 'data'; rows: WeatherRow[]; body: B }
   | { state: 'empty'; since: string | null; body: B | null }
-  | { state: 'failed'; retryAfter: number }
+  | { state: 'failed'; retryAfter: number; at: number }
   | { state: 'no_access' };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -57,7 +57,7 @@ async function read<B>(url: string, params: Record<string, unknown>): Promise<We
     if (isAccessAnswer(error)) return { state: 'no_access' };
     // "No such parcel or place" is an answer with nothing in it, not a service that is down.
     if (statusOf(error) === 404) return { state: 'empty', since: null, body: null };
-    return { state: 'failed', retryAfter: retryAfterOf(error) };
+    return { state: 'failed', retryAfter: retryAfterOf(error), at: Date.now() };
   }
   const record = isRecord(body) ? body : {};
   const rows = Array.isArray(record.observations) ? (record.observations.filter(isRecord) as WeatherRow[]) : [];

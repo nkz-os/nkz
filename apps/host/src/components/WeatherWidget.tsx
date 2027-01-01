@@ -14,7 +14,7 @@ import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
 import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather } from '@/services/weatherReads';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
-import { NO_READING, type WeatherReading } from '@/components/weather/weatherReading';
+import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
 import { Button, Input } from '@nekazari/ui-kit';
 import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
@@ -51,6 +51,8 @@ export interface CurrentConditions {
   windKmh: number | null;
   /** mm; null when the observation carries no precipitation. */
   precipMm: number | null;
+  /** With `failed`: the wait the service asked for before a retry, when it is the service that failed. */
+  retryWait?: RetryWait;
 }
 
 /** Observations carry wind speed in m/s; the tile shows km/h. Calm (0) is a value, not a gap. */
@@ -185,8 +187,9 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       tempC: weatherData?.temp_avg ?? null,
       windKmh: weatherData?.viento?.velocidad ?? null,
       precipMm: weatherData?.precip_mm ?? null,
+      ...(reading.kind === 'failed' ? { retryWait: { retryAfter: reading.retryAfter, at: reading.at } } : {}),
     });
-  }, [onCurrentChange, loading, loadingParcels, parcelLoad, error, weatherData, reading.kind]);
+  }, [onCurrentChange, loading, loadingParcels, parcelLoad, error, weatherData, reading]);
 
   // A retry from outside starts again from whatever failed: the parcel list first.
   useEffect(() => {
@@ -220,8 +223,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const isStale = (request: number) => request !== weatherRequest.current;
 
   // The service could not be asked: said as such, with nothing asked behind the person's back.
-  const showFailed = (retryAfter: number) => {
-    setReading({ kind: 'failed', retryAfter, at: Date.now() });
+  const showFailed = (wait: RetryWait) => {
+    setReading({ kind: 'failed', retryAfter: wait.retryAfter, at: wait.at });
     setWeatherData(null);
     setForecast([]);
   };
@@ -278,7 +281,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       ]);
       if (isStale(request)) return;
       // A service that fails is not asked for another place: that would be more load on what is already down.
-      if (history.state === 'failed') { showFailed(history.retryAfter); return; }
+      if (history.state === 'failed') { showFailed(history); return; }
       if (history.state === 'no_access') { showEmpty(null, false); return; }
       if (history.state === 'empty') {
         // The parcel answered and has nothing: its municipality, when there is one, may have.
@@ -417,7 +420,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         municipalityCode: targetCode, source: 'OPEN-METEO', dataType: 'HISTORY',
       }));
       if (isStale(request)) return;
-      if (latest.state === 'failed') { showFailed(latest.retryAfter); return; }
+      if (latest.state === 'failed') { showFailed(latest); return; }
       if (latest.state === 'no_access') { showEmpty(null, false); return; }
       const observations: any[] = latest.state === 'data' ? latest.rows : [];
 
@@ -626,7 +629,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             <Button
               // Ask the service again: for both weather cards of the page, once.
               onClick={() => reads.refresh()}
-              disabled={loading || (!effectiveParcelId && !effectiveMunicipalityCode)}
+              disabled={loading || reading.kind === 'failed' || (!effectiveParcelId && !effectiveMunicipalityCode)}
               className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />

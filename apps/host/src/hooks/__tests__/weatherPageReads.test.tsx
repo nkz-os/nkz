@@ -45,6 +45,22 @@ describe('the reads of a page', () => {
     expect(broken).toHaveBeenCalledTimes(2);
   });
 
+  it('asks again for nothing, by retry or refresh, before the wait the service asked for has passed', async () => {
+    vi.useFakeTimers();
+    try {
+      const reads = createWeatherPageReads();
+      const down = vi.fn().mockImplementation(() => Promise.resolve({ state: 'failed', retryAfter: 30, at: Date.now() }));
+      await reads.once('weather:x', down);
+      vi.advanceTimersByTime(29_000);
+      reads.retry(); await reads.once('weather:x', down);
+      reads.refresh(); await reads.once('weather:x', down);
+      expect(down).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1_000);
+      reads.retry(); await reads.once('weather:x', down);
+      expect(down).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('asks the weather again on refresh, and keeps the lists', async () => {
     const reads = createWeatherPageReads();
     const weather = vi.fn().mockImplementation(() => Promise.resolve({ state: 'data' }));

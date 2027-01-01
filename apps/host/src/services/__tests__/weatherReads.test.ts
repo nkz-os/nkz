@@ -28,7 +28,7 @@ describe('what a weather read says happened', () => {
 
   it('reads the wait from the body of a 503 and never from a header', async () => {
     get.mockImplementation(() => Promise.reject(Object.assign(httpError(503, { error: 'x', retry_after: 45 }), { headers: { 'retry-after': '5' } })));
-    expect(await readLatestObservations(place)).toEqual({ state: 'failed', retryAfter: 45 });
+    expect(await readLatestObservations(place)).toMatchObject({ state: 'failed', retryAfter: 45 });
   });
 
   it.each([
@@ -41,12 +41,12 @@ describe('what a weather read says happened', () => {
     ['a wait that is not positive', httpError(503, { retry_after: 0 })],
   ])('treats %s as a failure with the default wait', async (_name, error) => {
     get.mockImplementation(() => Promise.reject(error));
-    expect(await readLatestObservations(place)).toEqual({ state: 'failed', retryAfter: DEFAULT_RETRY_AFTER_S });
+    expect(await readLatestObservations(place)).toMatchObject({ state: 'failed', retryAfter: DEFAULT_RETRY_AFTER_S });
   });
 
   it('caps a wait that would leave the button dead for too long', async () => {
     get.mockImplementation(() => Promise.reject(httpError(503, { retry_after: 86_400 })));
-    expect(await readLatestObservations(place)).toEqual({ state: 'failed', retryAfter: 300 });
+    expect(await readLatestObservations(place)).toMatchObject({ state: 'failed', retryAfter: 300 });
   });
 
   it.each([401, 403])('does not call a %i a failure of the weather', async (status) => {
