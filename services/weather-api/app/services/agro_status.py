@@ -460,13 +460,15 @@ def calculate_agro_status(
             if recent and value is not None:
                 fused[field] = value
                 fused["sources"][field] = "SENSOR_REAL"
-        fused["source_confidence"] = "SENSOR_REAL"
-        fused["sensor"] = {
-            "external_id": sensor_data["external_id"],
-            "name": sensor_data["name"],
-            "distance_m": sensor_data["distance_m"],
-            "last_observation": sensor_data["observed_at"],
-        }
+        # A sensor nearby is not the source of a status that took nothing from it.
+        if "SENSOR_REAL" in fused["sources"].values():
+            fused["source_confidence"] = "SENSOR_REAL"
+            fused["sensor"] = {
+                "external_id": sensor_data["external_id"],
+                "name": sensor_data["name"],
+                "distance_m": sensor_data["distance_m"],
+                "last_observation": sensor_data["observed_at"],
+            }
 
     for field, limits in _POSSIBLE.items():
         fused[field] = _number(fused[field], *limits)
