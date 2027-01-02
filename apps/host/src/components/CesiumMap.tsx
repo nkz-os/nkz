@@ -14,6 +14,7 @@ import {
 import { Robot, Sensor, Parcel, AgriculturalMachine, LivestockAnimal, WeatherStation, AgriCrop, AgriBuilding, Device } from '@/types';
 import { FieldPhotoRecord } from '@/utils/fieldPhotos';
 import { useViewerOptional } from '@/context/ViewerContext';
+import { MENU_BY_TOUCH_QUERY, useScreenMatches } from '@/context/viewerPanels';
 import { SlotRenderer } from '@/components/SlotRenderer';
 import { CesiumStampRenderer } from '@/components/CesiumStampRenderer';
 import { useTerrainProvider } from '@/hooks/cesium/useTerrainProvider';
@@ -324,6 +325,8 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
   const esriLayerRef = useRef<any>(null);
   const cesiumLayerRef = useRef<any>(null);
   const baseLayerRef = useRef(baseLayer); // ref to avoid stale closures in async .then() callbacks
+  // By touch these buttons show after any tap on the map: below the map's own home and 3D ones.
+  const byTouch = useScreenMatches(MENU_BY_TOUCH_QUERY);
   const viewerContext = useViewerOptional();
   const setCesiumViewer = viewerContext?.setCesiumViewer;
   const setIsViewerReadyCtx = viewerContext?.setIsViewerReady;
@@ -1940,7 +1943,7 @@ export const CesiumMap = React.memo<CesiumMapProps>(({
 
       {/* Controls */}
       {showControls && isViewerReady && (
-        <div className="absolute top-4 right-4 flex flex-col gap-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+        <div className={`absolute ${byTouch ? 'top-14' : 'top-4'} right-4 flex flex-col gap-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-300`}>
           {/* Fullscreen Toggle */}
           <Button
             onClick={toggleFullscreen}

@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 export const NARROW_SCREEN_QUERY = '(max-width: 639px)';
 /** Narrower than two open panels plus the strip each leaves free: only one side stays open. */
 export const ONE_PANEL_QUERY = '(max-width: 831px)';
+/** Phone-sized, or no mouse to hover with: the viewer menu opens and closes by touch. */
+export const MENU_BY_TOUCH_QUERY = '(max-width: 639px), (hover: none)';
 
 export interface PanelsOpen {
     left: boolean;

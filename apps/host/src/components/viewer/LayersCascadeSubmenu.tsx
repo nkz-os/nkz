@@ -59,7 +59,8 @@ const CollapsibleGroup: React.FC<CollapsibleGroupProps> = ({
 
 export interface LayersCascadeSubmenuProps {
   isOpen: boolean
-  side: SubmenuSide
+  /** `inline`: below its button, inside the menu, where there is no room beside it. */
+  side: SubmenuSide | 'inline'
   onMouseEnter: () => void
   onMouseLeave: () => void
 }
@@ -71,25 +72,30 @@ export const LayersCascadeSubmenu: React.FC<LayersCascadeSubmenuProps> = ({
   onMouseLeave,
 }) => {
   const { t } = useI18n()
-  const positionClass =
-    side === 'right' ? 'left-full top-0 ml-1' : 'right-full top-0 mr-1'
+  const placeClass = side === 'inline'
+    ? 'mx-2'
+    : `absolute ${side === 'right' ? 'left-full top-0 ml-1' : 'right-full top-0 mr-1'} min-w-[280px] max-w-[340px] max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl ${surfaceBase}`
 
+  if (side === 'inline' && !isOpen) return null
   return (
     <div
       role="region"
       aria-label={t('viewer.layersTitle')}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`absolute ${positionClass} min-w-[280px] max-w-[340px] max-h-[calc(100vh-6rem)] overflow-y-auto rounded-xl ${surfaceBase} transition-opacity duration-200 ${
+      className={`${placeClass} transition-opacity duration-200 ${
         isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
       {!isOpen ? null : (
         <>
-          <div className="px-3 py-2 border-b border-nkz-border flex items-center gap-2 text-nkz-text-muted">
-            <Layers className="w-4 h-4" />
-            <span className="text-sm font-medium">{t('viewer.layersTitle')}</span>
-          </div>
+          {/* Inline, its button just above already says so. */}
+          {side !== 'inline' && (
+            <div className="px-3 py-2 border-b border-nkz-border flex items-center gap-2 text-nkz-text-muted">
+              <Layers className="w-4 h-4" />
+              <span className="text-sm font-medium">{t('viewer.layersTitle')}</span>
+            </div>
+          )}
 
           <CollapsibleGroup
             storageKey="nkz.viewer.layersSubmenu.core.open"
