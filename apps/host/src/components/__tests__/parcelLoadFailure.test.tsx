@@ -14,6 +14,7 @@ const mockGetParcels = vi.fn();
 const mockGet = vi.fn();
 const mockGetParcelWeather = vi.fn();
 
+vi.mock('@/components/weather/useMissingModules', () => ({ useMissingModules: () => ({}) }));
 vi.mock('@/services/api', () => ({
   default: {
     get: (...args: unknown[]) => mockGet(...args),

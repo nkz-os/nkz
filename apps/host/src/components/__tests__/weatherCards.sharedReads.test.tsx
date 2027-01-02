@@ -13,6 +13,7 @@ const get = vi.hoisted(() => vi.fn());
 const listParcels = vi.hoisted(() => vi.fn());
 const agroStatus = vi.hoisted(() => vi.fn());
 
+vi.mock('@/components/weather/useMissingModules', () => ({ useMissingModules: () => ({}) }));
 vi.mock('@/services/api', () => ({
   default: {
     get: (...args: unknown[]) => get(...args),
@@ -478,7 +479,8 @@ describe('the lights of the agronomic panel', () => {
 
   it('say there is no data yet when there is none', async () => {
     await withParcel({ weather_status: 'no_data', closed_days_status: 'no_data', semaphores: unknown, metrics: null });
-    expect(screen.getAllByText(`${C}no_data_yet`)).toHaveLength(3);
+    expect(screen.getAllByText(`${C}no_data_yet`)).toHaveLength(2);
+    expect(screen.getByText(`${C}incomplete_days`)).toBeTruthy();
     expect(screen.queryByText('retry')).toBeNull();
   });
 

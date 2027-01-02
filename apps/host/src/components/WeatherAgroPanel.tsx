@@ -30,6 +30,7 @@ import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 import { decimalText } from '@/utils/format';
 import { figureName, isComputedSource } from '@/utils/weatherNames';
 import { agroLight, failureTextKey, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
+import { useMissingModules } from '@/components/weather/useMissingModules';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -332,8 +333,9 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
 
   // Only the service judges, and only for a parcel: see `agroLight`.
   const hasParcel = Boolean(effectiveParcelId);
+  const missingModules = useMissingModules();
   const lightOf = (name: 'spraying' | 'workability' | 'irrigation') => {
-    const { color, textKey } = agroLight(name, agro, hasParcel);
+    const { color, textKey } = agroLight(name, agro, hasParcel, missingModules);
     return { color, message: t(textKey) };
   };
   const spraying = lightOf('spraying');

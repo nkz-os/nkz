@@ -859,7 +859,7 @@
         "calculating": "Calculating…",
         "needs_parcel": "A parcel is needed to calculate this",
         "weather_not_read": "Not calculated: the weather could not be read",
-        "no_data_yet": "No data yet",
+        "no_data_yet": "No weather data for this parcel yet. It is collected about every 2 hours.",
         "not_calculated": "Not calculated: data missing",
         "no_wind": "Not calculated: wind missing",
         "old_reading": "Not calculated: the weather reading is old",
@@ -872,9 +872,16 @@
         "soil_not_read": "Not calculated: the soil data could not be read",
         "rain_forecast": "Rain is expected today",
         "no_temperature_humidity": "Not calculated: temperature or humidity missing",
-        "incomplete_days": "Not calculated: rain or ET₀ missing for some day",
+        "incomplete_days": "Days of data missing: it takes three in a row of rain and evaporation. One is added every morning.",
         "no_soil_moisture": "Not calculated: soil moisture missing",
-        "no_soil_limits": "Not calculated: soil data of the parcel missing"
+        "no_soil_limits": "Soil data of the parcel missing. The Soil module calculates it.",
+        "no_soil_module": "This needs the Soil module, which is not active.",
+        "gusts": "Gusts of {{kmh}} km/h",
+        "inversion_risk": "Possible thermal inversion",
+        "air_too_dry": "Air too dry",
+        "rained": "It has rained or is raining",
+        "rain_risk": "It may rain",
+        "crop_sensitive": "The crop is at a sensitive stage"
       }
     },
     "change_parcel": "Change parcel",

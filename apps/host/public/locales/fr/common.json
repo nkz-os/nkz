@@ -913,7 +913,7 @@
         "calculating": "Calcul en cours…",
         "needs_parcel": "Il faut une parcelle pour le calculer",
         "weather_not_read": "Non calculé : la météo n'a pas pu être lue",
-        "no_data_yet": "Pas encore de données",
+        "no_data_yet": "Pas encore de données météo pour cette parcelle. Elles sont relevées toutes les 2 heures environ.",
         "not_calculated": "Non calculé : données manquantes",
         "no_wind": "Non calculé : vent manquant",
         "old_reading": "Non calculé : la donnée météo est ancienne",
@@ -926,9 +926,16 @@
         "soil_not_read": "Non calculé : la donnée du sol n'a pas pu être lue",
         "rain_forecast": "De la pluie est prévue aujourd'hui",
         "no_temperature_humidity": "Non calculé : température ou humidité manquante",
-        "incomplete_days": "Non calculé : pluie ou ET₀ manquante pour un des jours",
+        "incomplete_days": "Il manque des jours de données : il en faut trois de suite de pluie et d'évaporation. Un jour s'ajoute chaque matin.",
         "no_soil_moisture": "Non calculé : humidité du sol manquante",
-        "no_soil_limits": "Non calculé : données du sol de la parcelle manquantes"
+        "no_soil_limits": "Les données du sol de la parcelle manquent. Le module Sol les calcule.",
+        "no_soil_module": "Ce calcul a besoin du module Sol, qui n'est pas activé.",
+        "gusts": "Rafales de {{kmh}} km/h",
+        "inversion_risk": "Inversion thermique possible",
+        "air_too_dry": "Air trop sec",
+        "rained": "Il a plu ou il pleut",
+        "rain_risk": "Il peut pleuvoir",
+        "crop_sensitive": "La culture est à un stade sensible"
       }
     },
     "change_parcel": "Changer de parcelle",
