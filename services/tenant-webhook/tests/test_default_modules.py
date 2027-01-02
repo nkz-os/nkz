@@ -82,9 +82,9 @@ class TestTheCall:
             webhook_module._install_default_modules_async("acme").join(5)
         return post, slept
 
-    def _answer(self, status):
+    def _answer(self, status, state="installed"):
         response = MagicMock(status_code=status)
-        response.json.return_value = {"modules": {"weather": "installed"}}
+        response.json.return_value = {"modules": {"weather": state}}
         return response
 
     def test_one_answer_is_enough(self, webhook_module):
@@ -97,7 +97,7 @@ class TestTheCall:
     def test_waits_for_a_service_that_restarts(self, webhook_module, caplog):
         caplog.set_level(logging.ERROR)
         post, slept = self._run(webhook_module, [ConnectionError(), self._answer(503), self._answer(200)])
-        assert post.call_count == 3 and slept == [0, 5, 20]
+        assert post.call_count == 3 and slept == [0, 10, 50]
         assert "DEFAULT_MODULES_NOT_INSTALLED" not in caplog.text
 
     def test_giving_up_leaves_a_text_to_count(self, webhook_module, caplog):
@@ -105,6 +105,13 @@ class TestTheCall:
         post, _ = self._run(webhook_module, [self._answer(503)] * 3)
         assert post.call_count == 3
         assert caplog.text.count("DEFAULT_MODULES_NOT_INSTALLED tenant=acme last=HTTP 503") == 1
+
+    @pytest.mark.parametrize("state, logged", [("installed", 0), ("already", 0), ("skipped", 1)])
+    def test_a_module_that_was_skipped_is_counted_and_not_asked_again(self, webhook_module, caplog, state, logged):
+        caplog.set_level(logging.ERROR)
+        post, _ = self._run(webhook_module, [self._answer(200, state)])
+        assert post.call_count == 1
+        assert caplog.text.count("DEFAULT_MODULES_NOT_INSTALLED tenant=acme last=skipped") == logged
 
     def test_without_a_thread_the_signup_goes_on(self, webhook_module, caplog):
         with patch.object(webhook_module.threading, "Thread") as thread:

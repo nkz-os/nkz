@@ -17,12 +17,14 @@ class FakeDb:
         self.module = module
         self.tenant_level = tenant_level
         self.tenant_exists = tenant_exists
+        self.contexts = []
         self.installed = dict(installed or {})
         self.installed_by = {}
         self.log = []
 
     @contextmanager
     def connect(self, tenant_id):
+        self.contexts.append(tenant_id)
         conn = MagicMock()
         conn.cursor.return_value = FakeCursor(self)
         conn.commit.side_effect = lambda: self.log.append("commit")
@@ -38,6 +40,8 @@ class FakeCursor:
         if "FROM marketplace_modules" in sql:
             self.row = db.module
         elif "FROM tenants" in sql:
+            db.tenant_sql = sql
+            assert params == (db.contexts[-1],)
             self.row = {"plan_level": db.tenant_level} if db.tenant_exists else None
         elif sql.startswith("SELECT id, is_enabled FROM tenant_installed_modules"):
             self.row = {"id": 1, "is_enabled": db.installed[params]} if params in db.installed else None
@@ -196,6 +200,7 @@ def test_a_new_account_gets_them_and_the_module_is_told_once(client, wire):  # n
     assert defaults(client) == (200, {"tenant_id": "acme", "modules": {"weather": "already"}})
     assert db.installed == {NEW: True}
     assert db.installed_by == {NEW: "system:default-modules"}
+    assert db.contexts == ["acme", "acme"]
     kinds = [e if e == "commit" else e[0] for e in db.log]
     assert kinds == ["commit", "audit", "notify", "commit"]
     assert db.log[2][1] == {"module_id": "weather", "tenant_id": "acme", "enabled": True, "user_email": None}
@@ -224,6 +229,7 @@ def test_a_module_that_is_not_available_is_skipped(client, wire, row):  # noqa: 
 def test_no_tenant_no_row(client, wire):  # noqa: F811
     db = wire(FakeDb(module(), tenant_exists=False))
     assert defaults(client)[0] == 404
+    assert "deleted_at IS NULL" in db.tenant_sql
     assert defaults(client, tenant="Not_Canonical")[0] == 400
     assert db.installed == {} and db.log == []
 

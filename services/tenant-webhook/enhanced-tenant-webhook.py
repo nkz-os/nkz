@@ -467,8 +467,8 @@ def _email_post(path: str, payload: dict, timeout: int = 10):
     )
 
 
-# Seconds before each attempt: entity-manager may be restarting.
-DEFAULT_MODULES_DELAYS = (0, 5, 20)
+# Seconds before each attempt: a restart of entity-manager fits in them.
+DEFAULT_MODULES_DELAYS = (0, 10, 50)
 
 
 def _install_default_modules_async(tenant_id: str) -> threading.Thread | None:
@@ -491,7 +491,11 @@ def _install_default_modules_async(tenant_id: str) -> threading.Thread | None:
                     timeout=30,
                 )
                 if response.status_code == 200:
-                    logger.info(f"Default modules for {tenant_id}: {response.json().get('modules')}")
+                    states = response.json()["modules"]
+                    logger.info(f"Default modules for {tenant_id}: {states}")
+                    # Not available or beyond the plan: asking again changes nothing.
+                    if "skipped" in states.values():
+                        logger.error(f"DEFAULT_MODULES_NOT_INSTALLED tenant={tenant_id} last=skipped")
                     return
                 reason = f"HTTP {response.status_code}"
             except Exception as e:
