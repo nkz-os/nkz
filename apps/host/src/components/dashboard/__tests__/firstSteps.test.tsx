@@ -7,11 +7,14 @@ import { firstSteps, firstStepsHidden, hideFirstSteps, type FirstStepsInput } fr
 import { FirstStepsCard } from '../FirstStepsCard';
 import { ParcelsOverviewCard } from '../ParcelsOverviewCard';
 
+vi.mock('@/components/modules/ActivateModuleHere', () => ({
+  ActivateModuleHere: ({ moduleId }: { moduleId: string }) => <div data-testid="activate">{moduleId}</div>,
+}));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 const answered = (count: number) => ({ loaded: true, failed: false, count });
 const newAccount: FirstStepsInput = {
-  isLoading: false, parcels: answered(0), sensors: answered(0), weather: 'empty', hidden: false,
+  isLoading: false, parcels: answered(0), sensors: answered(0), weather: 'empty', weatherModule: 'installed', hidden: false,
 };
 const statuses = (input: FirstStepsInput) => firstSteps(input)?.steps.map((step) => `${step.id}:${step.status}`);
 
@@ -44,6 +47,18 @@ describe('firstSteps', () => {
     expect(firstSteps(input)?.weatherHasNoData).toBe(false);
   });
 
+  it('without the weather module the step is never done, and holds nothing back', () => {
+    for (const weatherModule of ['missing', 'unavailable'] as const) {
+      for (const weather of ['loading', 'ready', 'empty', 'failed'] as const) {
+        const input = { ...newAccount, parcels: answered(1), weather, weatherModule };
+        expect(statuses(input)).toEqual(['parcel:done', 'weather:pending', 'sensor:active']);
+        expect(firstSteps(input)).toMatchObject({ done: 1, weatherNeedsModule: true, weatherHasNoData: false });
+      }
+    }
+    expect(firstSteps({ ...newAccount, weatherModule: 'missing' })?.weatherNeedsModule).toBe(false);
+    expect(firstSteps({ ...newAccount, parcels: answered(1) })?.weatherNeedsModule).toBe(false);
+  });
+
   it('weather is never done without a parcel', () => {
     expect(statuses({ ...newAccount, weather: 'ready' })).toEqual(['parcel:active', 'weather:pending', 'sensor:pending']);
   });
@@ -56,6 +71,7 @@ describe('firstSteps', () => {
 
   it('shows nothing while loading, before an answer, after a failed read or once hidden', () => {
     expect(firstSteps({ ...newAccount, isLoading: true })).toBeNull();
+    expect(firstSteps({ ...newAccount, weatherModule: 'loading' })).toBeNull();
     expect(firstSteps({ ...newAccount, parcels: { loaded: false, failed: false, count: 0 } })).toBeNull();
     expect(firstSteps({ ...newAccount, parcels: { loaded: true, failed: true, count: 0 } })).toBeNull();
     expect(firstSteps({ ...newAccount, sensors: { loaded: false, failed: false, count: 0 } })).toBeNull();
@@ -121,6 +137,19 @@ describe('FirstStepsCard', () => {
     const on = show(sensorNext, { canConnectSensor: true, canInviteTeam: true });
     fireEvent.click(screen.getByRole('button', { name: 'dashboard.first_steps.team.action' }));
     expect(on.onInviteTeam).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers to activate the weather in its step, next to the sensor one, and only then', () => {
+    show({ ...sensorNext, weatherModule: 'missing' }, { canConnectSensor: true, canInviteTeam: false });
+    expect(screen.getByTestId('activate').closest('li')?.dataset.step).toBe('weather');
+    expect(names()).toEqual(['dashboard.first_steps.hide', 'dashboard.first_steps.sensor.action']);
+  });
+
+  it('with the module active the step leads to the weather page', () => {
+    const on = show(sensorNext, { canConnectSensor: true, canInviteTeam: false });
+    expect(screen.queryByTestId('activate')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'dashboard.first_steps.weather.action' }));
+    expect(on.onSeeWeather).toHaveBeenCalledTimes(1);
   });
 
   it('says when there is no weather data yet, and hides on request', () => {

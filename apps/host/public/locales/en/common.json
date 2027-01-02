@@ -1,4 +1,18 @@
 {
+  "activate_module": {
+    "unavailable": "Not available right now.",
+    "activating": "Activating…",
+    "failed": "It could not be activated.",
+    "other_plan": "Your organisation's plan does not include this module.",
+    "weather": {
+      "name": "Weather",
+      "title": "Weather is not active in your organisation",
+      "intro": "Activate it to see the forecast and the conditions on your parcels.",
+      "action": "Activate weather",
+      "ask_admin": "Ask whoever administers your organisation to activate weather.",
+      "done": "Weather is active. The data for your parcels will arrive gradually."
+    }
+  },
   "version_check": {
     "new_version": "A new version is available. Reload the page to update."
   },

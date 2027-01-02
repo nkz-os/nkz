@@ -1,4 +1,18 @@
 {
+  "activate_module": {
+    "unavailable": "No disponible ahora mismo.",
+    "activating": "Activando…",
+    "failed": "No se ha podido activar.",
+    "other_plan": "El plan de tu organización no incluye este módulo.",
+    "weather": {
+      "name": "El tiempo",
+      "title": "El tiempo no está activado en tu organización",
+      "intro": "Actívalo para ver la previsión y las condiciones de tus parcelas.",
+      "action": "Activar el tiempo",
+      "ask_admin": "Pide a quien administra tu organización que active el tiempo.",
+      "done": "El tiempo está activado. Los datos de tus parcelas irán llegando."
+    }
+  },
   "version_check": {
     "new_version": "Hay una versión nueva. Recarga la página para actualizar."
   },

@@ -25,6 +25,9 @@ import { FirstStepsCard } from '@/components/dashboard/FirstStepsCard';
 import { firstSteps, firstStepsHidden, hideFirstSteps } from '@/components/dashboard/firstSteps';
 import { useDashboardData, type DashboardCall } from '@/hooks/dashboard/useDashboardData';
 import { LoadFailedCard, RefreshFailedNote } from '@/components/dashboard/LoadFailedCard';
+import { useModuleStatus } from '@/hooks/useModuleStatus';
+import { ActivateModuleHere } from '@/components/modules/ActivateModuleHere';
+import { WEATHER_MODULE_ID, WEATHER_PATH, useWeatherActivationTexts } from '@/components/modules/WeatherNotActive';
 import { getExpirationAlert } from '@/utils/keycloakHelpers';
 import {
   Bot,
@@ -101,11 +104,14 @@ export const DashboardImproved: React.FC = () => {
     down('robots') || down('sensors') || down('parcels') ||
     down('machines') || down('livestock') || down('weatherStations');
 
+  const weatherModule = useModuleStatus(WEATHER_MODULE_ID);
+  const weatherTexts = useWeatherActivationTexts();
   const startingSteps = firstSteps({
     isLoading,
     parcels: { loaded: loaded.parcels, failed: failed.parcels, count: parcels.length },
     sensors: { loaded: loaded.sensors, failed: failed.sensors, count: sensors.length },
     weather: currentWeather.state,
+    weatherModule,
     hidden: stepsHidden,
   });
 
@@ -149,7 +155,7 @@ export const DashboardImproved: React.FC = () => {
             canConnectSensor={canManageDevices}
             canInviteTeam={canManageUsers}
             onCreateParcel={createParcel}
-            onSeeWeather={() => navigate('/weather')}
+            onSeeWeather={() => navigate(WEATHER_PATH)}
             onConnectSensor={() => navigate('/sensors')}
             onInviteTeam={() => navigate('/settings')}
             onHide={hideSteps}
@@ -247,6 +253,14 @@ export const DashboardImproved: React.FC = () => {
           <div className="lg:col-span-3 flex flex-col gap-6">
             <WeatherPageScope>
               <WeatherWidget onCurrentChange={setCurrentWeather} reloadSignal={weatherReload} />
+              {/* The first steps, while on screen, already offer it */}
+              {weatherModule === 'missing' && !isLoading && !startingSteps && (
+                <ActivateModuleHere
+                  moduleId={WEATHER_MODULE_ID}
+                  texts={{ ...weatherTexts, intro: `${t('activate_module.weather.title')}. ${weatherTexts.intro}` }}
+                  className="rounded-2xl border border-nkz-border bg-nkz-surface p-4"
+                />
+              )}
               <WeatherAgroPanel />
             </WeatherPageScope>
           </div>

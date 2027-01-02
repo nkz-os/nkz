@@ -1,4 +1,18 @@
 {
+  "activate_module": {
+    "unavailable": "Ez dago erabilgarri une honetan.",
+    "activating": "Aktibatzen…",
+    "failed": "Ezin izan da aktibatu.",
+    "other_plan": "Zure erakundearen planak ez du modulu hau barne hartzen.",
+    "weather": {
+      "name": "Eguraldia",
+      "title": "Eguraldia ez dago aktibatuta zure erakundean",
+      "intro": "Aktibatu iragarpena eta zure lursailetako baldintzak ikusteko.",
+      "action": "Aktibatu eguraldia",
+      "ask_admin": "Eskatu zure erakundea administratzen duenari eguraldia aktibatzeko.",
+      "done": "Eguraldia aktibatuta dago. Zure lursailetako datuak pixkanaka iritsiko dira."
+    }
+  },
   "version_check": {
     "new_version": "Bertsio berri bat dago. Kargatu berriro orria eguneratzeko."
   },

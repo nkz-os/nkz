@@ -1,3 +1,5 @@
+import type { ModuleStatus } from '@/hooks/useModuleStatus';
+
 /**
  * The three first steps of a new account, read from data the dashboard already has:
  * a parcel, the weather of that parcel and a sensor. Nothing here asks the server.
@@ -11,6 +13,8 @@ export interface FirstStepsInput {
   parcels: { loaded: boolean; failed: boolean; count: number };
   sensors: { loaded: boolean; failed: boolean; count: number };
   weather: WeatherState;
+  /** The weather page belongs to a module the organisation may not have active. */
+  weatherModule: ModuleStatus;
   hidden: boolean;
 }
 
@@ -24,6 +28,8 @@ export interface FirstSteps {
   done: number;
   /** The parcel exists but nobody has weather data for its area yet. */
   weatherHasNoData: boolean;
+  /** There is a parcel but the weather page cannot be opened: the step offers to activate it. */
+  weatherNeedsModule: boolean;
 }
 
 /**
@@ -33,16 +39,16 @@ export interface FirstSteps {
  */
 export function firstSteps(input: FirstStepsInput): FirstSteps | null {
   const { parcels, sensors } = input;
-  if (input.hidden || input.isLoading) return null;
+  if (input.hidden || input.isLoading || input.weatherModule === 'loading') return null;
   if (!parcels.loaded || parcels.failed || !sensors.loaded || sensors.failed) return null;
 
   const parcelDone = parcels.count > 0;
   const sensorDone = sensors.count > 0;
   if (parcelDone && sensorDone) return null;
 
-  const weatherDone = parcelDone && input.weather === 'ready';
-  // No data yet or a failed read are not the user's to fix: they never hold the next step back.
-  const weatherCanWait = input.weather === 'empty' || input.weather === 'failed';
+  const weatherDone = parcelDone && input.weather === 'ready' && input.weatherModule === 'installed';
+  // No data yet, a failed read or a module only an administrator activates: none holds the next step back.
+  const weatherCanWait = input.weather === 'empty' || input.weather === 'failed' || input.weatherModule !== 'installed';
 
   let active: FirstStepId | null = null;
   if (!parcelDone) active = 'parcel';
@@ -60,7 +66,8 @@ export function firstSteps(input: FirstStepsInput): FirstSteps | null {
   return {
     steps,
     done: steps.filter((step) => step.status === 'done').length,
-    weatherHasNoData: parcelDone && input.weather === 'empty',
+    weatherHasNoData: parcelDone && input.weather === 'empty' && input.weatherModule === 'installed',
+    weatherNeedsModule: parcelDone && input.weatherModule !== 'installed',
   };
 }
 

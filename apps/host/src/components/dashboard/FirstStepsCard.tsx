@@ -2,6 +2,8 @@ import React from 'react';
 import { Check, X } from 'lucide-react';
 import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
+import { ActivateModuleHere } from '@/components/modules/ActivateModuleHere';
+import { WEATHER_MODULE_ID, useWeatherActivationTexts } from '@/components/modules/WeatherNotActive';
 import type { FirstStep, FirstSteps } from './firstSteps';
 
 interface FirstStepsCardProps {
@@ -28,6 +30,7 @@ export const FirstStepsCard: React.FC<FirstStepsCardProps> = ({
   onCreateParcel, onSeeWeather, onConnectSensor, onInviteTeam, onHide,
 }) => {
   const { t } = useI18n();
+  const weatherTexts = useWeatherActivationTexts();
 
   const actions = (step: FirstStep): React.ReactNode => {
     if (step.id === 'parcel' && step.status === 'active') {
@@ -119,6 +122,9 @@ export const FirstStepsCard: React.FC<FirstStepsCardProps> = ({
                     {done && <span className="ml-2 font-normal text-nkz-text-secondary">{t('dashboard.first_steps.done')}</span>}
                   </p>
                   {stepNote && <p className="mt-1 text-sm text-nkz-text-secondary">{stepNote}</p>}
+                  {step.id === 'weather' && steps.weatherNeedsModule && (
+                    <ActivateModuleHere moduleId={WEATHER_MODULE_ID} texts={weatherTexts} className="mt-1" />
+                  )}
                 </div>
               </div>
               {stepActions && <div className="flex flex-wrap gap-2">{stepActions}</div>}

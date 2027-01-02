@@ -9,9 +9,11 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { DashboardImproved as Dashboard } from '../DashboardImproved';
 import type { DashboardCall, DashboardData } from '@/hooks/dashboard/useDashboardData';
 
-const hook = vi.hoisted(() => ({ data: null as unknown }));
+const hook = vi.hoisted(() => ({ data: null as unknown, weatherModule: 'installed' }));
 const retryFailed = vi.fn(() => Promise.resolve());
 
+vi.mock('@/hooks/useModuleStatus', () => ({ useModuleStatus: () => hook.weatherModule }));
+vi.mock('@/components/modules/ActivateModuleHere', () => ({ ActivateModuleHere: () => <div data-testid="activate" /> }));
 vi.mock('@/hooks/dashboard/useDashboardData', () => ({ useDashboardData: () => hook.data }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/context/KeycloakAuthContext', () => ({
@@ -52,7 +54,7 @@ const CARDS: [DashboardCall, string, string][] = [
   ['weatherStations', 'dashboard.weather.title', 'dashboard.weather.no_stations'],
 ];
 
-beforeEach(() => retryFailed.mockClear());
+beforeEach(() => { retryFailed.mockClear(); hook.weatherModule = 'installed'; window.localStorage.clear(); });
 
 describe('Dashboard cards on a failed request', () => {
   it.each(CARDS)('%s: shows the failure with retry instead of the empty state', (call, title, empty) => {
@@ -148,5 +150,39 @@ describe('Dashboard cards on a failed request', () => {
 
     expect(figure('dashboard.registered_parcels')).toBe('0');
     expect(figure('dashboard.registered_entities')).toBe('0');
+  });
+});
+
+describe('Weather module not active', () => {
+  const settled = { parcels: true, sensors: true };
+  const started = () => ({ ...data({}, settled), parcels: [{ id: 'p1' }] as never, sensors: [{ id: 's1' }] as never });
+  const offers = () => screen.queryAllByTestId('activate').map((el) => el.closest('li')?.dataset.step ?? 'card');
+
+  it('an account past its first steps finds the way to activate it by the weather card', () => {
+    hook.weatherModule = 'missing';
+    hook.data = started();
+    render(<Dashboard />);
+    expect(offers()).toEqual(['card']);
+  });
+
+  it('with the first steps on screen it is offered only there', () => {
+    hook.weatherModule = 'missing';
+    hook.data = { ...started(), sensors: [] };
+    render(<Dashboard />);
+    expect(offers()).toEqual(['weather']);
+  });
+
+  it.each(['installed', 'loading', 'unavailable'])('by the card, never when it is %s', (status) => {
+    hook.weatherModule = status;
+    hook.data = started();
+    render(<Dashboard />);
+    expect(offers()).toEqual([]);
+  });
+
+  it('not while the dashboard loads', () => {
+    hook.weatherModule = 'missing';
+    hook.data = { ...started(), isLoading: true };
+    render(<Dashboard />);
+    expect(offers()).toEqual([]);
   });
 });
