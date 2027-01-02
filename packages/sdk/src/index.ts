@@ -63,6 +63,7 @@ export type {
   SlotWidgetDefinition,
   ModuleViewerSlots,
   TimelineTrackProps,
+  ParcelOutlineSlotProps,
   NKZModuleRegistration,
   ModuleApiContract,
   ModuleCompatibilityResult,

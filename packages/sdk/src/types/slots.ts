@@ -15,7 +15,8 @@ export type SlotType =
   | 'layer-toggle'      // Layer manager toggles
   | 'dashboard-widget'  // Dashboard: module-contributed cards
   | 'admin-tab'         // Admin Control Center: module-contributed tabs
-  | 'timeline-track';   // Bottom timeline: one row per module, on the host axis
+  | 'timeline-track'    // Bottom timeline: one row per module, on the host axis
+  | 'parcel-outline';   // New parcel: a module offers its own way to get the outline
 
 /** Definition of a widget rendered in a slot */
 export interface SlotWidgetDefinition {
@@ -62,6 +63,7 @@ export interface ModuleViewerSlots {
   'dashboard-widget'?: SlotWidgetDefinition[];
   'admin-tab'?: SlotWidgetDefinition[];
   'timeline-track'?: SlotWidgetDefinition[];
+  'parcel-outline'?: SlotWidgetDefinition[];
   /** Optional React Context provider wrapping all widgets from this module together */
   moduleProvider?: React.ComponentType<{ children: React.ReactNode }>;
 }
@@ -83,4 +85,26 @@ export interface TimelineTrackProps {
   onCursorChange: (ms: number) => void;
   /** Start of the forecast zone (today), when inside the range. */
   forecastFrom?: number;
+}
+
+/**
+ * Props the host passes to every `parcel-outline` widget: the outline step of a
+ * new parcel, on the main map, while it has no outline yet.
+ *
+ * The module creates the parcel itself and only reports it: no geometry crosses
+ * this contract. While `onPicking(true)` holds, the map belongs to the module and
+ * the wizard may be hidden, so the widget draws its bar and its confirmation in a
+ * portal of its own.
+ */
+export interface ParcelOutlineSlotProps {
+  /** Name already typed by the person, if any. Read only. */
+  suggestedName?: string;
+  /** The parcel exists on the server: the host closes the wizard, reads again and selects it. Call it once. */
+  onCreated: (parcel: { id: string; name: string }) => void;
+  /** Go to drawing by hand. The host says why, except for `user`. */
+  onDrawInstead: (reason: 'user' | 'outside' | 'unavailable') => void;
+  /** True while the module needs the map to itself; false when it is done. */
+  onPicking: (active: boolean) => void;
+  /** Version of this contract. */
+  contract: 1;
 }
