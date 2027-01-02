@@ -93,8 +93,9 @@ export interface TimelineTrackProps {
  *
  * The module creates the parcel itself and only reports it: no geometry crosses
  * this contract. While `onPicking(true)` holds, the map belongs to the module and
- * the wizard may be hidden, so the widget draws its bar and its confirmation in a
- * portal of its own.
+ * the wizard may be hidden, so the widget draws its confirmation in a portal of its
+ * own, at the bottom: the host keeps a bar at the top with a way to cancel. When the
+ * person cancels there, the widget is mounted again from the start.
  */
 export interface ParcelOutlineSlotProps {
   /** Name already typed by the person, if any. Read only. */

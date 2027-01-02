@@ -1,7 +1,7 @@
 /** The outline step of a parcel: touching it on the map first, drawing always at hand. */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import type { ParcelOutlineSlotProps } from '@nekazari/sdk';
 
 const MODULE = 'catastro-spain';
@@ -13,6 +13,8 @@ const world = vi.hoisted(() => ({
   mapMode: 'VIEW',
   formData: {} as Record<string, unknown>,
   slot: null as Record<string, unknown> | null,
+  fail: null as (() => void) | null,
+  mounts: 0,
   refresh: vi.fn(async () => {}), startDrawing: vi.fn(), startModulePick: vi.fn(), resetMapMode: vi.fn(),
   info: vi.fn(), success: vi.fn(), post: vi.fn(async () => ({})),
 }));
@@ -46,7 +48,12 @@ vi.mock('@/context/ViewerContext', () => {
 vi.mock('@/services/api', () => ({ default: { post: world.post } }));
 vi.mock('@/utils/logger', () => ({ logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('@/components/SlotRenderer', () => ({
-  SlotRenderer: (p: { additionalProps: Record<string, unknown> }) => { world.slot = p.additionalProps; return <div>module widget</div>; },
+  SlotRenderer: (p: { additionalProps: Record<string, unknown>; onWidgetError: () => void }) => {
+    world.slot = p.additionalProps;
+    world.fail = p.onWidgetError;
+    const [mount] = useState(() => ++world.mounts);
+    return <div data-mount={mount}>module widget</div>;
+  },
 }));
 vi.mock('../SubdivisionFields', () => ({ SubdivisionFields: () => null }));
 vi.mock('../StampTool', () => ({ StampTool: () => null }));
@@ -70,7 +77,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   Object.assign(world, {
-    roles: ['TenantAdmin'], modules: [], modulesReady: true, modulesUnknown: false, widgets: [], mapMode: 'VIEW', slot: null,
+    roles: ['TenantAdmin'], modules: [], modulesReady: true, modulesUnknown: false, widgets: [], mapMode: 'VIEW', slot: null, fail: null, mounts: 0,
     formData: { macroCategory: 'assets', name: 'North field', geometry: null, geometryType: 'Polygon', isSubdivision: false },
   });
 });
@@ -199,6 +206,44 @@ describe('the contract with the widget', () => {
     act(() => { slot().onDrawInstead('user'); slot().onPicking(false); });
     expect(world.startDrawing).toHaveBeenCalledTimes(1);
     expect(world.resetMapMode).not.toHaveBeenCalled();
+  });
+
+  it('a widget that breaks with the map in its hands gives it back, says so and leaves drawing', () => {
+    render(ui());
+    act(() => slot().onPicking(true));
+    act(() => world.fail!());
+    expect(world.resetMapMode).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('module widget')).toBeNull();
+    expect(screen.getByText('activate_module.unavailable')).toBeTruthy();
+    drawsWith(LINK);
+    fireEvent.click(button('retry')!);
+    expect(screen.getByText('module widget')).toBeTruthy();
+    expect(world.refresh).not.toHaveBeenCalled();
+  });
+
+  it('starts the widget again when the person cancels from the map, and ignores what the old one still says', () => {
+    const view = render(ui());
+    act(() => slot().onPicking(true));
+    world.mapMode = 'MODULE_PICK'; view.rerender(ui());
+    const old = slot();
+    world.mapMode = 'VIEW'; view.rerender(ui());
+    expect(world.mounts).toBe(2);
+    world.startModulePick.mockClear();
+    act(() => { old.onPicking(true); old.onPicking(false); old.onDrawInstead('unavailable'); });
+    expect(world.startModulePick).not.toHaveBeenCalled();
+    expect(world.startDrawing).not.toHaveBeenCalled();
+    const parcel = { id: 'urn:ngsi-ld:AgriParcel:acme:p2', name: 'Late' };
+    act(() => old.onCreated(parcel));
+    expect(onParcelCreated.mock.calls).toEqual([[parcel]]);
+  });
+
+  it('keeps the same widget when the module itself gives the map back', () => {
+    const view = render(ui());
+    act(() => slot().onPicking(true));
+    world.mapMode = 'MODULE_PICK'; view.rerender(ui());
+    act(() => slot().onPicking(false));
+    world.mapMode = 'VIEW'; view.rerender(ui());
+    expect(world.mounts).toBe(1);
   });
 
   it('reports the parcel once, with the map already back', () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@nekazari/ui-kit';
 import type { ParcelOutlineSlotProps } from '@nekazari/sdk';
@@ -24,24 +24,36 @@ interface TouchParcelProps {
 export function TouchParcel({ touch, name, onDraw, onCreated }: TouchParcelProps) {
   const { t } = useI18n();
   const toast = useToastContext();
-  const { startModulePick, resetMapMode } = useViewer();
+  const { mapMode, startModulePick, resetMapMode } = useViewer();
   // Read at the time of the call: a module may keep the first functions it was given.
   const now = useRef({ t, toast, onDraw, onCreated, startModulePick, resetMapMode });
   now.current = { t, toast, onDraw, onCreated, startModulePick, resetMapMode };
   const picking = useRef(false);
   const created = useRef(false);
+  // Each mount of the widget is a session: what an old one still says about the map is ignored.
+  const [session, setSession] = useState(0);
+  const live = useRef(session);
+  live.current = session;
+  const [failed, setFailed] = useState(false);
 
-  const onPicking = useCallback((active: boolean) => {
-    if (active === picking.current) return;
-    picking.current = active;
-    if (active) now.current.startModulePick();
-    else now.current.resetMapMode();
+  const release = useCallback(() => {
+    if (!picking.current) return;
+    picking.current = false;
+    now.current.resetMapMode();
   }, []);
 
   const contract = useMemo<Omit<ParcelOutlineSlotProps, 'suggestedName'>>(() => ({
     contract: 1,
-    onPicking,
+    onPicking: (active) => {
+      if (session !== live.current) return;
+      if (!active) release();
+      else if (!picking.current) {
+        picking.current = true;
+        now.current.startModulePick();
+      }
+    },
     onDrawInstead: (reason) => {
+      if (session !== live.current) return;
       // Drawing takes the map over: a late "no longer picking" must not stop it.
       picking.current = false;
       if (reason !== 'user') {
@@ -49,24 +61,48 @@ export function TouchParcel({ touch, name, onDraw, onCreated }: TouchParcelProps
       }
       now.current.onDraw();
     },
+    // Whatever session it comes from, the parcel exists.
     onCreated: (parcel) => {
       if (created.current) return;
       created.current = true;
-      onPicking(false);
+      release();
       now.current.onCreated?.(parcel);
     },
-  }), [onPicking]);
+  }), [session, release]);
+
+  // The map left the module's hands from outside (the host's own "cancel"): the widget starts again.
+  const lastMode = useRef(mapMode);
+  useEffect(() => {
+    const left = lastMode.current === 'MODULE_PICK' && mapMode !== 'MODULE_PICK';
+    lastMode.current = mapMode;
+    if (!left || !picking.current) return;
+    picking.current = false;
+    setSession((n) => n + 1);
+  }, [mapMode]);
 
   // The widget went away while it held the map: give the map back.
   const ready = touch.state === 'ready';
-  useEffect(() => {
-    if (!ready) return;
-    return () => onPicking(false);
-  }, [ready, onPicking]);
+  useEffect(() => (ready ? release : undefined), [ready, release]);
+
+  const onWidgetError = useCallback(() => {
+    release();
+    setFailed(true);
+  }, [release]);
+  const tryAgain = () => {
+    setFailed(false);
+    setSession((n) => n + 1);
+  };
 
   if (touch.state === 'none') return null;
-  if (ready) {
-    return <SlotRenderer slot="parcel-outline" additionalProps={{ ...contract, suggestedName: name || undefined }} />;
+  if (ready && !failed) {
+    return (
+      <SlotRenderer
+        key={session}
+        slot="parcel-outline"
+        additionalProps={{ ...contract, suggestedName: name || undefined }}
+        onWidgetError={onWidgetError}
+      />
+    );
   }
 
   return (
@@ -78,10 +114,10 @@ export function TouchParcel({ touch, name, onDraw, onCreated }: TouchParcelProps
           <Loader2 className="w-4 h-4 animate-spin" />{t('wizard.outline.preparing')}
         </p>
       )}
-      {touch.state === 'late' && (
+      {(touch.state === 'late' || ready) && (
         <div role="status" className="flex flex-col items-start gap-2 text-sm text-nkz-text-secondary">
           <p>{t('activate_module.unavailable')}</p>
-          <Button type="button" variant="secondary" size="sm" onClick={touch.retry}>{t('retry')}</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={ready ? tryAgain : touch.retry}>{t('retry')}</Button>
         </div>
       )}
       {touch.state === 'inactive' && (

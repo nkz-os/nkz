@@ -14,6 +14,7 @@ import { ViewerModulesSection } from '@/components/viewer/ViewerModulesSection';
 import { HiddenModulesRow } from '@/components/viewer/HiddenModulesRow';
 import { SlotRenderer } from '@/components/SlotRenderer';
 import { MapToolbar } from '@/components/viewer/MapToolbar';
+import { ModulePickBar } from '@/components/viewer/ModulePickBar';
 import { MapDrawingOverlay } from '@/components/viewer/MapDrawingOverlay';
 import { ParcelForm } from '@/components/parcels/ParcelForm';
 import { useViewer } from '@/context/ViewerContext';
@@ -586,6 +587,8 @@ const UnifiedViewerInner: React.FC = () => {
                     </div>
                 </div>
             )}
+
+            <ModulePickBar />
 
             <MapToolbar
                 onAccept={mapMode === 'DRAW_PARCEL' ? handleAcceptDrawing : undefined}

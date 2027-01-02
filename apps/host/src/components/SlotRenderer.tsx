@@ -7,7 +7,7 @@
 // returns the module's defineModule(...) result, from which we extract the
 // requested widget by id.
 
-import React, { Suspense, useMemo, useState, useEffect } from 'react';
+import React, { Suspense, useMemo, useRef, useState, useEffect } from 'react';
 import { loadRemote } from '@module-federation/runtime';
 import { toNKZRegistration, NKZProvider } from '@nekazari/module-kit';
 import { useSlotRegistryOptional } from '@/context/SlotRegistry';
@@ -35,6 +35,8 @@ interface SlotRendererProps {
     resetKeys?: any[];
     /** Render only the widgets of this module */
     moduleId?: string;
+    /** A widget could not load or threw: its error card is on screen, or the caller shows its own. */
+    onWidgetError?: () => void;
     /** Give each module one way to be hidden next to its widgets (context panel only) */
     moduleChrome?: boolean;
 }
@@ -108,7 +110,8 @@ const RemoteSlotWidget: React.FC<{
     moduleId: string;
     moduleName: string;
     resetKeys?: any[];
-}> = ({ module, widget, widgetProps, slot, moduleId, moduleName, resetKeys }) => {
+    onWidgetError?: () => void;
+}> = ({ module, widget, widgetProps, slot, moduleId, moduleName, resetKeys, onWidgetError }) => {
     const [Component, setComponent] = useState<React.ComponentType<any> | null>(null);
     const [error, setError] = useState<Error | null>(null);
     const { aliasFor, applyModuleRegistration } = useModules();
@@ -154,6 +157,10 @@ const RemoteSlotWidget: React.FC<{
         return () => { cancelled = true; };
     }, [module.id, slot, widget.id, aliasFor, applyModuleRegistration]);
 
+    const reportError = useRef(onWidgetError);
+    reportError.current = onWidgetError;
+    useEffect(() => { if (error) reportError.current?.(); }, [error]);
+
     if (error) {
         return (
             <ModuleErrorBoundary moduleId={moduleId} moduleName={moduleName}>
@@ -175,6 +182,7 @@ const RemoteSlotWidget: React.FC<{
             onError={(e, info) => {
                 logger.error(`[SlotRenderer] Remote widget ${widget.id} failed:`, e, info);
                 settleOnError?.();
+                onWidgetError?.();
             }}
         >
             <Suspense fallback={<WidgetLoadingFallback />}>
@@ -192,7 +200,8 @@ const WidgetRenderer: React.FC<{
     module?: ModuleDefinition | null;
     additionalProps?: Record<string, any>;
     resetKeys?: any[];
-}> = ({ widget, slot, module, additionalProps, resetKeys }) => {
+    onWidgetError?: () => void;
+}> = ({ widget, slot, module, additionalProps, resetKeys, onWidgetError }) => {
     const moduleId = useMemo(() => getModuleIdFromWidget(widget), [widget]);
     const moduleName = useMemo(() => getModuleNameFromWidget(widget), [widget]);
     const settleOnError = useModulePanelSettle();
@@ -215,6 +224,7 @@ const WidgetRenderer: React.FC<{
                 onError={(error, errorInfo) => {
                     logger.error(`[WidgetRenderer] Widget ${widget.id} failed:`, error, errorInfo);
                     settleOnError?.();
+                    onWidgetError?.();
                 }}
             >
                 <Suspense fallback={<WidgetLoadingFallback />}>
@@ -237,6 +247,7 @@ const WidgetRenderer: React.FC<{
                 moduleId={moduleId}
                 moduleName={moduleName}
                 resetKeys={resetKeys}
+                onWidgetError={onWidgetError}
             />
         );
     }
@@ -258,6 +269,7 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
     resetKeys,
     moduleId: onlyModuleId,
     moduleChrome = false,
+    onWidgetError,
 }) => {
     const slotRegistry = useSlotRegistryOptional();
     const { modules } = useModules();
@@ -314,6 +326,7 @@ export const SlotRenderer: React.FC<SlotRendererProps> = ({
                 module={module}
                 additionalProps={additionalProps}
                 resetKeys={resetKeys}
+                onWidgetError={onWidgetError}
             />
         ));
 

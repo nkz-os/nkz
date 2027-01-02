@@ -48,6 +48,12 @@ export interface ViewerContextValue {
   cesiumViewer: unknown;
   isViewerReady: boolean;   // true when Cesium Viewer construction is complete
 
+  /**
+   * What the map is being used for. `'MODULE_PICK'`: a module of the `parcel-outline` slot holds it,
+   * and no other click handler should answer. Absent on hosts that do not report it.
+   */
+  mapMode?: string;
+
   // Entity selection handlers
   selectEntity: (id: string | null, type?: string | null) => void;
   clearSelection: () => void;
