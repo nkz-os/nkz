@@ -467,6 +467,46 @@ def _email_post(path: str, payload: dict, timeout: int = 10):
     )
 
 
+# Seconds before each attempt: entity-manager may be restarting.
+DEFAULT_MODULES_DELAYS = (0, 5, 20)
+
+
+def _install_default_modules_async(tenant_id: str) -> threading.Thread | None:
+    """Ask entity-manager for the default modules of a tenant just created.
+
+    Never holds nor fails the signup: an account left without them is offered
+    the activation in the portal. Giving up logs DEFAULT_MODULES_NOT_INSTALLED,
+    a fixed text to count.
+    """
+    url = os.getenv("ENTITY_MANAGER_URL", "http://entity-manager-service:5000")
+
+    def _run() -> None:
+        reason = ""
+        for delay in DEFAULT_MODULES_DELAYS:
+            time.sleep(delay)
+            try:
+                response = requests.post(
+                    f"{url}/api/internal/tenants/{tenant_id}/default-modules",
+                    headers=internal_service_headers("tenant-webhook default modules"),
+                    timeout=30,
+                )
+                if response.status_code == 200:
+                    logger.info(f"Default modules for {tenant_id}: {response.json().get('modules')}")
+                    return
+                reason = f"HTTP {response.status_code}"
+            except Exception as e:
+                reason = type(e).__name__
+        logger.error(f"DEFAULT_MODULES_NOT_INSTALLED tenant={tenant_id} last={reason}")
+
+    thread = threading.Thread(target=_run, name="default-modules", daemon=True)
+    try:
+        thread.start()
+    except RuntimeError as e:  # no thread to be had; the tenant is already committed
+        logger.error(f"DEFAULT_MODULES_NOT_INSTALLED tenant={tenant_id} last={type(e).__name__}")
+        return None
+    return thread
+
+
 def _send_email_async(path: str, payload: dict, *, purpose: str) -> threading.Thread:
     """Send a transactional email without holding the HTTP response.
 
@@ -635,6 +675,9 @@ class EnhancedTenantWebhookService:
           - "new_account": like "none", and the email must not be the primary
             email of any tenant (AccountExistsError).
         With `commit=False` the caller ends the transaction.
+
+        A tenant inserted here gets the default modules once committed; with
+        `commit=False` the caller asks for them after its own commit.
         """
         if not conn:
             return None
@@ -762,6 +805,7 @@ class EnhancedTenantWebhookService:
                 )
                 if commit:
                     conn.commit()
+                    _install_default_modules_async(tenant_id)
                 return tenant_id
 
             cursor.execute(
@@ -6930,6 +6974,7 @@ def register_tenant():
             except Exception:
                 _delete_keycloak_user_best_effort(kc_result["user_id"], "register_tenant")
                 raise
+            _install_default_modules_async(tenant_id)
 
             # 5. Tenant storage: Orion-LD database + API key. The user can
             #    already log in, so a failure is logged for the platform admin

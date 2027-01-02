@@ -482,6 +482,113 @@ def _hint_auto_install(module_id, tenant_id, username):
         )
 
 
+def _module_to_install(cur, module_id):
+    """What deciding an installation needs of a marketplace module, or None."""
+    cur.execute("""
+        SELECT id, name, display_name, required_plan_level, is_active
+        FROM marketplace_modules
+        WHERE id = %s
+    """, (module_id,))
+    return cur.fetchone()
+
+
+def _after_module_change(module_id, tenant_id, enabled, plan_type, user_email=None):
+    """Audit an installation change that is already committed and tell the module."""
+    if AUDIT_LOGGER_AVAILABLE:
+        try:
+            log_module_toggle(
+                module_id=module_id,
+                enabled=enabled,
+                tenant_plan_type=plan_type,
+            )
+        except Exception as audit_err:
+            logger.warning(f"Failed to log audit event: {audit_err}")
+    _dispatch_module_lifecycle_webhook_if_configured(
+        module_id=module_id,
+        tenant_id=tenant_id,
+        enabled=enabled,
+        user_email=user_email,
+    )
+
+
+# Installed in every new account. Kept here and not in marketplace_modules:
+# publishing a module rewrites its row.
+DEFAULT_MODULES = ('weather',)
+DEFAULT_MODULES_INSTALLER = 'system:default-modules'
+
+
+def _install_default_module(tenant_id, module_id):
+    """Install `module_id` in `tenant_id` unless it has a row already.
+
+    A row means somebody decided, also when it says disabled: it is never
+    touched. Returns 'installed', 'already', 'skipped' (the module is not
+    available or the plan does not reach it) or None when there is no such
+    tenant. The plan is always checked.
+    """
+    from common.tier_quotas import LEVEL_TO_TIER
+    from entity_manager_gating import can_tenant_install_module
+
+    with get_db_connection_with_tenant(tenant_id) as conn:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(
+            "SELECT plan_level FROM tenants WHERE tenant_id = %s AND deleted_at IS NULL", (tenant_id,)
+        )
+        tenant = cur.fetchone()
+        if tenant is None:
+            return None
+        module = _module_to_install(cur, module_id)
+        if not module or not module['is_active']:
+            return 'skipped'
+        level = tenant.get('plan_level') or 0
+        if not can_tenant_install_module(level, module.get('required_plan_level')):
+            return 'skipped'
+        cur.execute("""
+            INSERT INTO tenant_installed_modules (tenant_id, module_id, is_enabled, installed_by)
+            VALUES (%s, %s, true, %s)
+            ON CONFLICT (tenant_id, module_id) DO NOTHING
+            RETURNING id
+        """, (tenant_id, module_id, DEFAULT_MODULES_INSTALLER))
+        inserted = cur.fetchone() is not None
+        conn.commit()
+        cur.close()
+    if not inserted:
+        return 'already'
+    # Only the call that inserted the row tells the module.
+    _after_module_change(module_id, tenant_id, True, LEVEL_TO_TIER.get(level, 'basic'))
+    return 'installed'
+
+
+@modules_bp.route('/api/internal/tenants/<tenant_id>/default-modules', methods=['POST'])
+def install_default_modules(tenant_id):
+    """Install the default modules in a new account. Idempotent.
+
+    Auth: X-Internal-Service-Secret. 200 with one state per module, 404 when
+    the tenant does not exist, 503 when something failed: call again.
+    """
+    expected = os.getenv('INTERNAL_SERVICE_SECRET', '')
+    provided = request.headers.get('X-Internal-Service-Secret', '')
+    if not expected or not hmac.compare_digest(provided.encode(), expected.encode()):
+        return jsonify({'error': 'Unauthorized'}), 401
+    if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', tenant_id):
+        return jsonify({'error': 'Bad request'}), 400
+    # The audit entry takes who and where from the request context.
+    g.tenant_id = g.tenant = tenant_id
+    g.username = DEFAULT_MODULES_INSTALLER
+    states = {}
+    for module_id in DEFAULT_MODULES:
+        try:
+            state = _install_default_module(tenant_id, module_id)
+        except Exception as exc:
+            logger.error("default module install failed: tenant=%s module=%s error=%s",
+                         tenant_id, module_id, type(exc).__name__)
+            state = 'failed'
+        if state is None:
+            return jsonify({'error': 'Tenant not found'}), 404
+        states[module_id] = state
+    logger.info("default modules: tenant=%s %s", tenant_id, states)
+    return jsonify({'tenant_id': tenant_id, 'modules': states}), 503 if 'failed' in states.values() else 200
+
+
 @modules_bp.route('/api/modules/<module_id>/toggle', methods=['POST'])
 @require_auth(require_hmac=False)  # Frontend endpoint, no HMAC required
 def toggle_module(module_id):
@@ -507,13 +614,7 @@ def toggle_module(module_id):
         with get_db_connection_with_tenant(tenant_id) as conn:
             cur = conn.cursor(cursor_factory=RealDictCursor)
 
-            # Get module details with governance fields
-            cur.execute("""
-                SELECT id, name, display_name, required_plan_level, is_active
-                FROM marketplace_modules
-                WHERE id = %s
-            """, (module_id,))
-            module = cur.fetchone()
+            module = _module_to_install(cur, module_id)
 
             if not module:
                 cur.close()
@@ -579,42 +680,25 @@ def toggle_module(module_id):
             conn.commit()
             cur.close()
 
-        # Audit log
-        if AUDIT_LOGGER_AVAILABLE:
+        # The audit entry says the plan only when enabling
+        plan_type = None
+        if is_enabled and AUDIT_LOGGER_AVAILABLE:
             try:
-                # Get tenant_plan_type if available (only set when enabling)
-                plan_type = None
-                if is_enabled:
-                    try:
-                        limits = get_limits_for_tenant(tenant_id) or {}
-                        plan_type = limits.get('planType') or 'basic'
-                    except Exception as limit_err:
-                        logger.warning("Failed to get tenant limits: %s", limit_err)
-
-                log_module_toggle(
-                    module_id=module_id,
-                    enabled=is_enabled,
-                    tenant_plan_type=plan_type,
-                )
-            except Exception as audit_err:
-                logger.warning(f"Failed to log audit event: {audit_err}")
+                limits = get_limits_for_tenant(tenant_id) or {}
+                plan_type = limits.get('planType') or 'basic'
+            except Exception as limit_err:
+                logger.warning("Failed to get tenant limits: %s", limit_err)
 
         action = 'enabled' if is_enabled else 'disabled'
         logger.info(f"Module {module_id} {action} for tenant {tenant_id} by {username}")
 
-        # Dispatch lifecycle webhook if module has one configured
         user_email = None
         try:
             payload = getattr(g, 'current_user', {}) or {}
             user_email = payload.get('email') or payload.get('preferred_username')
         except Exception:
             pass
-        _dispatch_module_lifecycle_webhook_if_configured(
-            module_id=module_id,
-            tenant_id=tenant_id,
-            enabled=is_enabled,
-            user_email=user_email,
-        )
+        _after_module_change(module_id, tenant_id, is_enabled, plan_type, user_email)
 
         return jsonify({
             'message': f'Module {action} successfully',
