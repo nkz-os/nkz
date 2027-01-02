@@ -18,6 +18,36 @@
  *   4. NKZClient hears success → replays queued requests with fresh cookie
  */
 
+/**
+ * What NKZClient throws when a request does not succeed. ``message`` is the same text the client has always
+ * thrown, so code reading ``.message`` sees no change; ``status`` and ``body`` let a module tell one failure
+ * from another. ``body`` is the parsed JSON when the answer is JSON, else its text (``null`` when there was
+ * no answer: a session that could not be renewed is ``status`` 401 with no body).
+ */
+export class NKZApiError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
+  constructor(status: number, message: string, body: unknown = null) {
+    super(message);
+    this.name = 'NKZApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/** The session could not be renewed: the person has to log in again. */
+const sessionLost = (message: string): NKZApiError => new NKZApiError(401, message);
+
+function parsedBody(text: string): unknown {
+  if (!text) return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
 // ── Module-level refresh state (shared across ALL NKZClient instances) ──
 
 const REFRESH_EVENT = 'nekazari:token:expired';
@@ -40,7 +70,7 @@ function processQueue(success: boolean): void {
     if (success) {
       resolve(true);
     } else {
-      reject(new Error('Session expired — token refresh failed'));
+      reject(sessionLost('Session expired — token refresh failed'));
     }
   });
 }
@@ -53,7 +83,7 @@ function waitForRefresh(): Promise<void> {
     };
     const onExpired = () => {
       cleanup();
-      reject(new Error('Session expired — please log in again'));
+      reject(sessionLost('Session expired — please log in again'));
     };
     const cleanup = () => {
       window.removeEventListener(REFRESHED_EVENT, onRefreshed);
@@ -65,7 +95,7 @@ function waitForRefresh(): Promise<void> {
     // Safety timeout: if no response after 15s, reject
     setTimeout(() => {
       cleanup();
-      reject(new Error('Token refresh timed out'));
+      reject(sessionLost('Token refresh timed out'));
     }, 15000);
   });
 }
@@ -133,7 +163,7 @@ export class NKZClient {
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status} ${response.statusText}: ${text}`);
+      throw new NKZApiError(response.status, `HTTP ${response.status} ${response.statusText}: ${text}`, parsedBody(text));
     }
 
     // Intentar JSON, si falla devolver texto
