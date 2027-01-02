@@ -107,7 +107,7 @@ def test_english_is_written_only_where_the_current_name_is_not_english(db):
     cur, owner, _ = db
     ids = re.findall(r"^    \('([a-z0-9-]+)', \$\$", MIGRATION, re.MULTILINE)
     assert len(ids) > 25
-    _seed(cur, dict.fromkeys(ids, {}))
+    _seed(cur, {i: {} for i in ids})
     _run(cur, owner)
     english = {k: v[0]["label_i18n"]["en"] for k, v in _all(cur).items() if "en" in v[0]["label_i18n"]}
     assert english == {
