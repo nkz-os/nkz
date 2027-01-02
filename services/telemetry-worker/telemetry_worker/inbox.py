@@ -429,26 +429,28 @@ class NotificationInbox:
         return [_row(rec) for rec in records]
 
     async def postpone_week(
-        self, rows: List[InboxRow], until: datetime, reason: str, max_attempts: int
+        self, rows: List[InboxRow], until: datetime, reason: str, max_attempts: int, count: bool = True
     ) -> Tuple[int, int]:
         """One failed window for each row: attempts+1, wait until `until`, keep the reason.
 
         Rows that reach `max_attempts` go to the dead table with `late: <reason>`. A row never
-        tried is never counted, so it never dies. Returns (postponed, buried); rows no longer
-        in the queue count for neither.
+        tried is never counted, so it never dies. With `count=False` (the untried rest of a window
+        that made progress) the rows only wait: no attempt, none buried. Returns (postponed,
+        buried); rows no longer in the queue count for neither.
         """
         if not rows:
             return 0, 0
         buried = 0
+        step = 1 if count else 0
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 counted = await conn.fetch(
-                    "UPDATE notification_inbox SET attempts = attempts + 1, available_at = $3, last_error = $4 "
+                    "UPDATE notification_inbox SET attempts = attempts + $5, available_at = $3, last_error = $4 "
                     "WHERE queue = $1 AND id = ANY($2::bigint[]) RETURNING id, attempts",
-                    self._queue, [r.id for r in rows], until, reason,
+                    self._queue, [r.id for r in rows], until, reason, step,
                 )
                 for rec in counted:
-                    if rec["attempts"] >= max_attempts and await self._bury(conn, rec["id"], f"late: {reason}"):
+                    if count and rec["attempts"] >= max_attempts and await self._bury(conn, rec["id"], f"late: {reason}"):
                         buried += 1
         postponed = len(counted) - buried
         if postponed:
@@ -456,6 +458,24 @@ class NotificationInbox:
         if buried:
             INBOX_DEAD.labels(queue=self._queue).inc(buried)
         return postponed, buried
+
+    POSTPONE_BETWEEN_TIMEOUT_SECONDS = 30
+
+    async def postpone_between(self, start: datetime, end: datetime, until: datetime, reason: str) -> int:
+        """Every READY row observed in [start, end) waits until `until`, no attempt counted: a week
+        that failed, or made no progress, gives its turn to the others also for the rows past the
+        read limit. One statement with its own time cap: cut, it changes nothing (no week left half
+        postponed); it touches only this queue's rows, never the live queue's."""
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute(f"SET LOCAL statement_timeout = '{self.POSTPONE_BETWEEN_TIMEOUT_SECONDS}s'")
+                status = await conn.execute(
+                    "UPDATE notification_inbox SET available_at = $4, last_error = $5 "
+                    "WHERE queue = $1 AND available_at <= now() AND observed_at >= $2 AND observed_at < $3",
+                    self._queue, start, end, until, reason,
+                    timeout=self.POSTPONE_BETWEEN_TIMEOUT_SECONDS + 5,
+                )
+        return int(status.split()[-1])
 
     async def rekey(self, row: InboxRow, observed_at: datetime, until: datetime, reason: str) -> bool:
         """Move a row to the instant its write used (another week than its column): it waits until

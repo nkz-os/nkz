@@ -105,7 +105,8 @@ def test_a_deferred_reading_is_written_by_the_late_consumer_and_its_week_compres
 @db
 def test_a_reader_of_the_week_keeps_it_the_lock_fails_before_writing_and_the_week_waits():
     """A reader holds the old week: LOCK TABLE (lock_timeout 5 s) fails before anything is written,
-    the chunks stay compressed with no heap, and the row waits for the next window, one attempt."""
+    the chunks stay compressed with no heap, and the row waits for the next window, uncounted (a
+    failure of the week, not of the row)."""
     import asyncpg
 
     entity_id = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}"
@@ -137,7 +138,7 @@ def test_a_reader_of_the_week_keeps_it_the_lock_fails_before_writing_and_the_wee
         written, rows, week, rec = asyncio.run(scenario())
         assert written == 0 and rows == (0, 0)
         assert week == [(True, 0), (True, 0)]
-        assert rec["attempts"] == 1 and rec["available_at"] == datetime(2026, 12, 30, 10, 16, tzinfo=timezone.utc)
+        assert rec["attempts"] == 0 and rec["available_at"] == datetime(2026, 12, 30, 10, 16, tzinfo=timezone.utc)
         assert rec["last_error"].startswith("lock timeout on _timescaledb_internal.")
     finally:
         _teardown()
@@ -404,5 +405,56 @@ def test_a_row_keyed_before_the_cutoff_whose_reading_is_newer_is_written_not_los
         key, decompressed, rows, dead, depth = asyncio.run(scenario())
         assert key == LATE_AT  # keyed before the cutoff
         assert decompressed == 0 and rows[0] == 1 and rows[1] >= 1 and dead == [] and depth == 0
+    finally:
+        _teardown()
+
+
+@db
+def test_a_compression_waits_for_a_reader_at_most_the_lock_timeout_and_leaves_the_chunk_decompressed():
+    """An open reader of a decompressed chunk: the compression gives up after the lock timeout instead
+    of queueing every new reader behind it for its whole cap; once the reader is gone it compresses."""
+    seed = f"urn:ngsi-ld:DeviceMeasurement:acme:pyr-01:{uuid.uuid4().hex[:8]}-seed"
+
+    async def scenario():
+        sink, _inbox, _consumer = await _setup()
+        try:
+            await _old_week_compressed(sink, seed)
+            ops = lc.ChunkOps(sink._pool)
+            start, end = await ops.week_of(LATE_AT)
+            chunk = (await ops.chunks_between(start, end))[0].name
+            assert await ops.decompress(chunk, 60) == "ok"
+            reader = await sink._pool.acquire()
+            tx = reader.transaction()
+            await tx.start()
+            await reader.fetchval(f"SELECT count(*) FROM {chunk}")
+            t0 = asyncio.get_running_loop().time()
+            blocked = await ops.compress(chunk, 60)
+            took = asyncio.get_running_loop().time() - t0
+            still = await sink._pool.fetchval(lc.IS_COMPRESSED_SQL, chunk)
+            await tx.rollback()
+            await sink._pool.release(reader)
+            return blocked, took, still, await ops.compress(chunk, 60), await sink._pool.fetchval(lc.IS_COMPRESSED_SQL, chunk)
+        finally:
+            await _late_cleanup(sink, seed, seed)
+
+    try:
+        blocked, took, still, after, compressed = asyncio.run(scenario())
+        assert blocked == "lock_timeout" and took < lc.LOCK_TIMEOUT_SECONDS + 3 and still is False
+        assert after == "ok" and compressed is True
+    finally:
+        _teardown()
+
+
+@db
+def test_compressing_a_chunk_that_no_longer_exists_says_gone():
+    async def scenario():
+        sink, _inbox, _consumer = await _setup()
+        try:
+            return await lc.ChunkOps(sink._pool).compress("_timescaledb_internal._hyper_999999_999999_chunk", 10)
+        finally:
+            await sink.stop()
+
+    try:
+        assert asyncio.run(scenario()) == "gone"
     finally:
         _teardown()
