@@ -15,14 +15,14 @@ const world = vi.hoisted(() => ({
   slot: null as Record<string, unknown> | null,
   fail: null as (() => void) | null,
   mounts: 0,
-  refresh: vi.fn(async () => {}), startDrawing: vi.fn(), startModulePick: vi.fn(), resetMapMode: vi.fn(),
+  refresh: vi.fn(async () => {}), startDrawing: vi.fn(), updateFormData: vi.fn(), startModulePick: vi.fn(), resetMapMode: vi.fn(),
   info: vi.fn(), success: vi.fn(), post: vi.fn(async () => ({})),
 }));
 
 vi.mock('../WizardContext', () => ({
   useWizard: () => ({
     entityType: 'AgriParcel', formData: world.formData,
-    updateFormData: vi.fn(), setValidationError: vi.fn(), setError: vi.fn(),
+    updateFormData: world.updateFormData, setValidationError: vi.fn(), setError: vi.fn(),
   }),
 }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
@@ -168,8 +168,22 @@ describe('the contract with the widget', () => {
 
   it('gets the typed name and version 1, and no geometry', () => {
     render(ui());
-    expect(Object.keys(slot()).sort()).toEqual(['contract', 'onCreated', 'onDrawInstead', 'onPicking', 'suggestedName']);
+    expect(Object.keys(slot()).sort()).toEqual(['contract', 'onCreated', 'onDrawInstead', 'onNameChange', 'onPicking', 'suggestedName']);
     expect(slot()).toMatchObject({ contract: 1, suggestedName: 'North field' });
+  });
+
+  it('the wizard keeps the name typed in the widget, and gives it to the next one after a cancel', () => {
+    world.updateFormData.mockImplementation((part: object) => { world.formData = { ...world.formData, ...part }; });
+    const view = render(ui());
+    act(() => { slot().onPicking(true); slot().onNameChange!('South field'); });
+    expect(world.updateFormData.mock.calls).toEqual([[{ name: 'South field' }]]);
+    world.mapMode = 'MODULE_PICK'; view.rerender(ui());
+    const old = slot();
+    world.mapMode = 'VIEW'; view.rerender(ui());
+    expect(world.mounts).toBe(2);
+    expect(slot().suggestedName).toBe('South field');
+    act(() => old.onNameChange!('Stale'));
+    expect(world.updateFormData).toHaveBeenCalledTimes(1);
   });
 
   it('borrows the map and gives it back once', () => {

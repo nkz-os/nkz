@@ -233,7 +233,13 @@ export function StepGeometry({ placementState, dispatchPlacement, onParcelCreate
               entityType === 'AgriParcel' ? (begin) => (
                 <>
                   <PlaceFinder {...(touch.usable ? { target: 'choose' as const } : { onArrived: begin })} />
-                  <TouchParcel touch={touch} name={formData.name} onDraw={begin} onCreated={onParcelCreated} />
+                  <TouchParcel
+                    touch={touch}
+                    name={formData.name}
+                    onName={(name) => updateFormData({ name })}
+                    onDraw={begin}
+                    onCreated={onParcelCreated}
+                  />
                 </>
               )
               // A sensor is placed the same way: go to the farm, then touch the spot.

@@ -13,6 +13,7 @@ interface TouchParcelProps {
   touch: TouchParcelOffer;
   /** What the person already typed as the name. */
   name?: string;
+  onName: (name: string) => void;
   onDraw: () => void;
   onCreated?: (parcel: { id: string; name: string }) => void;
 }
@@ -21,13 +22,13 @@ interface TouchParcelProps {
  * The first way to make a parcel: touching it on the map. A module does it and creates the parcel;
  * the host lends the map, steps aside and takes the person to drawing when the module cannot help.
  */
-export function TouchParcel({ touch, name, onDraw, onCreated }: TouchParcelProps) {
+export function TouchParcel({ touch, name, onName, onDraw, onCreated }: TouchParcelProps) {
   const { t } = useI18n();
   const toast = useToastContext();
   const { mapMode, startModulePick, resetMapMode } = useViewer();
   // Read at the time of the call: a module may keep the first functions it was given.
-  const now = useRef({ t, toast, onDraw, onCreated, startModulePick, resetMapMode });
-  now.current = { t, toast, onDraw, onCreated, startModulePick, resetMapMode };
+  const now = useRef({ t, toast, onName, onDraw, onCreated, startModulePick, resetMapMode });
+  now.current = { t, toast, onName, onDraw, onCreated, startModulePick, resetMapMode };
   const picking = useRef(false);
   const created = useRef(false);
   // Each mount of the widget is a session: what an old one still says about the map is ignored.
@@ -44,6 +45,9 @@ export function TouchParcel({ touch, name, onDraw, onCreated }: TouchParcelProps
 
   const contract = useMemo<Omit<ParcelOutlineSlotProps, 'suggestedName'>>(() => ({
     contract: 1,
+    onNameChange: (typed) => {
+      if (session === live.current) now.current.onName(typed);
+    },
     onPicking: (active) => {
       if (session !== live.current) return;
       if (!active) release();
