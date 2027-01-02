@@ -4,7 +4,7 @@ const get = vi.hoisted(() => vi.fn());
 vi.mock('../api', () => ({ default: { get } }));
 
 import {
-  DEFAULT_RETRY_AFTER_S, WEATHER_TIMEOUT_MS, isStale, readLatestObservations, readObservations, readParcelWeather,
+  DEFAULT_RETRY_AFTER_S, WEATHER_TIMEOUT_MS, isStale, readLatestObservations, readParcelWeather,
 } from '../weatherReads';
 
 const httpError = (status: number, data?: unknown) => Object.assign(new Error(`HTTP ${status}`), { response: { status, data } });
@@ -71,29 +71,23 @@ describe('what a weather read asks for', () => {
   it('gives each request its own short timeout', async () => {
     get.mockResolvedValue({ data: { observations: [] } });
     await readLatestObservations(place);
-    await readObservations({ ...place, limit: 100 });
     await readParcelWeather('urn:ngsi-ld:AgriParcel:acme:p1', { limit: 72 });
-    expect(get).toHaveBeenCalledTimes(3);
+    expect(get).toHaveBeenCalledTimes(2);
     for (const call of get.mock.calls) expect(call[1].timeout).toBe(WEATHER_TIMEOUT_MS);
     expect(WEATHER_TIMEOUT_MS).toBe(15_000);
   });
 
   it('never asks for the latest observations without a municipality', async () => {
     expect(await readLatestObservations({ municipalityCode: '' })).toMatchObject({ state: 'empty' });
-    expect(await readObservations({ municipalityCode: '' })).toMatchObject({ state: 'empty' });
     expect(get).not.toHaveBeenCalled();
   });
 
   it('sends the place and leaves out what has no value', async () => {
     get.mockResolvedValue({ data: { observations: [] } });
-    await readObservations({ municipalityCode: '00001', dataType: 'HISTORY', startDate: '2026-12-29', limit: 100 });
-    expect(get).toHaveBeenCalledWith('/api/weather/observations', expect.objectContaining({
-      params: { municipality_code: '00001', data_type: 'HISTORY', start_date: '2026-12-29', limit: 100 },
-    }));
     await readLatestObservations({ municipalityCode: '00001', source: '', dataType: undefined });
-    expect(get.mock.calls[1][1].params).toEqual({ municipality_code: '00001' });
+    expect(get.mock.calls[0][1].params).toEqual({ municipality_code: '00001' });
     await readParcelWeather('urn:ngsi-ld:AgriParcel:acme:p 1');
-    expect(get.mock.calls[2][0]).toBe('/api/weather/parcel/urn%3Angsi-ld%3AAgriParcel%3Aacme%3Ap%201');
+    expect(get.mock.calls[1][0]).toBe('/api/weather/parcel/urn%3Angsi-ld%3AAgriParcel%3Aacme%3Ap%201');
   });
 });
 

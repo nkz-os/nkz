@@ -9,11 +9,14 @@ import api from '@/services/api';
 import { logger } from '@/utils/logger';
 import { useI18n } from '@/context/I18nContext';
 import { failureReason, type FailureReason } from '@/utils/requestFailure';
+import { decimalText } from '@/utils/format';
+import { figureName, isComputedStation } from '@/utils/weatherNames';
 import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
 
 interface WeatherStationReading {
   id: string;
   name: string;
+  computed: boolean;
   temperature?: number;
   humidity?: number;
   windSpeed?: number;
@@ -38,6 +41,7 @@ export const WeatherStationsList: React.FC = () => {
         const results: WeatherStationReading[] = stationsData.map((ws) => ({
           id: ws.id || '',
           name: ws.name || ws.id?.split(':')?.pop() || '',
+          computed: isComputedStation(ws.id),
           temperature: ws.readings?.temperature,
           humidity: ws.readings?.humidity,
           windSpeed: ws.readings?.windSpeed,
@@ -94,23 +98,23 @@ export const WeatherStationsList: React.FC = () => {
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
                     <Thermometer className="w-3.5 h-3.5 text-nkz-text-secondary" />
-                    {t('weather.temperature')}
+                    {figureName(t, 'temperature', s.computed)}
                   </span>
-                  <span className="font-medium text-nkz-text-primary">{s.temperature === undefined ? '—' : `${s.temperature.toFixed(1)}°C`}</span>
+                  <span className="font-medium text-nkz-text-primary">{s.temperature === undefined ? '—' : `${decimalText(s.temperature, language)}°C`}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
                     <Droplets className="w-3.5 h-3.5 text-nkz-text-secondary" />
-                    {t('weather.humidity')}
+                    {figureName(t, 'humidity', s.computed)}
                   </span>
                   <span className="font-medium text-nkz-text-primary">{s.humidity === undefined ? '—' : `${s.humidity.toFixed(0)}%`}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-nkz-muted flex items-center gap-1">
                     <Wind className="w-3.5 h-3.5 text-nkz-muted" />
-                    {t('weather.wind')}
+                    {figureName(t, 'wind', s.computed)}
                   </span>
-                  <span className="font-medium text-nkz-text-primary">{s.windSpeed === undefined ? '—' : `${(s.windSpeed * 3.6).toFixed(1)} km/h`}</span>
+                  <span className="font-medium text-nkz-text-primary">{s.windSpeed === undefined ? '—' : `${decimalText(s.windSpeed * 3.6, language)} km/h`}</span>
                 </div>
               </div>
               {s.lastObserved && (

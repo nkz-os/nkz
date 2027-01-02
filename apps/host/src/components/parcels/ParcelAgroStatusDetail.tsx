@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout } from 'lucide-react';
-import api, { type AgroStatusResponse } from '@/services/api';
-import { logger } from '@/utils/logger';
-import { safeFixed } from '@/utils/format';
-import { DATE_TIME, formatDate } from '@/utils/dateLocale';
+import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
+import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
+import { failureTextKey, judgement, oldReadingAt, sprayingNotes, unknownTextKey } from '@/components/weather/agroLights';
+import { decimalText } from '@/utils/format';
+import { figureName, isComputedSource } from '@/utils/weatherNames';
+import { DATE_TIME, SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 
 
 interface ParcelAgroStatusDetailProps {
@@ -63,9 +65,6 @@ const STATUS_KEY: Record<'spraying' | 'workability' | 'irrigation', Record<Semap
     no_data: 'no_data',
   },
 };
-const statusKey = (type: keyof typeof STATUS_KEY, value: Semaphore) =>
-  `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`;
-
 const badgeColor = (value: Semaphore) => {
   switch (value) {
     case 'optimal':
@@ -86,30 +85,21 @@ const badgeColor = (value: Semaphore) => {
 
 export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ parcelId }) => {
   const { t, i18n } = useTranslation();
-  const [status, setStatus] = useState<AgroStatusResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [read, setRead] = useState<AgroRead | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!parcelId) return;
-    const load = async () => {
-      setLoading(true);
-      setError(false);
-      try {
-        const resp = await api.getParcelAgroStatus(parcelId);
-        setStatus(resp);
-      } catch (err: any) {
-        // The response body can carry internal detail: log it, never show it.
-        logger.error('Error loading parcel agro status:', err);
-        setError(true);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, [parcelId]);
+    setRead(null);
+    if (!parcelId) return undefined;
+    // An answer for the parcel shown before is dropped.
+    let current = true;
+    readAgroStatus(parcelId).then((answer) => { if (current) setRead(answer); });
+    return () => { current = false; };
+  }, [parcelId, attempt]);
 
-  if (loading) {
+  const status = read && read.state !== 'none' ? read.status : null;
+
+  if (!read && parcelId) {
     return (
       <div className="flex items-center gap-2 text-nkz-muted text-sm">
         <Loader2 className="w-4 h-4 animate-spin" />
@@ -118,11 +108,12 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
     );
   }
 
-  if (error) {
+  if (read?.state === 'failed' && !status) {
     return (
       <div className="flex items-center gap-2 text-sm text-nkz-danger-strong bg-nkz-danger-soft border border-nkz-danger/30 rounded px-3 py-2">
         <AlertCircle className="w-4 h-4" />
         <span>{t('parcelAgroStatus.load_error')}</span>
+        <RetryAfterButton size="sm" wait={read} onRetry={() => setAttempt((n) => n + 1)} />
       </div>
     );
   }
@@ -135,7 +126,18 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
     );
   }
 
-  const { semaphores, source_confidence, metrics } = status;
+  const { source_confidence, metrics } = status;
+  const sources = status.weather?.sources;
+  const oldAt = oldReadingAt(status);
+  const semaphores = {
+    spraying: judgement('spraying', status) as Semaphore,
+    workability: judgement('workability', status) as Semaphore,
+    irrigation: judgement('irrigation', status) as Semaphore,
+  };
+
+  const statusKey = (type: keyof typeof STATUS_KEY, value: Semaphore) => (
+    value === 'unknown' ? unknownTextKey(type, status) : `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`
+  );
 
   const detailRow = (
     title: string,
@@ -181,6 +183,18 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
         </div>
       </div>
 
+      {oldAt && (
+        <p role="status" className="text-sm font-medium text-nkz-warning-strong">
+          {t('weather.reading_from', { date: formatDate(oldAt, i18n?.language, SHORT_DAY_TIME) })}
+        </p>
+      )}
+      {read?.state === 'failed' && (
+        <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-nkz-text-secondary">
+          <span>{t(failureTextKey(status))}</span>
+          <RetryAfterButton size="sm" wait={read} onRetry={() => setAttempt((n) => n + 1)} />
+        </div>
+      )}
+
       {/* Expanded metrics grid */}
       <div className="grid grid-cols-1 gap-3 mb-4">
         {detailRow(
@@ -188,7 +202,10 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           t(statusKey('spraying', semaphores.spraying)),
           <Wind className="w-5 h-5" />,
           badgeColor(semaphores.spraying),
-          metrics?.delta_t != null ? `ΔT: ${safeFixed(metrics.delta_t, 1)}°C` : undefined
+          [
+            metrics?.delta_t != null ? `ΔT: ${decimalText(metrics.delta_t, i18n?.language)}°C` : null,
+            ...sprayingNotes(status, t, i18n?.language),
+          ].filter(Boolean).join(' · ') || undefined
         )}
 
         {detailRow(
@@ -197,7 +214,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           <Droplets className="w-5 h-5" />,
           badgeColor(semaphores.workability),
           metrics?.moisture != null
-            ? `${t('weather.agro_panel.soil_moisture')} ${safeFixed(metrics.moisture, 1)}%${
+            ? `${t('weather.agro_panel.soil_moisture')} ${decimalText(metrics.moisture, i18n?.language)}%${
                 metrics.workability_source === 'regional_estimate'
                   ? ` · ${t('weather.agro_panel.regional_estimate')}`
                   : ''
@@ -211,7 +228,10 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
           <Thermometer className="w-5 h-5" />,
           badgeColor(semaphores.irrigation),
           metrics?.water_balance != null
-            ? t('parcelAgroStatus.water_balance_3d', { value: `${metrics.water_balance > 0 ? '+' : ''}${safeFixed(metrics.water_balance)}` })
+            ? [
+                t('parcelAgroStatus.water_balance_3d', { value: `${metrics.water_balance > 0 ? '+' : ''}${decimalText(metrics.water_balance, i18n?.language)}` }),
+                metrics.balance_until ? t('weather.agro_panel.balance_until', { date: formatDate(`${metrics.balance_until}T00:00:00`, i18n?.language, WEEKDAY_DAY) }) : null,
+              ].filter(Boolean).join(' · ')
             : undefined
         )}
       </div>
@@ -220,30 +240,30 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
       {(metrics?.temperature != null || metrics?.humidity != null || metrics?.delta_t != null || metrics?.water_balance != null) && (
         <div className="bg-nkz-surface rounded-lg p-3 border border-nkz-border">
           <p className="text-xs font-semibold text-nkz-text-secondary mb-2">{t('parcelAgroStatus.detailed')}</p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             {metrics?.temperature != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">{t('parcelAgroStatus.temperature')}</span>
-                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.temperature, 1)}°C</span>
+                <span className="text-nkz-text-secondary">{figureName(t, 'temperature', isComputedSource(sources?.temperature), 'parcelAgroStatus.temperature')}</span>
+                <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.temperature, i18n?.language)}°C</span>
               </div>
             )}
             {metrics?.humidity != null && (
               <div className="flex justify-between">
-                <span className="text-nkz-text-secondary">{t('parcelAgroStatus.humidity')}</span>
-                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.humidity, 0)}%</span>
+                <span className="text-nkz-text-secondary">{figureName(t, 'humidity', isComputedSource(sources?.humidity), 'parcelAgroStatus.humidity')}</span>
+                <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.humidity, i18n?.language, 0)}%</span>
               </div>
             )}
             {metrics?.delta_t != null && (
               <div className="flex justify-between">
                 <span className="text-nkz-text-secondary">{t('weather.agro_panel.delta_t')}</span>
-                <span className="font-semibold text-nkz-text-primary">{safeFixed(metrics.delta_t, 1)}°C</span>
+                <span className="font-semibold text-nkz-text-primary">{decimalText(metrics.delta_t, i18n?.language)}°C</span>
               </div>
             )}
             {metrics?.water_balance != null && (
               <div className="flex justify-between">
                 <span className="text-nkz-text-secondary">{t('parcelAgroStatus.water_balance')}</span>
                 <span className={`font-semibold ${metrics.water_balance >= 0 ? 'text-nkz-success-strong' : 'text-nkz-danger-strong'}`}>
-                  {metrics.water_balance > 0 ? '+' : ''}{safeFixed(metrics.water_balance)} mm
+                  {metrics.water_balance > 0 ? '+' : ''}{decimalText(metrics.water_balance, i18n?.language)} mm
                 </span>
               </div>
             )}

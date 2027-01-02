@@ -178,3 +178,55 @@ describe('weather stations: no reading is ever made up', () => {
     expect(screen.getByText(when)).toBeInTheDocument();
   });
 });
+
+describe('weather stations: what the service writes for a parcel', () => {
+  // The names and plain form the broker returns today; figures of the day, not of this moment.
+  const PARCEL_STATION = {
+    id: 'urn:ngsi-ld:WeatherObserved:acme:parcel-p1',
+    type: 'WeatherObserved',
+    name: 'virtual North plot',
+    dateObserved: { '@type': 'DateTime', '@value': '2026-06-15T10:15:00Z' },
+    dailySummary: false,
+    airTemperature: 5.51,
+    tempCurrent: 9,
+    humidity: 80,
+    windSpeed: 5.7,
+  };
+
+  beforeEach(() => {
+    get.mockReset();
+    clearApiCache();
+  });
+
+  it('reads the temperature under its standard name, before the older one, with its time', async () => {
+    serve(PARCEL_STATION);
+    expect((await api.listWeatherStations())[0].readings?.temperature).toBe(5.51);
+    clearApiCache();
+    serve({ ...WRAPPED, airTemperature: { type: 'Property', value: 7, observedAt: '2026-06-15T11:00:00Z' } });
+    expect((await api.listWeatherStations())[0].readings).toMatchObject({ temperature: 7, observedAt: '2026-06-15T11:00:00Z' });
+  });
+
+  it('names its figures as what they are: means of the day and wind forecast', async () => {
+    serve(PARCEL_STATION);
+    render(<WeatherStationsList />);
+    await waitFor(() => expect(screen.getByText('5.5°C')).toBeInTheDocument());
+    for (const key of ['weather.temperature_day_mean', 'weather.humidity_day_mean', 'weather.wind_forecast_23h']) {
+      expect(screen.getByText(key)).toBeInTheDocument();
+    }
+    expect(screen.queryByText('weather.temperature')).not.toBeInTheDocument();
+  });
+
+  it('adds no field of its own to the station: the viewer lists every field as a property', async () => {
+    serve(PARCEL_STATION);
+    expect(Object.keys((await api.listWeatherStations())[0]).sort()).toEqual(['id', 'location', 'name', 'readings', 'type']);
+  });
+
+  it('a station that measures keeps the plain names', async () => {
+    serve(WRAPPED);
+    render(<WeatherStationsList />);
+    await waitFor(() => expect(screen.getByText('weather.temperature')).toBeInTheDocument());
+    expect(screen.getByText('weather.humidity')).toBeInTheDocument();
+    expect(screen.getByText('weather.wind')).toBeInTheDocument();
+    expect(screen.queryByText(/day_mean|23h/)).not.toBeInTheDocument();
+  });
+});

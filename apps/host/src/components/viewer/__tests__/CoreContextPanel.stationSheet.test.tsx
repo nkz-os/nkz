@@ -2,9 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-const state = vi.hoisted(() => ({ type: 'WeatherStation', error: null as unknown }));
+const state = vi.hoisted(() => ({ type: 'WeatherStation', id: 'urn:ngsi-ld:WeatherObserved:acme:w1', error: null as unknown }));
 vi.mock('@/context/ViewerContext', () => ({
-  useViewer: () => ({ selectedEntityId: 'urn:ngsi-ld:WeatherObserved:acme:w1', selectedEntityType: state.type, clearSelection: vi.fn() }),
+  useViewer: () => ({ selectedEntityId: state.id, selectedEntityType: state.type, clearSelection: vi.fn() }),
 }));
 vi.mock('@/context/ModuleContext', () => ({ useModules: () => ({ modules: [] }) }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
@@ -26,7 +26,7 @@ const station = (readings: Record<string, unknown>) =>
 const notFound = { response: { status: 404 } };
 
 describe('CoreContextPanel sheet of a weather station', () => {
-  beforeEach(() => { state.type = 'WeatherStation'; state.error = null; });
+  beforeEach(() => { state.type = 'WeatherStation'; state.id = 'urn:ngsi-ld:WeatherObserved:acme:w1'; state.error = null; });
 
   it('shows the readings the station carries, and no raw data', () => {
     state.error = notFound;
@@ -36,6 +36,22 @@ describe('CoreContextPanel sheet of a weather station', () => {
     expect(screen.queryByText('Readings')).toBeNull();
     expect(document.body.textContent).not.toMatch(/\{"|"temperature"/);
     expect(screen.queryByText(/viewer\.telemetry\.load_error/)).toBeNull();
+  });
+
+  it('names the figures of a computed station as those of the day, never as real time', () => {
+    state.id = 'urn:ngsi-ld:WeatherObserved:acme:parcel-p1';
+    render(<CoreContextPanel entityData={{ ...station({ temperature: 5.5, humidity: 80 }), id: state.id }} />);
+    expect(screen.getByText('5.5')).toBeTruthy();
+    expect(screen.getByText('weather.temperature_day_mean')).toBeTruthy();
+    expect(screen.getByText('weather.humidity_day_mean')).toBeTruthy();
+    expect(screen.getAllByText('weather.day_figures').length).toBe(2);
+    expect(document.body.textContent).not.toMatch(/realtime/);
+  });
+
+  it('keeps the real-time titles for a station that measures', () => {
+    render(<CoreContextPanel entityData={station({ temperature: 21.4 })} />);
+    expect(screen.getByText('viewer.telemetry.realtime')).toBeTruthy();
+    expect(screen.queryByText('weather.day_figures')).toBeNull();
   });
 
   it('says there is no data for a station without readings, instead of an error or an empty sheet', () => {

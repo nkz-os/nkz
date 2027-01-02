@@ -4,7 +4,7 @@
  * or cannot be asked. Requests go through the real `weatherReads`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WeatherWidget } from '../WeatherWidget';
 import { WeatherAgroPanel } from '../WeatherAgroPanel';
 import { WeatherPageReadsProvider } from '@/hooks/WeatherPageReadsProvider';
@@ -299,27 +299,6 @@ describe('what the two cards ask about a parcel', () => {
   });
 });
 
-describe('a current reading whose history fails', () => {
-  it('stays on the agronomic panel, which says the history is missing and can ask for it again', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    answers[LATEST] = () => ({ observations: [row] });
-    get.mockImplementation((url: string, config: { params: Record<string, unknown> }) => {
-      if (url === SERIES && config.params.data_type === 'HISTORY' && historyDown) return Promise.reject(httpError(503, { retry_after: 5 }));
-      if (url === SERIES) return Promise.resolve({ data: { observations: [row] } });
-      return Promise.resolve({ data: url === LATEST ? { observations: [row] } : {} });
-    });
-    let historyDown = true;
-    page({ municipalityCode: '00001' });
-    await screen.findByText('weather.history_unavailable');
-    expect(screen.queryByText('weather.unavailable')).toBeNull();
-    historyDown = false;
-    await act(async () => { vi.advanceTimersByTime(6_000); });
-    fireEvent.click(await screen.findByRole('button', { name: 'retry' }, { timeout: 4000 }));
-    await waitFor(() => expect(screen.queryByText('weather.history_unavailable')).toBeNull());
-    expect(asked(LATEST)).toBe(1);
-  });
-});
-
 describe('choosing a parcel', () => {
   const SOUTH = 'urn:ngsi-ld:AgriParcel:acme:p2';
   const urlOf = (id: string) => `/api/weather/parcel/${encodeURIComponent(id)}`;
@@ -404,5 +383,247 @@ describe('choosing a parcel', () => {
     await waitFor(() => expect(agroStatus).toHaveBeenCalledTimes(2));
     await settle();
     expect(screen.getByText(label)).toBeTruthy();
+  });
+});
+
+describe('the lights of the agronomic panel', () => {
+  const C = 'weather.agro_panel.conditions.';
+  const metrics = { wind_speed: 2, delta_t: 4, water_balance: 1.5, moisture: 20 };
+  const judged = { spraying: 'optimal', workability: 'optimal', irrigation: 'satisfied' };
+  const unknown = { spraying: 'unknown', workability: 'unknown', irrigation: 'unknown' };
+  /** The green, yellow and red icons of the three boxes. */
+  const coloured = () => document.querySelectorAll('.bg-nkz-success-soft.border-2, .bg-nkz-warning-soft.border-2, .bg-nkz-danger-soft.border-2').length;
+  const withParcel = async (status: unknown, reading: Record<string, unknown> = {}) => {
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    answers[parcelUrl] = () => ({ observations: [{ ...row, ...reading }] });
+    agroStatus.mockImplementation(() => (status instanceof Error ? Promise.reject(status) : Promise.resolve(status)));
+    page();
+    await screen.findByText('weather.agro_panel.balance_3_days');
+    await settle();
+  };
+
+  it('work with a service that sends none of the new fields', async () => {
+    await withParcel({ semaphores: judged, metrics });
+    expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
+    expect(screen.getByText('+1.5 mm')).toBeTruthy();
+    expect(coloured()).toBe(3);
+  });
+
+  const DAY_NAMES = ['weather.temperature_day_mean', 'weather.humidity_day_mean'];
+  it('the card and the panel name computed figures as what they are', async () => {
+    await withParcel({ semaphores: judged, metrics, weather: { sources: { wind_speed: 'WEATHER-OBS' } } }, { source: 'OPEN-METEO' });
+    DAY_NAMES.forEach((name) => expect(screen.getByText(name)).toBeTruthy());
+    expect(screen.getAllByText('weather.wind_forecast_23h')).toHaveLength(2);
+    expect(screen.queryByText('weather.agro_panel.wind')).toBeNull();
+  });
+
+  it('wind measured by a sensor keeps its plain name in the panel, beside a computed card', async () => {
+    await withParcel({ semaphores: judged, metrics, weather: { sources: { wind_speed: 'SENSOR_REAL' } } }, { source: 'OPEN-METEO' });
+    expect(screen.getByText('weather.agro_panel.wind')).toBeTruthy();
+    expect(screen.getAllByText('weather.wind_forecast_23h')).toHaveLength(1);
+  });
+
+  it('says nothing special of figures whose origin is not stated', async () => {
+    await withParcel({ semaphores: judged, metrics });
+    ['weather.temperature', 'weather.humidity', 'weather.wind', 'weather.agro_panel.wind'].forEach((name) => expect(screen.getByText(name)).toBeTruthy());
+  });
+
+  const balance = () => screen.getByText('weather.agro_panel.balance_3_days').parentElement as HTMLElement;
+
+  it('never judge here what the service did not, however good the reading looks', async () => {
+    await withParcel(httpError(500), { wind_speed_ms: 1, delta_t: 5, precip_mm: 9, eto_mm: 1 });
+    expect(screen.getAllByText(`${C}weather_not_read`)).toHaveLength(3);
+    expect(coloured()).toBe(0);
+    expect(balance()).toHaveTextContent('—');
+    expect(balance()).not.toHaveTextContent('mm');
+  });
+
+  it('say they are being calculated until the service answers', async () => {
+    agroStatus.mockImplementation(() => new Promise(() => {}));
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    answers[parcelUrl] = () => ({ observations: [row] });
+    page();
+    expect(await screen.findAllByText(`${C}calculating`)).toHaveLength(3);
+    expect(coloured()).toBe(0);
+  });
+
+  it('ask for a parcel when there is only a municipality, whose wind and Delta T are still shown', async () => {
+    answers[LATEST] = () => ({ observations: [{ ...row, delta_t: 5 }] });
+    page({ municipalityCode: '00001' });
+    expect(await screen.findAllByText(`${C}needs_parcel`)).toHaveLength(3);
+    expect(screen.getByText('5.0°C')).toBeTruthy();
+    expect(coloured()).toBe(0);
+    expect(get.mock.calls.filter((call) => call[0] === SERIES && call[1].params.data_type === 'HISTORY')).toHaveLength(0);
+  });
+
+  it('when the weather could not be read, say so, keep what was judged and can be asked again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await withParcel({ weather_status: 'unavailable', closed_days_status: 'unavailable', semaphores: { ...unknown, workability: 'too_wet' }, metrics: { moisture: 40 } });
+    expect(screen.getAllByText(`${C}weather_not_read`)).toHaveLength(2);
+    expect(screen.getByText(`${C}workability_too_wet`)).toBeTruthy();
+    agroStatus.mockImplementation(() => Promise.resolve({ weather_status: 'ok', semaphores: judged, metrics }));
+    await act(async () => { vi.advanceTimersByTime(31_000); });
+    fireEvent.click(await screen.findByRole('button', { name: 'retry' }, { timeout: 4000 }));
+    await screen.findByText(`${C}spraying_optimal`);
+    expect(screen.queryByText(`${C}weather_not_read`)).toBeNull();
+  });
+
+  it('only the irrigation is missing when only the closed days could not be read', async () => {
+    await withParcel({ weather_status: 'ok', closed_days_status: 'unavailable', semaphores: { ...judged, irrigation: 'unknown' }, metrics: { ...metrics, water_balance: null } });
+    expect(screen.getAllByText(`${C}weather_not_read`)).toHaveLength(1);
+    expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
+    expect(balance()).toHaveTextContent('—');
+    expect(balance()).not.toHaveTextContent('mm');
+  });
+
+  it('say there is no data yet when there is none', async () => {
+    await withParcel({ weather_status: 'no_data', closed_days_status: 'no_data', semaphores: unknown, metrics: null });
+    expect(screen.getAllByText(`${C}no_data_yet`)).toHaveLength(3);
+    expect(screen.queryByText('retry')).toBeNull();
+  });
+
+  it('give the reason of the service, and a general text for a reason not known here', async () => {
+    await withParcel({ semaphores: unknown, metrics: { spraying_reason: 'no_wind', irrigation_reason: 'incomplete_days', workability_reason: 'constructor' } });
+    for (const key of ['no_wind', 'incomplete_days', 'not_calculated']) expect(screen.getByText(C + key)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/constructor/);
+  });
+
+  it('do not call the spraying good without a wind, as an older service does', async () => {
+    await withParcel({ semaphores: judged, metrics: { ...metrics, wind_speed: null } });
+    expect(screen.getByText(`${C}no_wind`)).toBeTruthy();
+    expect(screen.queryByText(`${C}spraying_optimal`)).toBeNull();
+    expect(coloured()).toBe(2);
+  });
+
+  it('keep a "do not treat" without a wind', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'not_suitable' }, metrics: { ...metrics, wind_speed: null } });
+    expect(screen.getByText(`${C}spraying_not_suitable`)).toBeTruthy();
+  });
+
+  it('date a judgement made with an old reading', async () => {
+    await withParcel({ semaphores: judged, metrics, weather: { observed_at: new Date(Date.now() - 4 * 86_400_000).toISOString() } });
+    expect(screen.getByText('weather.reading_from')).toBeTruthy();
+  });
+
+  it('date a reading the service calls old, and say up to when the balance goes', async () => {
+    await withParcel({
+      semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'old_reading', balance_until: '2026-12-30' },
+      weather: { observed_at: new Date(Date.now() - 5 * 3_600_000).toISOString() },
+    });
+    expect(screen.getByText(`${C}old_reading`)).toBeTruthy();
+    expect(screen.getByText('weather.reading_from')).toBeTruthy();
+    expect(screen.getByText(/weather\.agro_panel\.balance_until/)).toBeTruthy();
+  });
+
+  it('do not carry the date of an older reading when the judgement is recent', async () => {
+    await withParcel(
+      { semaphores: judged, metrics, weather: { observed_at: new Date().toISOString() } },
+      { observed_at: new Date(Date.now() - 4 * 86_400_000).toISOString() },
+    );
+    // Only the weather card, whose values are those of the old reading.
+    expect(screen.getAllByText('weather.reading_from')).toHaveLength(1);
+  });
+
+  it('can be asked again when there is no reading and the status failed', async () => {
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    agroStatus.mockImplementation(() => Promise.reject(httpError(503, { retry_after: 5 })));
+    page();
+    expect(await screen.findByText('weather.unavailable')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /weather\.retry_in:/ })).toBeTruthy();
+  });
+
+  it('say that gusts were not looked at only beside a judgement', async () => {
+    await withParcel({ semaphores: judged, metrics: { ...metrics, spraying_missing: ['wind_gusts'] } });
+    expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
+    expect(screen.getByText(`${C}no_gusts`)).toBeTruthy();
+  });
+
+  it('say that rain is expected today when that is why not to treat', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'not_suitable' }, metrics: { ...metrics, spraying_reason: 'rain_forecast', rain_forecast_mm: 3.24 } });
+    expect(screen.getByText(`${C}spraying_not_suitable`)).toBeTruthy();
+    expect(screen.getByText(`${C}rain_forecast (3.2 mm)`)).toBeTruthy();
+  });
+
+  it('say that the rain forecast is missing, and no reason of their own for a code they do not know', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'no_rain_forecast', spraying_missing: ['rain_forecast'] } });
+    expect(screen.getByText(`${C}no_rain_forecast`)).toBeTruthy();
+    cleanup();
+    await withParcel({ semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'some_new_code' } });
+    expect(screen.getByText(`${C}not_calculated`)).toBeTruthy();
+  });
+
+  it('say that it is too windy beside the state the service sends, with its limit only when it comes', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'caution' }, metrics: { ...metrics, spraying_reason: 'wind_speed', spraying_wind_limit_ms: 3 } });
+    expect(screen.getByText(`${C}spraying_caution`)).toBeTruthy();
+    expect(screen.getByText(`${C}wind_above`)).toBeTruthy();
+    cleanup();
+    await withParcel({ semaphores: { ...judged, spraying: 'not_suitable' }, metrics: { ...metrics, spraying_reason: 'wind_speed' } });
+    expect(screen.getByText(`${C}too_windy`)).toBeTruthy();
+    expect(screen.queryByText(`${C}wind_above`)).toBeNull();
+  });
+
+  it('say that the soil could not be read, only for the workability, and can be asked again', async () => {
+    await withParcel({ soil_status: 'unavailable', semaphores: { ...judged, workability: 'unknown' }, metrics: { ...metrics, workability_reason: null } });
+    expect(screen.getByText(`${C}soil_not_read`)).toBeTruthy();
+    expect(screen.getByText(`${C}spraying_optimal`)).toBeTruthy();
+    expect(screen.getByText(/retry_in/)).toBeTruthy();
+    expect(screen.getByText('weather.agro_panel.partly_read')).toBeTruthy();
+    expect(screen.queryByText('weather.unavailable')).toBeNull();
+  });
+
+  it('say that a thermal inversion could not be ruled out', async () => {
+    await withParcel({ semaphores: { ...judged, spraying: 'unknown' }, metrics: { ...metrics, spraying_reason: 'no_inversion_data' } });
+    expect(screen.getByText(`${C}no_inversion_data`)).toBeTruthy();
+  });
+
+  it('do not add the gusts to a spraying that was not judged', async () => {
+    await withParcel({ semaphores: unknown, metrics: { spraying_reason: 'no_rain', spraying_missing: ['precipitation', 'wind_gusts'] } });
+    expect(screen.getByText(`${C}no_rain`)).toBeTruthy();
+    expect(screen.queryByText(`${C}no_gusts`)).toBeNull();
+  });
+
+  it('show a null Delta T and wind as not known, and a wind of 0 as 0', async () => {
+    await withParcel({ semaphores: unknown, metrics: { delta_t: null, wind_speed: 0 } }, { delta_t: null });
+    expect(screen.getAllByText('0 km/h')).toHaveLength(1);
+    expect(screen.queryByText('N/A')).toBeNull();
+  });
+});
+
+describe('the forecast of a day without temperatures', () => {
+  it('is not 0 degrees', async () => {
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    answers[parcelUrl] = () => ({ observations: [{ ...row, temp_avg: null, temp_max: null, temp_min: null }] });
+    page();
+    await screen.findByText('weather.forecast_5_days');
+    expect(screen.queryByText('0°')).toBeNull();
+    expect(screen.queryAllByText('N/A°')).toHaveLength(0);
+  });
+});
+
+describe('the rain of the forecast', () => {
+  const forecastOf = async (rain: Record<string, unknown>) => {
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    answers[parcelUrl] = () => ({ observations: [{ ...row, ...rain }] });
+    page();
+    await screen.findByText('weather.forecast_5_days');
+  };
+
+  it('is the probability and the millimetres the service gives', async () => {
+    await forecastOf({ precip_mm: 3, precip_probability: 94 });
+    expect(screen.getByText(/94%/)).toBeTruthy();
+    expect(screen.getByText('3.0 mm')).toBeTruthy();
+  });
+
+  it('has no probability, nor a clear sky, when the service gives none', async () => {
+    await forecastOf({ precip_mm: null, precip_probability: null });
+    expect(screen.queryByText(/💧/)).toBeNull();
+    expect(screen.queryByText(/Despejado|Lluvia/)).toBeNull();
+  });
+
+  it('is not asked for a municipality, which has none, and says so', async () => {
+    answers[LATEST] = () => ({ observations: [row] });
+    page({ municipalityCode: '00001' });
+    expect(await screen.findByText(/weather\.forecast_needs_parcel/)).toBeTruthy();
+    expect(asked(SERIES)).toBe(0);
   });
 });

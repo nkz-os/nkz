@@ -21,11 +21,15 @@ import {
   MapPin,
   Search
 } from 'lucide-react';
-import api, { type AgroStatusResponse } from '@/services/api';
+import api from '@/services/api';
+import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
-import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather } from '@/services/weatherReads';
+import { isStale as isOldReading, readLatestObservations, readParcelWeather } from '@/services/weatherReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
-import { SHORT_DAY_TIME, formatDate } from '@/utils/dateLocale';
+import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
+import { decimalText } from '@/utils/format';
+import { figureName, isComputedSource } from '@/utils/weatherNames';
+import { agroLight, failureTextKey, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -37,13 +41,15 @@ import { Button, Input, ListRow } from '@nekazari/ui-kit';
 
 interface WeatherObservation {
   observed_at: string;
+  /** Where the figures come from, when the service says so. */
+  source?: unknown;
   temp_avg?: number;
   humidity_avg?: number;
-  wind_speed_ms?: number;
+  wind_speed_ms?: number | null;
   wind_direction_deg?: number;
   precip_mm?: number;
   eto_mm?: number;
-  delta_t?: number;
+  delta_t?: number | null;
   pressure_hpa?: number;
   soil_moisture_0_10cm?: number;
   metadata?: {
@@ -58,10 +64,6 @@ interface WeatherAgroPanelProps {
   parcelId?: string; // Optional: if provided, use parcel-specific data
   onMunicipalitySelect?: (code: string, name: string) => void;
 }
-
-type SprayingCondition = 'optimal' | 'caution' | 'not_suitable' | 'unknown';
-type WorkabilityCondition = 'optimal' | 'too_wet' | 'too_dry' | 'caution' | 'unknown';
-type IrrigationCondition = 'satisfied' | 'alert' | 'deficit' | 'unknown';
 
 export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   municipalityCode,
@@ -80,8 +82,6 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const weatherRequest = useRef(0);
   const shownPlace = useRef<string | undefined>(undefined);
   const statusParcel = useRef<string | undefined>(undefined);
-  // The current reading is there and its history could not be asked.
-  const [historyWait, setHistoryWait] = useState<RetryWait | null>(null);
   // Remembered per organisation and person: another one on this browser does not get this place.
   const savedMunicipalityKey = `weatherAgroPanel_municipality:${reads.owner}`;
   
@@ -141,8 +141,8 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [currentWeather, setCurrentWeather] = useState<WeatherObservation | null>(null);
-  const [historicalWeather, setHistoricalWeather] = useState<WeatherObservation[]>([]);
-  const [agroStatus, setAgroStatus] = useState<AgroStatusResponse | null>(null);
+  // The service's judgement of the parcel; null until it answers.
+  const [agro, setAgro] = useState<AgroRead | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMunicipalitySearch, setShowMunicipalitySearch] = useState(false);
@@ -196,51 +196,15 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     // Another parcel's lights are never shown under this one's name; on a refresh its own stay until the answer.
     if (statusParcel.current !== effectiveParcelId) {
       statusParcel.current = effectiveParcelId;
-      setAgroStatus(null);
+      setAgro(null);
     }
     if (!effectiveParcelId) return undefined;
     let current = true;
-    reads.once(`weather:agro-status:${effectiveParcelId}`, () => api.getParcelAgroStatus(effectiveParcelId)).then(
-      (status) => { if (current) setAgroStatus(status); },
-      (err: unknown) => { logger.warn('Agro-status API failed, falling back to local calculation:', err); if (current) setAgroStatus(null); },
+    reads.once(`weather:agro-status:${effectiveParcelId}`, () => readAgroStatus(effectiveParcelId)).then(
+      (answer) => { if (current) setAgro(answer); },
     );
     return () => { current = false; };
   }, [reads, effectiveParcelId, version]);
-
-  // Map backend semaphore value to UI color
-  const semaphoreColor = (value: string): string => {
-    switch (value) {
-      case 'optimal': case 'satisfied': return 'green';
-      case 'caution': case 'alert': return 'yellow';
-      case 'not_suitable': case 'too_wet': case 'too_dry': case 'deficit': return 'red';
-      default: return 'gray';
-    }
-  };
-
-  const semaphoreLabel = (type: string, value: string): string => {
-    const labels: Record<string, Record<string, string>> = {
-      spraying: {
-        optimal: t('weather.agro_panel.conditions.spraying_optimal'),
-        caution: t('weather.agro_panel.conditions.spraying_caution'),
-        not_suitable: t('weather.agro_panel.conditions.spraying_not_suitable'),
-        unknown: t('weather.agro_panel.conditions.unknown'),
-      },
-      workability: {
-        optimal: t('weather.agro_panel.conditions.workability_optimal'),
-        too_wet: t('weather.agro_panel.conditions.workability_too_wet'),
-        too_dry: t('weather.agro_panel.conditions.workability_too_dry'),
-        caution: t('weather.agro_panel.conditions.workability_caution'),
-        unknown: t('weather.agro_panel.conditions.unknown'),
-      },
-      irrigation: {
-        satisfied: t('weather.agro_panel.conditions.irrigation_satisfied'),
-        alert: t('weather.agro_panel.conditions.irrigation_alert'),
-        deficit: t('weather.agro_panel.conditions.irrigation_deficit'),
-        unknown: t('weather.agro_panel.conditions.unknown'),
-      },
-    };
-    return labels[type]?.[value] || t('weather.agro_panel.conditions.unknown');
-  };
 
   const loadWeatherData = async () => {
     const codeToUse = selectedMunicipalityCode || municipalityCode;
@@ -251,41 +215,36 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     setLoading(true);
     setError(null);
     setReading(NO_READING);
-    setHistoryWait(null);
     // Another place: its name is already on the card, so the previous reading goes at once.
     const place = effectiveParcelId || codeToUse;
     if (place !== shownPlace.current) {
       shownPlace.current = place;
       setCurrentWeather(null);
-      setHistoricalWeather([]);
     }
 
     const showFailed = (wait: RetryWait) => {
       setReading({ kind: 'failed', retryAfter: wait.retryAfter, at: wait.at });
       setCurrentWeather(null);
-      setHistoricalWeather([]);
     };
 
     try {
       const useParcelApi = !!(effectiveParcelId && effectiveParcelId.length > 0);
       let latest: any[] = [];
-      let historicalObs: any[] = [];
       let since: string | null = null;
       let answered = false;
 
       // When a parcel is selected, use the corrected parcel weather API
       if (useParcelApi) {
-        const parcelWeather = await reads.once(`weather:parcel:${effectiveParcelId}:HISTORY:72`, () => readParcelWeather(effectiveParcelId!, {
-          source: 'OPEN-METEO', dataType: 'HISTORY', limit: 72,
+        const parcelWeather = await reads.once(`weather:parcel:${effectiveParcelId}:HISTORY:1`, () => readParcelWeather(effectiveParcelId!, {
+          source: 'OPEN-METEO', dataType: 'HISTORY', limit: 1,
         }));
         if (stale()) return;
         // A service that fails is not asked for another place: that would be more load on what is already down.
         if (parcelWeather.state === 'failed') { showFailed(parcelWeather); return; }
         // Not for this role: no other place is asked for instead.
-        if (parcelWeather.state === 'no_access') { setCurrentWeather(null); setHistoricalWeather([]); return; }
+        if (parcelWeather.state === 'no_access') { setCurrentWeather(null); return; }
         if (parcelWeather.state === 'data') {
           latest = [parcelWeather.rows[0]];
-          historicalObs = parcelWeather.rows;
         } else if (parcelWeather.state === 'empty') {
           answered = true;
           since = parcelWeather.since;
@@ -304,36 +263,17 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
         if (latestRead.state === 'empty') { answered = true; since = latestRead.since ?? since; }
       }
 
-      if (historicalObs.length === 0 && codeToUse) {
-        const threeDaysAgo = new Date();
-        threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-        const startDate = threeDaysAgo.toISOString().split('T')[0];
-        const historical = await reads.once(`weather:obs:${codeToUse}:HISTORY:${startDate}:100`, () => readObservations({
-          municipalityCode: codeToUse, source: 'OPEN-METEO', dataType: 'HISTORY', startDate, limit: 100,
-        }));
-        if (stale()) return;
-        if (historical.state === 'failed') {
-          // The current reading is good: it stays, and only the history is said to be missing.
-          if (latest.length === 0) { showFailed(historical); return; }
-          setHistoryWait({ retryAfter: historical.retryAfter, at: historical.at });
-        }
-        if (historical.state === 'data') historicalObs = historical.rows;
-      }
-
       // No data available — show clean empty state
       if (latest.length === 0) {
         logger.debug('[WeatherAgroPanel] No weather data available', {
           latestCount: latest.length,
-          historicalCount: historicalObs.length,
         });
         setCurrentWeather(null);
-        setHistoricalWeather([]);
         // "Nothing" is said only of a service that answered so; an answer that is not for this role says nothing.
         if (answered) setReading({ kind: 'empty', since });
       } else {
         // Use DB data
         setCurrentWeather(latest[0]);
-        setHistoricalWeather(historicalObs);
       }
     } catch (err: any) {
       logger.error('Error loading weather data:', err);
@@ -342,7 +282,6 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
       setError(errorMessage);
       // Clear data on error
       setCurrentWeather(null);
-      setHistoricalWeather([]);
     } finally {
       if (!stale()) setLoading(false);
     }
@@ -391,117 +330,32 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     }
   }, [searchTerm]);
 
-  // Calculate spraying condition
-  const getSprayingCondition = (): { condition: SprayingCondition; message: string; color: string } => {
-    if (!currentWeather) {
-      return { condition: 'unknown', message: t('weather.agro_panel.conditions.unknown'), color: 'gray' };
-    }
-
-    const windKmh = currentWeather.wind_speed_ms ? currentWeather.wind_speed_ms * 3.6 : 0;
-    const deltaT = currentWeather.delta_t || 0;
-    const precipProb = currentWeather.metadata?.precipitation_probability || 0;
-
-    // 🟢 Verde (Óptimo): Viento < 15km/h AND Delta T entre 2 y 8
-    if (windKmh < 15 && deltaT >= 2 && deltaT <= 8) {
-      return {
-        condition: 'optimal',
-        message: t('weather.agro_panel.conditions.spraying_optimal'),
-        color: 'green',
-      };
-    }
-
-    // 🔴 Rojo (No tratar): Viento > 20km/h OR Delta T > 10 OR Probabilidad Lluvia > 50%
-    if (windKmh > 20 || deltaT > 10 || precipProb > 50) {
-      return {
-        condition: 'not_suitable',
-        message: t('weather.agro_panel.conditions.spraying_not_suitable'),
-        color: 'red',
-      };
-    }
-
-    // 🟡 Amarillo (Precaución): Viento 15-20km/h OR Delta T entre 8 y 10 (o < 2)
-    if ((windKmh >= 15 && windKmh <= 20) || (deltaT >= 8 && deltaT <= 10) || deltaT < 2) {
-      return {
-        condition: 'caution',
-        message: t('weather.agro_panel.conditions.spraying_caution'),
-        color: 'yellow',
-      };
-    }
-
-    return { condition: 'unknown', message: t('weather.agro_panel.conditions.evaluating'), color: 'gray' };
+  // Only the service judges, and only for a parcel: see `agroLight`.
+  const hasParcel = Boolean(effectiveParcelId);
+  const lightOf = (name: 'spraying' | 'workability' | 'irrigation') => {
+    const { color, textKey } = agroLight(name, agro, hasParcel);
+    return { color, message: t(textKey) };
   };
-
-
-  // Calculate irrigation condition (water balance)
-  const getIrrigationCondition = (): { condition: IrrigationCondition; message: string; color: string; balance: number } => {
-    if (historicalWeather.length === 0) {
-      return {
-        condition: 'unknown',
-        message: t('weather.agro_panel.conditions.unknown'),
-        color: 'gray',
-        balance: 0,
-      };
-    }
-
-    // Calculate accumulated precipitation and ET₀ for last 3 days
-    const last3Days = historicalWeather
-      .filter(obs => {
-        const obsDate = new Date(obs.observed_at);
-        const threeDaysAgo = new Date();
-        threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-        return obsDate >= threeDaysAgo;
-      })
-      .slice(-72); // Last 72 hours (3 days * 24 hours)
-
-    const totalPrecip = last3Days.reduce((sum, obs) => sum + (obs.precip_mm || 0), 0);
-    const totalET0 = last3Days.reduce((sum, obs) => sum + (obs.eto_mm || 0), 0);
-    const balance = totalPrecip - totalET0;
-
-    // 🟢 Verde (Satisfecho): Balance > 0
-    if (balance > 0) {
-      return {
-        condition: 'satisfied',
-        message: t('weather.agro_panel.conditions.irrigation_satisfied'),
-        color: 'green',
-        balance: Math.round(balance * 10) / 10,
-      };
-    }
-
-    // 🔴 Rojo (Déficit Hídrico): Balance < -5mm
-    if (balance < -5) {
-      return {
-        condition: 'deficit',
-        message: t('weather.agro_panel.conditions.irrigation_deficit'),
-        color: 'red',
-        balance: Math.round(balance * 10) / 10,
-      };
-    }
-
-    // 🟡 Amarillo (Alerta): Balance entre 0 y -5mm
-    return {
-      condition: 'alert',
-      message: t('weather.agro_panel.conditions.irrigation_alert'),
-      color: 'yellow',
-      balance: Math.round(balance * 10) / 10,
-    };
-  };
-
-  // Use backend semaphores when available (parcel selected + API success), fall back to local
-  const backendSemaphores = agroStatus?.semaphores;
-  const spraying = backendSemaphores
-    ? { condition: backendSemaphores.spraying as SprayingCondition, message: semaphoreLabel('spraying', backendSemaphores.spraying), color: semaphoreColor(backendSemaphores.spraying) }
-    : getSprayingCondition();
-  // Tempero is only judged by the backend, against the soil module's limits for
-  // this parcel; without it there is nothing honest to show.
-  const workability: { condition: WorkabilityCondition; message: string; color: string; soilMoisture: number | null } = backendSemaphores
-    ? { condition: backendSemaphores.workability as WorkabilityCondition, message: semaphoreLabel('workability', backendSemaphores.workability), color: semaphoreColor(backendSemaphores.workability), soilMoisture: agroStatus?.metrics?.moisture ?? null }
-    : { condition: 'unknown', message: t('weather.agro_panel.conditions.unknown'), color: 'gray', soilMoisture: null };
+  const spraying = lightOf('spraying');
+  const workability = lightOf('workability');
+  const irrigation = lightOf('irrigation');
+  const judged = [spraying, workability, irrigation].some(({ color }) => color !== 'gray');
+  const agroStatus = agro && agro.state !== 'none' ? agro.status : null;
   const workabilitySource = agroStatus?.metrics?.workability_source ?? null;
-  const irrigation = backendSemaphores
-    ? { condition: backendSemaphores.irrigation as IrrigationCondition, message: semaphoreLabel('irrigation', backendSemaphores.irrigation), color: semaphoreColor(backendSemaphores.irrigation), balance: agroStatus?.metrics?.water_balance ?? 0 }
-    : getIrrigationCondition();
+  const soilMoisture = agroStatus?.metrics?.moisture ?? null;
+  const waterBalance = agroStatus?.metrics?.water_balance ?? null;
+  // Beside a judgement, the values it was made with; without one, those of the reading.
+  const windSpeed = agroStatus?.metrics ? agroStatus.metrics.wind_speed : currentWeather?.wind_speed_ms;
+  const windSource = agroStatus?.metrics ? agroStatus.weather?.sources?.wind_speed : currentWeather?.source;
+  const deltaT = agroStatus?.metrics ? agroStatus.metrics.delta_t : currentWeather?.delta_t;
+  const rainProbability = agroStatus?.metrics ? agroStatus.metrics.precip_probability : currentWeather?.metadata?.precipitation_probability;
+  const agroWait = agro?.state === 'failed' ? agro : null;
+  // The date of what is on show: the status's own, or the reading's when the values are the reading's.
+  const oldAt = agroStatus?.metrics && agroStatus.weather?.observed_at ? oldReadingAt(agroStatus)
+    : currentWeather && isOldReading(currentWeather, Date.now()) ? currentWeather.observed_at : null;
+  const balanceUntil = waterBalance === null ? null : agroStatus?.metrics?.balance_until;
 
-  const getStatusIcon = (color: string) => {
+  const getStatusIcon = (color: LightColor) => {
     switch (color) {
       case 'green':
         return <CheckCircle2 className="w-6 h-6 text-nkz-success" />;
@@ -514,7 +368,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     }
   };
 
-  const getStatusBgColor = (color: string) => {
+  const getStatusBgColor = (color: LightColor) => {
     switch (color) {
       case 'green':
         return 'bg-nkz-success-soft border-nkz-success/30';
@@ -529,8 +383,11 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
 
   // With nowhere to look, a list of places that could not be asked is a failure, not "choose one".
   const nowhere = !selectedMunicipalityCode && !effectiveParcelId;
+  const readingWait = reading.kind === 'failed' ? reading : null;
   const shownReading: WeatherReading = reading.kind === 'none' && nowhere && homeRetryWait
-    ? { kind: 'failed', ...homeRetryWait } : reading;
+    ? { kind: 'failed', ...homeRetryWait }
+    // No reading and a status that could not be had: that is worth asking again, not just "no data".
+    : agroWait ? { kind: 'failed', retryAfter: agroWait.retryAfter, at: agroWait.at } : reading;
 
   return (
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
@@ -592,7 +449,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             </Button>
             <Button
               onClick={() => reads.refresh()}
-              disabled={loading || shownReading.kind === 'failed' || historyWait !== null || (!selectedMunicipalityCode && !effectiveParcelId)}
+              disabled={loading || shownReading.kind === 'failed' || agroWait !== null || (!selectedMunicipalityCode && !effectiveParcelId)}
               className="px-3 py-2 bg-nkz-surface border border-nkz-border hover:bg-nkz-bg-secondary rounded-lg transition text-nkz-text-primary disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -640,7 +497,6 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                     
                     // Clear old data - loadWeatherData will be triggered by useEffect
                     setCurrentWeather(null);
-                    setHistoricalWeather([]);
                   }}
                   className="px-4 py-2 hover:bg-nkz-success-soft border-b border-nkz-border last:border-b-0"
                   leading={<MapPin className="w-4 h-4 text-nkz-success" />}
@@ -676,17 +532,17 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <Loader2 className="w-8 h-8 animate-spin text-nkz-success mx-auto mb-4" />
             <p className="text-nkz-text-secondary">{t('weather.agro_panel.loading_agro_data')}</p>
           </div>
-        ) : currentWeather ? (
+        ) : currentWeather || judged ? (
           <>
-          {isOldReading(currentWeather, Date.now()) && (
+          {oldAt && (
             <p role="status" className="mb-4 text-sm font-medium text-nkz-warning-strong">
-              {t('weather.reading_from', { date: formatDate(currentWeather.observed_at, language, SHORT_DAY_TIME) })}
+              {t('weather.reading_from', { date: formatDate(oldAt, language, SHORT_DAY_TIME) })}
             </p>
           )}
-          {historyWait && (
+          {(agroWait ?? readingWait) && (
             <div role="status" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-nkz-text-secondary">
-              <span>{t('weather.history_unavailable')}</span>
-              <RetryAfterButton size="sm" wait={historyWait} onRetry={() => reads.retry()} />
+              <span>{t(readingWait ? 'weather.unavailable' : failureTextKey(agroStatus))}</span>
+              <RetryAfterButton size="sm" wait={agroWait ?? readingWait} onRetry={() => reads.retry()} />
             </div>
           )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -702,26 +558,25 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
               <p className="text-sm text-nkz-text-secondary mb-3">{spraying.message}</p>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-nkz-text-secondary">{t('weather.agro_panel.wind')}</span>
+                  <span className="text-nkz-text-secondary">{figureName(t, 'wind', isComputedSource(windSource), 'weather.agro_panel.wind')}</span>
                   <span className="font-medium text-nkz-text-primary">
-                    {currentWeather.wind_speed_ms 
-                      ? `${Math.round(currentWeather.wind_speed_ms * 3.6)} km/h`
-                      : 'N/A'}
+                    {windSpeed != null ? `${Math.round(windSpeed * 3.6)} km/h` : '—'}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-nkz-text-secondary">{t('weather.agro_panel.delta_t')}</span>
                   <span className="font-medium text-nkz-text-primary">
-                    {currentWeather.delta_t !== undefined 
-                      ? `${currentWeather.delta_t.toFixed(1)}°C`
-                      : 'N/A'}
+                    {deltaT != null ? `${decimalText(deltaT, language)}°C` : '—'}
                   </span>
                 </div>
-                {currentWeather.metadata?.precipitation_probability !== undefined && (
+                {sprayingNotes(agroStatus, t, language).map((note) => (
+                  <p key={note} className="text-nkz-text-secondary">{note}</p>
+                ))}
+                {rainProbability != null && (
                   <div className="flex justify-between">
                     <span className="text-nkz-text-secondary">{t('weather.agro_panel.rain_prob')}</span>
                     <span className="font-medium text-nkz-text-primary">
-                      {currentWeather.metadata.precipitation_probability}%
+                      {rainProbability}%
                     </span>
                   </div>
                 )}
@@ -742,9 +597,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
                 <div className="flex justify-between">
                   <span className="text-nkz-text-secondary">{t('weather.agro_panel.soil_moisture')}</span>
                   <span className="font-medium text-nkz-text-primary">
-                    {workability.soilMoisture !== null
-                      ? `${workability.soilMoisture.toFixed(1)}%`
-                      : 'N/A'}
+                    {soilMoisture !== null ? `${decimalText(soilMoisture, language)}%` : '—'}
                   </span>
                 </div>
                 {workabilitySource && (
@@ -787,12 +640,17 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-nkz-text-secondary">{t('weather.agro_panel.balance_3_days')}</span>
-                  <span className={`font-medium ${irrigation.balance < 0 ? 'text-nkz-danger-strong' : 'text-nkz-success-strong'}`}>
-                    {irrigation.balance > 0 ? '+' : ''}{irrigation.balance.toFixed(1)} mm
-                  </span>
+                  {waterBalance === null ? (
+                    <span className="font-medium text-nkz-text-primary">—</span>
+                  ) : (
+                    <span className={`font-medium ${waterBalance < 0 ? 'text-nkz-danger-strong' : 'text-nkz-success-strong'}`}>
+                      {waterBalance > 0 ? '+' : ''}{decimalText(waterBalance, language)} mm
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs text-nkz-muted mt-2">
                   {t('weather.agro_panel.precip_eto_accumulated')}
+                  {balanceUntil && ` · ${t('weather.agro_panel.balance_until', { date: formatDate(`${balanceUntil}T00:00:00`, language, WEEKDAY_DAY) })}`}
                 </div>
               </div>
             </div>

@@ -12,7 +12,10 @@ import { useTenantHomeLocation } from '@/hooks/useTenantHomeLocation';
 import { logger } from '@/utils/logger';
 import { failureMessage, isAccessAnswer } from '@/utils/requestFailure';
 import { useWeatherPageReads } from '@/hooks/weatherPageReads';
-import { isStale as isOldReading, readLatestObservations, readObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
+import { isStale as isOldReading, readLatestObservations, readParcelWeather, readWeatherLocations } from '@/services/weatherReads';
+import { decimalText } from '@/utils/format';
+import { figureName, isComputedSource } from '@/utils/weatherNames';
+import { dailyForecast, type ForecastDay } from '@/utils/dailyForecast';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -22,6 +25,8 @@ import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface WeatherData {
   observed_at: string;
+  /** Where the figures come from, when the service says so. */
+  source?: unknown;
   temp_avg?: number;
   temp_min?: number;
   temp_max?: number;
@@ -34,7 +39,8 @@ interface WeatherData {
   pressure_hpa?: number;
   gdd_accumulated?: number;
   viento?: {
-    direccion: string;
+    /** null when the observation carries no wind direction. */
+    direccion: string | null;
     /** km/h; null when the observation carries no wind speed. */
     velocidad: number | null;
   };
@@ -59,14 +65,6 @@ export interface CurrentConditions {
 /** Observations carry wind speed in m/s; the tile shows km/h. Calm (0) is a value, not a gap. */
 const windSpeedKmh = (metresPerSecond?: number | null): number | null =>
   metresPerSecond == null ? null : Math.round(metresPerSecond * 3.6);
-
-interface ForecastData {
-  fecha: string;
-  t_maxima: number;
-  t_minima: number;
-  estado_cielo?: string;
-  precipitacion_proba?: number;
-}
 
 interface ParcelOption {
   id: string;
@@ -108,7 +106,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const [reading, setReading] = useState<WeatherReading>(NO_READING);
   
   const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
-  const [forecast, setForecast] = useState<ForecastData[]>([]);
+  const [forecast, setForecast] = useState<ForecastDay[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [downscaling, setDownscaling] = useState<string | null>(null);
@@ -271,8 +269,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     setReading(NO_READING);
     try {
       const [history, forecastRead] = await Promise.all([
-        // The same request as the agronomic panel, so it is made once; the first row is the current reading.
-        reads.once(`weather:parcel:${pid}:HISTORY:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'HISTORY', limit: 72 })),
+        // The same request as the agronomic panel, so it is made once.
+        reads.once(`weather:parcel:${pid}:HISTORY:1`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'HISTORY', limit: 1 })),
         reads.once(`weather:parcel:${pid}:FORECAST:72`, () => readParcelWeather(pid, { source: 'OPEN-METEO', dataType: 'FORECAST', limit: 72 })),
       ]);
       if (isStale(request)) return;
@@ -301,6 +299,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         const latest = observations[0];
         setWeatherData({
           observed_at: latest.observed_at,
+          source: latest.source,
           temp_avg: latest.temp_avg,
           temp_min: latest.temp_min,
           temp_max: latest.temp_max,
@@ -308,7 +307,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           precip_mm: latest.precip_mm,
           pressure_hpa: latest.pressure_hpa,
           viento: {
-            direccion: latest.wind_direction_deg ? `${latest.wind_direction_deg}°` : 'N',
+            direccion: latest.wind_direction_deg != null ? `${latest.wind_direction_deg}°` : null,
             velocidad: windSpeedKmh(latest.wind_speed_ms),
           },
         });
@@ -316,56 +315,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         setWeatherData(null);
       }
 
-      // Process forecast
-      if (forecastObs.length > 0) {
-        const now = new Date();
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const maxDate = new Date(today);
-        maxDate.setDate(maxDate.getDate() + 5);
-
-        const dailyData = new Map<string, { temps: number[]; precip: number[] }>();
-        forecastObs.forEach((obs: any) => {
-          if (!obs.observed_at) return;
-          const obsDate = new Date(obs.observed_at);
-          if (isNaN(obsDate.getTime())) return;
-          const obsDateOnly = new Date(obsDate.getFullYear(), obsDate.getMonth(), obsDate.getDate());
-          const dateKey = obsDateOnly.toISOString().split('T')[0];
-          const todayTime = today.getTime();
-          const obsTime = obsDateOnly.getTime();
-          if (obsTime >= todayTime && obsTime <= maxDate.getTime()) {
-            if (!dailyData.has(dateKey)) dailyData.set(dateKey, { temps: [], precip: [] });
-            const dayData = dailyData.get(dateKey)!;
-            if (obs.temp_avg != null) dayData.temps.push(obs.temp_avg);
-            if (obs.temp_min != null) dayData.temps.push(obs.temp_min);
-            if (obs.temp_max != null) dayData.temps.push(obs.temp_max);
-            if (obs.precip_mm != null && obs.precip_mm > 0) dayData.precip.push(obs.precip_mm);
-          }
-        });
-
-        const forecastTransformed = Array.from(dailyData.entries())
-          .map(([dateKey, dayData]) => {
-            const dateOnly = new Date(dateKey + 'T00:00:00');
-            const temps = dayData.temps.filter(t => t != null);
-            const tMax = temps.length > 0 ? Math.max(...temps) : 0;
-            const tMin = temps.length > 0 ? Math.min(...temps) : 0;
-            const totalPrecip = dayData.precip.reduce((s, p) => s + p, 0);
-            return {
-              fecha: dateKey,
-              fechaDate: new Date(dateOnly.getFullYear(), dateOnly.getMonth(), dateOnly.getDate()),
-              t_maxima: tMax,
-              t_minima: tMin,
-              estado_cielo: totalPrecip > 0 ? 'Lluvia' : 'Despejado',
-              precipitacion_proba: totalPrecip > 0 ? Math.min(100, totalPrecip * 10) : 0,
-            };
-          })
-          .filter(item => item.fechaDate.getTime() >= today.getTime())
-          .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime())
-          .slice(0, 5);
-
-        setForecast(forecastTransformed);
-      } else {
-        setForecast([]);
-      }
+      setForecast(dailyForecast(forecastObs, new Date()));
 
       // Load alerts for parcel's municipality
       if (historyRes?.municipality_code) {
@@ -418,19 +368,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       if (latest.state === 'no_access') { showEmpty(null, false); return; }
       const observations: any[] = latest.state === 'data' ? latest.rows : [];
 
-      // Get forecast data: without it the reading is still shown
-      const forecastRead = await reads.once(`weather:obs:${targetCode}:FORECAST:200`, () => readObservations({
-        municipalityCode: targetCode, source: 'OPEN-METEO', dataType: 'FORECAST', limit: 200,
-      }));
-      if (isStale(request)) return;
-      const forecastData: { observations?: any[]; count?: number } | null =
-        forecastRead.state === 'data' ? { observations: forecastRead.rows, count: forecastRead.rows.length } : null;
+      // A municipality has readings, not a forecast: that is made for a parcel.
+      setForecast([]);
 
       // No data in DB for this municipality — show clean empty state
-      if (observations.length === 0 && (!forecastData || forecastData.observations?.length === 0)) {
+      if (observations.length === 0) {
         logger.debug('[WeatherWidget] No weather data available for municipality', {
           observationsCount: observations.length,
-          forecastDataCount: forecastData?.observations?.length || 0
         });
         showEmpty(latest.state === 'empty' ? latest.since : null);
         setLoading(false);
@@ -444,6 +388,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         // Transform to widget format
         setWeatherData({
           observed_at: latest.observed_at,
+          source: latest.source,
           temp_avg: latest.temp_avg,
           temp_min: latest.temp_min,
           temp_max: latest.temp_max,
@@ -451,120 +396,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           precip_mm: latest.precip_mm,
           pressure_hpa: latest.pressure_hpa,
           viento: {
-            direccion: latest.wind_direction_deg ? `${latest.wind_direction_deg}°` : 'N',
+            direccion: latest.wind_direction_deg != null ? `${latest.wind_direction_deg}°` : null,
             velocidad: windSpeedKmh(latest.wind_speed_ms),
           },
         });
-      }
-
-      // Process forecast from DB
-      const forecastObservations = forecastData?.observations || [];
-
-      let forecastProcessed = false;
-      if (forecastObservations.length > 0) {
-        // Transform forecast to widget format
-        // Group hourly observations by date and calculate daily min/max
-        const nowForDB = new Date();
-        const todayForDB = new Date(nowForDB.getFullYear(), nowForDB.getMonth(), nowForDB.getDate());
-        const maxDate = new Date(todayForDB);
-        maxDate.setDate(maxDate.getDate() + 5);
-
-        const dailyData = new Map<string, {
-          temps: number[];
-          precip: number[];
-          weatherCodes: string[];
-        }>();
-
-        forecastObservations.forEach((obs: any) => {
-          if (!obs.observed_at) return;
-          
-          const obsDate = new Date(obs.observed_at);
-          if (isNaN(obsDate.getTime())) {
-            logger.warn('[WeatherWidget] Invalid date in forecast observation:', obs.observed_at);
-            return;
-          }
-          
-          // Get date only (ignore time)
-          const obsDateOnly = new Date(obsDate.getFullYear(), obsDate.getMonth(), obsDate.getDate());
-          const dateKey = obsDateOnly.toISOString().split('T')[0];
-          
-          // Only include today and future dates (exclude yesterday)
-          // Compare dates properly to avoid timezone issues
-          const todayTime = todayForDB.getTime();
-          const obsTime = obsDateOnly.getTime();
-          if (obsTime >= todayTime && obsTime <= maxDate.getTime()) {
-            if (!dailyData.has(dateKey)) {
-              dailyData.set(dateKey, { temps: [], precip: [], weatherCodes: [] });
-            }
-            
-            const dayData = dailyData.get(dateKey)!;
-            
-            // Collect temperatures (use temp_avg if temp_min/max not available)
-            if (obs.temp_avg !== null && obs.temp_avg !== undefined) {
-              dayData.temps.push(obs.temp_avg);
-            }
-            if (obs.temp_min !== null && obs.temp_min !== undefined) {
-              dayData.temps.push(obs.temp_min);
-            }
-            if (obs.temp_max !== null && obs.temp_max !== undefined) {
-              dayData.temps.push(obs.temp_max);
-            }
-            
-            // Collect precipitation
-            if (obs.precip_mm !== null && obs.precip_mm !== undefined && obs.precip_mm > 0) {
-              dayData.precip.push(obs.precip_mm);
-            }
-            
-            // Collect weather codes
-            if (obs.metadata?.weather_code) {
-              dayData.weatherCodes.push(obs.metadata.weather_code);
-            }
-          }
-        });
-        
-        // Transform to forecast format (calculate min/max from collected temps)
-        const nowForDBTransform = new Date();
-        const todayForDBTransform = new Date(nowForDBTransform.getFullYear(), nowForDBTransform.getMonth(), nowForDBTransform.getDate());
-        const todayTime = todayForDBTransform.getTime();
-        
-        const forecastTransformed = Array.from(dailyData.entries())
-          .map(([dateKey, dayData]) => {
-            const dateOnly = new Date(dateKey + 'T00:00:00');
-            const temps = dayData.temps.filter(t => t !== null && t !== undefined);
-            const t_maxima = temps.length > 0 ? Math.max(...temps) : null;
-            const t_minima = temps.length > 0 ? Math.min(...temps) : null;
-            const totalPrecip = dayData.precip.reduce((sum, p) => sum + p, 0);
-            const hasPrecip = totalPrecip > 0;
-            
-            return {
-              fecha: dateKey,
-              fechaDate: new Date(dateOnly.getFullYear(), dateOnly.getMonth(), dateOnly.getDate()),
-              t_maxima: t_maxima || 0,
-              t_minima: t_minima || 0,
-              estado_cielo: hasPrecip ? 'Lluvia' : 'Despejado',
-              precipitacion_proba: hasPrecip ? Math.min(100, totalPrecip * 10) : 0,
-            };
-          })
-          .filter(item => item.fechaDate.getTime() >= todayTime) // Exclude yesterday explicitly
-          .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime())
-          .slice(0, 5); // Get first 5 days
-        
-        if (forecastTransformed.length >= 5) {
-          setForecast(forecastTransformed);
-          forecastProcessed = true;
-          logger.debug('[WeatherWidget] Forecast successfully processed from DB:', forecastTransformed.length, 'days');
-        } else if (forecastTransformed.length > 0) {
-          logger.debug('[WeatherWidget] Forecast from DB has fewer than 5 days (', forecastTransformed.length, ')');
-          setForecast(forecastTransformed);
-        } else {
-          logger.warn(`[WeatherWidget] Forecast empty. Total observations: ${forecastObservations.length}`);
-          logger.debug('[WeatherWidget] Daily data keys:', Array.from(dailyData.keys()));
-        }
-      }
-
-      // Forecast not in DB — keep whatever partial forecast we got, if any
-      if (!forecastProcessed && forecast.length === 0) {
-        logger.debug('[WeatherWidget] No forecast data available for municipality');
       }
 
       // Update municipality name if provided
@@ -759,26 +594,28 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Thermometer className="w-5 h-5 text-nkz-text-secondary" />
-                  <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.temperature')}</span>
+                  <span className="text-xs font-medium text-nkz-text-secondary">{figureName(t, 'temperature', isComputedSource(weatherData.source))}</span>
                 </div>
-                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.temp_avg?.toFixed(1) || 'N/A'}°C</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.temp_avg != null ? `${decimalText(weatherData.temp_avg, language)}°C` : '—'}</p>
               </div>
 
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Droplets className="w-5 h-5 text-nkz-info" />
-                  <span className="text-xs font-medium text-nkz-info">{t('weather.humidity')}</span>
+                  <span className="text-xs font-medium text-nkz-info">{figureName(t, 'humidity', isComputedSource(weatherData.source))}</span>
                 </div>
-                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.humidity_avg?.toFixed(0) || 'N/A'}%</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.humidity_avg != null ? `${weatherData.humidity_avg.toFixed(0)}%` : '—'}</p>
               </div>
 
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Wind className="w-5 h-5 text-nkz-text-secondary" />
-                  <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.wind')}</span>
+                  <span className="text-xs font-medium text-nkz-text-secondary">{figureName(t, 'wind', isComputedSource(weatherData.source))}</span>
                 </div>
-                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.viento?.velocidad ?? 'N/A'} km/h</p>
-                <p className="text-xs text-nkz-text-secondary mt-1">{weatherData.viento?.direccion || (weatherData.wind_direction_deg ? `${weatherData.wind_direction_deg}°` : 'N/A')}</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.viento?.velocidad != null ? `${weatherData.viento.velocidad} km/h` : '—'}</p>
+                {weatherData.viento?.direccion && (
+                  <p className="text-xs text-nkz-text-secondary mt-1">{weatherData.viento.direccion}</p>
+                )}
               </div>
 
               <div className="bg-nkz-surface-sunken rounded-xl p-4">
@@ -786,7 +623,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   <Cloud className="w-5 h-5 text-nkz-text-secondary" />
                   <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.pressure')}</span>
                 </div>
-                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.pressure_hpa?.toFixed(0) || 'N/A'} hPa</p>
+                <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.pressure_hpa != null ? `${weatherData.pressure_hpa.toFixed(0)} hPa` : '—'}</p>
               </div>
 
               {weatherData.gdd_accumulated != null && (
@@ -806,7 +643,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     <Droplets className="w-5 h-5 text-nkz-text-secondary" />
                     <span className="text-xs font-medium text-nkz-text-secondary">{t('weather.et0')}</span>
                   </div>
-                  <p className="text-2xl font-bold text-nkz-text-primary">{weatherData.eto_mm.toFixed(1)} mm</p>
+                  <p className="text-2xl font-bold text-nkz-text-primary">{decimalText(weatherData.eto_mm, language)} mm</p>
                   <p className="text-xs text-nkz-text-secondary mt-1">{t('weather.et0_desc')}</p>
                 </div>
               )}
@@ -826,20 +663,25 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             {forecast.length > 0 ? (
               <div>
                 <h3 className="text-sm font-semibold text-nkz-text-secondary mb-3">{t('weather.forecast_5_days')}</h3>
-                <div className="grid grid-cols-5 gap-2">
-                  {forecast.slice(0, 5).map((day, idx) => (
-                    <div key={idx} className="bg-nkz-bg-secondary rounded-lg p-3 text-center">
-                      <p className="text-xs text-nkz-text-secondary mb-2">
-                        {formatDate(day.fecha, language, WEEKDAY_DAY)}
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                  {forecast.map((day) => (
+                    <div key={day.day} className="bg-nkz-bg-secondary rounded-lg p-3 grid grid-cols-3 items-center sm:block sm:text-center">
+                      <p className="text-xs text-nkz-text-secondary sm:mb-2">
+                        {/* With its time: a bare date is read as UTC, the day before west of it. */}
+                        {formatDate(`${day.day}T00:00:00`, language, WEEKDAY_DAY)}
                       </p>
-                      <div className="flex items-center justify-center gap-2 mb-2">
-                        <span className="text-lg font-bold text-nkz-text-primary">{day.t_maxima?.toFixed(0) || 'N/A'}°</span>
-                        <span className="text-sm text-nkz-muted">{day.t_minima?.toFixed(0) || 'N/A'}°</span>
+                      <div className="flex items-center justify-center gap-2 sm:mb-2">
+                        <span className="text-lg font-bold text-nkz-text-primary">{day.maxC != null ? `${day.maxC.toFixed(0)}°` : '—'}</span>
+                        <span className="text-sm text-nkz-muted">{day.minC != null ? `${day.minC.toFixed(0)}°` : '—'}</span>
                       </div>
-                      <p className="text-xs text-nkz-text-secondary">{day.estado_cielo || 'Despejado'}</p>
-                      {day.precipitacion_proba && day.precipitacion_proba > 0 && (
-                        <p className="text-xs text-nkz-info mt-1">💧 {day.precipitacion_proba.toFixed(0)}%</p>
-                      )}
+                      <div className="text-right sm:text-center">
+                        {day.rainProbability !== null && (
+                          <p className="text-xs text-nkz-info" title={t('weather.agro_panel.rain_prob')}>💧 {day.rainProbability.toFixed(0)}%</p>
+                        )}
+                        {day.rainMm !== null && day.rainMm > 0 && (
+                          <p className="text-xs text-nkz-text-secondary">{decimalText(day.rainMm, language)} mm</p>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -847,7 +689,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             ) : (
               <div className="mt-4 p-3 bg-nkz-warning-soft border border-nkz-warning/30 rounded-lg">
                 <p className="text-xs text-nkz-warning-strong">
-                  ⚠️ {t('weather.forecast_unavailable')}
+                  ⚠️ {t(effectiveParcelId ? 'weather.forecast_unavailable' : 'weather.forecast_needs_parcel')}
                 </p>
               </div>
             )}

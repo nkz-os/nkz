@@ -1,32 +1,11 @@
 /**
- * =============================================================================
- * Safe Numeric Formatting Utilities
- * =============================================================================
- *
- * All functions in this module handle null | undefined gracefully,
- * returning a human-readable placeholder instead of throwing.
- *
- * Usage:
- *   import { safeFixed } from '@/utils/format';
- *   <span>{safeFixed(metrics?.water_balance, 1)} mm</span>
- *
- * =============================================================================
+ * A measured value with its decimals, written as the language writes them:
+ * «3,2» in Spanish, "3.2" in English. Browsers carry no Basque number format;
+ * it is written as the Spanish one.
  */
-
-/** Fallback string shown when a numeric value is unavailable. */
-const NO_DATA = '-';
-
-/**
- * Format a number with fixed decimal places, safe against null/undefined.
- *
- * @param value  The number to format, or null/undefined
- * @param digits Number of decimal places (default: 1)
- * @returns      Formatted string or "-" if value is null/undefined
- */
-export function safeFixed(
-  value: number | null | undefined,
-  digits: number = 1,
-): string {
-  if (value == null) return NO_DATA;
-  return value.toFixed(digits);
+export function decimalText(value: unknown, language: string | undefined, digits = 1): string {
+  const wanted = (language ?? 'en').slice(0, 2);
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value.toLocaleString(wanted === 'eu' ? 'es' : wanted, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })
+    : '—';
 }

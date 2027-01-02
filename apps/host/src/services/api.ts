@@ -59,7 +59,8 @@ export interface AgroStatusResponse {
     wind_speed: number | null;
     wind_direction: number | null;
     pressure: number | null;
-    precipitation: number;
+    /** 0 is 0 mm measured; null, not known. */
+    precipitation: number | null;
     precipitation_3d: number | null;
     eto_today: number | null;
     eto_3d: number | null;
@@ -84,6 +85,15 @@ export interface AgroStatusResponse {
     wind_gusts: number | null;
     precip_probability: number | null;
     spraying_reason: string | null;
+    /** What was missing to judge the spraying, also when it was judged (gusts). */
+    spraying_missing?: string[] | null;
+    /** Rain expected for the whole local day, mm. */
+    rain_forecast_mm?: number | null;
+    /** Wind above which spraying is never good, m/s. */
+    spraying_wind_limit_ms?: number | null;
+    irrigation_reason?: string | null;
+    /** Last day of the water balance, `YYYY-MM-DD`. */
+    balance_until?: string | null;
     moisture: number | null;
     soil_moisture_provenance?: 'iot_sensor' | 'parcel_weather' | null;
     // Tempero: limits published by the soil module; `regional_estimate` when the
@@ -106,6 +116,14 @@ export interface AgroStatusResponse {
     stage?: string;
     spraying_sensitivity?: string;
   };
+  /** Whether the weather could be read; absent in older services, which means `ok`. */
+  weather_status?: 'ok' | 'no_data' | 'unavailable';
+  /** The same for the closed days the water balance is made of. */
+  closed_days_status?: 'ok' | 'no_data' | 'unavailable';
+  /** The same for the soil limits, the map of minimum temperatures and the sensors of the parcel. */
+  soil_status?: 'ok' | 'no_data' | 'unavailable';
+  raster_status?: 'ok' | 'no_data' | 'unavailable';
+  sensors_status?: 'ok' | 'no_data' | 'unavailable';
   inversion_risk: boolean;
   source_confidence: string;
   downscaling: string;
@@ -995,12 +1013,12 @@ class ApiService {
       name: text(w.name, 'Weather Station'),
       location: w.location,
       readings: {
-        temperature: reading(w.temperature),
         // Standard name first, older name after. Relative humidity is expected in percent (unitCode P1), as the platform writes it.
+        temperature: reading(w.airTemperature, w.temperature),
         humidity: reading(w.relativeHumidity, w.humidity),
         pressure: reading(w.atmosphericPressure, w.pressure),
         windSpeed: reading(w.windSpeed),
-        observedAt: observed(w, [w.temperature, w.relativeHumidity, w.humidity, w.atmosphericPressure, w.pressure, w.windSpeed]),
+        observedAt: observed(w, [w.airTemperature, w.temperature, w.relativeHumidity, w.humidity, w.atmosphericPressure, w.pressure, w.windSpeed]),
       },
       ...pickVisual(w),
       // Keeps the station under its parcel in the asset tree.
