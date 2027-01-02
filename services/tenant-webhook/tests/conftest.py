@@ -102,3 +102,12 @@ def webhook_module():
     sys.modules["enhanced_tenant_webhook"] = module
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture(autouse=True)
+def default_modules_asked(request, webhook_module, monkeypatch):
+    """Tenants whose default modules were asked for; no thread and no request leaves a test."""
+    asked: list[str] = []
+    if "real_default_modules" not in request.keywords:
+        monkeypatch.setattr(webhook_module, "_install_default_modules_async", asked.append)
+    return asked
