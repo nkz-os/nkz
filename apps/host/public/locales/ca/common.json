@@ -1178,7 +1178,22 @@
       "longitude": "Longitud",
       "coordinates_invalid": "Introdueix una latitud (-90 a 90) i una longitud (-180 a 180) vàlides"
     },
+    "outline": {
+      "touch": "Toca la teva parcel·la al mapa",
+      "source": "Amb dades del SIGPAC i del cadastre. Només a Espanya.",
+      "activate": "Activar",
+      "activated": "Ja pots tocar la teva parcel·la al mapa.",
+      "ask_admin": "Demana a qui administra la teva organització que et doni accés.",
+      "preparing": "Preparant…",
+      "draw": "Dibuixar-la a mà",
+      "outside": "Aquí no hi ha dades oficials de parcel·les. Dibuixa el contorn.",
+      "no_answer": "El servei de parcel·les no respon ara. Dibuixa el contorn.",
+      "created": "Parcel·la «{{name}}» creada."
+    },
     "place": {
+      "hint_choose": "Cerca el poble o l'adreça de la teva finca: el mapa hi anirà.",
+      "went_choose": "El mapa és ara a {{place}}. Tria aquí sota com marcar la teva parcel·la.",
+      "went_position_choose": "El mapa és ara a la teva ubicació. Tria aquí sota com marcar la teva parcel·la.",
       "label": "Acosta el mapa a la teva finca",
       "placeholder": "Poble, municipi o adreça",
       "my_position": "Ves a la meva ubicació",

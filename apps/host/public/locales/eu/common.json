@@ -1125,7 +1125,22 @@
       "longitude": "Longitudea",
       "coordinates_invalid": "Sartu baliozko latitudea (-90 eta 90 artean) eta longitudea (-180 eta 180 artean)"
     },
+    "outline": {
+      "touch": "Ukitu zure lursaila mapan",
+      "source": "SIGPACeko eta katastroko datuekin. Espainian bakarrik.",
+      "activate": "Aktibatu",
+      "activated": "Orain zure lursaila mapan uki dezakezu.",
+      "ask_admin": "Eskatu zure erakundea administratzen duenari sarbidea emateko.",
+      "preparing": "Prestatzen…",
+      "draw": "Eskuz marraztu",
+      "outside": "Hemen ez dago lursailen datu ofizialik. Marraztu ingurunea.",
+      "no_answer": "Lursailen zerbitzuak ez du erantzuten orain. Marraztu ingurunea.",
+      "created": "«{{name}}» lursaila sortu da."
+    },
     "place": {
+      "hint_choose": "Bilatu zure ustiategiko herria edo helbidea: mapa hara joango da.",
+      "went_choose": "Mapa orain hemen dago: {{place}}. Aukeratu behean nola markatu zure lursaila.",
+      "went_position_choose": "Mapa zure kokapenean dago orain. Aukeratu behean nola markatu zure lursaila.",
       "label": "Hurbildu mapa zure ustiategira",
       "placeholder": "Herria, udalerria edo helbidea",
       "my_position": "Joan nire kokapenera",

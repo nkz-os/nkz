@@ -12,6 +12,8 @@ export interface EntityWizardProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  /** A module created the parcel on its own; called after `onSuccess` and `onClose`. */
+  onParcelCreated?: (parcel: { id: string; name: string }) => void;
   initialEntityType?: string;
   /** With a preset type, start on the step after the type picker. */
   skipTypeStep?: boolean;

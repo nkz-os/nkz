@@ -16,6 +16,8 @@ vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k 
 vi.mock('../GeometryEditor', () => ({
   GeometryEditor: (p: { parentGeometry?: unknown; outlineGeometry?: unknown }) => { editor.props = p; return <div data-testid="editor" />; },
 }));
+vi.mock('../useTouchParcel', () => ({ useTouchParcel: () => ({ state: 'none', usable: false, retry: vi.fn() }) }));
+vi.mock('../TouchParcel', () => ({ TouchParcel: () => null }));
 vi.mock('../StampTool', () => ({ StampTool: () => null }));
 vi.mock('../ArrayTool', () => ({ ArrayTool: () => null }));
 vi.mock('../AssetBrowser', () => ({ AssetBrowser: () => null }));

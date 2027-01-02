@@ -69,16 +69,17 @@ interface StepRouterProps {
   dispatchPlacement: React.Dispatch<Parameters<typeof placementReducer>[1]>;
   /** Plants imported from a file in the data step: the wizard is done. */
   onPlantsImported?: () => void;
+  onParcelCreated?: (parcel: { id: string; name: string }) => void;
 }
 
-function StepRouter({ stepId, placementState, dispatchPlacement, onPlantsImported }: StepRouterProps) {
+function StepRouter({ stepId, placementState, dispatchPlacement, onPlantsImported, onParcelCreated }: StepRouterProps) {
   switch (stepId) {
     case 'type':        return <StepTypeSelection />;
     case 'geo-config':  return <StepGeoAssetConfig onPlantsImported={onPlantsImported} />;
     case 'iot-config':  return <StepIoTSensorConfig />;
     case 'datalogger':  return <StepDatalogger />;
     case 'fleet-config': return <StepFleetConfig />;
-    case 'geometry':    return <StepGeometry placementState={placementState} dispatchPlacement={dispatchPlacement} />;
+    case 'geometry':    return <StepGeometry placementState={placementState} dispatchPlacement={dispatchPlacement} onParcelCreated={onParcelCreated} />;
     case 'visualization': return <StepVisualization />;
     case 'summary':     return <StepSummary placementState={placementState} />;
     default:            return null;
@@ -150,9 +151,10 @@ function StepperIndicator() {
 interface InnerWizardProps {
   onClose: () => void;
   onSuccess?: () => void;
+  onParcelCreated?: (parcel: { id: string; name: string }) => void;
 }
 
-function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
+function InnerWizard({ onClose, onSuccess, onParcelCreated }: InnerWizardProps) {
   const {
     entityType, formData, currentStep, updateFormData,
     isFirstStep, isLastStep, goNext, goBack,
@@ -179,12 +181,14 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
     || (mapMode as string) === 'STAMP_INSTANCES'
     || (mapMode as string) === 'PREVIEW_MODEL'
     || (mapMode as string) === 'DRAW_GEOMETRY'
-    || (mapMode as string) === 'PICK_LOCATION';
+    || (mapMode as string) === 'PICK_LOCATION'
+    || (mapMode as string) === 'MODULE_PICK';
 
   // On a phone or tablet the panel would cover the map and the drawing bar: it steps aside until
   // the shape is closed or cancelled (the drawing bar has its own buttons).
   const narrowScreen = useScreenMatches(PANEL_BESIDE_BAR_QUERY);
-  const hiddenWhileDrawing = narrowScreen && (mapMode as string) === 'DRAW_GEOMETRY';
+  const hiddenWhileDrawing = narrowScreen
+    && ((mapMode as string) === 'DRAW_GEOMETRY' || (mapMode as string) === 'MODULE_PICK');
 
   // Reset placement state when wizard resets, and when the type changes (a mode such as
   // 'line' only exists for some types and must not carry over to another one)
@@ -318,6 +322,7 @@ function InnerWizard({ onClose, onSuccess }: InnerWizardProps) {
               placementState={placementState}
               dispatchPlacement={dispatchPlacement}
               onPlantsImported={() => { if (onSuccess) onSuccess(); onClose(); }}
+              onParcelCreated={(parcel) => { onSuccess?.(); onClose(); onParcelCreated?.(parcel); }}
             />
           </div>
 
@@ -427,6 +432,7 @@ export const EntityWizard: React.FC<EntityWizardProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  onParcelCreated,
   initialEntityType,
   skipTypeStep,
 }) => {
@@ -435,7 +441,7 @@ export const EntityWizard: React.FC<EntityWizardProps> = ({
   return (
     <WizardProvider initialEntityType={initialEntityType} skipTypeStep={skipTypeStep}>
       {inRouter && <ParcelGoesToMap onLeave={onClose} />}
-      <InnerWizard onClose={onClose} onSuccess={onSuccess} />
+      <InnerWizard onClose={onClose} onSuccess={onSuccess} onParcelCreated={onParcelCreated} />
     </WizardProvider>
   );
 };

@@ -36,7 +36,8 @@ export const MapToolbar: React.FC<MapToolbarProps> = ({
     // Only show toolbar when not in VIEW mode and not in focus mode
     // Focus mode: drawing/editing tools are hidden because they don't make sense
     // in the isolated parcel view
-    if (mapMode === 'VIEW' || isFocusMode) {
+    // MODULE_PICK: the module that holds the map shows its own bar and its own way out.
+    if (mapMode === 'VIEW' || mapMode === 'MODULE_PICK' || isFocusMode) {
         return null;
     }
 

@@ -99,6 +99,15 @@ describe('SlotRegistryProvider', () => {
     expect(result.current.getVisibleWidgets('timeline-track')).toEqual([]);
   });
 
+  it('keeps offering a way to create a parcel when the module is hidden in the Layers panel', () => {
+    const widget = (id: string) => [{ id, component: 'C', priority: 1 }];
+    modules = [{ id: 'plots', viewerSlots: { 'parcel-outline': widget('plots-touch'), 'map-layer': widget('plots-layer') } }];
+    const { result } = renderHook(() => useSlotRegistry(), { wrapper });
+    act(() => result.current.deactivateModule('plots'));
+    expect(result.current.getVisibleWidgets('parcel-outline').map((w) => w.id)).toEqual(['plots-touch']);
+    expect(result.current.getVisibleWidgets('map-layer')).toEqual([]);
+  });
+
   it('never deactivates core', () => {
     const { result } = renderHook(() => useSlotRegistry(), { wrapper });
     act(() => result.current.deactivateModule('core'));

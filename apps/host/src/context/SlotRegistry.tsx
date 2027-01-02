@@ -178,11 +178,13 @@ export const SlotRegistryProvider: React.FC<SlotRegistryProviderProps> = ({ chil
     const getWidgetsForSlot = useCallback((slot: SlotType): SlotWidgetDefinition[] => {
         const widgets: SlotWidgetDefinition[] = [];
         const processedModuleIds = new Set<string>();
+        // The Layers panel hides what a module draws on the map, not its way to create a parcel.
+        const isOn = (moduleId: string) => slot === 'parcel-outline' || activeModuleIds.has(moduleId);
 
         // Add widgets from local bundled modules (core, etc.)
         // These take precedence because they have the actual React components
         Object.entries(LOCAL_MODULES).forEach(([moduleId, moduleSlots]) => {
-            if (activeModuleIds.has(moduleId) && moduleSlots[slot]) {
+            if (isOn(moduleId) && moduleSlots[slot]) {
                 widgets.push(...moduleSlots[slot]!);
                 processedModuleIds.add(moduleId);
             }
@@ -197,7 +199,7 @@ export const SlotRegistryProvider: React.FC<SlotRegistryProviderProps> = ({ chil
             }
 
             const moduleSlots = module.viewerSlots?.[slot];
-            if (activeModuleIds.has(module.id) && moduleSlots) {
+            if (isOn(module.id) && moduleSlots) {
                 widgets.push(...moduleSlots.filter(w => !isRetiredSlotWidget(w)));
             }
         });

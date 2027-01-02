@@ -1178,7 +1178,22 @@
       "longitude": "Longitude",
       "coordinates_invalid": "Saisissez une latitude (-90 à 90) et une longitude (-180 à 180) valides"
     },
+    "outline": {
+      "touch": "Touchez votre parcelle sur la carte",
+      "source": "Avec les données du SIGPAC et du cadastre. Espagne uniquement.",
+      "activate": "Activer",
+      "activated": "Vous pouvez maintenant toucher votre parcelle sur la carte.",
+      "ask_admin": "Demandez l'accès à la personne qui administre votre organisation.",
+      "preparing": "Préparation…",
+      "draw": "La dessiner à la main",
+      "outside": "Il n'y a pas de données officielles de parcelles ici. Dessinez le contour.",
+      "no_answer": "Le service des parcelles ne répond pas pour le moment. Dessinez le contour.",
+      "created": "Parcelle « {{name}} » créée."
+    },
     "place": {
+      "hint_choose": "Cherchez le village ou l'adresse de votre exploitation : la carte s'y déplace.",
+      "went_choose": "La carte est maintenant à {{place}}. Choisissez ci-dessous comment marquer votre parcelle.",
+      "went_position_choose": "La carte est maintenant à votre position. Choisissez ci-dessous comment marquer votre parcelle.",
       "label": "Amenez la carte sur votre exploitation",
       "placeholder": "Village, commune ou adresse",
       "my_position": "Aller à ma position",

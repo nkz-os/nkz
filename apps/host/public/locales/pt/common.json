@@ -1178,7 +1178,22 @@
       "longitude": "Longitude",
       "coordinates_invalid": "Introduza uma latitude (-90 a 90) e uma longitude (-180 a 180) válidas"
     },
+    "outline": {
+      "touch": "Toque na sua parcela no mapa",
+      "source": "Com dados do SIGPAC e do cadastro. Apenas em Espanha.",
+      "activate": "Ativar",
+      "activated": "Já pode tocar na sua parcela no mapa.",
+      "ask_admin": "Peça acesso a quem administra a sua organização.",
+      "preparing": "A preparar…",
+      "draw": "Desenhá-la à mão",
+      "outside": "Aqui não há dados oficiais de parcelas. Desenhe o contorno.",
+      "no_answer": "O serviço de parcelas não responde agora. Desenhe o contorno.",
+      "created": "Parcela «{{name}}» criada."
+    },
     "place": {
+      "hint_choose": "Procure a localidade ou a morada da sua exploração: o mapa vai até lá.",
+      "went_choose": "O mapa está agora em {{place}}. Escolha abaixo como marcar a sua parcela.",
+      "went_position_choose": "O mapa está agora na sua localização. Escolha abaixo como marcar a sua parcela.",
       "label": "Aproxime o mapa da sua exploração",
       "placeholder": "Aldeia, município ou morada",
       "my_position": "Ir para a minha posição",

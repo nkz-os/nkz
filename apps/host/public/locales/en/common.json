@@ -1124,7 +1124,22 @@
       "longitude": "Longitude",
       "coordinates_invalid": "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)"
     },
+    "outline": {
+      "touch": "Touch your parcel on the map",
+      "source": "With data from SIGPAC and the land registry. Spain only.",
+      "activate": "Activate",
+      "activated": "You can now touch your parcel on the map.",
+      "ask_admin": "Ask whoever administers your organisation to give you access.",
+      "preparing": "Getting ready…",
+      "draw": "Draw it by hand",
+      "outside": "There is no official parcel data here. Draw the outline.",
+      "no_answer": "The parcel service is not answering now. Draw the outline.",
+      "created": "Parcel “{{name}}” created."
+    },
     "place": {
+      "hint_choose": "Search for the village or address of your farm: the map goes there.",
+      "went_choose": "The map is now at {{place}}. Choose below how to mark your parcel.",
+      "went_position_choose": "The map is now at your position. Choose below how to mark your parcel.",
       "label": "Bring the map to your farm",
       "placeholder": "Village, town or address",
       "my_position": "Go to my position",

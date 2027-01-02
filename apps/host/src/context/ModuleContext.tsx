@@ -477,6 +477,12 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
     );
   }, []);
 
+  // Asked for by a person: modules whose load was given up get another chance.
+  const refresh = useCallback(() => {
+    preloadAttemptsRef.current = new Map();
+    return loadModules();
+  }, [loadModules]);
+
   const modulesReady = loadedOnce || (!authLoading && !isAuthenticated);
 
   const value: ModuleContextType = {
@@ -485,7 +491,7 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
     modulesReady,
     error,
     modulesUnknown,
-    refresh: loadModules,
+    refresh,
     getModuleById,
     getModuleByRoute,
     visibilityRules,

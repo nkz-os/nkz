@@ -15,6 +15,8 @@ import { Button } from '@nekazari/ui-kit';
 import { useI18n } from '@/context/I18nContext';
 import { SubdivisionFields } from '../SubdivisionFields';
 import { PlaceFinder } from '../PlaceFinder';
+import { TouchParcel } from '../TouchParcel';
+import { useTouchParcel } from '../useTouchParcel';
 
 // Types whose official schema takes one Point or Polygon: no stamp, array or line
 // placement (those produce a MultiPoint or several entities).
@@ -25,9 +27,11 @@ export const SINGLE_PLACEMENT_TYPES: readonly string[] = ['PhotovoltaicDevice', 
 export interface StepGeometryProps {
   placementState: PlacementState;
   dispatchPlacement: React.Dispatch<PlacementAction>;
+  /** A module created the parcel from the outline step. */
+  onParcelCreated?: (parcel: { id: string; name: string }) => void;
 }
 
-export function StepGeometry({ placementState, dispatchPlacement }: StepGeometryProps) {
+export function StepGeometry({ placementState, dispatchPlacement, onParcelCreated }: StepGeometryProps) {
   const { entityType, formData, updateFormData, setValidationError, setError } = useWizard();
   const singleOnly = !!entityType && SINGLE_PLACEMENT_TYPES.includes(entityType);
 
@@ -37,6 +41,9 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
     }
   }, [singleOnly, placementState.mode, dispatchPlacement]);
   const { t } = useI18n();
+  const touch = useTouchParcel(
+    entityType === 'AgriParcel' && !(formData as GeoAssetFormData | null)?.isSubdivision,
+  );
 
   // Stable callback for array mode — uses SET_STAMPED_INSTANCES (atomic replace, no CLEAR+ADD race)
   const handleArrayInstancesChange = useCallback((instances: PlacementState['stampedInstances']) => {
@@ -223,11 +230,17 @@ export function StepGeometry({ placementState, dispatchPlacement }: StepGeometry
             height="h-96"
             // A parcel is found on the map first: going to a place starts the drawing there.
             mapIntro={
-              entityType === 'AgriParcel' ? (begin) => <PlaceFinder onArrived={begin} />
+              entityType === 'AgriParcel' ? (begin) => (
+                <>
+                  <PlaceFinder {...(touch.usable ? { target: 'choose' as const } : { onArrived: begin })} />
+                  <TouchParcel touch={touch} name={formData.name} onDraw={begin} onCreated={onParcelCreated} />
+                </>
+              )
               // A sensor is placed the same way: go to the farm, then touch the spot.
               : entityType === 'Device' ? (begin) => <PlaceFinder onArrived={begin} target="point" />
               : undefined
             }
+            drawLink={touch.usable ? t('wizard.outline.draw') : undefined}
           />
 
           {isDevice && (

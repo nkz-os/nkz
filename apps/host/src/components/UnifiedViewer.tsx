@@ -810,6 +810,10 @@ const UnifiedViewerInner: React.FC = () => {
                     entitiesChanged();
                     newParcelCreated();
                 }}
+                onParcelCreated={(parcel) => {
+                    selectEntity(parcel.id, 'AgriParcel');
+                    toast.success(t('wizard.outline.created', { name: parcel.name }));
+                }}
             />
 
             {/* 3D Model Placement Toolbar - Floating action bar */}

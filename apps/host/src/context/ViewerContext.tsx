@@ -35,6 +35,7 @@ export type MapMode =
     | 'SELECT_CADASTRAL'  // Click on map to query cadastral service
     | 'EDIT_GEOMETRY'     // Editing existing parcel geometry (vertices)
     | 'PICK_LOCATION'     // Picking coordinates on map
+    | 'MODULE_PICK'       // A module reads the taps itself; the map selects nothing
     | 'DRAW_GEOMETRY'     // Generic geometry drawing (Point, Polygon, LineString)
     | 'PREVIEW_MODEL'     // Preview single 3D model placement
     | 'STAMP_INSTANCES'   // Brush painting multiple model instances
@@ -139,6 +140,7 @@ interface ViewerContextType extends ViewerState {
     // Map mode control (state machine for interaction modes)
     setMapMode: (mode: MapMode) => void;
     resetMapMode: () => void; // Reset to VIEW mode
+    startModulePick: () => void; // Hand the map's taps over to a module
 
     // Entity refresh (modules call this to signal host to reload entities)
     triggerEntityRefresh: () => void;
@@ -445,6 +447,10 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
         setPickingCallback(null); // Clear picking callback when resetting map mode
     }, []);
 
+    const startModulePick = useCallback(() => {
+        setMapModeState('MODULE_PICK');
+    }, []);
+
     // Location picking handlers
     const pickLocation = useCallback((callback: (lat: number, lon: number) => void) => {
         setPickingCallback(() => callback); // Store the callback
@@ -624,6 +630,7 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
         setActiveContextModule,
         setMapMode,
         resetMapMode,
+        startModulePick,
         triggerEntityRefresh,
         setFocusParcel,
         clearFocusParcel,
@@ -681,6 +688,7 @@ export const ViewerProvider: React.FC<ViewerProviderProps> = ({ children }) => {
         setActiveContextModule,
         setMapMode,
         resetMapMode,
+        startModulePick,
         triggerEntityRefresh,
         entityRefreshTrigger,
         focusParcelId,
