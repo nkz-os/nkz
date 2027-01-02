@@ -8,6 +8,7 @@ import copy
 import logging
 import re
 import uuid
+import requests
 from datetime import datetime, timedelta, timezone
 from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
@@ -53,6 +54,11 @@ class FakeState:
         self.iota_devices = {}  # device_id -> the agent's document (gateway projection tests)
         self.no_gateway_columns = False  # a schema before migration 123
         self.iota_strict = False  # True: provisioning an existing device answers 409
+        self.iota_lost_replies = []  # per provision call: "before" / "after" / "cut" / None
+        self.iota_timeouts = []  # (call, timeout) of every provision / get / delete
+        self.iota_calls = []  # (call, Fiware-Service, apikey) of every provision / get / delete
+        self.iota_ignores_apikey = False  # True: get/delete answer as if ?apikey= were not sent
+        self.before_iota_get = None  # hook: called with the device id before a get answers
         self.credentials = {}  # credential_hash -> row of iot_datalogger_credentials
         self.pairing_codes = {}  # code_hash -> row of iot_datalogger_pairing_codes
         self.links = {}  # datalogger_id -> row of iot_datalogger_links
@@ -741,7 +747,10 @@ def fake_dynsec(state):
     client.run.side_effect = run
 
     def _maybe_fail(step, *a):
-        if state.fail.get(step):
+        mode = state.fail.get(step)
+        if mode == "once":  # the broker fails this call and is back for the next
+            state.fail.pop(step)
+        if mode:
             raise _DynsecError(step, "boom")
 
     def create_account(c, name, password):
@@ -780,34 +789,71 @@ def fake_dynsec(state):
         enable=enable, delete_account=delete_account, client=client)
 
 
+def _real_iot_agent():
+    """common.iot_agent from its file: `common.iot_agent` may be a MagicMock in sys.modules."""
+    spec = importlib.util.spec_from_file_location(
+        "_real_iot_agent", os.path.join(_services_dir, "common", "iot_agent.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def fake_iota(state, apikey="KEY123"):
     """Module-shaped stand-in for common.iot_agent."""
+    device_settings = _real_iot_agent().device_settings  # what the real client creates a device with
 
-    def provision_device(url, headers, **kw):
+    def provision_device(url, headers, timeout=None, **kw):
         state.log.append(("iota", "provision", kw["device_id"]))
+        state.iota_calls.append(("provision", headers.get("Fiware-Service"), kw["apikey"]))
         state.iota_attrs.append((kw["device_id"], kw["attributes"]))
+        state.iota_timeouts.append(("provision", timeout))
         if state.fail.get("provision"):
-            raise _IotAgentError(500, "boom")
+            code = state.fail["provision"]  # True: the agent refuses the device; a number: that status
+            raise _IotAgentError(code if isinstance(code, int) and not isinstance(code, bool) else 400, "boom")
+        lost = state.iota_lost_replies.pop(0) if state.iota_lost_replies else None
+        if lost == "before":  # the agent never got it (or has not yet): nothing created
+            raise requests.exceptions.ReadTimeout("lost")
         if state.iota_strict and kw["device_id"] in state.iota_devices:
             raise _IotAgentError(409, "duplicate")
         state.iota_devices[kw["device_id"]] = {
             "device_id": kw["device_id"], "entity_name": kw["entity_name"],
             "entity_type": kw["entity_type"], "apikey": kw["apikey"],
-            "attributes": copy.deepcopy(kw["attributes"])}
+            "attributes": copy.deepcopy(kw["attributes"]),
+            **device_settings(kw.get("static_attributes"))}
+        if lost == "after":  # created, but the answer never came back
+            raise requests.exceptions.ReadTimeout("lost")
+        if lost == "cut":
+            raise requests.exceptions.ConnectionError("cut")
 
-    def delete_device(url, headers, device_id):
+    def delete_device(url, headers, device_id, timeout=None, apikey=None):
         state.log.append(("iota", "delete", device_id))
-        if state.fail.get("iota_delete"):
+        state.iota_timeouts.append(("delete", timeout))
+        state.iota_calls.append(("delete", headers.get("Fiware-Service"), apikey))
+        doc = state.iota_devices.get(device_id)
+        if apikey and not state.iota_ignores_apikey and doc is not None and doc.get("apikey") != apikey:
+            # the twin under another key stays
+            return True
+        if state.fail.get("iota_delete") == "timeout":
+            raise requests.exceptions.ReadTimeout("lost")
+        if state.fail.get("iota_delete") is True:
             return False
         state.iota_devices.pop(device_id, None)
         return True
 
-    def get_device(url, headers, device_id):
+    def get_device(url, headers, device_id, timeout=None, apikey=None):
         state.log.append(("iota", "get", device_id))
+        state.iota_timeouts.append(("get", timeout))
+        state.iota_calls.append(("get", headers.get("Fiware-Service"), apikey))
+        if state.before_iota_get:
+            state.before_iota_get(device_id)
+        if state.fail.get("iota_get") == "timeout":
+            raise requests.exceptions.ReadTimeout("lost")
         if state.fail.get("iota_get"):
             code = state.fail["iota_get"]
             raise _IotAgentError(code if isinstance(code, int) and not isinstance(code, bool) else 500, "boom")
-        if device_id not in state.iota_devices:
+        if device_id not in state.iota_devices or (
+                apikey and not state.iota_ignores_apikey
+                and state.iota_devices[device_id].get("apikey") != apikey):
             raise _IotAgentError(404, "not found")
         return copy.deepcopy(state.iota_devices[device_id])
 
@@ -829,6 +875,7 @@ def fake_iota(state, apikey="KEY123"):
         build_iota_attributes=lambda ms: [
             {"object_id": m.get("incomingKey") or m["type"], "name": m["sdmAttribute"]}
             for m in ms],
+        device_settings=device_settings,
         provision_device=provision_device, delete_device=delete_device, get_device=get_device,
         update_device_attributes=update_device_attributes)
 

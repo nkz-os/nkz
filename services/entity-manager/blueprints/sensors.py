@@ -632,13 +632,14 @@ def _register_core(tenant: str, data: dict) -> tuple:
     orion_entity_id = f"urn:ngsi-ld:{sdm_entity_type}:{tenant_id}:{external_id}"
     dataloggers.refuse_foreign_instance_profile(profile_row, orion_entity_id)
     if dataloggers.device_link(tenant_id, orion_entity_id):
-        raise dataloggers.ApiError(409, 'Device is already on a datalogger')
+        raise dataloggers.ApiError(409, 'Device is already on a datalogger', code=dataloggers.SENSOR_LINKED)
 
     # By id: it carries type, tenant and external id. A failed read is never "not there".
     existing = _orion_get_entity(tenant_id, orion_entity_id)
     if existing is not None:
         return {
             'error': f'Sensor with external_id "{external_id}" already exists',
+            'code': dataloggers.SENSOR_EXISTS,
             'sensor': {'id': existing.get('id'),
                        'external_id': external_id,
                        'name': _extract_prop_value(existing, 'name')},
@@ -711,7 +712,7 @@ def _register_core(tenant: str, data: dict) -> tuple:
         # Before the first write: the Device's creation must find its subscription in place.
         _ensure_registration_subscription(tenant_id)
 
-    undo = dataloggers.UndoStack()
+    undo = dataloggers.UndoStack(context=f'tenant={tenant_id} device={external_id}')
     try:
         # Opened before the entity so the Orion body already carries deploymentId; its
         # undo goes on the stack at once, so any later failure removes it (last).
@@ -727,7 +728,8 @@ def _register_core(tenant: str, data: dict) -> tuple:
         orion_response = _orion_create(tenant_id, orion_entity)
         if orion_response.status_code == 409:
             # Not ours: never compensate (delete) an entity this request did not create.
-            raise dataloggers.ApiError(409, f'Sensor "{external_id}" already exists')
+            raise dataloggers.ApiError(409, f'Sensor "{external_id}" already exists',
+                                       code=dataloggers.SENSOR_EXISTS)
         if orion_response.status_code not in (200, 201):
             logger.error("Orion rejected sensor %s: %s", external_id, orion_response.status_code)
             raise dataloggers.ApiError(502, 'Failed to create sensor entity in context broker',
@@ -739,11 +741,19 @@ def _register_core(tenant: str, data: dict) -> tuple:
         birth = dataloggers.birth_dm_state()
         dataloggers.provision_iota_device(tenant_id, apikey, external_id, orion_entity_id,
                                           sdm_entity_type, measurements, profile_code, state=birth)
-        undo.push('iota_device', lambda: dataloggers.delete_iota_device(tenant_id, external_id))
+        # Created or adopted, the device is ours: it names the entity this request created (201),
+        # under our apikey; adopted only with no link. Picked by our apikey (a twin under another
+        # key is never it) and removed before the entity (undo runs in reverse): left behind, its
+        # next measurement would write the entity back and the retry would find it taken.
+        undo.push('iota_device', lambda: dataloggers.delete_iota_device(tenant_id, external_id,
+                                                                        apikey=apikey))
 
         dataloggers.link_device(tenant_id, datalogger['id'], orion_entity_id, external_id,
                                 state=birth)
-        undo.push('link', lambda: dataloggers.undo_link(tenant_id, orion_entity_id))
+        # A barrier: until the link row is gone and the ACL rebuilt, the sensor's topic may be open,
+        # so the device and the entity stay (removing the device lets its next measurement
+        # auto-provision another one; removing the entity lets the device write it back).
+        undo.push('link', lambda: dataloggers.undo_link(tenant_id, orion_entity_id), barrier=True)
 
         acl = dataloggers.reconcile_datalogger_acl(tenant_id, datalogger['id'])
 

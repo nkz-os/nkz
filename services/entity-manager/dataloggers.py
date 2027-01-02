@@ -47,16 +47,20 @@ INSTALLER_ROLES = frozenset({'PlatformAdmin', 'TenantAdmin', 'TechnicalConsultan
 class ApiError(Exception):
     """A request that must be answered with `status`; `step` names the failed step."""
 
-    def __init__(self, status: int, message: str, step: Optional[str] = None):
+    def __init__(self, status: int, message: str, step: Optional[str] = None,
+                 code: Optional[str] = None):
         super().__init__(message)
         self.status = status
         self.message = message
         self.step = step
+        self.code = code  # stable, for screens to decide on; the message is for people and logs
 
     def body(self) -> dict:
         out = {'error': self.message}
         if self.step:
             out['step'] = self.step
+        if self.code:
+            out['code'] = self.code
         return out
 
 
@@ -77,21 +81,31 @@ def in_step(step: str, message: str = 'Operation failed'):
 
 
 class UndoStack:
-    """Compensations for completed steps; `unwind` runs them in reverse, never raising."""
+    """Compensations for completed steps; `unwind` runs them in reverse, never raising.
 
-    def __init__(self):
+    A step pushed with `barrier=True` is one the earlier steps' compensations depend on: when it
+    fails, they are not run (left in place, named in the log with `context`)."""
+
+    def __init__(self, context: str = ''):
         self._steps: List[tuple] = []
+        self._context = context
 
-    def push(self, name: str, fn: Callable[[], object]) -> None:
-        self._steps.append((name, fn))
+    def push(self, name: str, fn: Callable[[], object], barrier: bool = False) -> None:
+        self._steps.append((name, fn, barrier))
 
     def unwind(self) -> None:
         while self._steps:
-            name, fn = self._steps.pop()
+            name, fn, barrier = self._steps.pop()
             try:
                 fn()
             except Exception as exc:  # compensation must continue past a failure
-                logger.critical("compensation failed: step=%s error=%s", name, type(exc).__name__)
+                logger.critical("compensation failed: step=%s error=%s %s", name, type(exc).__name__,
+                                self._context)
+                if barrier:
+                    left = [step[0] for step in reversed(self._steps)]
+                    self._steps.clear()
+                    logger.critical("compensation stopped after step=%s; left in place: %s %s", name,
+                                    ', '.join(left) or 'nothing', self._context)
 
 
 def _run_undo(fn: Callable[[], object], name: str) -> None:
@@ -867,7 +881,7 @@ def link_device(tenant: str, dl_id: str, urn: str, external_id: str,
                     (dl_id, tenant, urn, external_id, writer, shape))
         if not cur.fetchone():
             conn.rollback()
-            raise ApiError(409, 'Device is already on a datalogger')
+            raise ApiError(409, 'Device is already on a datalogger', code=SENSOR_LINKED)
         conn.commit()
 
 
@@ -904,6 +918,7 @@ def undo_link(tenant: str, urn: str) -> None:
 
     Unlike a user delete, the row must go even if the broker is down (the request is
     being abandoned); the next reconcile of that datalogger rebuilds the role from the rows.
+    Raises when the ACL was not rebuilt: the sensor's topic may still be open.
     """
     link = device_link(tenant, urn)
     unlink_device(tenant, urn)
@@ -913,6 +928,7 @@ def undo_link(tenant: str, urn: str) -> None:
         except ApiError:
             logger.critical("INCONSISTENCY: ACL of datalogger %s not rebuilt after undoing %s; "
                             "reconcile it", link['datalogger_id'], urn)
+            raise
 
 
 # Moving devices to the IoT Agent, and new devices born on it: one gate for both
@@ -1080,7 +1096,17 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
                           profile_code: Optional[str] = None,
                           state: Optional[tuple] = None) -> None:
     """Create the IoT Agent device. `state`: the writer state a new device is about to be linked
-    with (`birth_dm_state`); without it, the stored row decides (`iota_attributes_for`)."""
+    with (`birth_dm_state`); without it, the stored row decides (`iota_attributes_for`).
+
+    Every agent call gets what is left of IOTA_STEP_BUDGET_SECONDS as its timeout, and none starts
+    with less than _MIN_CALL_SECONDS left: an agent that is down or hangs never holds the step past
+    it. Not bounded: an answer that trickles in (a timeout is per socket read, not for the whole
+    call) and the datalogger link read. No answer (timed out, refused, cut: the
+    agent may have created it) and a 409 (the agent holds the id) both go to _settle_existing:
+    adopt our device as this registration makes it, or remove ours made otherwise and create it
+    once more, or leave it (someone else's: 409; unreadable: 503). A retry converges: it finds the
+    device the agent made late and adopts it. A 5xx of the agent: 503; any other error: 502.
+    """
     check_entity_type(entity_type)
     try:
         if state is None:
@@ -1090,18 +1116,155 @@ def provision_iota_device(tenant: str, apikey: str, external_id: str, urn: str,
                                                measurements)
     except ValueError as exc:
         raise ApiError(400, str(exc))
-    try:
+
+    budget = _Budget(IOTA_STEP_BUDGET_SECONDS)
+
+    def create(cap: float) -> None:
         iot_agent.provision_device(
             iota_url(), iota_headers(tenant), apikey=apikey, device_id=external_id,
-            entity_name=urn, entity_type=entity_type, attributes=attributes)
-    except Exception as exc:
-        logger.error("IoT Agent provisioning failed: device=%s error=%s", external_id, type(exc).__name__)
-        raise ApiError(502, 'IoT Agent device provisioning failed', 'iota_device')
+            entity_name=urn, entity_type=entity_type, attributes=attributes,
+            timeout=budget.timeout(cap))
 
-
-def delete_iota_device(tenant: str, external_id: str) -> None:
     try:
-        ok = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id)
+        create(IOTA_CREATE_TIMEOUT_SECONDS)
+        return
+    except _LOST_ANSWER as exc:
+        # A bad URL or any other transport error never reached the agent: the 502 below.
+        logger.error("IoT Agent provisioning answer lost: device=%s error=%s", external_id, type(exc).__name__)
+    except ApiError:
+        raise
+    except Exception as exc:
+        status = exc.status_code if isinstance(exc, iot_agent.IotAgentError) else None
+        if status != 409:
+            logger.error("IoT Agent provisioning failed: device=%s error=%s status=%s", external_id,
+                         type(exc).__name__, status)
+            if status is not None and status >= 500:  # the agent's own trouble (its store down)
+                raise ApiError(503, f'IoT Agent unavailable; {_RETRY}', 'iota_device', AGENT_UNAVAILABLE)
+            raise ApiError(502, 'IoT Agent device provisioning failed', 'iota_device', AGENT_ERROR)
+    if _settle_existing(tenant, apikey, external_id, urn, entity_type, attributes, budget):
+        return
+    try:
+        create(IOTA_CREATE_TIMEOUT_SECONDS)
+    except ApiError:
+        raise
+    except Exception as exc:
+        # Never a second removal: a device that is back (an earlier attempt landing only now) is
+        # what the next retry adopts.
+        logger.error("IoT Agent provisioning after removing a leftover failed: device=%s error=%s",
+                     external_id, type(exc).__name__)
+        raise ApiError(503, f'IoT Agent device provisioning failed; {_RETRY}', 'iota_device',
+                       AGENT_UNAVAILABLE)
+    logger.info("IoT Agent leftover replaced: device=%s entity=%s", external_id, urn)
+
+
+# The agent step of a registration, every agent call included. The entity-manager answers one
+# request at a time, and the broker gives up on a notification after 5 s: this is what main gave
+# the one provisioning call, so recovering from a lost answer of an agent that is down or hangs
+# never holds the worker longer (a trickling answer is not bounded, as it was not on main).
+IOTA_STEP_BUDGET_SECONDS = 10.0
+IOTA_CREATE_TIMEOUT_SECONDS = 4.0   # the agent answers in ~0.1 s when well; a slower one is caught
+IOTA_RECOVERY_TIMEOUT_SECONDS = 3.0  # by the read below (adopted) or by the retry
+_MIN_CALL_SECONDS = 0.5  # less than this left: no call is started
+_monotonic = time.monotonic
+
+_LOST_ANSWER = (requests.exceptions.Timeout, requests.exceptions.ConnectionError,
+                requests.exceptions.ChunkedEncodingError)
+_RETRY = 'try again'
+
+# Stable `code` values of a registration's errors (the screen decides on these, never on text).
+AGENT_UNAVAILABLE = 'agent_unavailable'    # 503: nothing was registered; the same request again may work
+AGENT_ERROR = 'agent_error'                # 502: the agent refused the device (4xx); retrying will not help
+EXTERNAL_ID_IN_USE = 'external_id_in_use'  # 409: another device holds this external id in the agent
+SENSOR_LINKED = 'sensor_linked'            # 409: the sensor is already on a datalogger
+SENSOR_EXISTS = 'sensor_exists'            # 409: a sensor with this external id already exists
+
+
+class _Budget:
+    def __init__(self, seconds: float):
+        self._deadline = _monotonic() + seconds
+
+    def timeout(self, cap: float) -> float:
+        """The timeout of the next call: its cap, or what is left; 503 when too little is left."""
+        left = self._deadline - _monotonic()
+        if left < _MIN_CALL_SECONDS:
+            raise ApiError(503, f'IoT Agent too slow; {_RETRY}', 'iota_device', AGENT_UNAVAILABLE)
+        return min(cap, left)
+
+
+def _settle_existing(tenant: str, apikey: str, external_id: str, urn: str, entity_type: str,
+                     attributes: list, budget: _Budget) -> bool:
+    """After a lost answer or a 409: True when the agent already holds our device as asked
+    (adopted); False after removing our device with other mappings (create it again); ApiError
+    otherwise, nothing removed.
+
+    Ours and orphaned: read under our apikey (a twin under another key is never the one read) in
+    our tenant service (the headers), naming our entity, of our type, with no datalogger link.
+    The entity was created by this very request (the caller provisions only after Orion answered
+    201), so none existed before: the device named an entity that did not exist, or this request
+    made it.
+    """
+    try:
+        document = iot_agent.get_device(iota_url(), iota_headers(tenant), external_id,
+                                        timeout=budget.timeout(IOTA_RECOVERY_TIMEOUT_SECONDS),
+                                        apikey=apikey)
+    except ApiError:
+        raise
+    except Exception as exc:  # absent included: not created (yet), or gone; the retry sees
+        logger.error("IoT Agent device read failed: device=%s error=%s", external_id, type(exc).__name__)
+        raise ApiError(503, f'IoT Agent device could not be read; {_RETRY}', 'iota_device',
+                       AGENT_UNAVAILABLE)
+    if not _is_ours(document, apikey, urn, entity_type):
+        logger.warning("IoT Agent id in use by another entity: device=%s entity=%s", external_id, urn)
+        raise ApiError(409, f'External id "{external_id}" is already used by another device in the IoT Agent',
+                       'iota_device', EXTERNAL_ID_IN_USE)
+    try:
+        linked = device_link(tenant, urn)
+    except Exception as exc:
+        logger.error("Datalogger link read failed, IoT Agent device left in place: device=%s error=%s",
+                     external_id, type(exc).__name__)
+        raise ApiError(503, f'Datalogger link could not be read; {_RETRY}', 'iota_device',
+                       AGENT_UNAVAILABLE)
+    if linked is not None:
+        logger.warning("IoT Agent device has a datalogger link, left in place: device=%s entity=%s",
+                       external_id, urn)
+        raise ApiError(409, f'Sensor "{external_id}" is still linked to a datalogger', 'iota_device',
+                       SENSOR_LINKED)
+    if gateways.agent_attributes_ok(document, attributes) and _made_as_now(document):
+        logger.info("IoT Agent device adopted: device=%s entity=%s", external_id, urn)
+        return True
+    try:
+        gone = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id,
+                                       timeout=budget.timeout(IOTA_RECOVERY_TIMEOUT_SECONDS),
+                                       apikey=apikey)
+    except ApiError:
+        raise
+    except Exception as exc:
+        logger.error("IoT Agent leftover removal failed: device=%s error=%s", external_id, type(exc).__name__)
+        gone = False
+    if not gone:
+        raise ApiError(503, f'IoT Agent leftover could not be removed; {_RETRY}', 'iota_device',
+                       AGENT_UNAVAILABLE)
+    return False
+
+
+def _is_ours(document: dict, apikey: str, urn: str, entity_type: str) -> bool:
+    """The agent device is the one this registration asks for. Stricter than
+    gateways.agent_identity_ok on purpose: a removal needs the apikey present and equal."""
+    return (document.get('entity_name') == urn and document.get('apikey') == apikey
+            and document.get('entity_type') == entity_type)
+
+
+def _made_as_now(document: dict) -> bool:
+    """Protocol, transport, lazy attributes, commands and static attributes as a registration
+    creates a device now (the client's own settings, never a copy of them)."""
+    return all(document.get(key) == value for key, value in iot_agent.device_settings().items())
+
+
+def delete_iota_device(tenant: str, external_id: str, apikey: Optional[str] = None) -> None:
+    """With `apikey`, only the device under that key (a twin under another key is never it)."""
+    try:
+        by_key = {'apikey': apikey} if apikey else {}  # without it, the call as it always was
+        ok = iot_agent.delete_device(iota_url(), iota_headers(tenant), external_id, **by_key)
     except Exception as exc:
         logger.error("IoT Agent delete failed: device=%s error=%s", external_id, type(exc).__name__)
         ok = False

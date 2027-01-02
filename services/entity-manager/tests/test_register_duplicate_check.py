@@ -43,7 +43,7 @@ def test_an_existing_entity_is_409_with_the_body_of_always(entity_type, attrs):
         r = post_json(client(), "/api/sensors/register", BODY)
     assert r.status_code == 409
     assert r.get_json() == {
-        "error": 'Sensor with external_id "S1" already exists',
+        "error": 'Sensor with external_id "S1" already exists', "code": "sensor_exists",
         "sensor": {"id": _urn(entity_type), "external_id": "S1", "name": "Old name"}}
     assert w.orion.entities == {_urn(entity_type): existing} and _nothing_was_written(st)
 

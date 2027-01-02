@@ -234,7 +234,7 @@ def test_register_rejects_bad_mobility_or_context_shape(over):
 
 def test_registration_failure_after_deployment_removes_it():
     with env(registered=False) as e:
-        e.state.fail["set_role_topics"] = True
+        e.state.fail["set_role_topics"] = "once"  # the undo's ACL rebuild closes the topic
         r = _register(client())
     assert r.status_code == 502
     log = e.state.log
@@ -281,7 +281,7 @@ def test_register_before_the_end_of_closed_history_is_409():
 
 def test_registration_undo_deletes_only_the_deployment_it_created():
     with env(registered=False) as e:
-        e.state.fail["set_role_topics"] = True
+        e.state.fail["set_role_topics"] = "once"  # the undo's ACL rebuild closes the topic
         _register(client())
     assert e.dep.delete.call_args[0] == (TENANT, "dep-new")
 

@@ -363,13 +363,14 @@ def test_a_sensor_that_is_connected_or_gone_is_not_placed_again(monkeypatch):
         assert st.profiles == {} and w.orion.entities == {}
 
 
-def test_confirm_failure_undoes_and_retry_reuses_ids(monkeypatch):
+@pytest.mark.parametrize("agent, status", [(True, 502), (500, 503)])  # refused / the agent's own 5xx
+def test_confirm_failure_undoes_and_retry_reuses_ids(monkeypatch, agent, status):
     st = FakeState()
     declare(st)
-    st.fail["provision"] = True
+    st.fail["provision"] = agent
     with placed(st, monkeypatch) as (c, w):
         r = confirm(c)
-        assert r.status_code == 502 and r.get_json()["step"] == "iota_device"
+        assert r.status_code == status and r.get_json()["step"] == "iota_device"
         row = st.declared_sensors[(DL, SENSOR)]
         assert row["state"] == "incomplete" and row["device_urn"] is None
         reserved = (row["external_id"], row["profile_code"])
@@ -547,14 +548,15 @@ def test_change_outputs_while_another_holder_places_the_sensor_is_409_and_writes
     assert st.profile_history == history and st.log == log
 
 
-def test_the_lock_is_released_after_success_registration_failure_and_validation_error(monkeypatch):
+@pytest.mark.parametrize("agent, status", [(True, 502), (500, 503)])  # refused / the agent's own 5xx
+def test_the_lock_is_released_after_success_registration_failure_and_validation_error(monkeypatch, agent, status):
     st = FakeState()
     declare(st)
     with placed(st, monkeypatch) as (c, w):
         bad = confirm(c, payload=body(name=""))
         assert bad.status_code == 400 and w.locks.held == set()
-        st.fail["provision"] = True
-        assert confirm(c).status_code == 502 and w.locks.held == set()
+        st.fail["provision"] = agent
+        assert confirm(c).status_code == status and w.locks.held == set()
         st.fail.clear()
         assert confirm(c).status_code == 201 and w.locks.held == set()
         assert change(c, {"outputs": [{"outputUid": f"{SENSOR}-speed", "sdmAttribute": "windSpeed",
@@ -759,3 +761,33 @@ def test_change_outputs_accepts_a_valid_or_null_window(monkeypatch, window):
         assert confirm(c).status_code == 201
         r = change(c, {"windowSeconds": window, "outputs": outputs})
     assert r.status_code == 200, r.get_json()
+
+
+def _placement_end(st, w, r):
+    """Everything a placement leaves, minus the agent's call log and the clock."""
+    orion = copy.deepcopy(w.orion.entities)
+    for entity in orion.values():
+        if "dateInstalled" in entity:
+            entity["dateInstalled"]["value"] = "<now>"
+    return {"status": r.status_code, "body": r.get_json(), "agent": st.iota_devices, "orion": orion,
+            "device_models": w.orion.device_models, "rows": st.devices, "acl": st.role_topics,
+            "links": st.links, "declared": st.declared_sensors, "profiles": st.profiles,
+            "rest": [e for e in st.log if e[0] != "iota"]}
+
+
+def test_a_placement_whose_agent_answer_was_lost_ends_exactly_as_a_clean_one(monkeypatch):
+    """PND-851 on the pairing path: the device the agent made is adopted and nothing differs."""
+    monkeypatch.setattr(link_confirm.secrets, "token_hex", lambda n: "a1b2c3")  # the same ids in both
+    ends, calls = [], []
+    for lost in ([], ["after"]):
+        st = FakeState()
+        declare(st)
+        st.iota_strict = True
+        st.iota_lost_replies = list(lost)
+        with placed(st, monkeypatch) as (c, w):
+            r = confirm(c)
+            assert r.status_code == 201, r.get_json()
+            ends.append(_placement_end(st, w, r))
+            calls.append([e[1] for e in st.log if e[0] == "iota" and e[1] in ("provision", "get", "delete")])
+    assert calls == [["provision"], ["provision", "get"]]  # clean; lost and adopted (not recreated)
+    assert ends[0] == ends[1]

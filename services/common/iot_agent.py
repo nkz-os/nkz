@@ -135,9 +135,16 @@ def _check_entity_types(entity_type: Optional[str], attributes: list) -> None:
             raise ValueError(f"Entity type {multi!r} is not allowed in IoT Agent mappings")
 
 
+def device_settings(static_attributes: Optional[list] = None) -> dict:
+    """What a device is created with besides its identity and mappings, in one place: a caller
+    that reads a device back compares against this, never against its own copy."""
+    return {"protocol": "IoTA-JSON", "transport": "MQTT", "lazy": [], "commands": [],
+            "static_attributes": list(static_attributes or [])}
+
+
 def provision_device(iota_url: str, headers: dict, *, apikey: str, device_id: str,
                      entity_name: str, entity_type: str, attributes: list,
-                     static_attributes: Optional[list] = None) -> None:
+                     static_attributes: Optional[list] = None, timeout: float = 10) -> None:
     """Register a device in the IoT Agent. Raises IotAgentError on non-2xx (409 included).
 
     Raises ValueError for an entity type outside the whitelists.
@@ -148,23 +155,26 @@ def provision_device(iota_url: str, headers: dict, *, apikey: str, device_id: st
             "device_id": device_id,
             "entity_name": entity_name,
             "entity_type": entity_type,
-            "protocol": "IoTA-JSON",
-            "transport": "MQTT",
             "apikey": apikey,
             "attributes": attributes,
-            "lazy": [],
-            "commands": [],
-            "static_attributes": list(static_attributes or []),
+            **device_settings(static_attributes),
         }]
     }
-    resp = requests.post(f"{iota_url}/iot/devices", json=body, headers=headers, timeout=10)
+    resp = requests.post(f"{iota_url}/iot/devices", json=body, headers=headers, timeout=timeout)
     if not 200 <= resp.status_code < 300:
         raise IotAgentError(resp.status_code, resp.text)
 
 
-def delete_device(iota_url: str, headers: dict, device_id: str) -> bool:
-    """Delete a device. True when it is gone (204 or 404)."""
-    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=10)
+def delete_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10,
+                  apikey: Optional[str] = None) -> bool:
+    """Delete a device. True when it is gone (204 or 404).
+
+    With `apikey`, only the device under that key: the agent may hold the same id twice in one
+    service under two keys, and a bare DELETE removes either of them.
+    """
+    by_key = {"params": {"apikey": apikey}} if apikey else {}  # without it, the call as it always was
+    resp = requests.delete(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout,
+                           **by_key)
     return resp.status_code in (204, 404)
 
 
@@ -183,12 +193,15 @@ def update_device_attributes(iota_url: str, headers: dict, device_id: str,
         raise IotAgentError(resp.status_code, resp.text)
 
 
-def get_device(iota_url: str, headers: dict, device_id: str) -> dict:
+def get_device(iota_url: str, headers: dict, device_id: str, timeout: float = 10,
+               apikey: Optional[str] = None) -> dict:
     """The agent's own document of a device (`GET /iot/devices/{id}`).
 
     Raises IotAgentError on any status other than 200 or a body that is not a JSON object.
     """
-    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=10)
+    by_key = {"params": {"apikey": apikey}} if apikey else {}  # that key's device only (see delete_device)
+    resp = requests.get(f"{iota_url}/iot/devices/{device_id}", headers=headers, timeout=timeout,
+                        **by_key)
     if resp.status_code != 200:
         raise IotAgentError(resp.status_code, resp.text)
     try:
