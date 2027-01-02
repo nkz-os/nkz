@@ -136,6 +136,13 @@ describe('Dashboard cards on a failed request', () => {
     expect(figure('dashboard.active_sensors')).toBe('0');
   });
 
+  it('counts as active only the sensors heard from in the last minutes, not every registered one', () => {
+    const heard = (minutes: number) => ({ id: `s${minutes}`, batteryLevel: { value: 1, observedAt: new Date(Date.now() - minutes * 60_000).toISOString() } });
+    hook.data = { ...data({}, { sensors: true }), sensors: [heard(1), heard(5), heard(90), { id: 'never' }] as never };
+    render(<Dashboard />);
+    expect(figure('dashboard.active_sensors')).toBe('2');
+  });
+
   it('metrics keep the last count when a later attempt fails', () => {
     hook.data = data({ parcels: true }, { parcels: true });
     render(<Dashboard />);

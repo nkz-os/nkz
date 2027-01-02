@@ -14,7 +14,7 @@
 // =============================================================================
 
 import { WEATHER_PATH, WeatherNotActive } from '@/components/modules/WeatherNotActive';
-import { isHostHiddenModule } from '@/config/hiddenModules';
+import { hasModulePage } from '@/config/hiddenModules';
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/context/KeycloakAuthContext';
@@ -169,8 +169,8 @@ const DynamicRoutes = () => {
             logger.warn('[DynamicRoutes] Invalid module skipped:', module);
             return null;
           }
-          // No page for a user: neither listed nor routed.
-          if (isHostHiddenModule(module.id)) {
+          // No page for a user: neither listed nor routed. A saved address gets the "not found" page.
+          if (!hasModulePage(module)) {
             return null;
           }
           return (

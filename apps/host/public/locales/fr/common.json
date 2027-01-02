@@ -432,7 +432,7 @@
     "area": "{{current}} / {{limit}} ha",
     "area_label": "{{area}} ha",
     "active_sensors": "Capteurs actifs",
-    "online": "En ligne",
+    "sensors_online_of": "En ligne, sur {{total}} enregistrés",
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Robots au total",
     "active_count": "{{count}} actifs",
@@ -1648,6 +1648,7 @@
     "not_found_title": "Page introuvable",
     "not_found_message": "Désolé, la page que vous cherchez n'existe pas ou a été déplacée.",
     "go_back": "Revenir en arrière",
+    "module_failed": "Impossible d'ouvrir cette page. Réessayez dans quelques secondes.",
     "go_to_panel": "Aller au Tableau de bord",
     "useful_links": "Liens utiles :",
     "server_title": "Erreur du serveur",
@@ -2281,8 +2282,8 @@
       "area": "Surface : {{area}} ha"
     },
     "timeline": {
-      "button": "Timeline",
-      "label": "Timeline - Contrôle temporel unifié",
+      "button": "Chronologie",
+      "label": "Chronologie - Contrôle temporel unifié",
       "current_date": "Date actuelle : {{date}}",
       "axis": "Axe temporel",
       "campaign": "Campagne",

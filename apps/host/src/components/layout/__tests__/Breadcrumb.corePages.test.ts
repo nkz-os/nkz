@@ -8,7 +8,6 @@ describe('breadcrumb of core pages without a menu entry', () => {
   it.each([
     ['/weather', 'navigation.weather'],
     ['/sensors', 'navigation.sensors'],
-    ['/parcels', 'navigation.parcels'],
     ['/settings', 'navigation.settings'],
   ])('%s is named by a text key', (path, key) => {
     expect(last(path)).toMatchObject({ label: key, path });

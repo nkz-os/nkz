@@ -15,6 +15,13 @@ const conditions = (extra: Partial<CurrentConditions>): CurrentConditions =>
   ({ state: 'ready', tempC: null, windKmh: null, precipMm: null, ...extra });
 
 describe('TenantInfoWidget weather', () => {
+  it('writes the decimals as the language does, like the weather card', () => {
+    session.language = 'es';
+    render(<TenantInfoWidget weather={conditions({ tempC: 7.4 })} onRetryWeather={vi.fn()} />);
+    session.language = 'en';
+    expect(screen.getByText('7,4°C')).toBeTruthy();
+  });
+
   it('shows the reading it is given', () => {
     render(<TenantInfoWidget weather={conditions({ tempC: 23.6, windKmh: 12 })} onRetryWeather={vi.fn()} />);
     expect(screen.getByText('23.6°C')).toBeTruthy();

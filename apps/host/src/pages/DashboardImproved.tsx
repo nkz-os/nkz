@@ -44,6 +44,7 @@ import { SlotRegistryProvider } from '@/context/SlotRegistry';
 import { SlotRenderer } from '@/components/SlotRenderer';
 import { Button } from '@nekazari/ui-kit';
 import { DATE, TIME_MINUTES, formatDate } from '@/utils/dateLocale';
+import { lastSignalOf, statusOf } from '@/pages/sensors/sensorList';
 
 export const DashboardImproved: React.FC = () => {
   const navigate = useNavigate();
@@ -84,6 +85,9 @@ export const DashboardImproved: React.FC = () => {
   }, [user?.tenant, user?.id]);
 
   const activeRobots = robots.filter(r => r.status?.value === 'working').length;
+
+  // Same rule as the Sensors page: the sensor sent something in the last minutes.
+  const onlineSensors = sensors.filter((sensor) => statusOf(lastSignalOf(sensor)) === 'online').length;
 
   const usageStats = tenantUsage?.usage;
   const robotLimit = tenantUsage?.limits?.maxRobots ?? null;
@@ -189,8 +193,8 @@ export const DashboardImproved: React.FC = () => {
 
           <MetricCard
             title={t('dashboard.active_sensors')}
-            value={count('sensors', sensors.length)}
-            description={t('dashboard.online')}
+            value={count('sensors', onlineSensors)}
+            description={down('sensors') ? t('dashboard.load_failed') : t('dashboard.sensors_online_of', { total: String(sensors.length) })}
             icon={Gauge}
             accentIcon={Activity}
             footer={usageStats && sensorLimit ? t('dashboard.capacity', { current: String(usageStats.sensors), limit: String(sensorLimit) }) : undefined}

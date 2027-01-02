@@ -15,7 +15,6 @@ export interface BreadcrumbItem {
 const CORE_PAGE_LABELS: Record<string, string> = {
   '/weather': 'navigation.weather',
   '/sensors': 'navigation.sensors',
-  '/parcels': 'navigation.parcels',
   '/settings': 'navigation.settings',
   '/alerts': 'navigation.alerts',
   '/risks': 'navigation.risks',

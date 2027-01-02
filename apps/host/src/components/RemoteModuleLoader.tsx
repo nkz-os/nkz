@@ -15,6 +15,7 @@ import { ModuleDefinition, useModules } from '@/context/ModuleContext';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { moduleLabel } from '@/utils/moduleI18n';
 import { useI18n } from '@/context/I18nContext';
+import { ModuleLoadFailed } from '@/components/modules/ModuleLoadFailed';
 import { isLocalAddon, getLocalAddon } from '@/config/localAddons';
 import { logger } from '@/utils/logger';
 
@@ -31,7 +32,7 @@ interface RemoteModuleLoaderProps {
 // =============================================================================
 
 class RemoteModuleErrorBoundary extends React.Component<
-  { children: React.ReactNode; fallback?: (error: Error) => React.ReactNode },
+  { title: string; children: React.ReactNode; fallback?: (error: Error) => React.ReactNode },
   { hasError: boolean; error: Error | null }
 > {
   constructor(props: any) {
@@ -52,20 +53,7 @@ class RemoteModuleErrorBoundary extends React.Component<
       if (this.props.fallback) {
         return this.props.fallback(this.state.error);
       }
-      return (
-        <div className="p-4 bg-nkz-danger-soft border border-nkz-danger/30 rounded-md">
-          <h3 className="text-nkz-danger-strong font-semibold">Error loading module</h3>
-          <p className="text-nkz-danger-strong text-sm mt-1">
-            {this.state.error.message || 'Failed to load remote module'}
-          </p>
-          <details className="mt-2">
-            <summary className="text-xs text-nkz-text-secondary cursor-pointer">Stack trace</summary>
-            <pre className="text-xs text-nkz-muted mt-1 overflow-auto max-h-40">
-              {this.state.error.stack}
-            </pre>
-          </details>
-        </div>
-      );
+      return <ModuleLoadFailed title={this.props.title} />;
     }
 
     return this.props.children;
@@ -76,14 +64,17 @@ class RemoteModuleErrorBoundary extends React.Component<
 // Loading Fallback
 // =============================================================================
 
-const DefaultLoadingFallback: React.FC = () => (
+const DefaultLoadingFallback: React.FC = () => {
+  const { t } = useI18n();
+  return (
   <div className="flex items-center justify-center min-h-[400px]">
     <div className="text-center">
       <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-nkz-accent-base mx-auto mb-4"></div>
-      <p className="text-nkz-text-secondary">Loading module...</p>
+      <p className="text-nkz-text-secondary">{t('loading')}</p>
     </div>
   </div>
-);
+  );
+};
 
 // =============================================================================
 // Module Loader Component
@@ -96,7 +87,6 @@ export const RemoteModuleLoader: React.FC<RemoteModuleLoaderProps> = ({
 }) => {
   const [Component, setComponent] = React.useState<ComponentType<any> | null>(null);
   const [loadError, setLoadError] = React.useState<Error | null>(null);
-  const [isLocal, setIsLocal] = React.useState<boolean>(false);
   const { aliasFor, applyModuleRegistration } = useModules();
   const { tenantProfile } = useAuth();
   const { language } = useI18n();
@@ -111,7 +101,6 @@ export const RemoteModuleLoader: React.FC<RemoteModuleLoaderProps> = ({
         if (shouldLoadLocal && isLocalAddon(module.id)) {
           const localAddon = getLocalAddon(module.id);
           if (localAddon && isMounted) {
-            setIsLocal(true);
             setComponent(() => localAddon.component);
             return;
           }
@@ -187,23 +176,7 @@ export const RemoteModuleLoader: React.FC<RemoteModuleLoaderProps> = ({
     if (errorFallback) {
       return <>{errorFallback(loadError)}</>;
     }
-    return (
-      <div className="p-4 bg-nkz-danger-soft border border-nkz-danger/30 rounded-md">
-        <h3 className="text-nkz-danger-strong font-semibold">Error loading module: {moduleLabel(module, language)}</h3>
-        <p className="text-nkz-danger-strong text-sm mt-1">{loadError.message}</p>
-        {!isLocal && module.remoteEntry && (
-          <p className="text-nkz-muted text-xs mt-2">
-            Remote Entry: {module.remoteEntry}
-          </p>
-        )}
-        <details className="mt-2">
-          <summary className="text-xs text-nkz-text-secondary cursor-pointer">Stack trace</summary>
-          <pre className="text-xs text-nkz-muted mt-1 overflow-auto max-h-40">
-            {loadError.stack || 'No stack trace available'}
-          </pre>
-        </details>
-      </div>
-    );
+    return <ModuleLoadFailed title={moduleLabel(module, language)} />;
   }
 
   if (!Component) {
@@ -219,7 +192,7 @@ export const RemoteModuleLoader: React.FC<RemoteModuleLoaderProps> = ({
         display: 'block',
       }}
     >
-      <RemoteModuleErrorBoundary fallback={errorFallback}>
+      <RemoteModuleErrorBoundary title={moduleLabel(module, language)} fallback={errorFallback}>
         <Suspense fallback={fallback}>
           <NKZProvider
             moduleId={module.id}
