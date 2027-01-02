@@ -1648,6 +1648,7 @@
     "not_found_title": "Page introuvable",
     "not_found_message": "Désolé, la page que vous cherchez n'existe pas ou a été déplacée.",
     "go_back": "Revenir en arrière",
+    "module_failed": "Impossible d'ouvrir cette page. Réessayez dans quelques secondes.",
     "go_to_panel": "Aller au Tableau de bord",
     "useful_links": "Liens utiles :",
     "server_title": "Erreur du serveur",

@@ -1594,6 +1594,7 @@
     "not_found_title": "Page not found",
     "not_found_message": "Sorry, the page you are looking for does not exist or has been moved.",
     "go_back": "Go back",
+    "module_failed": "This page could not be opened. Try again in a few seconds.",
     "go_to_panel": "Go to the Dashboard",
     "useful_links": "Useful links:",
     "server_title": "Server error",

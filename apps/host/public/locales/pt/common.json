@@ -1648,6 +1648,7 @@
     "not_found_title": "Página não encontrada",
     "not_found_message": "Lamentamos, a página que procura não existe ou foi movida.",
     "go_back": "Voltar atrás",
+    "module_failed": "Não foi possível abrir esta página. Tente novamente dentro de alguns segundos.",
     "go_to_panel": "Ir para o Painel",
     "useful_links": "Ligações úteis:",
     "server_title": "Erro do servidor",

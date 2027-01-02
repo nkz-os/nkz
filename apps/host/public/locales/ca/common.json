@@ -1648,6 +1648,7 @@
     "not_found_title": "Pàgina no trobada",
     "not_found_message": "Ho sentim, la pàgina que cerques no existeix o s'ha mogut.",
     "go_back": "Torna enrere",
+    "module_failed": "No s'ha pogut obrir aquesta pàgina. Torna-ho a provar d'aquí a uns segons.",
     "go_to_panel": "Ves al Tauler",
     "useful_links": "Enllaços útils:",
     "server_title": "Error del servidor",
