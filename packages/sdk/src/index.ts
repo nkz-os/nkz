@@ -27,7 +27,7 @@ export type {
 export { useViewerLayer, type UseViewerLayerReturn } from './viewer/useViewerLayer';
 
 // API Client exports
-export { NKZClient, type NKZClientOptions } from './api/client';
+export { NKZClient, NKZApiError, type NKZClientOptions } from './api/client';
 
 // Observation model client (timeseries-reader /api/observations)
 export {
