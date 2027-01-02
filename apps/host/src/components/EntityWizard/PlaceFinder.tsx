@@ -14,15 +14,15 @@ import type { GeocodeResult } from '@/types/geocode';
  * device position is read only when the person asks for it. Going to a place starts the
  * drawing, because the map cannot be seen behind the wizard.
  */
-/** `target` words the messages: the corners of a parcel, or the spot of a sensor. */
-export function PlaceFinder({ onArrived, target = 'outline' }: { onArrived?: () => void; target?: 'outline' | 'point' }) {
+/** `target` words the messages: the corners of a parcel, the spot of a sensor, or a way still to be chosen. */
+export function PlaceFinder({ onArrived, target = 'outline' }: { onArrived?: () => void; target?: 'outline' | 'point' | 'choose' }) {
   const viewer = useViewerOptional();
   const cesiumViewer = viewer?.cesiumViewer;
   // No main map (the wizard opened outside it): nothing to bring anywhere.
-  return cesiumViewer ? <PlaceSearch cesiumViewer={cesiumViewer} drawing={viewer?.mapMode === 'DRAW_GEOMETRY'} onArrived={onArrived} point={target === 'point'} /> : null;
+  return cesiumViewer ? <PlaceSearch cesiumViewer={cesiumViewer} drawing={viewer?.mapMode === 'DRAW_GEOMETRY'} onArrived={onArrived} point={target === 'point'} choose={target === 'choose'} /> : null;
 }
 
-function PlaceSearch({ cesiumViewer, drawing, onArrived, point = false }: { cesiumViewer: any; drawing: boolean; onArrived?: () => void; point?: boolean }) {
+function PlaceSearch({ cesiumViewer, drawing, onArrived, point = false, choose = false }: { cesiumViewer: any; drawing: boolean; onArrived?: () => void; point?: boolean; choose?: boolean }) {
   const { t, language } = useI18n();
   const { results, loading, error, search, clear } = useGeocoder({ lang: language });
   const [query, setQuery] = useState('');
@@ -62,7 +62,7 @@ function PlaceSearch({ cesiumViewer, drawing, onArrived, point = false }: { cesi
         go({
           label: '', lat: position.coords.latitude, lon: position.coords.longitude,
           bbox: null, type: 'street', countryCode: '',
-        }, t(point ? 'wizard.place.went_position_point' : 'wizard.place.went_position'));
+        }, t(choose ? 'wizard.place.went_position_choose' : point ? 'wizard.place.went_position_point' : 'wizard.place.went_position'));
       },
       () => { if (mounted.current) { setLocating(false); setLocationProblem(true); } },
       { enableHighAccuracy: true, timeout: 15000 },
@@ -102,7 +102,7 @@ function PlaceSearch({ cesiumViewer, drawing, onArrived, point = false }: { cesi
         <ul className="border border-nkz-border rounded-lg divide-y divide-nkz-border overflow-hidden">
           {results.map((result) => (
             <li key={`${result.lat},${result.lon},${result.label}`}>
-              <Button type="button" variant="ghost" onClick={() => go(result, t(point ? 'wizard.place.went_point' : 'wizard.place.went', { place: result.name ?? result.label }))}
+              <Button type="button" variant="ghost" onClick={() => go(result, t(choose ? 'wizard.place.went_choose' : point ? 'wizard.place.went_point' : 'wizard.place.went', { place: result.name ?? result.label }))}
                 className="w-full justify-start gap-2 px-3 py-2 text-left text-sm rounded-none">
                 <MapPin className="w-4 h-4 shrink-0 text-nkz-text-muted" />
                 <span className="min-w-0">
@@ -115,11 +115,11 @@ function PlaceSearch({ cesiumViewer, drawing, onArrived, point = false }: { cesi
         </ul>
       )}
       <p role="status" className="text-xs text-nkz-text-muted">
-        {went && drawing ? went
+        {went && (drawing || choose) ? went
           : locationProblem ? t('wizard.place.position_unavailable')
           : error ? t('wizard.place.search_unavailable')
           : searched && results.length === 0 ? t(settled && !loading ? 'wizard.place.no_results' : 'wizard.place.searching')
-          : t(point ? 'wizard.place.hint_point' : 'wizard.place.hint')}
+          : t(choose ? 'wizard.place.hint_choose' : point ? 'wizard.place.hint_point' : 'wizard.place.hint')}
       </p>
     </div>
   );

@@ -53,6 +53,7 @@ vi.mock('@/config/environment', () => ({
 vi.mock('@/modules/registry', () => ({ LOCAL_MODULE_REGISTRY: {} }));
 
 import { ModuleProvider, useModules } from '../ModuleContext';
+import { loadRemote } from '@module-federation/runtime';
 
 const remote = (id: string) => ({
   id,
@@ -104,6 +105,29 @@ describe('ModuleProvider', () => {
     await act(async () => { await result.current.refresh(); });
     expect(result.current.modules).toEqual([]);
     expect(result.current.modulesUnknown).toBe(false);
+  });
+
+  it('tries a module that was given up again when a person asks for a refresh', async () => {
+    vi.useFakeTimers();
+    const load = vi.mocked(loadRemote);
+    const working = load.getMockImplementation()!;
+    try {
+      load.mockClear();
+      load.mockRejectedValue(new Error('offline'));
+      const { result } = renderHook(() => useModules(), { wrapper });
+      // One step at a time: each failure renders before the next attempt is due.
+      for (let i = 0; i < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(load).toHaveBeenCalledTimes(3);
+
+      load.mockImplementation(working);
+      await act(async () => { await result.current.refresh(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(load).toHaveBeenCalledTimes(4);
+      expect(result.current.modules[0].viewerSlots).toBeDefined();
+    } finally {
+      load.mockImplementation(working);
+      vi.useRealTimers();
+    }
   });
 
   it('refetches once the session cookie is ready', async () => {

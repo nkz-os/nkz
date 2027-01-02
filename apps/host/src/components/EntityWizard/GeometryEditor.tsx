@@ -40,6 +40,8 @@ interface GeometryEditorProps {
   disabled?: boolean;
   /** Shown above the drawing tool when the main map is the canvas; receives the way to start drawing on it. */
   mapIntro?: (beginDrawing: () => void) => React.ReactNode;
+  /** Another way to get the shape comes first: until there is one, drawing is only this link. */
+  drawLink?: string;
 }
 
 export const GeometryEditor: React.FC<GeometryEditorProps> = ({
@@ -52,6 +54,7 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
   height = 'h-96',
   disabled = false,
   mapIntro,
+  drawLink,
 }) => {
   const { t } = useI18n();
   // t is not memoized; keep a ref so callbacks can translate without changing their identity
@@ -677,6 +680,11 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
   return (
     <div className="space-y-3">
       {cesiumViewer && !currentGeometry && mapIntro?.(beginDrawing)}
+      {cesiumViewer && !currentGeometry && drawLink ? (
+        <Button type="button" variant="ghost" size="md" onClick={beginDrawing} leadingIcon={<PenTool className="w-4 h-4" />}>
+          {drawLink}
+        </Button>
+      ) : (
       <div className={`${height} rounded-lg overflow-hidden border border-nkz-border bg-nkz-bg-secondary relative`}>
         {cesiumViewer ? (
           // Global Viewer Mode UI
@@ -823,6 +831,7 @@ export const GeometryEditor: React.FC<GeometryEditorProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {parentGeometry && (
         <div className="text-xs text-nkz-warning-strong bg-nkz-warning-soft border border-nkz-warning/30 rounded px-3 py-2">

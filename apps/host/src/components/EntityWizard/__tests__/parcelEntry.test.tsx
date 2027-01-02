@@ -15,6 +15,8 @@ const createParcel = vi.fn();
 vi.mock('@/services/parcelApi', () => ({ parcelApi: { createParcel: (...a: unknown[]) => createParcel(...a) } }));
 vi.mock('@/services/api', () => ({ default: { createSDMEntity: vi.fn(), listParcels: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k }) }));
+vi.mock('../useTouchParcel', () => ({ useTouchParcel: () => ({ state: 'none', usable: false, retry: vi.fn() }) }));
+vi.mock('../TouchParcel', () => ({ TouchParcel: () => null }));
 vi.mock('../ParentEntitySelector', () => ({ ParentEntitySelector: () => <div>parent-selector</div> }));
 vi.mock('../GeometryEditor', () => ({
   GeometryEditor: ({ onGeometryChange }: { onGeometryChange: (g: unknown) => void }) => (

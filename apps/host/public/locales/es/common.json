@@ -1131,7 +1131,22 @@
       "longitude": "Longitud",
       "coordinates_invalid": "Introduce una latitud (-90 a 90) y una longitud (-180 a 180) válidas"
     },
+    "outline": {
+      "touch": "Toca tu parcela en el mapa",
+      "source": "Con datos de SIGPAC y catastro. Solo en España.",
+      "activate": "Activar",
+      "activated": "Ya puedes tocar tu parcela en el mapa.",
+      "ask_admin": "Pide a quien administra tu organización que te dé acceso.",
+      "preparing": "Preparando…",
+      "draw": "Dibujarla a mano",
+      "outside": "Aquí no hay datos oficiales de parcelas. Dibuja el contorno.",
+      "no_answer": "El servicio de parcelas no responde ahora. Dibuja el contorno.",
+      "created": "Parcela «{{name}}» creada."
+    },
     "place": {
+      "hint_choose": "Busca el pueblo o la dirección de tu finca: el mapa irá allí.",
+      "went_choose": "El mapa está ahora en {{place}}. Elige aquí abajo cómo marcar tu parcela.",
+      "went_position_choose": "El mapa está ahora en tu ubicación. Elige aquí abajo cómo marcar tu parcela.",
       "label": "Acerca el mapa a tu finca",
       "placeholder": "Pueblo, municipio o dirección",
       "my_position": "Ir a mi ubicación",

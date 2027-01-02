@@ -6,6 +6,8 @@ import type { ComponentProps, ReactNode } from 'react';
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
 vi.mock('@/services/api', () => ({ default: { getSDMEntityInstances: vi.fn(async () => []) } }));
 vi.mock('../GeometryEditor', () => ({ GeometryEditor: (p: { geometryType: string }) => <div data-testid="editor">{p.geometryType}</div> }));
+vi.mock('../useTouchParcel', () => ({ useTouchParcel: () => ({ state: 'none', usable: false, retry: vi.fn() }) }));
+vi.mock('../TouchParcel', () => ({ TouchParcel: () => null }));
 vi.mock('../StampTool', () => ({ StampTool: () => null }));
 vi.mock('../ArrayTool', () => ({ ArrayTool: () => null }));
 vi.mock('../LineTool', () => ({ LineTool: () => null }));
