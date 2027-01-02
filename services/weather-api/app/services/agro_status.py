@@ -259,20 +259,30 @@ def classify_workability(
         return "too_dry", None
     return "optimal", None
 
+# Above this wind (m/s) spraying is not suitable. The only wind limit for spraying in the
+# platform; the API gives it to the screens.
+SPRAYING_WIND_LIMIT_MS = 3.0
+
+
 def classify_spraying(
-    wind_kmh: Optional[float],
+    wind_ms: Optional[float],
     gusts_kmh: Optional[float],
     delta_t: Optional[float],
     precip: Optional[float],
+    rain_forecast: Optional[float],
     precip_prob: Optional[float],
     inversion_risk: bool,
     sensitivity: str,
     recent: bool,
+    inversion_known: bool = True,
 ) -> tuple[str, Optional[str]]:
     """Spraying state and its reason.
 
     What is known can forbid; what is missing never allows. Gusts are the exception:
     many stations do not give them, so their absence is reported, not decisive.
+
+    `precip` is the rain of the reading; `rain_forecast` is the one still to come today.
+    Either one forbids.
     """
     def above(value, limit):
         return value is not None and value > limit
@@ -280,22 +290,26 @@ def classify_spraying(
     for forbids, reason in (
         (above(gusts_kmh, 25), "wind_gusts"),
         (inversion_risk, "inversion_risk"),
-        (above(wind_kmh, 20), "wind_speed"),
+        (above(wind_ms, SPRAYING_WIND_LIMIT_MS), "wind_speed"),
         (above(delta_t, 10), "delta_t"),
         (above(precip, 0.5), "precipitation"),
+        (above(rain_forecast, 0.5), "rain_forecast"),
     ):
         if forbids:
             return "not_suitable", reason
     for value, reason in (
-        (wind_kmh, "no_wind"),
+        (wind_ms, "no_wind"),
         (delta_t, "no_temperature_humidity"),
         (precip, "no_rain"),
+        (rain_forecast, "no_rain_forecast"),
     ):
         if value is None:
             return "unknown", reason
+    if not inversion_known:
+        return "unknown", "no_inversion_data"
     if not recent:
         return "unknown", "old_reading"
-    if not (wind_kmh < 15 and 2 <= delta_t <= 8):
+    if not 2 <= delta_t <= 8:
         return "caution", None
     if above(precip_prob, 50):
         return "caution", "rain_risk"
@@ -329,8 +343,8 @@ def calculate_agro_status(
     """
     Calculate agronomic status with semaphores for a parcel.
 
-    Uses weather data from the weather-worker (WeatherObserved telemetry)
-    rather than calling Open-Meteo directly — no external API dependency.
+    Uses weather data from the weather-worker (WeatherObserved telemetry). The
+    rain forecast of the day comes in `weather_observation["rain_forecast_mm"]`.
 
     Workability compares soil moisture with the tillage limits of the top soil
     horizon (`soil_texture["wet_tillage_limit"]` / `["dry_tillage_limit"]`,
@@ -372,8 +386,10 @@ def calculate_agro_status(
             raw_temperature = corrected.get("temp_avg", raw_temperature)
             raw_humidity = corrected.get("humidity_avg", raw_humidity)
             # Also update the weather_observation dict so downstream uses corrected values
+            # (the raster values are already at the parcel).
+            raster = weather_observation.get("_weather_map_fields") or ()
             weather_observation.update(
-                {k: v for k, v in corrected.items() if k in weather_observation}
+                {k: v for k, v in corrected.items() if k in weather_observation and k not in raster}
             )
             downscaling_applied = True
 
@@ -452,14 +468,6 @@ def calculate_agro_status(
             "last_observation": sensor_data["observed_at"],
         }
 
-    # Weather-map per-parcel raster (parcel_weather tier) overrides the regional
-    # WEATHER-OBS values for the fields the raster provides (temperature, ET0,
-    # soil moisture) — recorded in `weather_observation._weather_map_fields` by
-    # the router.
-    wm_fields = set(weather_observation.get("_weather_map_fields") or [])
-    if "temp_avg" in wm_fields:
-        fused["sources"]["temperature"] = "WEATHER-MAP"
-
     for field, limits in _POSSIBLE.items():
         fused[field] = _number(fused[field], *limits)
 
@@ -493,6 +501,7 @@ def calculate_agro_status(
 
     # 6a. Spraying semaphore
     precip_prob = weather_observation.get("precip_probability")
+    rain_forecast = _number(weather_observation.get("rain_forecast_mm"), 0)
 
     # Phenological stage awareness
     crop_stage = _extract_crop_stage(parcel_entity)
@@ -506,10 +515,16 @@ def calculate_agro_status(
         delta_t_daynight = temp_current - temp_min_24h
         if delta_t_daynight > 15 and wind_speed_kmh < 5:
             inversion_risk = True
+    # With the raster not read, a calm could hide an inversion; no raster at all is not a failure.
+    inversion_known = not (
+        weather_observation.get("_weather_map_failed")
+        and temp_min_24h is None and wind_speed_kmh is not None and wind_speed_kmh < 5
+    )
 
     semaphores["spraying"], spraying_reason = classify_spraying(
-        wind_speed_kmh, wind_gusts_kmh, delta_t, precip, precip_prob,
+        fused.get("wind_speed"), wind_gusts_kmh, delta_t, precip, rain_forecast, precip_prob,
         inversion_risk, crop_sensitivity, _is_recent(weather_observation.get("observed_at")),
+        inversion_known,
     )
     spraying_missing = [
         name
@@ -517,6 +532,7 @@ def calculate_agro_status(
             ("wind_speed", wind_speed_kmh),
             ("temperature_humidity", delta_t),
             ("precipitation", precip),
+            ("rain_forecast", rain_forecast),
             ("wind_gusts", wind_gusts_kmh),
         )
         if value is None
@@ -602,7 +618,9 @@ def calculate_agro_status(
             "wind_speed": fused.get("wind_speed"),
             "wind_gusts": fused.get("wind_gusts"),
             "precip_probability": precip_prob,
+            "rain_forecast_mm": rain_forecast,
             "spraying_reason": spraying_reason,
+            "spraying_wind_limit_ms": SPRAYING_WIND_LIMIT_MS,
             "spraying_missing": spraying_missing,
             "irrigation_reason": "incomplete_days" if water_balance is None else None,
             "balance_until": balance_until,

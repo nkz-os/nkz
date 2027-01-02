@@ -11,6 +11,11 @@ their ``source``; nothing is stored.
 
 ``tmin_coldest_c`` (forecast days only) is the colder of two models. It is a
 warning input for frost, not an expected temperature: never show it as a forecast.
+
+``tmean_c`` is the mean of the hourly temperatures of the whole local day, at the
+parcel altitude and from the same model as ``tmin_c``/``tmax_c``. Only the running and
+forecast days carry it, and like those two it includes hours still to come. It is null
+on closed days, whose hours are not stored: never (min + max) / 2.
 """
 
 import json
@@ -66,6 +71,8 @@ _UNITS = {
     "hours_below_zero": "h",
     # coldest of two models: a warning input for frost, not an expected temperature
     "tmin_coldest_c": "degC",
+    # mean of the day's hourly temperatures: running and forecast days only
+    "tmean_c": "degC",
     # frost-risk Tmin: closed stored days only (see services/frost_risk.py)
     "tmin_frost_risk_c": "degC",
     "tmin_hard_frost_risk_c": "degC",
@@ -471,6 +478,7 @@ def get_parcel_daily(
 
     for rec in days:
         day = date.fromisoformat(rec["date"])
+        rec.setdefault("tmean_c", None)
         # A non-null source means a finished day: stored rows and fills only exist
         # for those, and dating it would drop a real closed day from totals around
         # local midnight.

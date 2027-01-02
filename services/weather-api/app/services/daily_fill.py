@@ -211,8 +211,8 @@ def fetch_open_meteo_daily(
 
 
 
-def _hours_below_zero(hourly: Dict[str, list], key: str) -> Dict[str, Optional[float]]:
-    """Hours with T <= 0 degC per local day; None when the day's hours are incomplete."""
+def _whole_days(hourly: Dict[str, list], key: str) -> Dict[str, Optional[List[float]]]:
+    """Hourly values of each local day; None when the day's hours are incomplete."""
     times, col = hourly.get("time"), hourly.get(key)
     if not isinstance(times, list) or not isinstance(col, list):
         return {}
@@ -221,9 +221,29 @@ def _hours_below_zero(hourly: Dict[str, list], key: str) -> Dict[str, Optional[f
         if isinstance(t, str):
             per_day.setdefault(t[:10], []).append(_num(v))
     return {
-        day: (float(sum(1 for v in vals if v <= 0)) if len(vals) >= _HOURS_MIN_FOR_DAY and None not in vals else None)
+        day: (vals if len(vals) >= _HOURS_MIN_FOR_DAY and None not in vals else None)
         for day, vals in per_day.items()
     }
+
+
+def _rain_left_today(hourly: Dict[str, list], local_dt: datetime) -> Optional[float]:
+    """Rain (mm) from the running hour to local midnight, or None when an hour is missing.
+
+    The provider gives each hour the rain of the hour before it, so the day ends in the
+    value of the next midnight.
+    """
+    times, col = hourly.get("time"), hourly.get(f"precipitation_{_AUTO}")
+    if not isinstance(times, list) or not isinstance(col, list):
+        return None
+    by_time = {t: _num(v) for t, v in zip(times, col) if isinstance(t, str)}
+    hour = local_dt.replace(minute=0, second=0, microsecond=0)
+    left = [
+        by_time.get((hour + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M"))
+        for i in range(1, 25 - hour.hour)
+    ]
+    if any(v is None or not v >= 0 for v in left):  # a negative or NaN amount is not a reading
+        return None
+    return round(sum(left), 2)
 
 
 def fetch_open_meteo_forecast(
@@ -239,6 +259,7 @@ def fetch_open_meteo_forecast(
 
     Nothing is stored. Days carry the automatic selection's values; the day's
     `kind` is `running` for the parcel's local today and `forecast` after it.
+    `rain_left_mm` is the rain of today still to come.
     `tmin_coldest_c` is the colder of the two models, null unless both gave a value.
     """
     base = settings.openmeteo_api_url
@@ -249,7 +270,7 @@ def fetch_open_meteo_forecast(
         "latitude": lat,
         "longitude": lon,
         "daily": _DAILY_VARS,
-        "hourly": "temperature_2m",
+        "hourly": "temperature_2m,precipitation",
         "models": ",".join(FORECAST_MODELS),
         "timezone": "auto",
         "wind_speed_unit": "ms",
@@ -279,12 +300,13 @@ def fetch_open_meteo_forecast(
         local_dt = now + timedelta(seconds=_num(offset))
         local_today = local_dt.date().isoformat()
         local_now = local_dt.strftime("%Y-%m-%dT%H:%M")
-        frost_hours = _hours_below_zero(hourly, f"temperature_2m_{_AUTO}")
+        temps = _whole_days(hourly, f"temperature_2m_{_AUTO}")
         out: Dict[str, Dict[str, Any]] = {}
         for i, day in enumerate(daily["time"]):
             col = lambda name, model=_AUTO: _at(daily, f"{name}_{model}", i)  # noqa: E731
             wind10 = col("wind_speed_10m_mean")
             tmin, tmin_ecmwf = col("temperature_2m_min"), col("temperature_2m_min", _ECMWF)
+            hours = temps.get(day)
             rec: Dict[str, Any] = {
                 "tmin_c": tmin,
                 "tmax_c": col("temperature_2m_max"),
@@ -293,14 +315,16 @@ def fetch_open_meteo_forecast(
                 "radiation_mj_m2": col("shortwave_radiation_sum"),
                 "vapour_pressure_kpa": _vapour_pressure_kpa(col("dew_point_2m_mean")),
                 "wind2m_ms": round(wind10 * WIND_10M_TO_2M, 3) if wind10 is not None else None,
-                "hours_below_zero": frost_hours.get(day),
+                "hours_below_zero": float(sum(1 for v in hours if v <= 0)) if hours else None,
+                "tmean_c": round(sum(hours) / len(hours), 2) if hours else None,
                 "tmin_coldest_c": min(tmin, tmin_ecmwf) if tmin is not None and tmin_ecmwf is not None else None,
             }
             if any(v is not None for v in rec.values()):
                 rec["kind"] = "running" if day == local_today else "forecast"
                 rec["source"] = "model_forecast"
                 out[day] = rec
-        return {"days": out, "local_today": local_today, "local_now": local_now, "issued_at": now.isoformat()}
+        return {"days": out, "local_today": local_today, "local_now": local_now, "issued_at": now.isoformat(),
+                "rain_left_mm": _rain_left_today(hourly, local_dt)}
     except Exception as exc:  # noqa: BLE001 — a malformed body leaves the days unavailable
         logger.warning("open-meteo forecast unparsable: %s", type(exc).__name__)
         return {}

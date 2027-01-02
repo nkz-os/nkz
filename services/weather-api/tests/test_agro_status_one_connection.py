@@ -1,5 +1,6 @@
 """agro-status reads the database through one connection: opening and planning on a new one is what it costs."""
 
+import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -48,6 +49,7 @@ class Database:
 
     def _execute(self, sql, params=None):
         if sql.startswith("ROLLBACK TO SAVEPOINT"):
+            assert sql.removeprefix("ROLLBACK TO ") in self.log, "no such savepoint"
             self.aborted = False
         elif self.aborted:
             raise psycopg2.errors.InFailedSqlTransaction("aborted")
@@ -67,7 +69,7 @@ def call(monkeypatch):
             body = {"location": {"type": "GeoProperty", "value": {"type": "Point", "coordinates": [-1.6, 42.8]}}}
             return MagicMock(status_code=200, json=lambda: body if "/entities/" in url else [])
 
-        def stats(parcel, tenant):
+        def stats(parcel, tenant, limit):
             db.log.append("http")
             return {}
 
@@ -76,6 +78,7 @@ def call(monkeypatch):
         monkeypatch.setattr(parcels, "_orion_headers", lambda t: {})
         monkeypatch.setattr(parcels, "_orion_query_headers", lambda t: {})
         monkeypatch.setattr(parcels, "_fetch_weather_map_stats", stats)
+        monkeypatch.setattr(parcels, "rain_forecast_today", lambda *_: db.log.append("http"))
         monkeypatch.setattr(parcels, "get_db_connection", db.connect)
         seen = {}
         real = parcels.calculate_agro_status
@@ -126,6 +129,14 @@ def test_unreadable_closed_days_keep_the_current_reading(call):
     _, read = call(db)
     assert read["weather_observation"]["temp_avg"] == 18.5
     assert read["weather_3d"] == []
+    assert read["sensor_data"]["external_id"] == "dev-1"
+
+
+@pytest.mark.parametrize("fail_on, closed_days", [("weather 1", "no_data"), ("weather", "unavailable")])
+def test_an_unreadable_reading_leaves_the_rest_to_be_read(call, fail_on, closed_days):
+    answer, _ = call(Database(fail_on=fail_on))
+    body = json.loads(answer.body)
+    assert (body["sensors_status"], body["closed_days_status"]) == ("ok", closed_days)
 
 
 def test_a_database_that_is_down_still_gets_an_answer(call):

@@ -435,6 +435,25 @@ def test_daily_with_forecast_appends_days_and_keeps_totals(client):
     assert j["missing_days"] == []
 
 
+def test_mean_temperature_only_on_running_and_forecast_days(client):
+    tc, h = client
+    h["install"]([_row("2026-11-04", tempMin=3.0, tempMax=13.0)])
+    forecast = _fake_forecast(n=2)
+    forecast["days"]["2026-11-05"]["tmean_c"] = 6.4
+    r, _ = _get(tc, "start=2026-11-03&end=2026-11-05&forecast_days=1", forecast)
+    j = r.json()
+    assert {d["date"]: d["tmean_c"] for d in j["days"]} == {
+        "2026-11-03": None, "2026-11-04": None, "2026-11-05": 6.4, "2026-11-06": None}
+    assert j["units"]["tmean_c"] == "degC"
+
+
+def test_mean_temperature_is_null_on_a_filled_day(client):
+    tc, h = client
+    h["install"]([])
+    d = _get_fill(tc, _filled_rec())["days"][0]
+    assert d["tmean_c"] is None and d["tmax_c"] == 15.0
+
+
 def test_local_day_boundary_labels_running_by_parcel_day_not_utc(client):
     tc, h = client
     h["install"]([_row("2026-11-04", tempMin=3.0, tempMax=13.0)])

@@ -3,6 +3,7 @@
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from itertools import product
 
 import pytest
 
@@ -13,10 +14,11 @@ for _p in (_SVC_DIR, _SERVICES_DIR, os.path.join(_SERVICES_DIR, "common")):
         sys.path.insert(0, _p)
 
 from app.routers.parcels import _cross_validate_sensors  # noqa: E402
-from app.services.agro_status import calculate_agro_status  # noqa: E402
+from app.services.agro_status import calculate_agro_status, classify_spraying  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
-GOOD = {"observed_at": NOW, "temp_avg": 20.0, "humidity_avg": 60, "wind_speed_ms": 2.0, "wind_gusts_ms": 4.0, "precip_mm": 0.0}
+GOOD = {"observed_at": NOW, "temp_avg": 20.0, "humidity_avg": 60, "wind_speed_ms": 2.0, "wind_gusts_ms": 4.0, "precip_mm": 0.0,
+        "rain_forecast_mm": 0.0}
 
 
 def _run(sensor=None, parcel=None, **changes):
@@ -29,6 +31,7 @@ def _spraying(**kw):
 
 
 WIND, GUSTS, RAIN = {"wind_speed_ms": None}, {"wind_gusts_ms": None}, {"precip_mm": None}
+FORECAST = {"rain_forecast_mm": None}
 TEMP, HUM = {"temp_avg": None}, {"humidity_avg": None}
 
 
@@ -39,6 +42,7 @@ TEMP, HUM = {"temp_avg": None}, {"humidity_avg": None}
     (TEMP, "unknown", "no_temperature_humidity", ["temperature_humidity"]),
     (HUM, "unknown", "no_temperature_humidity", ["temperature_humidity"]),
     (RAIN, "unknown", "no_rain", ["precipitation"]),
+    (FORECAST, "unknown", "no_rain_forecast", ["rain_forecast"]),
     (GUSTS, "optimal", None, ["wind_gusts"]),
     # Several: the first one is the reason, all are listed.
     ({**WIND, **TEMP, **RAIN, **GUSTS}, "unknown", "no_wind",
@@ -53,7 +57,18 @@ TEMP, HUM = {"temp_avg": None}, {"humidity_avg": None}
     # With everything known.
     ({"precip_mm": 10.0}, "not_suitable", "precipitation", []),
     ({"precip_mm": 0.5}, "optimal", None, []),
-    ({"wind_speed_ms": 4.5}, "caution", None, []),
+    # Dry so far, rain still to come today.
+    ({"rain_forecast_mm": 0.6}, "not_suitable", "rain_forecast", []),
+    ({"rain_forecast_mm": 0.5}, "optimal", None, []),
+    ({**RAIN, "rain_forecast_mm": 3.0}, "not_suitable", "rain_forecast", ["precipitation"]),
+    ({**FORECAST, "precip_mm": 3.0}, "not_suitable", "precipitation", ["rain_forecast"]),
+    ({"wind_speed_ms": 3.0}, "optimal", None, []),
+    ({"wind_speed_ms": 3.01}, "not_suitable", "wind_speed", []),  # 10.8 km/h once rounded
+    ({"wind_speed_ms": 4.5}, "not_suitable", "wind_speed", []),
+    ({"wind_speed_ms": 4.5, "rain_forecast_mm": 3.0}, "not_suitable", "wind_speed", []),
+    ({"wind_speed_ms": 4.5, **FORECAST}, "not_suitable", "wind_speed", ["rain_forecast"]),
+    ({**WIND, "rain_forecast_mm": 3.0}, "not_suitable", "rain_forecast", ["wind_speed"]),
+    ({**WIND, **FORECAST}, "unknown", "no_wind", ["wind_speed", "rain_forecast"]),
     ({"wind_speed_ms": 0.0}, "optimal", None, []),  # a measured calm is not a missing wind
     ({"humidity_avg": 100}, "caution", None, []),  # saturated air is a real Delta T of 0
     ({"precip_probability": 60}, "caution", "rain_risk", []),
@@ -62,10 +77,35 @@ def test_truth_table(changes, state, reason, missing):
     assert _spraying(**changes) == (state, reason, missing)
 
 
+def test_every_combination_of_wind_and_the_rest():
+    """Above the wind limit nothing allows; without wind nothing allows either."""
+    seen = set()
+    for wind, gusts, dt, rain, forecast, chance, inversion, sensitivity, recent, known in product(
+        (None, 0.0, 3.0, 3.0001, 5.0, 9.0), (None, 10.0, 30.0), (None, 1.0, 5.0, 9.0, 12.0),
+        (None, 0.0, 2.0), (None, 0.0, 2.0), (None, 10.0, 90.0), (False, True), ("high", "medium"),
+        (True, False), (True, False),
+    ):
+        state, reason = classify_spraying(
+            wind, gusts, dt, rain, forecast, chance, inversion, sensitivity, recent, known)
+        seen.add(state)
+        if wind is not None and wind > 3.0:
+            assert state == "not_suitable"
+        if wind is None:
+            assert state in ("unknown", "not_suitable") and reason != "wind_speed"
+        if state in ("optimal", "caution"):
+            assert None not in (wind, dt, rain, forecast) and recent and known
+    assert seen == {"optimal", "caution", "unknown", "not_suitable"}
+
+
+def test_the_wind_limit_is_given_to_the_screens():
+    assert _run()["metrics"]["spraying_wind_limit_ms"] == 3.0
+
+
 @pytest.mark.parametrize("bad", [-999, float("nan"), float("inf"), "n/a"])
 @pytest.mark.parametrize("field, reason", [
     ("wind_speed_ms", "no_wind"), ("temp_avg", "no_temperature_humidity"),
-    ("humidity_avg", "no_temperature_humidity"), ("precip_mm", "no_rain")])
+    ("humidity_avg", "no_temperature_humidity"), ("precip_mm", "no_rain"),
+    ("rain_forecast_mm", "no_rain_forecast")])
 def test_an_impossible_value_is_a_missing_one(field, reason, bad):
     assert _spraying(**{field: bad})[:2] == ("unknown", reason)
 
