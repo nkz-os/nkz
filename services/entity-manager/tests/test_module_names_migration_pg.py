@@ -1,4 +1,4 @@
-"""Migration 136 (module names in six languages) against a real PostgreSQL (throwaway server).
+"""Migration 136 (module names per language) against a real PostgreSQL (throwaway server).
 
 Skipped unless MODULE_NAMES_MIGRATION_PG_URL is set to a SUPERUSER url of a server that may be
 written to. The test creates its own database and roles, and drops them at the end.
@@ -6,6 +6,7 @@ written to. The test creates its own database and roles, and drops them at the e
 import json
 import os
 import pathlib
+import re
 import uuid
 
 import psycopg2
@@ -17,7 +18,8 @@ pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="MODULE_NAMES_MIGRATION_PG
 
 MIGRATION = (pathlib.Path(__file__).resolve().parents[3] / "config" / "timescaledb" / "migrations"
              / "136_module_names_i18n.sql").read_text(encoding="utf-8")
-SIX = {"es", "en", "eu", "fr", "ca", "pt"}
+FIVE = {"es", "eu", "fr", "ca", "pt"}
+SIX = FIVE | {"en"}
 
 
 def _connect(dbname=None):
@@ -91,14 +93,27 @@ def test_fills_what_is_missing_and_keeps_the_rest(db):
     })
     _run(cur, owner)
     got = {k: v[0] for k, v in _all(cur).items()}
-    assert {k: set(got[k]["label_i18n"]) for k in ("weather", "risk", "sensors", "soil", "carbon")} == dict.fromkeys(
-        ("weather", "risk", "sensors", "soil", "carbon"), SIX)
+    assert {k: set(got[k]["label_i18n"]) for k in got if k != "datahub"} == {
+        "weather": FIVE, "risk": FIVE, "sensors": FIVE, "carbon": FIVE, "soil": SIX}
     assert got["weather"]["label_i18n"]["es"] == "Meteorología"
     assert (got["weather"]["icon"], got["weather"]["description_i18n"]) == ("cloud", {"es": "x"})
     assert got["soil"]["label_i18n"]["es"] == "Suelo"
     assert got["carbon"]["label_i18n"]["es"] == "Mi carbono"
     assert got["carbon"]["label_i18n"]["eu"] == "Karbonoa"
     assert got["datahub"] == {"icon": "db"}
+
+
+def test_english_is_written_only_where_the_current_name_is_not_english(db):
+    cur, owner, _ = db
+    ids = re.findall(r"^    \('([a-z0-9-]+)', \$\$", MIGRATION, re.MULTILINE)
+    assert len(ids) > 25
+    _seed(cur, dict.fromkeys(ids, {}))
+    _run(cur, owner)
+    english = {k: v[0]["label_i18n"]["en"] for k, v in _all(cur).items() if "en" in v[0]["label_i18n"]}
+    assert english == {
+        "catastro-spain": "Spanish cadastre", "cue": "Farm logbook (CUE)",
+        "field-operations": "Field operations", "hydrology": "Hydrology",
+    }
 
 
 def test_a_second_run_touches_no_row(db):
