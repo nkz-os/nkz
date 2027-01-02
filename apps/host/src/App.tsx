@@ -13,6 +13,7 @@
 // Everything else should come from marketplace modules.
 // =============================================================================
 
+import { WEATHER_PATH, WeatherNotActive } from '@/components/modules/WeatherNotActive';
 import { isHostHiddenModule } from '@/config/hiddenModules';
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
@@ -188,6 +189,11 @@ const DynamicRoutes = () => {
             />
           );
         })}
+
+        {/* The portal links to the weather page: without its module, offer to activate it */}
+        {modulesReady && !modules.some((module) => module?.routePath === WEATHER_PATH) && (
+          <Route path={WEATHER_PATH} element={<FarmerRoute><WeatherNotActive /></FarmerRoute>} />
+        )}
 
         {/* 404 - Not Found Page, only once the module routes are known */}
         <Route path="*" element={modulesReady ? <NotFound /> : <RouteFallback />} />

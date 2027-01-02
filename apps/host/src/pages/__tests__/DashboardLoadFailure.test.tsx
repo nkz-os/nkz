@@ -12,6 +12,7 @@ import type { DashboardCall, DashboardData } from '@/hooks/dashboard/useDashboar
 const hook = vi.hoisted(() => ({ data: null as unknown }));
 const retryFailed = vi.fn(() => Promise.resolve());
 
+vi.mock('@/hooks/useModuleStatus', () => ({ useModuleStatus: () => 'installed' }));
 vi.mock('@/hooks/dashboard/useDashboardData', () => ({ useDashboardData: () => hook.data }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/context/KeycloakAuthContext', () => ({

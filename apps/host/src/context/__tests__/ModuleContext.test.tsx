@@ -93,6 +93,19 @@ describe('ModuleProvider', () => {
     expect(result.current.modules[0].viewerSlots).toBeDefined();
   });
 
+  it('tells a list it could not read from an empty one, and recovers on the next read', async () => {
+    modulesMe = async () => { throw new Error('503'); };
+    const { result } = renderHook(() => useModules(), { wrapper });
+    await waitFor(() => expect(result.current.modulesReady).toBe(true));
+    expect(result.current.modules).toEqual([]);
+    expect(result.current.modulesUnknown).toBe(true);
+
+    modulesMe = async () => [];
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.modules).toEqual([]);
+    expect(result.current.modulesUnknown).toBe(false);
+  });
+
   it('refetches once the session cookie is ready', async () => {
     auth = { ...auth, sessionReady: false };
     const { rerender } = renderHook(() => useModules(), { wrapper });

@@ -25,6 +25,8 @@ import { FirstStepsCard } from '@/components/dashboard/FirstStepsCard';
 import { firstSteps, firstStepsHidden, hideFirstSteps } from '@/components/dashboard/firstSteps';
 import { useDashboardData, type DashboardCall } from '@/hooks/dashboard/useDashboardData';
 import { LoadFailedCard, RefreshFailedNote } from '@/components/dashboard/LoadFailedCard';
+import { useModuleStatus } from '@/hooks/useModuleStatus';
+import { WEATHER_MODULE_ID, WEATHER_PATH } from '@/components/modules/WeatherNotActive';
 import { getExpirationAlert } from '@/utils/keycloakHelpers';
 import {
   Bot,
@@ -101,11 +103,13 @@ export const DashboardImproved: React.FC = () => {
     down('robots') || down('sensors') || down('parcels') ||
     down('machines') || down('livestock') || down('weatherStations');
 
+  const weatherModule = useModuleStatus(WEATHER_MODULE_ID);
   const startingSteps = firstSteps({
     isLoading,
     parcels: { loaded: loaded.parcels, failed: failed.parcels, count: parcels.length },
     sensors: { loaded: loaded.sensors, failed: failed.sensors, count: sensors.length },
     weather: currentWeather.state,
+    weatherModule,
     hidden: stepsHidden,
   });
 
@@ -149,7 +153,7 @@ export const DashboardImproved: React.FC = () => {
             canConnectSensor={canManageDevices}
             canInviteTeam={canManageUsers}
             onCreateParcel={createParcel}
-            onSeeWeather={() => navigate('/weather')}
+            onSeeWeather={() => navigate(WEATHER_PATH)}
             onConnectSensor={() => navigate('/sensors')}
             onInviteTeam={() => navigate('/settings')}
             onHide={hideSteps}

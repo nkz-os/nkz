@@ -137,6 +137,11 @@ interface ModuleContextType {
    */
   modulesReady: boolean;
   error: Error | null;
+  /**
+   * The installed modules could not be read: a module missing from `modules` is
+   * then unknown, not absent.
+   */
+  modulesUnknown: boolean;
   refresh: () => Promise<void>;
   getModuleById: (id: string) => ModuleDefinition | undefined;
   getModuleByRoute: (path: string) => ModuleDefinition | undefined;
@@ -175,6 +180,7 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
   const [modules, setModules] = useState<ModuleDefinition[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
+  const [modulesUnknown, setModulesUnknown] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [visibilityRules, setVisibilityRules] = useState<Record<string, { hiddenRoles: string[] }>>({});
   const [incompatibleModules, setIncompatibleModules] = useState<Map<string, string>>(new Map());
@@ -220,6 +226,7 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
 
       // Load remote modules from backend
       let remoteModules: ModuleDefinition[] = [];
+      let remoteFailed = false;
       let visibility: Record<string, { hiddenRoles: string[] }> = {};
       try {
         const client = new NekazariClient({
@@ -229,6 +236,7 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
         });
         const data = await client.get<ModuleDefinition[]>('/api/modules/me');
         remoteModules = Array.isArray(data) ? data : [];
+        remoteFailed = !Array.isArray(data);
         try {
           const visibilityResponse = await client.get<Record<string, { hiddenRoles?: string[] }>>(
             '/api/modules/visibility'
@@ -246,6 +254,7 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
           logger.warn('[ModuleContext] Failed to load module visibility rules:', visibilityError);
         }
       } catch (remoteError) {
+        remoteFailed = true;
         logger.warn('[ModuleContext] Failed to load remote modules:', remoteError);
       }
 
@@ -351,12 +360,14 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
 
       setModules((prev) => carryOverViewerSlots(prev, Array.from(moduleMap.values())));
       setVisibilityRules(visibility);
+      setModulesUnknown(remoteFailed);
     } catch (err) {
       const error = err instanceof Error ? err : new Error('Failed to load modules');
       logger.error('[ModuleContext] Error loading modules:', error);
       if (isStale()) return;
       setError(error);
       setModules([]);
+      setModulesUnknown(true);
     } finally {
       if (!isStale()) {
         setIsLoading(false);
@@ -473,6 +484,7 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({
     isLoading,
     modulesReady,
     error,
+    modulesUnknown,
     refresh: loadModules,
     getModuleById,
     getModuleByRoute,

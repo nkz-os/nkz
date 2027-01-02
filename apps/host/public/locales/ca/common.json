@@ -1,4 +1,18 @@
 {
+  "activate_module": {
+    "unavailable": "No disponible ara mateix.",
+    "activating": "Activant…",
+    "failed": "No s'ha pogut activar.",
+    "other_plan": "El pla de la teva organització no inclou aquest mòdul.",
+    "weather": {
+      "name": "El temps",
+      "title": "El temps no està activat a la teva organització",
+      "intro": "Activa'l per veure la previsió i les condicions de les teves parcel·les.",
+      "action": "Activar el temps",
+      "ask_admin": "Demana a qui administra la teva organització que activi el temps.",
+      "done": "El temps està activat. Les dades de les teves parcel·les aniran arribant."
+    }
+  },
   "version_check": {
     "new_version": "Hi ha una versió nova. Recarrega la pàgina per actualitzar."
   },

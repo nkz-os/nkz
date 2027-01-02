@@ -1,4 +1,18 @@
 {
+  "activate_module": {
+    "unavailable": "Indisponible pour le moment.",
+    "activating": "Activation…",
+    "failed": "L'activation a échoué.",
+    "other_plan": "Le forfait de votre organisation n'inclut pas ce module.",
+    "weather": {
+      "name": "La météo",
+      "title": "La météo n'est pas activée dans votre organisation",
+      "intro": "Activez-la pour voir les prévisions et les conditions de vos parcelles.",
+      "action": "Activer la météo",
+      "ask_admin": "Demandez à la personne qui administre votre organisation d'activer la météo.",
+      "done": "La météo est activée. Les données de vos parcelles arriveront progressivement."
+    }
+  },
   "version_check": {
     "new_version": "Une nouvelle version est disponible. Rechargez la page pour mettre à jour."
   },

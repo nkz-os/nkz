@@ -1,4 +1,18 @@
 {
+  "activate_module": {
+    "unavailable": "Não disponível neste momento.",
+    "activating": "A ativar…",
+    "failed": "Não foi possível ativar.",
+    "other_plan": "O plano da sua organização não inclui este módulo.",
+    "weather": {
+      "name": "O tempo",
+      "title": "O tempo não está ativado na sua organização",
+      "intro": "Ative-o para ver a previsão e as condições das suas parcelas.",
+      "action": "Ativar o tempo",
+      "ask_admin": "Peça a quem administra a sua organização que ative o tempo.",
+      "done": "O tempo está ativado. Os dados das suas parcelas irão chegando."
+    }
+  },
   "version_check": {
     "new_version": "Há uma versão nova. Recarregue a página para atualizar."
   },
