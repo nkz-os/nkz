@@ -289,7 +289,8 @@ export const AssetManagerGrid: React.FC<AssetManagerGridProps> = ({
     <div ref={containerRef} className={`flex flex-col h-full ${className}`}>
       {/* Header */}
       <div className="flex-shrink-0 px-4 py-3 border-b border-nkz-border bg-transparent">
-        <div className="flex items-center justify-between gap-3">
+        {/* The panel is narrower than the row: the actions go below the title instead of being cut. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {/* Title & Count */}
           <div className="flex items-center gap-2">
             <h2 className="font-semibold text-nkz-text-primary">{t('entities.assets.title')}</h2>

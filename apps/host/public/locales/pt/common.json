@@ -432,7 +432,7 @@
     "area": "{{current}} / {{limit}} ha",
     "area_label": "{{area}} ha",
     "active_sensors": "Sensores ativos",
-    "online": "Online",
+    "sensors_online_of": "Online, de {{total}} registados",
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Robots no total",
     "active_count": "{{count}} ativos",
@@ -2281,8 +2281,8 @@
       "area": "Área: {{area}} ha"
     },
     "timeline": {
-      "button": "Timeline",
-      "label": "Timeline - Controlo temporal unificado",
+      "button": "Linha do tempo",
+      "label": "Linha do tempo - Controlo temporal unificado",
       "current_date": "Data atual: {{date}}",
       "axis": "Eixo temporal",
       "campaign": "Campanha",

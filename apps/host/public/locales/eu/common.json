@@ -379,7 +379,7 @@
     "area": "{{current}} / {{limit}} ha",
     "area_label": "{{area}} ha",
     "active_sensors": "Sentsore aktiboak",
-    "online": "Linean",
+    "sensors_online_of": "Linean, erregistratutako {{total}} sentsoreetatik",
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Robot guztira",
     "active_count": "{{count}} aktibo",

@@ -378,7 +378,7 @@
     "area": "{{current}} / {{limit}} ha",
     "area_label": "{{area}} ha",
     "active_sensors": "Active sensors",
-    "online": "Online",
+    "sensors_online_of": "Online, of {{total}} registered",
     "capacity": "{{current}} / {{limit}}",
     "total_robots": "Total robots",
     "active_count": "{{count}} active",

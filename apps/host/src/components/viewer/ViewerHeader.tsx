@@ -10,7 +10,7 @@
 //
 // This component replaces the solid Navigation bar in UnifiedViewer.
 
-import { withoutHostHidden } from '@/config/hiddenModules';
+import { withModulePage } from '@/config/hiddenModules';
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/KeycloakAuthContext';
@@ -78,7 +78,7 @@ export const ViewerHeader: React.FC = () => {
     );
 
     // Safe modules array
-    const safeModules = withoutHostHidden(modules).filter(m => m.routePath);
+    const safeModules = withModulePage(modules).filter(m => m.routePath);
 
     // Handle menu open on hover
     const handleMouseEnter = () => {

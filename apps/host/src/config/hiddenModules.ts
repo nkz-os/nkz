@@ -1,3 +1,5 @@
+import { isLocalAddon } from '@/config/localAddons';
+
 /**
  * Modules the host neither lists in the menu nor routes to, whatever the catalogue says.
  *
@@ -12,8 +14,20 @@
  */
 const HOST_HIDDEN_MODULES: ReadonlySet<string> = new Set(['intelligence', 'predictions']);
 
-export const isHostHiddenModule = (moduleId: string): boolean => HOST_HIDDEN_MODULES.has(moduleId);
+/** What the host needs to know of a module to tell whether it has a page. */
+interface PageSource {
+  id: string;
+  remoteEntry?: string;
+}
+
+/**
+ * True when the host can open a page for the module: one of its own (`localAddons`) or the one the
+ * module serves (`remoteEntry`). A catalogue entry with neither only leads to a failed load, and the
+ * core pages (`/entities`…) have their own menu entry already.
+ */
+export const hasModulePage = (module: PageSource): boolean =>
+  !HOST_HIDDEN_MODULES.has(module.id) && (isLocalAddon(module.id) || Boolean(module.remoteEntry));
 
 /** The modules a menu may list: every menu of the host goes through this. */
-export const withoutHostHidden = <T extends { id: string }>(modules: readonly T[] | null | undefined): T[] =>
-  Array.isArray(modules) ? modules.filter((module) => module?.id && !isHostHiddenModule(module.id)) : [];
+export const withModulePage = <T extends PageSource>(modules: readonly T[] | null | undefined): T[] =>
+  Array.isArray(modules) ? modules.filter((module) => module?.id && hasModulePage(module)) : [];

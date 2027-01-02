@@ -3,7 +3,7 @@
 // =============================================================================
 // Slide-out drawer that replaces the sidebar on mobile devices
 
-import { withoutHostHidden } from '@/config/hiddenModules';
+import { withModulePage } from '@/config/hiddenModules';
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/KeycloakAuthContext';
@@ -28,7 +28,7 @@ interface MobileDrawerProps {
 export const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose }) => {
   const { user } = useAuth();
   const { modules: installedModules } = useModules();
-  const modules = withoutHostHidden(installedModules);
+  const modules = withModulePage(installedModules);
   const { t, language } = useI18n();
   const location = useLocation();
 

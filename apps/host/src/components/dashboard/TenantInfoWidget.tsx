@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/KeycloakAuthContext';
 import { useI18n } from '@/context/I18nContext';
+import { decimalText } from '@/utils/format';
 import { Clock, Cloud, CloudRain, Wind } from 'lucide-react';
 import type { CurrentConditions } from '@/components/WeatherWidget';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
@@ -94,7 +95,7 @@ export const TenantInfoWidget: React.FC<TenantInfoWidgetProps> = ({ weather, onR
                                 {getWeatherIcon(weather.precipMm !== null && weather.precipMm > 0 ? 'rain' : 'unknown')}
                                 <div>
                                     <div className="text-2xl font-bold text-nkz-text-primary">
-                                        {weather.tempC !== null ? `${weather.tempC.toFixed(1)}°C` : NO_VALUE}
+                                        {weather.tempC !== null ? `${decimalText(weather.tempC, language)}°C` : NO_VALUE}
                                     </div>
                                         <div className="text-xs text-nkz-muted flex items-center gap-2">
                                         <span className="flex items-center gap-1">
