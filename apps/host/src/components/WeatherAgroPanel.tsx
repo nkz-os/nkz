@@ -397,7 +397,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
       <div className="bg-nkz-surface-sunken border-b border-nkz-border px-6 py-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Sprout className="w-6 h-6 text-nkz-accent-strong" />
             <div>
