@@ -878,7 +878,7 @@
         "calculating": "Kalkulatzen…",
         "needs_parcel": "Lursail bat behar da hau kalkulatzeko",
         "weather_not_read": "Kalkulatu gabe: ezin izan da eguraldia irakurri",
-        "no_data_yet": "Oraindik ez dago daturik",
+        "no_data_yet": "Oraindik ez dago lursail honetako eguraldi-daturik. Bi orduz behin jasotzen dira, gutxi gorabehera.",
         "not_calculated": "Kalkulatu gabe: datuak falta dira",
         "no_wind": "Kalkulatu gabe: haizea falta da",
         "old_reading": "Kalkulatu gabe: eguraldiaren datua zaharra da",
@@ -891,9 +891,16 @@
         "soil_not_read": "Kalkulatu gabe: ezin izan da lurzoruaren datua irakurri",
         "rain_forecast": "Gaur euria espero da",
         "no_temperature_humidity": "Kalkulatu gabe: tenperatura edo hezetasuna falta da",
-        "incomplete_days": "Kalkulatu gabe: egunen bateko euria edo ET₀ falta da",
+        "incomplete_days": "Datu-egunak falta dira: euriaren eta lurrunketaren hiru egun jarraian behar dira. Goizero bat gehitzen da.",
         "no_soil_moisture": "Kalkulatu gabe: lurzoruaren hezetasuna falta da",
-        "no_soil_limits": "Kalkulatu gabe: lursaileko lurzoru-datuak falta dira"
+        "no_soil_limits": "Lursaileko lurzoru-datuak falta dira. Lurzorua moduluak kalkulatzen ditu.",
+        "no_soil_module": "Kalkulatzeko Lurzorua modulua behar da, eta ez dago aktibatuta.",
+        "gusts": "{{kmh}} km/h-ko haize-boladak",
+        "inversion_risk": "Inbertsio termikoa egon daiteke",
+        "air_too_dry": "Aire lehorregia",
+        "rained": "Euria egin du edo ari du",
+        "rain_risk": "Euria egin dezake",
+        "crop_sensitive": "Laborea fase sentikorrean dago"
       }
     },
     "change_parcel": "Aldatu lursaila",

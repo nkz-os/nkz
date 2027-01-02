@@ -4,6 +4,7 @@ import { Wind, Droplets, Thermometer, Radio, Cloud, AlertCircle, Loader2, Sprout
 import { readAgroStatus, type AgroRead } from '@/services/agroStatusReads';
 import { RetryAfterButton } from '@/components/weather/RetryAfterButton';
 import { failureTextKey, judgement, oldReadingAt, sprayingNotes, unknownTextKey } from '@/components/weather/agroLights';
+import { useMissingModules } from '@/components/weather/useMissingModules';
 import { decimalText } from '@/utils/format';
 import { figureName, isComputedSource } from '@/utils/weatherNames';
 import { DATE_TIME, SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
@@ -87,6 +88,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
   const { t, i18n } = useTranslation();
   const [read, setRead] = useState<AgroRead | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const missingModules = useMissingModules();
 
   useEffect(() => {
     setRead(null);
@@ -136,7 +138,7 @@ export const ParcelAgroStatusDetail: React.FC<ParcelAgroStatusDetailProps> = ({ 
   };
 
   const statusKey = (type: keyof typeof STATUS_KEY, value: Semaphore) => (
-    value === 'unknown' ? unknownTextKey(type, status) : `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`
+    value === 'unknown' ? unknownTextKey(type, status, missingModules) : `parcelAgroStatus.${STATUS_KEY[type][value] || 'unknown'}`
   );
 
   const detailRow = (

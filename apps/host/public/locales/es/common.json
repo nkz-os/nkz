@@ -877,7 +877,7 @@
         "calculating": "Calculando…",
         "needs_parcel": "Hace falta una parcela para calcularlo",
         "weather_not_read": "Sin calcular: no se pudo leer el tiempo",
-        "no_data_yet": "Aún no hay datos",
+        "no_data_yet": "Aún no hay datos del tiempo de esta parcela. Se recogen cada 2 horas, más o menos.",
         "not_calculated": "Sin calcular: faltan datos",
         "no_wind": "Sin calcular: falta el viento",
         "old_reading": "Sin calcular: el dato del tiempo es antiguo",
@@ -890,9 +890,16 @@
         "soil_not_read": "Sin calcular: no se pudo leer el dato del suelo",
         "rain_forecast": "Hoy se espera lluvia",
         "no_temperature_humidity": "Sin calcular: falta la temperatura o la humedad",
-        "incomplete_days": "Sin calcular: falta la lluvia o la ET₀ de algún día",
+        "incomplete_days": "Faltan días de datos: hacen falta tres seguidos de lluvia y evaporación. Cada mañana se añade uno.",
         "no_soil_moisture": "Sin calcular: falta la humedad del suelo",
-        "no_soil_limits": "Sin calcular: faltan los datos de suelo de la parcela"
+        "no_soil_limits": "Faltan los datos de suelo de la parcela. Los calcula el módulo Suelo.",
+        "no_soil_module": "Para calcularlo hace falta el módulo Suelo, que no está activo.",
+        "gusts": "Rachas de {{kmh}} km/h",
+        "inversion_risk": "Posible inversión térmica",
+        "air_too_dry": "Aire demasiado seco",
+        "rained": "Ha llovido o está lloviendo",
+        "rain_risk": "Puede llover",
+        "crop_sensitive": "El cultivo está en una fase sensible"
       }
     },
     "change_parcel": "Cambiar parcela",

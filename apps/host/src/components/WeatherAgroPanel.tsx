@@ -30,6 +30,7 @@ import { SHORT_DAY_TIME, WEEKDAY_DAY, formatDate } from '@/utils/dateLocale';
 import { decimalText } from '@/utils/format';
 import { figureName, isComputedSource } from '@/utils/weatherNames';
 import { agroLight, failureTextKey, oldReadingAt, sprayingNotes, type LightColor } from '@/components/weather/agroLights';
+import { useMissingModules } from '@/components/weather/useMissingModules';
 import { pageParcel } from '@/components/weather/pageParcel';
 import { WeatherReadingNotice } from '@/components/weather/WeatherReadingNotice';
 import { NO_READING, type RetryWait, type WeatherReading } from '@/components/weather/weatherReading';
@@ -332,8 +333,9 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
 
   // Only the service judges, and only for a parcel: see `agroLight`.
   const hasParcel = Boolean(effectiveParcelId);
+  const missingModules = useMissingModules();
   const lightOf = (name: 'spraying' | 'workability' | 'irrigation') => {
-    const { color, textKey } = agroLight(name, agro, hasParcel);
+    const { color, textKey } = agroLight(name, agro, hasParcel, missingModules);
     return { color, message: t(textKey) };
   };
   const spraying = lightOf('spraying');
@@ -350,6 +352,8 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const deltaT = agroStatus?.metrics ? agroStatus.metrics.delta_t : currentWeather?.delta_t;
   const rainProbability = agroStatus?.metrics ? agroStatus.metrics.precip_probability : currentWeather?.metadata?.precipitation_probability;
   const agroWait = agro?.state === 'failed' ? agro : null;
+  // A parcel that never had weather: the three lights say what each one waits for. Not when a read failed.
+  const neverHadWeather = agro?.state === 'data' && agro.status.weather_status === 'no_data' && reading.kind !== 'failed';
   // The date of what is on show: the status's own, or the reading's when the values are the reading's.
   const oldAt = agroStatus?.metrics && agroStatus.weather?.observed_at ? oldReadingAt(agroStatus)
     : currentWeather && isOldReading(currentWeather, Date.now()) ? currentWeather.observed_at : null;
@@ -393,7 +397,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
     <div className="bg-nkz-surface rounded-2xl shadow-lg overflow-hidden">
       {/* Header */}
       <div className="bg-nkz-surface-sunken border-b border-nkz-border px-6 py-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Sprout className="w-6 h-6 text-nkz-accent-strong" />
             <div>
@@ -532,7 +536,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <Loader2 className="w-8 h-8 animate-spin text-nkz-success mx-auto mb-4" />
             <p className="text-nkz-text-secondary">{t('weather.agro_panel.loading_agro_data')}</p>
           </div>
-        ) : currentWeather || judged ? (
+        ) : currentWeather || judged || neverHadWeather ? (
           <>
           {oldAt && (
             <p role="status" className="mb-4 text-sm font-medium text-nkz-warning-strong">

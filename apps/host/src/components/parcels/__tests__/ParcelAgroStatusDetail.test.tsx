@@ -8,6 +8,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k), i18n: { language: 'en' } }),
 }));
 vi.mock('@/context/I18nContext', () => ({ useI18n: () => ({ t: (k: string) => k, language: 'en' }) }));
+const modules = vi.hoisted(() => ({ status: {} as Record<string, string> }));
+vi.mock('@/hooks/useModuleStatus', () => ({ useModuleStatus: (id: string) => modules.status[id] ?? 'installed' }));
 vi.mock('@/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
 describe('ParcelAgroStatusDetail', () => {
@@ -55,6 +57,21 @@ describe('ParcelAgroStatusDetail', () => {
     expect(await screen.findByText('weather.agro_panel.conditions.no_wind')).toBeInTheDocument();
     expect(screen.getByText('weather.agro_panel.conditions.weather_not_read')).toBeInTheDocument();
     expect(screen.getByText('parcelAgroStatus.workability_optimal')).toBeInTheDocument();
+  });
+
+  it('says the soil module is not active only when that is known', async () => {
+    getParcelAgroStatus.mockResolvedValue({
+      source_confidence: 'WEATHER-OBS', weather_status: 'ok', closed_days_status: 'ok', soil_status: 'no_data',
+      semaphores: { spraying: 'optimal', workability: 'unknown', irrigation: 'satisfied' },
+      metrics: { wind_speed: 1, workability_reason: 'soil_thresholds_missing' },
+    });
+    for (const [state, text] of [['missing', 'no_soil_module'], ['unavailable', 'no_soil_limits'], ['loading', 'no_soil_limits']]) {
+      modules.status = { soil: state };
+      const { unmount } = render(<ParcelAgroStatusDetail parcelId="urn:ngsi-ld:AgriParcel:demo-coop:p1" />);
+      expect(await screen.findByText(`weather.agro_panel.conditions.${text}`)).toBeInTheDocument();
+      unmount();
+    }
+    modules.status = {};
   });
 
   it('drops the answer of the parcel shown before', async () => {

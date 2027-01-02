@@ -913,7 +913,7 @@
         "calculating": "A calcular…",
         "needs_parcel": "É necessária uma parcela para o calcular",
         "weather_not_read": "Sem calcular: não foi possível ler o tempo",
-        "no_data_yet": "Ainda não há dados",
+        "no_data_yet": "Ainda não há dados do tempo desta parcela. São recolhidos a cada 2 horas, mais ou menos.",
         "not_calculated": "Sem calcular: faltam dados",
         "no_wind": "Sem calcular: falta o vento",
         "old_reading": "Sem calcular: o dado do tempo é antigo",
@@ -926,9 +926,16 @@
         "soil_not_read": "Sem calcular: não foi possível ler o dado do solo",
         "rain_forecast": "Hoje prevê-se chuva",
         "no_temperature_humidity": "Sem calcular: falta a temperatura ou a humidade",
-        "incomplete_days": "Sem calcular: falta a chuva ou a ET₀ de algum dia",
+        "incomplete_days": "Faltam dias de dados: são precisos três seguidos de chuva e evaporação. Todas as manhãs se acrescenta um.",
         "no_soil_moisture": "Sem calcular: falta a humidade do solo",
-        "no_soil_limits": "Sem calcular: faltam os dados de solo da parcela"
+        "no_soil_limits": "Faltam os dados de solo da parcela. O módulo Solo calcula-os.",
+        "no_soil_module": "Para o calcular é preciso o módulo Solo, que não está ativo.",
+        "gusts": "Rajadas de {{kmh}} km/h",
+        "inversion_risk": "Possível inversão térmica",
+        "air_too_dry": "Ar demasiado seco",
+        "rained": "Choveu ou está a chover",
+        "rain_risk": "Pode chover",
+        "crop_sensitive": "A cultura está numa fase sensível"
       }
     },
     "change_parcel": "Mudar parcela",
