@@ -352,6 +352,8 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
   const deltaT = agroStatus?.metrics ? agroStatus.metrics.delta_t : currentWeather?.delta_t;
   const rainProbability = agroStatus?.metrics ? agroStatus.metrics.precip_probability : currentWeather?.metadata?.precipitation_probability;
   const agroWait = agro?.state === 'failed' ? agro : null;
+  // A parcel that never had weather: the three lights say what each one waits for. Not when a read failed.
+  const neverHadWeather = agro?.state === 'data' && agro.status.weather_status === 'no_data' && reading.kind !== 'failed';
   // The date of what is on show: the status's own, or the reading's when the values are the reading's.
   const oldAt = agroStatus?.metrics && agroStatus.weather?.observed_at ? oldReadingAt(agroStatus)
     : currentWeather && isOldReading(currentWeather, Date.now()) ? currentWeather.observed_at : null;
@@ -534,7 +536,7 @@ export const WeatherAgroPanel: React.FC<WeatherAgroPanelProps> = ({
             <Loader2 className="w-8 h-8 animate-spin text-nkz-success mx-auto mb-4" />
             <p className="text-nkz-text-secondary">{t('weather.agro_panel.loading_agro_data')}</p>
           </div>
-        ) : currentWeather || judged ? (
+        ) : currentWeather || judged || neverHadWeather ? (
           <>
           {oldAt && (
             <p role="status" className="mb-4 text-sm font-medium text-nkz-warning-strong">

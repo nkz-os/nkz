@@ -484,6 +484,27 @@ describe('the lights of the agronomic panel', () => {
     expect(screen.queryByText('retry')).toBeNull();
   });
 
+  it('are shown, each with what it waits for, on a parcel that never had any weather', async () => {
+    const never = { weather_status: 'no_data', closed_days_status: 'no_data', soil_status: 'no_data', semaphores: unknown, metrics: null };
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    agroStatus.mockImplementation(() => Promise.resolve(never));
+    answers[parcelUrl] = () => ({ observations: [] });
+    page();
+    expect(await screen.findAllByText(`${C}no_data_yet`)).toHaveLength(2);
+    expect(screen.getByText(`${C}incomplete_days`)).toBeTruthy();
+  });
+
+  it('wait for nothing when the reading of the parcel failed', async () => {
+    const never = { weather_status: 'no_data', closed_days_status: 'no_data', semaphores: unknown, metrics: null };
+    listParcels.mockImplementation(() => Promise.resolve([{ id: PARCEL, name: 'North' }]));
+    agroStatus.mockImplementation(() => Promise.resolve(never));
+    answers[parcelUrl] = () => { throw Object.assign(new Error('x'), { response: { status: 503 } }); };
+    page();
+    expect((await screen.findAllByText('weather.unavailable')).length).toBeGreaterThan(0);
+    await settle();
+    expect(screen.queryByText(`${C}no_data_yet`)).toBeNull();
+  });
+
   it('give the reason of the service, and a general text for a reason not known here', async () => {
     await withParcel({ semaphores: unknown, metrics: { spraying_reason: 'no_wind', irrigation_reason: 'incomplete_days', workability_reason: 'constructor' } });
     for (const key of ['no_wind', 'incomplete_days', 'not_calculated']) expect(screen.getByText(C + key)).toBeTruthy();
